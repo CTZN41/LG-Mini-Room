@@ -1,3 +1,4 @@
+import {demoModels} from './demo-models.mjs';
 const roomStorage=typeof globalThis.miniroomStorage==='undefined'?localStorage:globalThis.miniroomStorage;
 let key = 'lg-miniroom.state';
 export const model = 'demo-tv-01';
@@ -85,8 +86,8 @@ export let homeSource='demo';
 let accountDevices=[];
 const cameraDeviceCache=new WeakMap();
 const normalizeCode=code=>String(code||'').normalize('NFKC').trim().toUpperCase();
-async function fetchHome(){
-  const response=await fetch('/api/my-appliances',{cache:'no-store'});
+async function fetchHome(signal){
+  const response=await fetch('/api/my-appliances',{cache:'no-store',signal});
   if(!response.ok)throw Error();
   const result=await response.json();
   if(result.mode!=='demo'&&(result.mode!=='thinq'||!Array.isArray(result.devices)))throw Error();
@@ -121,12 +122,7 @@ function sampleTvIds(home){
 // This fixture represents the device list from ThinQ in the local MVP.
 // Product keys describe a sprite; device IDs identify individual registered units.
 // Device IDs remain stable when the demo account moves from generic sprites to DB models.
-export const demoModels={
-  tvset:'catalog:tv:55LX1QKNA',standbyme:'catalog:tv:27LX6TPGA',
-  tower_ac:'catalog:ac:FQ16ET4HSN',puri_p:'catalog:purifier:AS206NGHA',wash_m:'washer_wl2521wdur',
-  fridge_bm:'catalog:fridge:M876GBC472',fridge_pb:'catalog:fridge:B315DS11',
-  fridge_sg:'catalog:fridge:S836MDS002',vacuum:'catalog:stick:A727TA',robot_vacuum:'catalog:robot:R560BL1'
-};
+export {demoModels};
 function matchedAccountDevices(devices){
   return devices.flatMap(d=>{
     if(d.category==='조명'||d.k==='floor_lamp'){
@@ -140,7 +136,7 @@ function matchedAccountDevices(devices){
 export function pruneRetiredCollection(){
   if(blocked)return;
   const retired=k=>!isCollectibleProduct(k);
-  if(!state.collection.some(retired)&&!['collectionSources','photoSelections'].some(field=>
+  if(!state.collection.some(retired)&&!['collectionSources','photoSelections','collectedAt'].some(field=>
     Object.keys(state[field]||{}).some(retired)))return;
   update(s=>{
     for(const key of s.collection){
@@ -148,12 +144,13 @@ export function pruneRetiredCollection(){
       if(!old)continue;
       for(const unit of old.keys){
         if(!s.collection.includes(unit))s.collection.push(unit);
+        if(s.collectedAt?.[key]!=null)s.collectedAt[unit]??=s.collectedAt[key];
         if(s.collectionSources?.[key]!=null)s.collectionSources[unit]??=s.collectionSources[key];
       }
       if(s.photoSelections?.[key]!=null)s.photoSelections[old.primary]??=s.photoSelections[key];
     }
     s.collection=s.collection.filter(isCollectibleProduct);
-    for(const field of ['collectionSources','photoSelections']){
+    for(const field of ['collectionSources','photoSelections','collectedAt']){
       for(const k of Object.keys(s[field]||{}))if(retired(k))delete s[field][k];
     }
   });
@@ -190,12 +187,17 @@ export function readCameraResult(params){
   }
   const record={};
   for(const field of ['id','modelCode','displayName','category']){
-    const value=typeof payload?.[field]==='string'?payload[field].trim():'';
+    const rawValue=field==='modelCode'&&!payload?.modelCode?payload?.fullCode:payload?.[field];
+    const value=typeof rawValue==='string'?rawValue.trim():'';
     if(field==='category'&&!value){record.category='기타';continue}
     if(!value||value.length>200||/[\x00-\x1f\x7f]/.test(value))throw invalid();
     record[field]=value;
   }
   record.modelCode=normalizeCode(record.modelCode);
+  if(payload.fullCode!=null){
+    if(typeof payload.fullCode!=='string'||payload.fullCode.length>200||/[\x00-\x1f\x7f]/.test(payload.fullCode))throw invalid();
+    record.fullCode=normalizeCode(payload.fullCode);
+  }
   // Only keep the product thumbnail, never a data URL or an uploaded image.
   record.imageUrl='';
   try{
@@ -234,8 +236,7 @@ export function rememberPreview(id,source){
 export async function inventoryHome(){
   const read=key=>JSON.parse(roomStorage.getItem(key)||'null');
   const demo=read('lg-miniroom.state'),thinq=read('lg-miniroom.state.thinq');
-  if(!demo?.savedRoutines?.length&&!thinq?.savedRoutines?.length)return {records:[],placed:[]};
-  const home=await fetchHome();
+  const home=await fetchHome(AbortSignal.timeout(8000));
   const suffix=home.mode==='demo'?'':'.thinq';
   const stored=home.mode==='demo'?demo:thinq;
   const layout=read('lg-miniroom.dot.my'+suffix);
@@ -263,6 +264,7 @@ export function addToCollection(draft,k,source){
   if(collected(product,draft.collection))return;
   if(ProductCatalog.heldSale(product))throw Error('판매 패키지는 수집할 수 없어요. 본체 단품 모델을 골라 주세요.');
   draft.collection.push(product);
+  (draft.collectedAt??={})[product]=Date.now();
   draft.collectionSources??={};draft.collectionSources[product]=source;
 }
 export function collect(k,source,photoSelection){
@@ -276,12 +278,31 @@ export function collect(k,source,photoSelection){
   });
   logCollection(k);
 }
-export function saveRoutines(records){
+export function equippedRoutine(space,records=state.savedRoutines){
+  const ref=state.equippedRoutines?.[space];
+  return ref&&records.find(r=>r.templateId===ref.templateId&&r.anchorId===ref.anchorId);
+}
+function setEquipment(draft,space,record){
+  if(!['my','dream'].includes(space))throw Error('장착할 방을 확인해 주세요.');
+  draft.equippedRoutines??={};
+  if(record)draft.equippedRoutines[space]={templateId:record.templateId,anchorId:record.anchorId};
+  else delete draft.equippedRoutines[space];
+}
+export function equipRoutine(space,record){
+  update(draft=>setEquipment(draft,space,record));
+}
+export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
   update(s=>{
     for(const record of records){
       const previous=s.savedRoutines.find(r=>r.templateId===record.templateId&&r.anchorId===record.anchorId);
       s.savedRoutines=s.savedRoutines.filter(r=>r.templateId!==record.templateId||r.anchorId!==record.anchorId);
-      s.savedRoutines.push(previous?.condition?{...record,condition:previous.condition}:record);
+      const next={...record};
+      if(!replaceCondition&&previous?.condition)next.condition=previous.condition;
+      if(!replaceCondition&&previous?.demoSchedule)next.demoSchedule=true;
+      if(!next.condition?.time||next.condition.rain||next.condition.minTemp!=null||!next.demoSchedule)delete next.demoSchedule;
+      if(next.condition===null)delete next.condition;
+      s.savedRoutines.push(next);
+      if(equipSpace)setEquipment(s,equipSpace,next);
     }
   });
 }

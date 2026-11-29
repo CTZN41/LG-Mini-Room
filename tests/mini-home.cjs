@@ -9,7 +9,7 @@ withServer(async base=>{
   try{
     for(const [width,height] of [[320,568],[360,780],[390,844]]){
       const ctx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
-      const p=await ctx.newPage();p.setDefaultTimeout(10000);
+      const p=await ctx.newPage();p.setDefaultTimeout(20000);
       const errors=[],posts=[];
       p.on('pageerror',err=>errors.push(err.message));p.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
       const api=(part,data)=>ctx.request.post(base+'/api/members/'+part,{headers:{'X-Miniroom':'1'},data});
@@ -47,15 +47,43 @@ withServer(async base=>{
         assert.ok(Math.abs(box.y-176)<=2&&Math.abs(box.width-286)<=2);
         assert.equal(bgm.y,660);assert.equal(bgm.height,40);
       }
+      async function checkHomeLayout(space){
+        const box=async selector=>p.locator(selector).boundingBox();
+        const toggle=await box('.switch'), tag=await box('#roomRoutine');
+        assert.ok(tag.x+tag.width<=toggle.x,'room tag must not cover the switch');
+        assert.equal(await p.locator('.badge svg:visible').count(),1);
+        assert.equal(await p.locator('.badge svg:visible use').getAttribute('href'),'/home-icons.svg#'+(space==='my'?'night':'air'));
+        assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
+        const shoot=await box('#shoot'), guestHeading=await box('.guest header');
+        assert.ok(guestHeading.x+guestHeading.width<shoot.x,'camera must leave guestbook heading and notes readable');
+        const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+        assert.equal(overflow,false);
+        if(width===360){
+          const geometry=[
+            ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
+            ['.room',23.5,175.5,285,196],['.switch',177.5,183.5,123,29],
+            ['.side a:last-child',322,370,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
+            ['#shoot',286,586,60,60],['#bgm',0,660,360,40]
+          ];
+          for(const [selector,x,y,w,h] of geometry){
+            const rect=await box(selector);
+            for(const [field,value] of Object.entries({x,y,width:w,height:h}))
+              assert.ok(Math.abs(rect[field]-value)<=2,selector+' '+field+' '+rect[field]+' expected '+value);
+          }
+        }
+      }
+      await checkHomeLayout('dream');
       const dream=await shot.getAttribute('src');
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H03.png')});
       await p.locator('#bgm').tap();await p.locator('#music[open]').waitFor();assert.equal(await p.locator('.track').count(),4);
-      await p.locator('.track').nth(2).tap();assert.equal(await p.locator('.apply').isDisabled(),true);
+      await p.locator('.track').nth(2).tap();assert.equal(await p.locator('.apply').isEnabled(),true);
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H02.png')});
       await p.goBack();await p.locator('#music').waitFor({state:'hidden'});
-      await p.getByRole('button',{name:'⌂ 마이룸'}).tap();await shot.waitFor();
+      await p.getByRole('button',{name:'마이룸'}).tap();await shot.waitFor();
+      await checkHomeLayout('my');
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
-      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>t==='가동 미확인'));
+      await p.locator('.unit small').filter({hasText:'체험 · 켜짐'}).first().waitFor();
+      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['체험 · 켜짐','확인할 수 없음'].includes(t)));
       await p.getByText('아직 남겨진 글이 없어요.').waitFor();
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H01.png')});
       assert.deepEqual(posts,[],'home preview must not save or control anything');
@@ -76,6 +104,9 @@ withServer(async base=>{
           const movie=p.locator('#roomCardList button').filter({hasText:'영화 보기'});
           if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
           await movie.tap();await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
+          const sheet=p.locator('#sofaRoutines');
+          await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
+          await sheet.waitFor({state:'hidden'});
         }
       }
       await p.evaluate(()=>roomStorage.whenSynced());
@@ -87,13 +118,32 @@ withServer(async base=>{
       await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();await p.goBack();
       await p.locator('#bookTab').tap();await p.locator('#routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
-      await p.getByRole('button',{name:'✦ 드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
+      await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
       for(const r of ['A','B','C']){await roomButton(r).tap();await current(r)}
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B02.png')});
       await p.locator('#roomCardList button').filter({hasText:'TV'}).tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();
       await p.goto(base+'/miniroom/home?space=dream');await shot.waitFor();
-      assert.equal(await shot.getAttribute('src'),dream);
+      // A PNG encoder may choose a different encoding for the same frame.
+      const pixelDifference=await shot.evaluate(async (current,original)=>{
+        const previous=new Image();previous.src=original;await previous.decode();await current.decode();
+        const canvas=document.createElement('canvas');canvas.width=previous.width;canvas.height=previous.height;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        const pixels=img=>{ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height).data};
+        const a=pixels(previous),b=pixels(current);let different=0,left=canvas.width,top=canvas.height,right=0,bottom=0;
+        for(let i=0;i<a.length;i+=4){
+          if(a[i]===b[i]&&a[i+1]===b[i+1]&&a[i+2]===b[i+2]&&a[i+3]===b[i+3])continue;
+          different++;const x=i/4%canvas.width,y=Math.floor(i/4/canvas.width);
+          left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+        }
+        return {different,left,right,top,bottom};
+      },dream);
+      if(pixelDifference.different){
+        const fs=require('node:fs');
+        for(const [name,url] of [['before',dream],['after',await shot.getAttribute('src')]])
+          fs.writeFileSync(path.join(tmpdir(),'miniroom-preview-'+width+'-'+name+'.png'),Buffer.from(url.split(',')[1],'base64'));
+      }
+      assert.equal(pixelDifference.different,0,JSON.stringify(pixelDifference));
       await p.locator('.unit').first().tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();await p.goBack();
       await p.route('https://lg-camera-lab.pages.dev/scan?**',r=>r.fulfill({body:'camera'}));

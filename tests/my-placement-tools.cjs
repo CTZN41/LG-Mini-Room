@@ -71,10 +71,17 @@ async function check(browser, base, width, height) {
       assert.ok(box && box.y >= view.y+view.height-1 && box.x >= 0 && box.x+box.width <= width+1 && box.y+box.height <= height+1, selector+' visible below room');
     }
     assert.ok(await page.locator('#up').isHidden());
-    await tap('확대');
+    const session = await page.context().newCDPSession(page);
+    const center = await touchPoint(page);
+    const pinchX = Math.max(view.x+55,Math.min(center.x,view.x+view.width-55));
+    const pinchY = Math.max(view.y+46,Math.min(center.y,view.y+view.height-10));
+    for(const [type,radius] of [['touchStart',25],['touchMove',38],['touchMove',49],['touchEnd',0]]){
+      await session.send('Input.dispatchTouchEvent',{type,touchPoints:radius?
+        [-1,1].map((sign,id)=>({id:id+1,x:pinchX+sign*radius,y:pinchY})):[]});
+    }
+    assert.ok(Number(await work.getAttribute('data-zoom'))>1.4);
     const original = (await items())[0];
     const p = await touchPoint(page,true);
-    const session = await page.context().newCDPSession(page);
     for(const [type,points] of [
       ['touchStart',[{x:p.x,y:p.y}]], ['touchMove',[{x:p.x+p.dx,y:p.y+p.dy}]], ['touchEnd',[]]
     ]) await session.send('Input.dispatchTouchEvent',{type,touchPoints:points});

@@ -1,0 +1,14 @@
+// Cosmetic editions reuse the room's sprite geometry and have their own palette.
+const RoomShop={
+  goods:{
+    decor_coffee:{base:'coffee',name:'호박빛 티테이블',price:100},
+    decor_stool:{base:'stool',name:'레트로 스툴',price:100},
+    decor_plant:{base:'plant_small',name:'살구빛 도트 화분',price:100},
+    decor_frame:{base:'frame',name:'레트로 벽 장식',price:80},
+    decor_rug:{base:'rug_round',name:'노을빛 원형 러그',price:130},
+    decor_dresser:{base:'dresser',name:'레트로 서랍장',price:150}
+  },
+  set:{name:'레트로 거실 세트',price:350,items:['decor_coffee','decor_stool','decor_plant','decor_frame']},
+  salePrice(key){return key.startsWith('catalog:fridge:')?40:30}
+};
+if(typeof module!=='undefined')module.exports=RoomShop;

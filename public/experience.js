@@ -1,4 +1,4 @@
-import {observing,logObservation,exportObservation,movieTemplate} from './state.js';
+import {observing,logObservation,exportObservation,movieTemplate,demoModels} from './state.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('scene'),ctx=canvas.getContext('2d'),room='B',tone='pink';
@@ -6,13 +6,18 @@ const tvKey='catalog:tv:55LX1QKNA';
 const sofa={id:1,k:'sofa',x:34,y:48,turn:1,f:1,e:0};
 const items=[sofa];
 const products=[
-  {button:$('tvCard'),key:tvKey,x:6,y:48,turn:3},
-  {button:$('lampCard'),key:'floor_lamp',x:15,y:32,turn:0}
+  {id:'fridge',key:demoModels.fridge_bm,name:'냉장고',x:4,y:5,turn:0,info:'상하 도어가 나뉜 오브제컬렉션 냉장고예요.'},
+  {id:'washer',key:demoModels.wash_m,name:'세탁기',x:24,y:5,turn:0,info:'세탁기와 건조기가 위아래로 놓인 워시타워예요.'},
+  {id:'air',key:demoModels.tower_ac,name:'에어컨',x:51,y:5,turn:0,effect:'air'},
+  {id:'purifier',key:demoModels.puri_p,name:'공기청정기',x:72,y:12,turn:0,effect:'purifier'},
+  {id:'tv',key:tvKey,name:'포제 TV',x:6,y:48,turn:3},
+  {id:'lamp',key:'floor_lamp',name:'스탠드 조명',x:15,y:32,turn:0}
 ];
 const tv=()=>items.find(o=>o.k===tvKey);
 const lamp=()=>items.find(o=>o.k==='floor_lamp');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let panel='room',watchStart=null,drag=null,ready=false,animation=0,offerObserver;
+let selected=null,previewId=null,completedPreview=false;
 const record=(event,template=null,key)=>logObservation(event,'guest','qr',template,key);
 const movie=movieTemplate.id;
 function projectLink(link){
@@ -27,16 +32,31 @@ function action(label,fn,primary=false){
 }
 function select(item){
   if(panel==='preview'||panel==='end')return;
-  if(item===tv()&&item){if(watchStart===null)watchStart=performance.now();panel='tv'}
-  else if(item===lamp()&&item)panel='lamp';
-  else panel='room';
+  selected=products.find(p=>p.key===item?.k);
+  panel=selected?.id||'room';
+  if(panel==='tv'&&watchStart===null)watchStart=performance.now();
   render();draw();
 }
-function add(product){
+function add(product,drop){
   const previous=items.find(o=>o.k===product.key);
-  if(previous){select(previous);return}
-  const item={id:product===products[0]?2:3,k:product.key,x:product.x,y:product.y,turn:product.turn,f:product.turn%2,e:0};
-  // The other product may have been dragged onto this starting tile.
+  if(previous&&!drop){select(previous);return}
+  const item=previous?{...previous}:{id:products.indexOf(product)+2,k:product.key,x:product.x,y:product.y,turn:product.turn,f:product.turn%2,e:0};
+  DotScene.clamp(room,item);
+  if(drop){
+    const {w,d}=DotScene.dims(item),data=DotScene.roomData(room);
+    let spot,best=Infinity;
+    for(const z of new Set([0,...data.zones.map(zone=>zone[4])])){
+      const [ox,oy]=DotScene.project(room,0,0,z),dx=(drop.x-ox)/4,dy=(drop.y-oy)/2;
+      const o={...item,x:dy+dx-w/2,y:dy-dx-d/2};DotScene.clamp(room,o);
+      const [px,py]=DotScene.project(room,o.x+w/2,o.y+d/2,DotScene.zone(room,o));
+      const distance=Math.hypot(px-drop.x,py-drop.y);
+      if(distance<best){spot=o;best=distance}
+    }
+    if(best>10||DotScene.placementBlocker(spot,items,room)){
+      $('hint').textContent='방 안의 빈 바닥에 놓아 주세요.';return;
+    }
+    Object.assign(item,spot);
+  }
   if(DotScene.placementBlocker(item,items)){
     const {W,D}=DotScene.roomData(room);
     let best=Infinity,spot;
@@ -45,18 +65,20 @@ function add(product){
       const d=(o.x-item.x)**2+(o.y-item.y)**2;
       if(d<best&&!DotScene.placementBlocker(o,items)){best=d;spot=o}
     }
-    if(!spot)return;
+    if(!spot){$('hint').textContent='가전을 놓을 빈자리가 없어요.';return}
     Object.assign(item,spot);
   }
-  items.push(item);panel='room';record('product_placed',null,product.key);render();draw();
+  if(previous)Object.assign(previous,item);
+  else{items.push(item);record('product_placed',null,product.key)}
+  select(null);
 }
-function preview(){
-  if(!tv()||panel!=='tv')return;
+function preview(id){
+  previewId=id;
   history.pushState({guestMovie:true},'');panel='preview';
-  record('routine_opened',movie);record('preview_started',movie);render();draw();
+  record('routine_opened',id);record('preview_started',id);render();draw();
 }
 function closePreview(){if(history.state?.guestMovie)history.back();else restorePreview()}
-function restorePreview(){if(panel==='preview'){panel='tv';record('preview_ended',movie);render();draw()}}
+function restorePreview(){if(panel==='preview'){panel=selected.id;record('preview_ended',previewId);previewId=null;completedPreview=true;render();draw()}}
 window.addEventListener('popstate',restorePreview);
 function finish(){
   panel='end';watchStart=null;drag=null;items.splice(1);
@@ -67,28 +89,37 @@ function render(){
   const idle=panel==='room',ended=panel==='end';
   $('finish').hidden=ended||panel==='preview';
   $('shelf').hidden=!idle;
-  for(const p of products)p.button.querySelector('small').textContent=items.some(o=>o.k===p.key)?'살펴보기':'방에 놓기';
+  for(const p of products){
+    const placed=items.some(o=>o.k===p.key);
+    p.button.dataset.placed=String(placed);
+    p.button.querySelector('small').textContent=placed?'살펴보기':'방에 놓기';
+  }
+  const step=ended||completedPreview||panel==='preview'?3:items.length>1?2:1;
+  $('step').textContent='STEP '+step+'/3';
+  if($('createRoom').hash==='#finish')$('createRoom').hidden=ended||panel==='preview';
+  $('roomHint').textContent=ended?'체험 완료':panel==='preview'?'루틴 미리보기':step===1?'가전을 끌어다 놓아 보세요':'방에 놓인 가전을 눌러 보세요';
   let title,hint;
   if(idle){
-    title='가전 놓기';
-    hint=tv()?(lamp()?'준비됐어요. 방 안의 TV를 눌러 보세요.':'TV에서 영화 보기를 발견할 수 있어요. 조명을 놓으면 밝기도 함께 바뀌어요.'):'제품을 골라 놓고, 방 안에서 끌어 위치를 바꿔 보세요.';
+    title='LG 가전 세트';
+    hint=items.length===1?'누르면 빈자리에, 끌면 원하는 곳에 놓을 수 있어요.':'방 안의 제품을 누르거나 카드를 다시 골라 살펴보세요.';
   }else if(panel==='tv'){
     title='포제 TV';hint=lamp()?'이 TV와 조명으로 영화 보기를 체험해 보세요.':'이 TV로 영화 보기를 체험할 수 있어요.';
-    const b=action(movieTemplate.name,preview,true);
-    if(observing){
-      offerObserver=new IntersectionObserver(entries=>{
-        if(panel==='tv'&&!document.hidden&&entries.some(e=>e.isIntersecting)){record('routine_offered',movie);offerObserver.disconnect()}
-      });offerObserver.observe(b);
-    }
+    offer(movieTemplate.name,movie);
     action('제품 상세',()=>{record('product_detail_opened',null,tvKey);$('detail').showModal()});
     action('가전 놓기',()=>select(null));
   }else if(panel==='lamp'){
     title='스탠드 조명';hint=tv()?'TV의 영화 보기를 선택하면 조명 밝기가 30%로 바뀌어요.':'TV를 함께 놓으면 영화 보기에서 밝기를 조절해요.';
     action('가전 놓기',()=>select(null),true);
   }else if(panel==='preview'){
-    title='영화 보기';hint=(lamp()?'TV 켜기 · 조명 밝기 30%':'TV 켜기')+' · 실제 가전은 작동하지 않아요.';
+    const cinema=previewId===movie;
+    title=cinema?'영화 보기':'잘 준비';
+    hint=(cinema?(lamp()?'TV 켜기 · 조명 밝기 30%':'TV 켜기'):products.filter(p=>p.effect&&items.some(o=>o.k===p.key)).map(p=>p.id==='air'?'에어컨 냉방':'공기청정기 자동 청정').join(' · '))+' · 실제 가전은 작동하지 않아요.';
     action('미리보기 닫기',closePreview,true);
     const link=document.createElement('a');link.className='thinq';projectLink(link);$('controls').append(link);
+  }else if(selected&&!ended){
+    title=selected.name;hint=selected.info||'놓아 둔 냉방·청정 가전으로 잘 준비를 미리 보세요.';
+    if(selected.effect)offer('잘 준비','bedtime');
+    action('가전 놓기',()=>select(null));
   }else{
     title='체험을 마쳤어요';hint='미니룸 첫 화면을 열거나 이 거실을 다시 체험할 수 있어요.';
     const link=document.createElement('a');link.className='thinq';projectLink(link);$('controls').append(link);
@@ -96,6 +127,13 @@ function render(){
   }
   $('title').textContent=title;$('hint').textContent=hint;
   $('export').hidden=!observing||!ended;
+}
+function offer(label,id){
+  const button=action(label,()=>preview(id),true);
+  if(!observing)return;
+  offerObserver=new IntersectionObserver(entries=>{
+    if(button.isConnected&&!document.hidden&&entries.some(e=>e.isIntersecting)){record('routine_offered',id);offerObserver.disconnect()}
+  });offerObserver.observe(button);
 }
 function point(x,y,z=0){const [px,py]=DotScene.project(room,x,y,z);return {x:px,y:py,depth:x+y}}
 function catFrame(now){
@@ -114,12 +152,17 @@ function catFrame(now){
 }
 function draw(){
   cancelAnimationFrame(animation);if(!ready)return;
-  const now=performance.now(),playing=panel==='preview',fx=catFrame(now);
+  const now=performance.now(),playing=panel==='preview'&&previewId===movie,fx=catFrame(now);
+  const appliances={};
+  for(const item of items){
+    if(playing&&item===lamp())appliances[item.id]='light-dim';
+    if(previewId==='bedtime')appliances[item.id]=products.find(p=>p.key===item.k)?.effect;
+  }
   ctx.setTransform(1,0,0,1,-12,-8);
   DotScene.paint(ctx,room,tone,DotScene.sorted(room,items),drag?.moved?drag.item:null,
     {...fx,time:reduced.matches?0:now,playing,tv:tv()?.id,dim:playing&&!!lamp(),lampLit:!!lamp(),
-    appliances:playing&&lamp()?{[lamp().id]:'light-dim'}:{}},false,true);
-  if(!document.hidden&&(fx.walking||playing&&!reduced.matches))animation=requestAnimationFrame(draw);
+    appliances},false,true,true);
+  if(!document.hidden&&(fx.walking||panel==='preview'&&!reduced.matches))animation=requestAnimationFrame(draw);
 }
 function coords(event){
   const r=canvas.getBoundingClientRect(),scale=Math.min(r.width/canvas.width,r.height/canvas.height);
@@ -127,7 +170,7 @@ function coords(event){
           y:8+(event.clientY-r.top-(r.height-canvas.height*scale)/2)/scale};
 }
 canvas.onpointerdown=e=>{
-  if(!ready||drag||!e.isPrimary||!['tv','lamp','room'].includes(panel))return;
+  if(!ready||drag||!e.isPrimary||['preview','end'].includes(panel))return;
   const p=coords(e),ordered=DotScene.sorted(room,items);
   const hit=DotScene.hits(room,tone,ordered,p.x,p.y)[0]||
     DotScene.nearbyTarget(room,tone,ordered,p.x,p.y,5,o=>o!==sofa);
@@ -152,12 +195,49 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel==='preview')closePreview()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 $('finish').onclick=finish;$('export').onclick=exportObservation;projectLink(document.querySelector('#detail .thinq'));
+if($('createRoom').getAttribute('href')==='#finish'){
+  $('createRoom').onclick=e=>{e.preventDefault();finish()};
+}
+function productCard(p){
+  const button=document.createElement('button'),pic=document.createElement('canvas');
+  const name=document.createElement('span'),status=document.createElement('small');
+  button.type='button';button.id=p.id+'Card';p.button=button;
+  pic.width=68;pic.height=54;pic.setAttribute('aria-hidden','true');name.textContent=p.name;
+  DotScene.thumbnail(pic,p.key,tone);button.append(pic,name,status);
+  $(p.id==='tv'||p.id==='lamp'?'cinemaSet':'applianceSet').append(button);
+  let gesture=null,ghost=null,moved=false;
+  button.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    moved=false;gesture={id:e.pointerId,x:e.clientX,y:e.clientY};button.setPointerCapture(e.pointerId);
+  };
+  button.onpointermove=e=>{
+    if(!gesture||gesture.id!==e.pointerId)return;
+    if(!moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<6)return;
+    moved=true;
+    if(!ghost){ghost=pic.cloneNode();ghost.className='drag-product';ghost.getContext('2d').drawImage(pic,0,0);document.body.append(ghost)}
+    ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';
+  };
+  const clear=()=>{ghost?.remove();ghost=null;gesture=null};
+  button.onpointerup=e=>{
+    if(!gesture||gesture.id!==e.pointerId)return;
+    clear();
+    if(!moved)add(p);
+    else if(document.elementFromPoint(e.clientX,e.clientY)===canvas)add(p,coords(e));
+  };
+  button.onlostpointercapture=button.onpointercancel=clear;
+  button.onclick=e=>{if(e.detail===0)add(p)};
+}
 async function init(){
   await DotScene.load();
   const tile=ProductCatalog.restore(DotScene.products,tvKey);
   // Pack this reviewed catalog model with the guest page so a store demo can run without the DB.
   ProductCatalog.applyBody(tile,{shape:'tvEasel',upper:'white',lower:'white',detail:'easel',inches:55,description:'패브릭 하단과 긴 다리'});
-  for(const p of products){DotScene.thumbnail(p.button.querySelector('canvas'),p.key,tone);p.button.onclick=()=>add(p)}
+  for(const p of products){
+    const model=ProductCatalog.restore(DotScene.products,p.key);
+    if(p.id==='fridge')ProductCatalog.applyBody(model,{shape:'four',upper:'beige',lower:'brown',detail:'window'});
+    if(p.id==='washer')ProductCatalog.applyBody(model,{shape:'tower',upper:'white',lower:'white',detail:'towerThin'});
+    productCard(p);
+  }
   ready=true;record('guest_entered');render();draw();
 }
 init().catch(e=>{console.error(e);$('title').textContent='방을 불러오지 못했어요';action('다시 열기',()=>location.reload())});

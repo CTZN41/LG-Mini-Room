@@ -3,12 +3,19 @@ const {DatabaseSync}=require('node:sqlite');
 const {createHash,randomBytes}=require('node:crypto');
 const withServer=require('./member-server.cjs');
 const hash=value=>createHash('sha256').update(value).digest('hex');
-withServer(async(base,file)=>{
-  const db=new DatabaseSync(file),token=randomBytes(32).toString('hex');
+const token=randomBytes(32).toString('hex');
+function prepareDatabase(file){
+  const db=new DatabaseSync(file);
   try{
     db.exec('CREATE TABLE members(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,login_hash TEXT NOT NULL,my_public INTEGER NOT NULL DEFAULT 0);CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES members(id),expires INTEGER NOT NULL)');
     db.prepare('INSERT INTO members VALUES(?,?,?,0)').run('00000002','별명',hash('old-test-key'));
     db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(token),'00000002',Date.now()+60000);
+  }finally{db.close()}
+}
+
+withServer(async(base,file)=>{
+  const db=new DatabaseSync(file);
+  try{
     const post=(path,data,cookie='')=>fetch(base+'/api/members/'+path,{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(data)});
     const oldCookie='miniroom_session='+token;
     const fields={name:'테스트',username:'user',password:'001234',nickname:'별명'};
@@ -27,4 +34,4 @@ withServer(async(base,file)=>{
     assert.equal((await post('join',{...fields,username:'overflow'})).status,409);
     console.log('PASS sequential UID boundaries, duplicate IDs, legacy occupied UID, removed keys, existing session upgrade and password checks');
   }finally{db.close();}
-}).catch(error=>{console.error(error);process.exitCode=1});
+},{prepareDatabase}).catch(error=>{console.error(error);process.exitCode=1});

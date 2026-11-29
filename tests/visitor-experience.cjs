@@ -16,6 +16,48 @@ async function verify(browser,width,height,userAgent){
     await page.evaluate(data=>Object.entries(data).forEach(([k,v])=>localStorage.setItem(k,v)),original);
     await link.tap();
     const button=name=>page.getByRole('button',{name,exact:true});
+    await page.locator('#fridgeCard').waitFor();
+    assert.equal(await page.locator('#step').textContent(),'STEP 1/3');
+    assert.deepEqual(await page.locator('#applianceSet button span').allTextContents(),['냉장고','세탁기','에어컨','공기청정기']);
+    assert.ok(await page.locator('#createRoom').evaluate(a=>a.getBoundingClientRect().bottom<=innerHeight),'입구 버튼이 첫 화면에 보여야 함');
+    if(process.env.MINIROOM_GUEST_SHOTS)await page.screenshot({path:require('node:path').join(require('node:os').tmpdir(),'miniroom-a02-'+width+'.png')});
+    const cdp=await context.newCDPSession(page);
+    const dragCard=async(id,dest)=>{
+      const box=await page.locator(id).boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+      for(const [type,point] of [['touchStart',[x,y]],['touchMove',[x,y-12]],['touchMove',dest],['touchEnd',null]]){
+        await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:point?[{x:point[0],y:point[1]}]:[]});
+      }
+    };
+    const floorPoint=await page.locator('#scene').evaluate(c=>{
+      const rect=c.getBoundingClientRect(),s=Math.min(rect.width/c.width,rect.height/c.height);
+      const [x,y]=DotScene.project('B',22,22,0);
+      return [rect.x+(rect.width-c.width*s)/2+(x-12)*s,rect.y+(rect.height-c.height*s)/2+(y-8)*s];
+    });
+    await dragCard('#fridgeCard',[4,5]);assert.equal(await page.locator('#step').textContent(),'STEP 1/3');
+    await dragCard('#fridgeCard',floorPoint);
+    await page.locator('#fridgeCard[data-placed=true]').waitFor();
+    assert.equal(await page.locator('#step').textContent(),'STEP 2/3');
+    await dragCard('#washerCard',floorPoint);assert.equal(await page.locator('#washerCard').getAttribute('data-placed'),'false');
+    for(const id of ['washer','air','purifier']){
+      await page.locator('#'+id+'Card').tap();
+      await page.locator('#'+id+'Card[data-placed=true]').waitFor({timeout:3000}).catch(async err=>{
+        throw Error(id+' 배치 실패 '+await page.locator('#hint').innerText()+' '+errors.join(',')+' '+err.message);
+      });
+    }
+    for(const id of ['fridge','washer','air','purifier']){
+      const card=page.locator('#'+id+'Card');assert.equal(await card.getAttribute('data-placed'),'true');
+      await card.tap();assert.equal(await page.locator('#title').innerText(),{fridge:'냉장고',washer:'세탁기',air:'에어컨',purifier:'공기청정기'}[id]);
+      if(id==='air'){
+        const originalRoom=await page.locator('#scene').evaluate(c=>c.toDataURL());
+        await button('잘 준비').tap();assert.equal(await page.locator('#step').innerText(),'STEP 3/3');
+        assert.match(await page.locator('#hint').innerText(),/에어컨 냉방 · 공기청정기 자동 청정/);
+        assert.notEqual(await page.locator('#scene').evaluate(c=>c.toDataURL()),originalRoom);
+        await page.goBack();await button('잘 준비').waitFor();assert.equal(await page.locator('#scene').evaluate(c=>c.toDataURL()),originalRoom);
+      }
+      await button('가전 놓기').tap();
+    }
+    await button('체험 마치기').tap();await button('처음부터 체험').tap();
+    await page.locator('#cinema summary').tap();
     await page.locator('#tvCard').tap();
     const tv={id:2,k:tvKey,x:6,y:48,turn:3,f:1,e:0};
     async function hit(item){
@@ -35,7 +77,6 @@ async function verify(browser,width,height,userAgent){
     assert.ok(!(await page.locator('#hint').innerText()).includes('30%'));
     assert.notEqual(await pixels(),before);await page.goBack();await button('영화 보기').waitFor();assert.equal(await pixels(),before);
     await button('가전 놓기').tap();await page.locator('#lampCard').tap();
-    const cdp=await context.newCDPSession(page);
     const [x,y]=await hit(tv);before=await pixels();
     for(const [type,dx,dy] of [['touchStart',0,0],['touchMove',8,4],['touchMove',16,8],['touchEnd',16,8]]){
       await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:x+dx,y:y+dy}]});
@@ -57,7 +98,7 @@ async function verify(browser,width,height,userAgent){
     const opened=context.waitForEvent('page');await destination.tap();
     const landing=await opened;
     await landing.waitForURL(visitorOnly?base+'/experience':expected);
-    if(visitorOnly)await landing.locator('#tvCard').waitFor();
+    if(visitorOnly)await landing.locator('#fridgeCard').waitFor();
     else await landing.getByRole('link',{name:'마이룸',exact:true}).waitFor();
     await landing.close();
     const report=page.waitForEvent('download');await page.locator('#export').tap();
@@ -65,15 +106,18 @@ async function verify(browser,width,height,userAgent){
     assert.equal(new Set(exported.events.map(e=>e.sessionId)).size,1);assert.equal(exported.events.at(-1).event,'project_home_clicked');
     const events=await page.evaluate(()=>JSON.parse(sessionStorage['lg-miniroom.guest.events']));
     for(const name of ['guest_entered','product_placed','routine_offered','routine_opened','product_detail_opened','preview_started','preview_ended','guest_finished','project_home_clicked'])assert.ok(events.some(e=>e.event===name),name);
-    await page.goto(base+'/experience');await page.locator('#tvCard').waitFor();
+    await page.goto(base+'/experience');await page.locator('#fridgeCard').waitFor();
+    assert.equal(await page.locator('#step').innerText(),'STEP 1/3');
+    await page.locator('#cinema summary').tap();
     assert.match(await page.locator('#tvCard').innerText(),/방에 놓기/);assert.match(await page.locator('#lampCard').innerText(),/방에 놓기/);
     assert.deepEqual(await page.evaluate(()=>({...localStorage})),original);
     assert.ok(!calls.some(s=>s.startsWith(base+'/api/')));assert.deepEqual(errors,[]);
     assert.ok(await page.locator('#tvCard').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
-    console.log('PASS',width,height,'touch placement, model, TV-only and TV+lamp previews, restore, project link, fresh visit, storage isolation');
+    console.log('PASS',width,height,'four appliances, card drag/drop, overlap, cancel, steps, bedtime + movie previews, fresh visit and storage isolation');
   }finally{await context.close()}
 }
 (async()=>{const browser=await chromium.launch({channel:'chrome'});try{
   await verify(browser,320,568,'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36');
+  await verify(browser,360,780,'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36');
   await verify(browser,390,844,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile Safari/604.1');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

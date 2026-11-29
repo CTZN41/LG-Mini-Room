@@ -4,6 +4,12 @@ export function setupCommunity(db){
   db.exec(`CREATE TABLE IF NOT EXISTS guest_notes(
       id INTEGER PRIMARY KEY, room_owner TEXT NOT NULL REFERENCES members(id), space TEXT NOT NULL,
       writer TEXT NOT NULL REFERENCES members(id), message TEXT NOT NULL, created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS home_visits(owner TEXT NOT NULL REFERENCES members(id),visitor TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,PRIMARY KEY(owner,day,visitor));
+    CREATE TABLE IF NOT EXISTS note_reads(owner TEXT NOT NULL REFERENCES members(id),space TEXT NOT NULL,last_note INTEGER NOT NULL,PRIMARY KEY(owner,space));
+    CREATE INDEX IF NOT EXISTS notes_by_room ON guest_notes(room_owner,space,id);
+    CREATE TABLE IF NOT EXISTS member_friends(
+      owner TEXT NOT NULL REFERENCES members(id), friend TEXT NOT NULL REFERENCES members(id),
+      PRIMARY KEY(owner,friend), CHECK(owner<>friend));
     CREATE TABLE IF NOT EXISTS imports(
       id INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES members(id), source TEXT NOT NULL REFERENCES members(id),
       share TEXT NOT NULL, recipe TEXT NOT NULL, UNIQUE(owner,source,share));`);
@@ -34,7 +40,7 @@ export function publicRecipes(saves){
   return recipes;
 }
 export function notes(db,owner,space){
-  return db.prepare(`SELECT m.nickname,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  return db.prepare(`SELECT n.id,m.nickname,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND space=? ORDER BY n.id DESC LIMIT 50`).all(owner,space);
 }
 export function listImports(db,owner){

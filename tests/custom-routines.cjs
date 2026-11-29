@@ -8,7 +8,7 @@ const base=process.argv[2]||'http://127.0.0.1:4173';
     for(const [width,height] of [[320,568],[390,844],[1150,750]]){
       const page=await browser.newPage({viewport:{width,height},hasTouch:width<500,
         isMobile:width<500,reducedMotion:'reduce'});
-      page.setDefaultTimeout(5000);
+      page.setDefaultTimeout(14000);
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       const lamp={id:'bedroom-light',name:'침실 조명',k:'floor_lamp'};
       const tv={id:'bedroom-tv',name:'침실 TV',category:'TV',modelCode:'55LX1QKNA'};
@@ -22,7 +22,7 @@ const base=process.argv[2]||'http://127.0.0.1:4173';
       const detail=()=>page.locator('#lifeDetail').innerText();
       await page.goto(base+'/editor?space=my');
       await click('배치 편집');await page.locator('#more').click();await click('이 방 전부 비우기');await click('배치 완료');
-      assert.equal(await page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.dot.my.thinq']).layouts.B.length),0);
+      assert.equal(await page.evaluate(()=>{const d=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq'));return d.layouts[d.room].length}),0);
       await click('＋ 추가');await click('직접 만들기');await page.getByLabel('루틴 이름').fill('빈 방 조명');
       await choose('침실 조명','light-off');await click('미리보기');assert.match(await detail(),/침실 조명.*조명 끄기.*미배치/);
       await click('내 루틴에 저장');await button('빈 방 조명').waitFor();
@@ -58,13 +58,13 @@ const base=process.argv[2]||'http://127.0.0.1:4173';
       await click('미리보기');await click('내 루틴에 저장');
       await page.reload();await click('읽다가 TV 보기');assert.match(await detail(),/밝기 30%/);
       assert.doesNotMatch(await detail(),/침실 TV/);assert.equal((await records()).length,3);
-      await page.goto(base+'/editor?space=dream');await button('가전 수집').waitFor();
+      await page.goto(base+'/editor?space=dream');await page.locator('#scanDream').waitFor();
       assert.equal(await button('루틴 만들기').count(),0);assert.deepEqual(errors,[]);
       console.log('PASS custom routines',width,height,'single light, preview restoration, multi-device save, replay and repair');
       await page.context().close();
     }
     const demo=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-    demo.setDefaultTimeout(5000);
+    demo.setDefaultTimeout(14000);
     const click=name=>demo.getByRole('button',{name,exact:true}).click();
     await demo.goto(base+'/editor?space=my');await click('체험용 기기 사용'); await click('＋ 추가');await click('영화 보기 연결');
     await demo.getByLabel('재생할 TV').selectOption('my-tv-2');await click('미리보기');

@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import {bootstrap, memberFor, serveMembers} from './members.mjs';
+import {bootstrap, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
 let weatherKey=process.env.MINIROOM_KMA_KEY;
@@ -18,6 +18,11 @@ if(!weatherKey && process.platform==='win32' && process.env.LOCALAPPDATA && proc
 }
 const routineContext=weatherService({key:weatherKey});
 const require = createRequire(import.meta.url);
+const publicCameraOrigin='https://lg-camera-lab.pages.dev';
+const cameraUrl=new URL(process.env.MINIROOM_CAMERA_ORIGIN||publicCameraOrigin);
+if(cameraUrl.protocol!=='https:'&&!(cameraUrl.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(cameraUrl.hostname)))
+  throw Error('카메라는 HTTPS 또는 로컬 주소를 사용해 주세요.');
+const cameraOrigin=cameraUrl.origin;
 
 const runFile=promisify(execFile);
 let pendingInventory;
@@ -45,9 +50,11 @@ const guestPages = new Map([
   ["/experience.css", ["experience.css", "text/css; charset=utf-8"]],
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
-const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js"]);
+const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
+  ["/shop-catalog.js",["shop-catalog.js","text/javascript; charset=utf-8"]],
   ...guestPages,
+  ["/experience/start", ["experience-start.html", "text/html; charset=utf-8"]],
   ["/miniroom/home", ["mini-home.html","text/html; charset=utf-8"]],
   ["/mini-shell.css", ["mini-shell.css","text/css; charset=utf-8"]],
   ...["jua","silkscreen"].map(name=>[`/fonts/${name}.woff`,[`fonts/${name}.woff`,"font/woff"]]),
@@ -55,6 +62,8 @@ const pages = new Map([
   ["/mini-music.css", ["mini-music.css","text/css; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
+  ["/home-icons.svg", ["home-icons.svg","image/svg+xml"]],
+  ["/profile.css", ["profile.css","text/css; charset=utf-8"]],
   ["/mini-home.css", ["mini-home.css","text/css; charset=utf-8"]],
   ["/miniroom/start", ["onboarding.html","text/html; charset=utf-8"]],
   ["/onboarding.js", ["onboarding.js","text/javascript; charset=utf-8"]],
@@ -63,9 +72,11 @@ const pages = new Map([
   ["/login", ["login.html","text/html; charset=utf-8"]],
   ["/login.js", ["login.js","text/javascript; charset=utf-8"]],
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
-  ...['routine-conditions','routine-places','routine-condition-editor'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
+  ...['routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
+  ["/members.css", ["members.css", "text/css; charset=utf-8"]],
   ["/members.js", ["members.js", "text/javascript; charset=utf-8"]],
+  ["/device-status.js",["device-status.js","text/javascript; charset=utf-8"]],
   ["/account-storage.js", ["account-storage.js", "text/javascript; charset=utf-8"]],
   ["/thinq/shell.css", ["thinq/shell.css", "text/css; charset=utf-8"]],
   ["/thinq/shell.js", ["thinq/shell.js", "text/javascript; charset=utf-8"]],
@@ -109,7 +120,7 @@ const server = createServer(async (request, response) => {
   if (visitorOnly && !guestPages.has(path) && !guestAssets.has(path)) { response.writeHead(404).end(); return; }
   if(path==='/api/catalog/scan'||path==='/api/catalog/camera-products'){
     response.setHeader('Vary','Origin');
-    if(request.headers.origin==='https://lg-camera-lab.pages.dev')
+    if(request.headers.origin===publicCameraOrigin||request.headers.origin===cameraOrigin)
       response.setHeader('Access-Control-Allow-Origin',request.headers.origin);
     return (await import('./catalog.mjs')).serveCatalog(new URL(request.url,'http://localhost'),response);
   }
@@ -144,14 +155,18 @@ const server = createServer(async (request, response) => {
     const isMember=(file==='index.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
-    if(file==='members.html'&&!isMember)return redirect('/login');
+    if(file==='members.html'&&!isMember)return redirect(params.has('visit')?'/login?'+new URLSearchParams({next:request.url}):'/login');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
     if(file==='login.html'&&isMember){
       const next=params.get('next');
-      return redirect(next&&/^\/(?:editor|miniroom\/home)\?[^#\r\n]*$/.test(next)?next:params.get('from')==='miniroom'?'/miniroom/home?space=dream':'/');
+      return redirect(next&&/^\/(?:editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:params.get('from')==='miniroom'?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(file==='experience.html'&&visitorOnly)
+      body=Buffer.from(body.toString().replace('href="/login?from=miniroom">ThinQ에서 내 방 만들기','href="#finish">체험 마무리'));
+    if(file==='dot-room.html'&&cameraOrigin!==publicCameraOrigin)
+      body=Buffer.from(body.toString().replace('name="camera-origin" content="'+publicCameraOrigin+'"','name="camera-origin" content="'+cameraOrigin+'"'));
     if(file==='experience-qr.html'&&!visitorOnly)
       body=Buffer.from(body.toString().replace('data-entry="/experience"','data-entry="/miniroom/start"').replace('href="/experience"','href="/miniroom/start"'));
     if(file==='dot-room.html'||file==='members.html'){
@@ -180,5 +195,6 @@ server.on("error", (error) => {
 });
 
 server.listen(port, host, () => {
+  if(!visitorOnly)server.once('close',startDemoScheduler());
   console.log("LG Mini Room is running at http://" + host + ":" + server.address().port);
 });

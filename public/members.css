@@ -1,0 +1,106 @@
+.social #sheet{display:block;padding:14px 12px 65px;scrollbar-width:thin}
+.social [data-view],.social form,.social #shared,.social #copies{display:grid;gap:11px}
+.social h1,.social h2{font-family:Jua,sans-serif;font-weight:400}.social h1{font-size:22px}.social h2{font-size:17px}
+.social #sheet input:not([type=checkbox]){width:100%;min-width:0;border:1px solid #b5a7b0;border-radius:8px;min-height:42px;padding:6px 9px;font:inherit}
+.social #sheet button,.social #sheet a:not(.segments a),.social dialog button,.social dialog a{min-height:40px;display:inline-grid;align-items:center;padding:7px 11px;border:1.5px solid #262436;border-radius:10px;background:white;font:inherit;color:inherit}
+.social #sheet button:disabled{background:#f3f1f4;color:#665e69;border-color:#d2cbd2}
+.social #sheet .primary,.social #detailActions button:last-child{background:#ff85b7;box-shadow:0 3px #292537;text-align:center;font-weight:700}
+.social #sheet .segments{display:flex;gap:2px;padding:3px;background:#f3edf2;border-radius:11px}
+.social #sheet .segments>*{flex:1;text-align:center;align-content:center;min-height:36px;padding:3px;border:1px solid transparent}
+.social #sheet .segments :is([aria-current=page],[aria-pressed=true]){background:white;border:1.5px solid #2d2935;border-radius:9px}
+.social .searchbox,.social :is(#results,#friends) article{display:flex;align-items:center;gap:6px;padding:6px;border:1.5px solid;border-radius:14px}
+.social #sheet .searchbox input{border:0}.social #sheet .searchbox button,.social :is(#results,#friends) a{background:#ff9ac3}
+.social :is(#results,#friends) article{margin:8px 0;flex-wrap:wrap}.social :is(#results,#friends) img{width:32px;height:32px;border-radius:50%;background:#bce4d4}
+.social :is(#results,#friends) article div{flex:1;min-width:58px;overflow-wrap:anywhere}.social :is(#results,#friends) small,.social #notes small{display:block;color:#696171}
+.social :is(#results,#friends) article a{min-height:34px;font-size:12px;padding:3px 6px}
+.social ul{display:grid;gap:6px;list-style:none;margin:0;padding:0}.social li,.social .card,.social .level-card{padding:12px;border:1.5px solid #282436;border-radius:14px;overflow-wrap:anywhere}
+.social .level-card{background:#fff0f7;box-shadow:0 3px #282436}.level-card strong{font:27px Silkscreen,monospace}
+.social progress{accent-color:#ff85b7}.level-card progress{display:block;width:100%;margin:10px 0}
+.social .hint,.social #visitUid{font-size:12px;color:#62586a}
+#preview{width:100%;height:auto;image-rendering:pixelated;border-radius:12px;background:#dbcee2}
+.social #status:empty,.social #accountSaveStatus:empty{display:none}.social #status:not(:empty){padding:6px 0;font-size:13px}
+.social #accountSaveStatus{font-size:10px;min-height:0;display:block;color:#655c68;padding:1px 4px}
+.social dialog{background:white;width:min(368px,calc(100vw - 24px));max-height:80dvh;overflow:auto}
+.social #friendBook,.social #recipeDetail{position:fixed;inset:auto 0 max(0px,calc((100dvh - 844px)/2));margin:0 auto;border-radius:20px 20px 0 0}
+.social dialog header{display:flex;justify-content:space-between}.social dialog p{margin:10px 0;font-size:13px}
+.social #recipeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.social dialog .orb{background:none;border:0;padding:2px;word-break:keep-all}
+.social .orb .routine-symbol,.social #detailSymbol .routine-symbol{width:clamp(43px,15vw,60px);aspect-ratio:1;display:grid;place-items:center;margin:0 auto 6px;border:1.5px solid #282436;border-radius:50%;background:#e2dde2;font-size:22px}
+.social .orb[data-ready=true] .routine-symbol{background:#ffadd0}
+.social #detailActions{display:flex;gap:8px}.social #detailActions button{flex:1}
+.social #couponDialog{background:#fff4df}
+
+.social #steps li{display:flex;align-items:center;gap:8px;min-height:58px}.social #steps li div{flex:1}
+.social #steps li small{display:block}.social #steps li span{padding:4px 6px;border-radius:8px;background:#ffb4d4;font-size:11px}
+.social #steps li[data-available=no]{background:#f3f0f3;color:#6a636b}.social #steps li:not([data-available=yes]) span{background:#dfdbe0}
+.social #steps canvas{width:38px;height:38px;object-fit:contain;image-rendering:pixelated}
+.social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:#ff85b7}.social #detailActions button:last-child{background:white}
+.social .card small{display:block;margin-top:4px;color:#655c68}
+
+.social .book:has([data-view]:not([hidden]):not([data-view=search])) .shoot{display:none}
+.social #sheet{padding-bottom:16px;border-color:#e5aec3}
+.social #sheet:has([data-view=search]:not([hidden])){padding-bottom:65px}
+.social #visit{grid-template-columns:minmax(0,1fr)}
+.social #visit>a:first-child{justify-self:start;min-height:32px;padding:4px 8px}
+.social .visit-room{position:relative;display:grid;place-items:center;overflow:hidden;background:#e6f2ff;border:1.5px solid #292436;border-radius:14px}
+.social #visit[data-space=dream] .visit-room{height:clamp(210px,49dvh,412px)}
+.social #visit[data-space=my] .visit-room{height:clamp(150px,25dvh,222px);background:#e2f1e9}
+.social #preview{display:block;width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;background:none}
+.social #visibility{position:absolute;top:8px;left:8px;max-width:90%;padding:3px 6px;border-radius:8px;background:white;color:#42394b}
+.social #visit nav:not(.segments){display:flex;gap:6px}.social #visit nav:not(.segments)>*{flex:1;text-align:center}
+.social #visit #openBook{background:#ff85b4}
+.social #recipeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.social #friendBook,.social #recipeDetail{box-sizing:border-box;width:min(100%,390px);max-height:85dvh;padding:10px 18px max(18px,env(safe-area-inset-bottom));border:1.5px solid #302735}
+.social :is(#friendBook,#recipeDetail)::before{content:'';display:block;width:44px;height:5px;background:#dfd8de;border-radius:6px;margin:0 auto 12px}
+.social :is(#friendBook,#recipeDetail) header{display:flex;align-items:center;gap:10px}
+.social :is(#bookTitle,#detailTitle){min-width:0;flex:1;overflow-wrap:anywhere}
+.social #bookCount{color:#9f3768;white-space:nowrap}
+.social #recipeDetail #steps{gap:8px;margin:10px 0}
+.social #recipeDetail #steps li{padding:10px;min-height:66px}
+.social #recipeDetail #steps li>.routine-symbol,.social #steps canvas{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;background:#fff0f7;border-radius:8px;font-size:19px}
+.social #recipeDetail #steps li[data-available=no]>.routine-symbol{filter:grayscale(1);background:#e6e0e5}
+.social #recipeDetail #steps li>span:last-child{flex:none}
+.social #recipeDetail footer{position:sticky;bottom:0;background:white;padding:5px 0}
+.social #recipeGrid .orb{overflow-wrap:anywhere}
+.social dialog .orb{min-width:0;display:block;text-align:center}
+.social #notes li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
+.social #notes li p{grid-column:1/-1}
+.social #guestbook{display:flex;align-items:end;gap:6px}.social #guestbook label{min-width:0;flex:1}
+.social #guestbook button{min-height:42px}
+
+.social .visit-heading{display:flex;align-items:center;gap:6px;min-width:0}
+.social #sheet .visit-heading a{width:32px;min-height:38px;padding:0;place-items:center;border:0;font-size:24px}
+.social #visitTitle{min-width:0;overflow-wrap:anywhere;flex:1;font-size:18px}
+.social #visitUid{font:10px Silkscreen,monospace}
+
+.social .visit-room:has(canvas[aria-busy=true])::after{position:absolute;content:'방을 그리는 중…';color:#514858;font-size:13px}
+
+.social #sheet .searchbox input{flex:1;min-width:0}
+.social #sheet .searchbox button{flex:none;white-space:nowrap;min-width:48px}
+.social #sheet a.primary:not(.segments a),.social #sheet button.primary{background:#ff85b4}
+.social #guestbook button{white-space:nowrap}
+.social #sheet #noteBack{justify-self:start;border:0;padding:3px}
+.social #profile label.card{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center}
+.social #profile input[type=checkbox]{appearance:none;width:42px;height:25px;border-radius:16px;border:1.5px solid #302735;background:#dedbe0;cursor:pointer;position:relative}
+.social #profile input[type=checkbox]::after{content:'';position:absolute;left:2px;top:2px;width:17px;height:17px;border:1px solid #302735;border-radius:100%;background:white}
+.social #profile input[type=checkbox]:checked{background:#ff85b4}
+.social #profile input[type=checkbox]:checked::after{left:19px}
+.social #couponDialog{background:white;text-align:center;border:2px solid #292436;border-radius:18px;box-shadow:0 4px #292436}
+.social #couponDialog #couponMessage{background:#fff2f7;border:1px solid #ed9dbe;border-radius:12px;padding:12px}
+.social #couponDialog [data-close]{width:100%;margin-top:8px;background:#ff85b4;box-shadow:0 2px #292436}
+
+#tutorialReward{position:fixed;inset:0;margin:auto;width:min(86%,308px);height:fit-content;padding:20px;border:2px solid #1a1c2c;border-radius:22px;text-align:center;box-shadow:0 4px #1a1c2c}
+#tutorialReward>span{font-size:32px}#tutorialReward strong,#tutorialReward a{display:block;margin-top:12px;padding:10px;border:1.5px solid;border-radius:12px;background:#ffcf78}#tutorialReward a{background:#ff77a8}
+
+.result-avatar{display:grid;place-items:center;align-self:center;font-size:24px}
+
+.friend-heading{display:flex;align-items:center;justify-content:space-between}
+#friendCount{font-size:13px;color:#98365e}
+.social #friends p{color:#675d69;font-size:14px}
+.social #sheet #randomRoom{background:#ffd080;box-shadow:0 3px #302735}
+.social :is(#results,#friends) article button{font-size:12px;padding:4px 7px}
+
+#dailyTasks li,#coupons li{padding:8px 0;border-bottom:1px solid #dfd2e0}
+#coupons li small{display:block}
+#coupons summary{padding:8px 0;cursor:pointer}
+#coupons img{object-fit:contain}

@@ -15,7 +15,7 @@ withServer(async base=>{
       await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices}}));
       const tap=name=>page.getByRole('button',{name,exact:true}).tap();
       const bindings=()=>page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state.thinq']).savedRoutines);
-      await page.goto(base+'/editor?space=my');await tap('인벤토리');
+      await page.goto(base+'/editor?space=my&room=B');await tap('인벤토리');
       await tap('TV 골라 놓기');
       const picker=page.getByLabel('재생할 TV');
       await picker.selectOption('tv1');await tap('거실 조명 방에 놓기');await tap('여기에 놓기');

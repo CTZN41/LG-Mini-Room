@@ -8,14 +8,29 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 import {setupCommunity,publicRecipes,notes,listImports} from './community.mjs';
-import {setupRewards,rewardImport,claim,wallet} from './rewards.mjs';
+import shop from './public/shop-catalog.js';
+import {demoReadings, runDemoStep} from './demo-run.mjs';
+import {setupRewards,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic} from './rewards.mjs';
+import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
+export function startDemoScheduler(){
+  function tick(){
+    try{tickSchedules(database(),new Date())}
+    catch(error){console.error('미니룸 체험 예약 확인 실패',error.code||error.name)}
+  }
+  tick();
+  const timer=setInterval(tick,10000);
+  timer.unref();
+  return ()=>clearInterval(timer);
+}
 function database(){
   if(db)return db;
   const conn=new DatabaseSync(filepath);
-  conn.exec(`PRAGMA foreign_keys=ON;
+  conn.exec(`PRAGMA busy_timeout=2000;
+    PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,my_public INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES members(id),expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS demo_power(owner TEXT NOT NULL REFERENCES members(id),device_id TEXT NOT NULL,power TEXT NOT NULL,PRIMARY KEY(owner,device_id));
     CREATE TABLE IF NOT EXISTS saves(owner TEXT NOT NULL REFERENCES members(id),key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(owner,key));`);
   conn.exec(`CREATE TABLE IF NOT EXISTS member_credentials(
     owner TEXT PRIMARY KEY REFERENCES members(id), real_name TEXT NOT NULL,
@@ -23,18 +38,28 @@ function database(){
     attempts INTEGER NOT NULL DEFAULT 0, window_end INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS uid_sequence(singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_uid INTEGER NOT NULL);
     INSERT OR IGNORE INTO uid_sequence VALUES(1,0);`);
-  setupCommunity(conn);setupRewards(conn);
+  setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
   conn.exec('BEGIN IMMEDIATE');
   try{
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
+    const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
+    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm','']]){
+      if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
+    }
     conn.exec('COMMIT');
   }catch(error){conn.exec('ROLLBACK');conn.close();throw error}
   db=conn;
   return db;
 }
 const validKey=key=>typeof key==='string'&&/^(?:(?:dotroom|lg-miniroom\.dot\.my(?:\.thinq)?)(?:\.before-(?:wood|unit-limit))?|lg-miniroom\.(?:state(?:\.thinq)?|dot\.dream\.retro-c|discovered\.[\w-]{1,80}|placement-clue\.[\w.-]{1,120}))$/.test(key);
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,statusMessage:row.status_message});
+const avatars=['cat','man','woman','neutral'];
+function avatar(value){
+  if(!avatars.includes(value))fail(400,'아바타를 다시 선택하세요.');
+  return value;
+}
+function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
 function nickname(raw){
   if(typeof raw!=='string'||!raw.trim()||raw.trim().length>30||/[\x00-\x1f]/.test(raw))fail(400,'닉네임을 1~30자로 입력하세요.');
   return raw.trim();
@@ -74,7 +99,7 @@ function entries(id){
 }
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),entries:entries(user.id)}:null;
+  return user?{user:profile(user),bgm:user.bgm,decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function session(request,response,id){
   const secret=randomBytes(32).toString('hex'),ttl=30*86400;
@@ -98,17 +123,20 @@ function validateEntry(key,value){
   if(key.includes('.state')&&(!Array.isArray(raw.collection)||!Array.isArray(raw.savedRoutines)||raw.schemaVersion!==1))fail(400,'인벤토리 저장 형식을 확인하세요.');
   if(!key.includes('.state')&&(!raw.layouts||!['A','B','C'].includes(raw.room)))fail(400,'배치 저장 형식을 확인하세요.');
 }
-function roomPreview(id,space,viewer){
+function roomPreview(id,space,viewer,room='A'){
+  if(!['A','B','C'].includes(room))fail(400,'방 구조를 확인해 주세요.');
   const row=database().prepare('SELECT * FROM members WHERE id=?').get(id);
   if(!row||!['my','dream'].includes(space)||(space==='my'&&viewer!==id&&!row.my_public))fail(404,'방을 열 수 없어요.');
   const saves=entries(id);
   const layout=JSON.parse((space==='my'?saves['lg-miniroom.dot.my']||saves['lg-miniroom.dot.my.thinq']:saves.dotroom)||'null');
-  const room='A', theme=layout?.theme==='lime'?'lime':'pink';
+  const theme=layout?.theme==='lime'?'lime':'pink';
   const starter=[{k:'sofa',x:46,y:26,f:1,turn:1}];
-  const items=(layout?.layouts?.[room]??starter).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')).map((o,index)=>({
+  const owned=new Set(ownedDecor(database(),id));
+  const items=(layout?.layouts?.[room]??starter).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
+    (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
   }));
-  return {owner:profile(row),space,room,theme,items,notes:notes(database(),id,space),
+  return {owner:profile(row),bgm:row.bgm,space,room,theme,items,notes:notes(database(),id,space),
     recipes:space==='my'?publicRecipes(saves):[]};
 }
 
@@ -120,17 +148,38 @@ export async function serveMembers(request,response,url){
     if(method==='GET'){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
+      if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
+      if(path==='device-status'){
+        return send(200,{owner:user.id,source:'demo',readings:demoReadings(conn,user.id)});
+      }
+      if(path==='friends'){
+        const rows=conn.prepare('SELECT m.* FROM member_friends f JOIN members m ON m.id=f.friend WHERE f.owner=? ORDER BY m.nickname,m.id').all(user.id);
+        return send(200,{members:rows.map(profile)});
+      }
+      if(path==='random-room'){
+        const member=conn.prepare(`SELECT id FROM members m WHERE id<>? AND NOT EXISTS
+          (SELECT 1 FROM member_friends f WHERE f.owner=? AND f.friend=m.id) ORDER BY random() LIMIT 1`).get(user.id,user.id);
+        return send(200,{id:member?.id??null});
+      }
       if(path==='find'){
         const q=(url.searchParams.get('q')||'').trim().slice(0,32);
-        return send(200,{members:q?conn.prepare('SELECT * FROM members WHERE id=? OR nickname=? ORDER BY id LIMIT 30').all(q,q).map(profile):[]});
+        const mode=url.searchParams.get('by');
+        const rows=!q?[]:mode==='id'?conn.prepare('SELECT * FROM members WHERE id=?').all(q):
+          mode==='nickname'?conn.prepare('SELECT * FROM members WHERE nickname=? ORDER BY id LIMIT 30').all(q):
+          conn.prepare('SELECT * FROM members WHERE id=? OR nickname=? ORDER BY id LIMIT 30').all(q,q);
+        return send(200,{members:rows.map(profile)});
       }
       if(path==='home'){
         const space=url.searchParams.get('space')==='my'?'my':'dream';
-        return send(200,{user:profile(user),wallet:wallet(conn,user.id),notes:notes(conn,user.id,space)});
+        return send(200,{user:profile(user),wallet:wallet(conn,user.id),notes:notes(conn,user.id,space),
+          visits:conn.prepare('SELECT count(*) AS total,count(CASE WHEN day=? THEN 1 END) AS today FROM home_visits WHERE owner=?').get(koreaDay(),user.id),
+          unread:conn.prepare(`SELECT count(*) AS n FROM guest_notes WHERE room_owner=? AND space=? AND writer<>? AND id>
+            COALESCE((SELECT last_note FROM note_reads WHERE owner=? AND space=?),0)`).get(user.id,space,user.id,user.id,space).n});
       }
+      if(path==='music')return send(200,{owner:user.id,bgm:user.bgm});
       if(path==='wallet')return send(200,wallet(conn,user.id));
       if(path==='imports')return send(200,{imports:listImports(conn,user.id)});
-      if(path==='room')return send(200,roomPreview(url.searchParams.get('id'),url.searchParams.get('space'),user.id));
+      if(path==='room')return send(200,roomPreview(url.searchParams.get('id'),url.searchParams.get('space'),user.id,url.searchParams.get('layout')??'A'));
       fail(404,'경로를 찾을 수 없어요.');
     }
     if(method!=='POST')fail(405,'지원하지 않는 방식입니다.');
@@ -142,7 +191,8 @@ export async function serveMembers(request,response,url){
       conn.exec('BEGIN IMMEDIATE');
       try{
         const id=nextUid(conn);
-        conn.prepare('INSERT INTO members(id,nickname) VALUES(?,?)').run(id,name);
+        if(data.myPublic!==undefined && typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
+        conn.prepare('INSERT INTO members(id,nickname,avatar,my_public) VALUES(?,?,?,?)').run(id,name,avatar(data.avatar??'cat'),Number(data.myPublic??false));
         setCredentials(conn,id,fields);
         session(request,response,id);conn.exec('COMMIT');
         return send(201,{id});
@@ -163,18 +213,68 @@ export async function serveMembers(request,response,url){
     }
     if(!user)fail(401,'다시 로그인하세요.');
     if(data.owner!==user.id)fail(409,'로그인한 계정이 변경됐어요.');
+    if(path==='demo-routine-step'){
+      const result=atomic(conn,()=>runDemoStep(conn,user.id,data));
+      // The demo lamp acknowledges brightness changes later than the TV.
+      if(result.status==='confirmed'&&result.operation.startsWith('light-'))await new Promise(resolve=>setTimeout(resolve,1100));
+      return send(200,result);
+    }
+    if(path==='trade')return send(200,trade(conn,user.id,data));
+    if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
+    if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
+    if(path==='dream-usage')return send(200,dreamUsage(conn,user.id,data));
     if(path==='credentials'){
       const fields=await credentials(data);
       if(memberFor(request)?.id!==user.id)fail(401,'다시 로그인하세요.');
       if(conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id))fail(409,'이미 로그인 정보가 설정됐어요.');
       setCredentials(conn,user.id,fields);return send(200,{ok:true});
     }
+    if(path==='friend'){
+      if(typeof data.friend!=='string'||!/^\d{8}$/.test(data.friend)||typeof data.add!=='boolean')fail(400,'친구 정보를 확인해 주세요.');
+      if(data.friend===user.id)fail(400,'자신은 친구로 추가할 수 없어요.');
+      if(!conn.prepare('SELECT 1 FROM members WHERE id=?').get(data.friend))fail(404,'회원을 찾을 수 없어요.');
+      if(data.add)conn.prepare('INSERT OR IGNORE INTO member_friends(owner,friend) VALUES(?,?)').run(user.id,data.friend);
+      else conn.prepare('DELETE FROM member_friends WHERE owner=? AND friend=?').run(user.id,data.friend);
+      return send(200,{ok:true});
+    }
+    if(path==='visit'){
+      const room=conn.prepare('SELECT my_public FROM members WHERE id=?').get(data.source);
+      if(!room||!['dream','my'].includes(data.space)||(data.space==='my'&&data.source!==user.id&&!room.my_public))fail(404,'방을 열 수 없어요.');
+      if(data.source!==user.id)atomic(conn,()=>{
+        conn.prepare('INSERT OR IGNORE INTO home_visits(owner,visitor,day) VALUES(?,?,?)').run(data.source,user.id,koreaDay());
+        if(data.space==='dream'){
+          const friend=conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source);
+          markDaily(conn,user.id,friend?'friend-visit':'stranger');
+        }
+      });
+      return send(200,{ok:true});
+    }
+    if(path==='read-notes'){
+      const note=conn.prepare('SELECT id FROM guest_notes WHERE id=? AND room_owner=? AND space=?').get(data.lastNote,user.id,data.space);
+      if(!note)fail(400,'방명록 글을 확인하세요.');
+      conn.prepare(`INSERT INTO note_reads(owner,space,last_note) VALUES(?,?,?) ON CONFLICT(owner,space)
+        DO UPDATE SET last_note=max(last_note,excluded.last_note)`).run(user.id,data.space,note.id);
+      return send(200,{ok:true});
+    }
+    if(path==='status'){
+      if(typeof data.message!=='string'||data.message.length>60||/[\x00-\x1f]/.test(data.message))fail(400,'상태 메시지는 한 줄, 60자까지 입력하세요.');
+      conn.prepare('UPDATE members SET status_message=? WHERE id=?').run(data.message.trim(),user.id);
+      return send(200,{message:data.message.trim()});
+    }
+    if(path==='music'){
+      if(!['retro','cafe','rain','walk'].includes(data.bgm))fail(400,'목록에서 곡을 골라 주세요.');
+      conn.prepare('UPDATE members SET bgm=? WHERE id=?').run(data.bgm,user.id);
+      return send(200,{bgm:data.bgm});
+    }
     if(path==='note'){
       roomPreview(data.source,data.space,user.id);
       const message=typeof data.message==='string'?data.message.trim():'';
       if(!message||message.length>200)fail(400,'방명록은 1~200자로 입력하세요.');
-      conn.prepare('INSERT INTO guest_notes(room_owner,space,writer,message,created) VALUES(?,?,?,?,?)')
+      atomic(conn,()=>{
+        conn.prepare('INSERT INTO guest_notes(room_owner,space,writer,message,created) VALUES(?,?,?,?,?)')
         .run(data.source,data.space,user.id,message,Date.now());
+        if(conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))markDaily(conn,user.id,'note');
+      });
       return send(201,{notes:notes(conn,data.source,data.space)});
     }
     if(path==='import'){
@@ -184,16 +284,17 @@ export async function serveMembers(request,response,url){
       if(!recipe)fail(404,'공유 루틴을 찾을 수 없어요.');
       conn.exec('BEGIN IMMEDIATE');
       try{
-        conn.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
+        const inserted=conn.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
           .run(user.id,data.source,recipe.share,JSON.stringify(recipe));
         const copy=conn.prepare('SELECT id,recipe FROM imports WHERE owner=? AND source=? AND share=?').get(user.id,data.source,recipe.share);
+        if(inserted.changes&&conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))markDaily(conn,user.id,'import');
         rewardImport(conn,user.id,copy.id,JSON.parse(copy.recipe));
         conn.exec('COMMIT');return send(200,{id:copy.id});
       }catch(error){conn.exec('ROLLBACK');throw error}
     }
     if(path==='claim'){
       conn.exec('BEGIN IMMEDIATE');
-      try{claim(conn,user.id);const result=wallet(conn,user.id);conn.exec('COMMIT');return send(200,result)}
+      try{const firstPlacement=claim(conn,user.id);const result={...wallet(conn,user.id),firstPlacement};conn.exec('COMMIT');return send(200,result)}
       catch(error){conn.exec('ROLLBACK');throw error}
     }
     if(path==='logout'){
@@ -203,7 +304,7 @@ export async function serveMembers(request,response,url){
     }
     if(path==='profile'){
       if(typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
-      conn.prepare('UPDATE members SET nickname=?,my_public=? WHERE id=?').run(nickname(data.nickname),Number(data.myPublic),user.id);
+      conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar) WHERE id=?').run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),user.id);
       return send(200,{ok:true});
     }
     if(path==='save'){
@@ -218,5 +319,5 @@ export async function serveMembers(request,response,url){
       return send(200,{ok:true});
     }
     fail(404,'경로를 찾을 수 없어요.');
-  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.'})}
+  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined})}
 }

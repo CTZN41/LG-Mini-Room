@@ -19,3 +19,44 @@ dialog{width:min(90vw,340px);border:3px solid #422f41;background:#fff6ef;padding
 @media(max-width:355px),(max-height:650px){.tray{padding:10px 12px;min-height:170px}.room{padding-top:8px}.room h1{font-size:21px}p{margin-bottom:8px}}
 
 .poster input{font:inherit;display:block;width:100%;padding:8px;margin:6px 0}.poster label{font-size:13px}.poster main{margin:10px}#local{overflow-wrap:anywhere}
+
+.campaign{background:#24232b;color:#1a1c2c}
+.campaign main{width:min(100%,390px);margin:auto;min-height:min(100dvh,844px);padding:clamp(20px,6dvh,48px) 16px 20px;background:#afd8f8 url(/onboarding/sky.svg) center/cover;display:flex}
+.campaign article{width:100%;padding:16px;border:2px solid #1a1c2c;border-radius:20px;background:white;box-shadow:0 4px #1a1c2c}
+.campaign small{color:#ac3a69;font-weight:700}.campaign h1{font-size:28px;line-height:1.35;margin:12px 0}
+.campaign .sample{height:clamp(155px,32dvh,245px);border:1.5px solid;border-radius:12px;background:#f1eaff;display:grid;place-items:center}
+.campaign img{width:95%;height:100%;object-fit:contain}.campaign a{display:grid;place-items:center;text-decoration:none;margin-top:10px;background:white;border:2px solid;border-radius:12px;min-height:46px;box-shadow:0 3px #262436}
+.campaign a.primary,.phone .primary{background:#ff85b4}.phone{background:#d5ecfc;color:#1a1c2c}
+.phone header{background:#ecf7ff;color:inherit;border-bottom:1.5px solid #a2bfd3}.phone header button{color:inherit}
+.phone .room{background:#f1eaff;color:inherit;border:1.5px solid #292539;border-radius:15px;margin:10px 12px 0}
+.phone .tray{margin:10px 12px 12px;padding:14px;background:white;border:1.5px solid #292539;border-radius:15px}
+.phone :is(button,.thinq){border-radius:10px}
+
+@font-face{font-family:Jua;src:url('/fonts/jua.woff') format('woff');font-display:swap}
+@font-face{font-family:Silkscreen;src:url('/fonts/silkscreen.woff') format('woff');font-display:swap}
+body:has(.phone){width:min(100%,390px);margin:auto;min-height:100svh;padding:clamp(10px,4svh,32px) 14px 14px;background:#9ad4fa url('/onboarding/sky.svg') center/cover}
+.phone{width:100%;min-height:calc(100svh - clamp(10px,4svh,32px) - 14px);padding:12px 14px 14px;gap:10px;background:white;border:1.5px solid #222132;border-radius:22px;box-shadow:0 4px #222132;color:#222132;font:15px/1.35 Jua,system-ui,sans-serif}
+.phone header{min-height:36px;justify-content:flex-start;gap:6px;padding:0;background:transparent;border:0}
+.phone header h1{font-size:19px}.phone #finish{height:36px;min-height:36px;min-width:34px;border:0;background:none;font:27px/1 system-ui}
+.phone #step{margin-left:auto;font:12px Silkscreen,monospace;color:#ab316a}
+.phone .room{position:relative;min-height:145px;margin:0;border:1.5px solid #282336;border-radius:14px;background:#f1eafa;padding:24px 2px 5px}
+#roomHint{position:absolute;top:8px;left:8px;padding:3px 8px;background:white;border-radius:12px;font-size:12px;pointer-events:none}
+.phone #scene{height:clamp(135px,32svh,315px);max-height:none}
+.phone .tray{flex:none;min-height:0;margin:0;padding:0;border:0;background:none}
+.phone .tray h2{font-size:16px}.phone .tray p,.phone footer p{margin:2px 0 6px;color:#5e5861;font:12px/1.4 system-ui,sans-serif}
+.phone h1,.phone h2,.phone #createRoom{font-weight:400}
+.phone #shelf{display:block}
+#applianceSet,#cinemaSet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#cinemaSet{grid-template-columns:1fr 1fr}
+.phone #shelf button{display:flex;min-width:0;flex-direction:column;justify-content:center;gap:0;padding:3px 0;background:#fff1f8;border:1.5px solid #292434;border-radius:13px;box-shadow:none;text-align:center;font:14px Jua,sans-serif;touch-action:none;user-select:none}
+.phone #shelf button[data-placed=true]{background:#f9d5e5;border-color:#a63d70}
+.phone #shelf canvas{width:38px;height:30px;pointer-events:none}
+.phone #shelf small{font:10px/1.4 system-ui,sans-serif}
+#cinema summary{font-size:12px;cursor:pointer;padding:7px 2px}
+.phone #controls:empty{display:none}
+.phone #controls>*{flex:1 1 auto;min-height:40px;font:14px Jua,sans-serif}
+.phone footer p{margin:0 0 6px}
+.phone #createRoom{display:flex;min-height:46px;padding:8px;background:#ff83b4;border:1.5px solid #292434;border-radius:12px;box-shadow:0 3px #292434;text-align:center}
+.phone #createRoom[hidden]{display:none}
+.drag-product{position:fixed;z-index:2;width:54px;height:43px;transform:translate(-50%,-105%);pointer-events:none;image-rendering:pixelated;filter:drop-shadow(0 2px 2px #39283f80)}
+@media(max-height:650px){.phone{padding:7px 10px 10px;gap:6px}.phone #scene{height:26svh}.phone .room{min-height:125px}.phone #createRoom{min-height:42px}}

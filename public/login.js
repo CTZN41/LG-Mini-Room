@@ -2,7 +2,7 @@
 const params = new URLSearchParams(location.search);
 const next = params.get('next');
 const room = '/miniroom/home?space=dream';
-const destination = next && /^\/(?:editor|miniroom\/home)\?[^#\r\n]*$/.test(next) ? next : params.get('from') === 'miniroom' ? room : '/';
+const destination = next && /^\/(?:editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next) ? next : params.get('from') === 'miniroom' ? room : '/';
 if (next && destination === next) document.querySelector('.replay').href += '&' + new URLSearchParams({next});
 const forms = [...document.querySelectorAll('form')];
 const statusText = document.querySelector('#status');
@@ -21,6 +21,7 @@ for(const form of forms) form.onsubmit=async event=>{
   try{
     const data=Object.fromEntries(new FormData(form));
     const joining=form.id==='join';
+    if(joining)data.myPublic=form.elements.myPublic.checked;
     const response=await fetch('/api/members/'+(joining?'join':'login'),{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify(data)});
     const result=await response.json();
     if(!response.ok)throw Error(result.error||'다시 시도해 주세요.');

@@ -55,11 +55,14 @@
     link.innerHTML = icon(id)+'<span>'+label+'</span>';
     nav.append(link);
   }
-  if(!inRoom&&active==='devices'){
+  const deviceEntry=!inRoom&&active==='devices';
+  if(deviceEntry||document.body.classList.contains('home-screen')){
     nav.querySelectorAll('svg').forEach((slot,i)=>{
       const img=document.createElement('img');img.alt='';img.width=22;img.height=22;
       img.src='/onboarding/nav-'+['home','grid','room','care','menu'][i]+'.svg';slot.replaceWith(img);
     });
+  }
+  if(deviceEntry){
     const entry=nav.querySelectorAll('a')[2];
     const tip=document.createElement('span');tip.className='entry-tip';tip.setAttribute('aria-hidden','true');
     tip.textContent='NEW  탭해서 미니룸 시작하기';entry.append(tip);

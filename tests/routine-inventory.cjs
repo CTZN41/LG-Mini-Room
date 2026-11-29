@@ -7,6 +7,20 @@ const products=[
   ['로봇청소기','R560BL1','청소 시간']
 ];
 
+// Submit the same result as the camera and use the regular collection and placement controls.
+async function collect(page,category,modelCode){
+  const key=await page.evaluate(([family,model])=>ProductCatalog.matchModel(family,model),[category,modelCode]);
+  assert.ok(key,category+' '+modelCode+' is in the live catalog');
+  const query=new URLSearchParams({space:'dream',camera:'collect',lgcam:'registered',
+    lgcam_item:JSON.stringify({id:key,modelCode,category,displayName:modelCode})});
+  await page.goto(base+'/editor?'+query);
+  await page.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();
+  await page.locator('#storedBook').tap();
+  const bag=page.locator('#routineBag');
+  await bag.locator('[data-item="'+key+'"] .bag-unit').tap();
+  await page.locator('#bagPlaceConfirm').tap();
+  return key;
+}
 async function check(browser,viewport){
   const p=await browser.newPage({viewport,isMobile:viewport.width<700,hasTouch:true});
   p.setDefaultTimeout(5500);
@@ -15,59 +29,64 @@ async function check(browser,viewport){
   const btn=n=>p.getByRole('button',{name:n,exact:true});
   const tap=n=>btn(n).tap();
   const bag=p.locator('#routineBag');
-  const row=name=>bag.locator('article').filter({has:p.getByText(name,{exact:true})});
+  const row=name=>bag.locator('article').filter({has:p.getByRole('button',{name:name+' 상세',exact:true})});
   const press=async(name,action)=>{
     await row(name).getByRole('button',{name:name+' 상세'}).tap();
-    await row(name).getByRole('button',{name:action,exact:true}).tap();
+    await bag.locator('.book-sheet[open]').getByRole('button',{name:action,exact:true}).tap();
   };
   const open=async()=>{await tap('인벤토리');await row('영화 보기').waitFor()};
   const close=()=>tap('인벤토리 닫기');
+  async function checkMissingAirConditioner(){
+    const card=row('쾌적한 방');
+    assert.match(await card.innerText(),/미발견.*에어컨 필수/);
+    await card.getByRole('button',{name:'쾌적한 방 상세'}).tap();
+    const sheet=bag.locator('.book-sheet[open]');
+    await sheet.waitFor();
+    assert.equal(await sheet.getByRole('button',{name:/미리보기/}).count(),0);
+    await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
+  }
   const state=()=>p.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state']||'{}'));
   const discoveries=()=>p.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lg-miniroom.discovered.')).sort());
   await p.goto(base+'/editor?space=dream');
-  await open();assert.equal(await bag.locator('article').count(),4);assert.match(await row('영화 보기').innerText(),/미발견/);
+  await open();assert.equal(await row('영화 보기').locator('strong').first().innerText(),'???');assert.equal(await bag.locator('article').count(),4);assert.match(await row('영화 보기').innerText(),/미발견/);
   const items=bag.locator('#bagItems');
   const beforeBrowse=await p.evaluate(()=>localStorage.dotroom);
-  await tap('가전');assert.match(await items.innerText(),/가전 수집에서 제품을/);
-  await tap('가구');assert.match(await items.innerText(),/소파[\s\S]*기본 가구 · 이 방에 1개 배치/);
+  await bag.getByRole('button',{name:'가전',exact:true}).tap();assert.match(await items.innerText(),/가전 촬영/);
+  assert.ok(await bag.locator('[data-bag=furniture]').isHidden());
   await tap('루틴');assert.ok(await items.isHidden());
   assert.equal(await p.evaluate(()=>localStorage.dotroom),beforeBrowse);await close();
   for(const [category,code,routine] of products){
-    const key=await p.evaluate(([family,model])=>ProductCatalog.matchModel(family,model),[category,code]);
-    assert.ok(key,category+' '+code+' is in the live catalog');
-    await tap('가전 수집');const product=p.locator('[data-product="'+key+'"]');
-    assert.match(await product.innerText(),new RegExp(routine));
-    await product.getByRole('button').tap();assert.match(await p.locator('#collectedUse').innerText(),new RegExp(routine));
-    await tap('방에 놓기');
-    const card=p.locator('#products [data-key="'+key+'"]');
-    assert.match(await card.innerText(),/이 방에 1개 배치/);
-    await card.tap();assert.match(await card.innerText(),/이 방에 2개 배치/);
-    await p.locator('#undo').tap();assert.match(await card.innerText(),/이 방에 1개 배치/);
+    const key=await collect(p,category,code);
+    const count=()=>p.evaluate(k=>{
+      const layout=JSON.parse(localStorage.dotroom);
+      return layout.layouts[layout.room].filter(item=>item.k===k).length;
+    },key);
+    assert.equal(await count(),1);
+    await tap('인벤토리');await bag.getByRole('button',{name:'가전',exact:true}).tap();await items.locator('[data-family="'+category+'"]').tap();
+    await items.locator('.bag-info').tap();await tap('하나 더 놓기');await tap('여기에 놓기');
+    assert.equal(await count(),2);
+    await p.locator('#undo').tap();assert.equal(await count(),1);
     await tap('배치 완료');await open();assert.match(await row(routine).innerText(),/체험 가능/);
-    await tap('가전');await items.locator('[data-family="'+category+'"]').tap();
-    assert.match(await items.innerText(),/드림룸 수집품 · 이 방에 1개 배치/);
+    await bag.getByRole('button',{name:'가전',exact:true}).tap();await items.locator('[data-family="'+category+'"]').tap();
+    assert.match(await items.innerText(),/이 방에 1개 배치/);
     await tap('루틴');
     await press(routine,'미리보기');await btn('재생 종료').waitFor();await tap('재생 종료');await btn('재생 종료').waitFor({state:'hidden'});await close();
   }
   assert.equal((await discoveries()).length,3);
-  await tap('가전 수집');
-  await p.locator('#libraryItems [data-product="catalog:purifier:AS235DWSA"] button').tap();
-  await tap('방에 놓기');await tap('배치 완료');
+  await collect(p,'공기청정기','AS235DWSA');await tap('배치 완료');
   await p.reload();await open();
-  assert.match(await row('쾌적한 방').innerText(),/미발견.*에어컨 필수/);
-  assert.equal(await row('쾌적한 방').getByRole('button',{name:'미리보기',exact:true}).count(),0);
-  await tap('가전');
+  await checkMissingAirConditioner();
+  await bag.getByRole('button',{name:'가전',exact:true}).tap();
   assert.equal(await items.locator('li').count(),4);
   for(const family of [...products.map(p=>p[0]),'공기청정기']){
     await items.locator('[data-family="'+family+'"]').tap();
-    assert.match(await items.innerText(),/드림룸 수집품 · 이 방에 1개 배치/);
+    assert.match(await items.innerText(),/이 방에 1개 배치/);
     await bag.locator('#bagGroupBack').tap();
   }
   await close();
   await p.locator('#myLink').tap();await btn('체험용 기기 사용').waitFor();await p.reload();await open();
   // Neither an air-conditioner model nor a required cooling action is supplied by a purifier.
-  assert.match(await row('쾌적한 방').innerText(),/미발견.*에어컨 필수/);
-  assert.equal(await row('쾌적한 방').getByRole('button',{name:'미리보기',exact:true}).count(),0);
+  await checkMissingAirConditioner();
   for(const [,,name] of products){
     assert.match(await row(name).innerText(),/발견함/);
     await press(name,'다시 미리보기');await btn('인벤토리로 돌아가기').waitFor();
@@ -91,6 +110,12 @@ async function check(browser,viewport){
   assert.match(await tv.innerText(),/거실 TV[\s\S]*배치됨/);assert.ok(await tv.isEnabled());
   const purifier=p.locator('#products [data-key="catalog:purifier:AS206NGHA"]');assert.match(await purifier.innerText(),/놓을 수 있음/);
   await purifier.tap();assert.match(await purifier.innerText(),/배치됨/);
+  await p.reload();
+  const saved=(await state()).savedRoutines;
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].bindings['tv-on'],'my-tv-1');
+  assert.equal(saved[0].exclusions['curtain-close'],'no_device');
+  await tap('영화 보기');assert.match(await p.locator('#lifeDetail').innerText(),/거실 TV/);await tap('재생 종료');
   assert.deepEqual(errors,[]);await p.context().close();
   console.log('PASS',viewport.width+'x'+viewport.height,'three DB-backed discoveries, unavailable cooling template, no-device replay, placement counts, legacy save and reconnection');
 }
@@ -105,10 +130,9 @@ async function checkSharedDiscovery(browser){
   }
   await page.keyboard.press('Enter');await btn('미리보기').tap();await btn('재생 종료').waitFor();
   assert.deepEqual(await keys(),['lg-miniroom.discovered.movie-night']);
-  await page.goto(base+'/editor?space=dream');await btn('가전 수집').tap();
-  await page.locator('#libraryItems [data-product="catalog:tv:55LX1QKNA"] button').tap();
-  await btn('방에 놓기').tap();await btn('배치 완료').tap();await btn('인벤토리').tap();
-  await btn('다시 미리보기').tap();await btn('재생 종료').waitFor();await page.goBack();
+  await page.goto(base+'/editor?space=dream');await page.locator('#routineBagButton').waitFor();
+  await collect(page,'TV','55LX1QKNA');await btn('배치 완료').tap();await btn('인벤토리').tap();
+  await btn('영화 보기 상세').tap();await btn('다시 미리보기').tap();await btn('재생 종료').waitFor();await page.goBack();
   await btn('인벤토리 닫기').waitFor();
   assert.deepEqual(await keys(),['lg-miniroom.discovered.movie-night']);
   assert.equal(await page.evaluate(()=>localStorage.getItem('lg-miniroom.discovered.movie-night')),'example_room');
@@ -116,11 +140,12 @@ async function checkSharedDiscovery(browser){
   await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:[
     {id:'unit-one',name:'거실 TV',category:'TV',modelCode:'55LX1QKNA'},
     {id:'unit-two',name:'침실 TV',category:'TV',modelCode:'55LX1QKNA'}]}}));
-  await page.goto(base+'/editor?space=my');await btn('배치 편집').tap();await btn('침실 TV').tap();
+  await page.goto(base+'/editor?space=my');await btn('배치 편집').tap();
+  await page.locator('#rooms [data-room=B]').tap();await btn('침실 TV').tap();
   await btn('다른 제품 놓기').tap();
   assert.match(await btn('거실 TV').innerText(),/놓을 수 있음/);assert.match(await btn('침실 TV').innerText(),/배치됨/);
   assert.equal(await btn('거실 TV').getAttribute('aria-pressed'),'false');
-  await page.reload();await btn('인벤토리').tap();await btn('다시 미리보기').waitFor();
+  await page.reload();await btn('인벤토리').tap();await btn('영화 보기 상세').waitFor();
   assert.equal(await page.locator('#bagRows article').count(),4);
   await btn('가전').tap();
   await page.locator('#bagItems [data-family="TV"]').tap();

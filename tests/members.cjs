@@ -12,9 +12,9 @@ withServer(async base=>{
     const gate=new Promise(resolve=>{releaseCatalog=resolve});
     await p.route('**/api/catalog/models*',async route=>{await gate;await route.continue()});
     await p.goto(base+'/editor?space=dream');
-    const studio=p.locator('[data-room=A]');
+    const studio=p.locator('#rooms [data-room=A]');
     assert.equal(await studio.count(),0);
-    releaseCatalog();await studio.click();
+    releaseCatalog();await p.locator('#rooms [data-room=B]').click();await studio.click();
     const original=await p.evaluate(()=>JSON.parse(localStorage.dotroom));
     assert.equal(original.room,'A');
     await p.goto(base+'/members');
@@ -23,7 +23,7 @@ withServer(async base=>{
     await p.locator('#join').getByLabel('아이디',{exact:true}).fill('first-user');
     await p.locator('#join').getByLabel('비밀번호',{exact:true}).fill('012345');
     await p.getByLabel('닉네임',{exact:true}).fill('미니룸 팀');
-    assert.equal(await p.locator('#join input[type=checkbox]').count(),0);await p.getByRole('button',{name:'가입하고 시작하기'}).click();
+    assert.equal(await p.locator('#join input[name=myPublic]').isChecked(),false);await p.getByRole('button',{name:'가입하고 시작하기'}).click();
     const id='00000001';
     await p.getByRole('status').filter({hasText:id}).waitFor();
     await p.getByRole('navigation',{name:'ThinQ 하단 메뉴'}).getByRole('link',{name:'마이룸'}).click();

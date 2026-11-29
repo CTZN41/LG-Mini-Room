@@ -8,7 +8,11 @@ export function conditionEditor({model,render,notice,run}){
   let recordId,requestVersion=0;
   const saved=()=>model.state.savedRoutines.find(r=>r.templateId===recordId);
   for(const place of places)area.add(new Option(place.label,place.id));
+  const signedDemo=()=>!!el('account-data')&&model.homeSource==='demo';
   function fields(){
+    const eligible=signedDemo()&&el('useTime').checked&&!el('useTemperature').checked&&!el('useRain').checked;
+    el('scheduleChoice').hidden=!eligible;
+    if(!eligible)el('scheduleEnabled').checked=false;
     el('conditionSchedule').hidden=!el('useTime').checked;
     el('temperatureValue').hidden=!el('useTemperature').checked;
     el('weatherLocation').hidden=!el('useTemperature').checked&&!el('useRain').checked;
@@ -27,19 +31,22 @@ export function conditionEditor({model,render,notice,run}){
     if(needsWeather(rule)&&!places.some(p=>p.id===area.value))throw Error('우리 집의 날씨 지역을 선택해 주세요.');
     return rule;
   }
-  function store(rule){
+  async function store(rule){
     model.update(home=>{
       const record=home.savedRoutines.find(r=>r.templateId===recordId);
       if(!record)throw Error('저장된 루틴을 찾을 수 없어요.');
+      if(rule&&el('scheduleEnabled').checked&&!el('scheduleChoice').hidden)record.demoSchedule=true;
+      else delete record.demoSchedule;
       if(rule){
         record.condition=rule;
         if(needsWeather(rule))home.weatherPlace=area.value;
       }else delete record.condition;
     });
+    await globalThis.miniroomStorage?.whenSynced?.();
     dialog.close();render();notice(rule?'실행 조건을 저장했어요.':'조건을 해제했어요.');
   }
-  form.onsubmit=event=>{event.preventDefault();try{store(draft())}catch(e){status.textContent=e.message}};
-  el('conditionClear').onclick=()=>{try{store(null)}catch(e){status.textContent=e.message}};
+  form.onsubmit=async event=>{event.preventDefault();try{await store(draft())}catch(e){status.textContent=e.message}};
+  el('conditionClear').onclick=async()=>{try{await store(null)}catch(e){status.textContent=e.message}};
   async function check(execute){
     const version=++requestVersion;el('conditionSource').hidden=true;
     el('conditionRun').hidden=true;
@@ -81,6 +88,33 @@ export function conditionEditor({model,render,notice,run}){
   }
   el('conditionCheck').onclick=()=>check(false);
   el('conditionRun').onclick=()=>check(true);
+  let historyRequest=0;
+  async function showHistory(id){
+    const box=el('scheduleHistory'),request=++historyRequest;
+    box.hidden=true;
+    if(!signedDemo())return;
+    try{
+      const res=await fetch('/api/members/schedule-result?routine='+encodeURIComponent(id),{cache:'no-store'});
+      if(!res.ok)throw Error();
+      const {run}=await res.json();
+      if(request!==historyRequest||!run)return;
+      const count=status=>run.steps.filter(step=>step.status===status).length;
+      const summary=document.createElement('p'),list=document.createElement('ul');
+      summary.textContent='최근 예약 체험 · '+run.slot+' (한국) · 동작 확인 '+count('confirmed')+' · 실패 '+count('failed')+' · 제외 '+count('excluded')+(count('skipped')?' · 보류 '+count('skipped'):'');
+      const units=model.registeredAppliances(),record=saved();
+      for(const step of run.steps){
+        const li=document.createElement('li'),unit=units.find(d=>d.id===step.deviceId);
+        const action=record?.actions?.find(a=>a.actionId===step.actionId);
+        const label=action?.label||step.label||step.operation;
+        const outcome={confirmed:'동작 확인',failed:'실패',skipped:'필수 기기 재연결까지 보류',excluded:'제외'}[step.status];
+        li.textContent=[unit?.name,label,outcome,step.reason].filter(Boolean).join(' · ');
+        list.append(li);
+      }
+      box.replaceChildren(summary,list);box.hidden=false;
+    }catch{
+      if(request===historyRequest){box.textContent='최근 예약 결과를 불러오지 못했어요.';box.hidden=false}
+    }
+  }
   return function open(record,name){
     recordId=record.templateId;resetCheck();
     const r=record.condition||{};
@@ -89,6 +123,7 @@ export function conditionEditor({model,render,notice,run}){
     el('useTemperature').checked=r.minTemp!=null;el('conditionTemp').value=r.minTemp??28;
     el('useRain').checked=r.rain===true;area.value=model.state.weatherPlace||'';
     el('conditionCheck').hidden=!record.condition;el('conditionClear').hidden=!record.condition;
-    fields();dialog.showModal();
+    el('scheduleEnabled').checked=record.demoSchedule===true;
+    fields();dialog.showModal();void showHistory(recordId);
   };
 }

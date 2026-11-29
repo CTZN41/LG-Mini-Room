@@ -5,9 +5,8 @@ async function enterMyRoom(page,base,username){
   const joined=await page.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
     data:{name:'테스트',nickname:'가구 검증',username,password:'123456'}});
   assert.equal(joined.status(),201);
-  await page.goto(base+'/');
-  await page.getByRole('navigation',{name:'ThinQ 하단 메뉴'}).getByRole('link',{name:'마이룸',exact:true}).tap();
-  await page.locator('#myLink').tap();
+  await page.goto(base+'/miniroom/home?space=my');
+  await page.locator('#enter').tap();
 }
 
 const tapItem=require('./support/tap-room-item.cjs');
@@ -19,7 +18,7 @@ async function check(browser,width,height,base){
   page.on('pageerror',e=>errors.push(e.message));
   const button=name=>page.getByRole('button',{name,exact:true});
   const tap=name=>button(name).tap();
-  const savedItems=()=>page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.dot.my']).layouts.B);
+  const savedItems=()=>page.evaluate(()=>{const d=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));return d.layouts[d.room]});
   try{
     await page.goto(base+'/editor?space=my');
     await tap('체험용 기기 사용');
@@ -62,14 +61,14 @@ async function check(browser,width,height,base){
     await button('가구 연결 재시도').waitFor();
     await tap('가구 연결 재시도');await button('취침 모드').waitFor();
     assert.deepEqual(await records(),committed);
-    await tap('루틴 연결 설정');await page.getByLabel('영화 보기',{exact:true}).check();
+    await tap('루틴 연결 설정');await page.getByRole('checkbox',{name:'영화 보기',exact:true}).check();
     await tap('연결 저장');await page.reload();await button('＋ 추가').waitFor();
     await tapItem(page,bed.id);await button('영화 보기').waitFor();await tap('취침 모드');
     assert.match(await page.locator('#lifeDetail').innerText(),/조명 끄기.*실제 가전은 작동하지 않아요/);
-    await page.goBack();await tap('루틴 연결 설정');await page.getByLabel('영화 보기',{exact:true}).uncheck();
+    await page.goBack();await tap('루틴 연결 설정');await page.getByRole('checkbox',{name:'영화 보기',exact:true}).uncheck();
     await tap('연결 저장');assert.equal(await button('영화 보기').count(),0);
     await tapItem(page,sofa.id);await button('영화 보기').waitFor();assert.equal(await button('취침 모드').count(),0);
-    await tap('배치 편집');await tapItem(page,bed.id);assert.equal(await button('복제').count(),0);
+    await tap('닫기');await tap('배치 편집');await tapItem(page,bed.id);assert.equal(await button('복제').count(),0);
     await tap('다른 제품 놓기');await page.locator('[data-cat="가구"]').tap();await page.locator('[data-key=bed]').tap();
     const copy=(await savedItems()).find(o=>o.k==='bed'&&o.id!==bed.id);
     assert.deepEqual(copy.routineIds||[],[]);
@@ -136,7 +135,8 @@ async function lightThenBed(browser,width,height,base){
     await nav.getByRole('link',{name:'홈',exact:true}).tap();
     await page.waitForURL(url=>url.pathname!=='/editor');
     await nav.getByRole('link',{name:'마이룸',exact:true}).tap();
-    await page.locator('#myLink').tap();
+    await page.getByRole('link',{name:'문 열고 들어가기'}).tap();
+    await tap('건너뛰기');await page.locator('[data-space="my"]').tap();await page.locator('#enter').tap();
     await button(name).waitFor();await page.reload();await button(name).waitFor();
     const card=await button(name).boundingBox(),bar=await nav.boundingBox(),room=await page.locator('#view').boundingBox();
     assert.ok(card.x>=0&&card.x+card.width<=width+1&&card.y<bar.y&&bar.y+bar.height<=height+1&&room.height>40);
@@ -145,7 +145,7 @@ async function lightThenBed(browser,width,height,base){
     const id=(await bed()).id;
     async function link(enabled){
       await tapItem(page,id,layoutKey);await tap('루틴 연결 설정');
-      await page.getByLabel(name,{exact:true}).setChecked(enabled);await tap('연결 저장');
+      await page.getByRole('checkbox',{name,exact:true}).setChecked(enabled);await tap('연결 저장');
     }
     await link(true);assert.deepEqual((await bed()).routineIds,[original[0].templateId]);
     await replay();await tap('닫기');await replay();await button(name).waitFor();

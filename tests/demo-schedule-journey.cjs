@@ -1,0 +1,63 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {DatabaseSync}=require('node:sqlite');
+const {setTimeout:delay}=require('node:timers/promises');
+const withServer=require('./member-server.cjs');
+
+withServer(async(base,file)=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  const db=new DatabaseSync(file,{readOnly:true});
+  try{
+    const ctx=await browser.newContext({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+    const joined=await ctx.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
+      data:{name:'예약',nickname:'예약',username:'schedule-test',password:'123456'}});
+    assert.equal(joined.status(),201);
+    const {id}=await joined.json();
+    const page=await ctx.newPage(),tap=name=>page.getByRole('button',{name,exact:true}).tap();
+    await page.goto(base+'/editor?space=my');
+    await tap('조명 한 대로 체험');await tap('＋ 추가');await tap('직접 만들기');
+    await page.getByLabel('루틴 이름').fill('예약 소등');
+    await page.getByRole('combobox',{name:'침실 조명',exact:true}).selectOption('light-off');
+    await tap('미리보기');await tap('내 루틴에 저장');await tap('조건 설정');
+    await page.getByLabel('요일과 시각').check();
+    await page.getByLabel('반복 요일').selectOption('daily');
+    const {seoulClock}=await import('../public/routine-conditions.mjs');
+    const target=seoulClock(Date.now()+70000);
+    await page.getByLabel('한국 시각').fill(target.time);
+    await page.getByLabel('앱을 닫아도 예약 시각에 체험 실행').check();await tap('조건 저장');
+    await page.locator('#conditionDialog').waitFor({state:'hidden'});
+    const state=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-miniroom.state'").get(id).value);
+    const record=state.savedRoutines[0];
+    assert.equal(record.demoSchedule,true);
+    await page.close();
+    const scheduled=db.prepare('SELECT slot FROM demo_scheduled_runs WHERE owner=? AND routine=?');
+    assert.equal(scheduled.get(id,record.templateId),undefined);
+    const until=Date.now()+90000;
+    while(!scheduled.get(id,record.templateId)&&Date.now()<until)await delay(500);
+    assert.equal(scheduled.get(id,record.templateId)?.slot,target.date+' '+target.time);
+    const readings=await (await ctx.request.get(base+'/api/members/device-status')).json();
+    assert.equal(readings.readings.find(d=>d.deviceId==='my-light-1').power,'off');
+    const again=await ctx.newPage();await again.goto(base+'/editor?space=my');
+    await again.getByRole('button',{name:'조건 설정',exact:true}).tap();
+    await again.locator('#scheduleHistory').getByText(/동작 확인 1 · 실패 0/).waitFor();
+    assert.match(await again.locator('#scheduleHistory li').innerText(),/침실 조명.*조명 끄기.*동작 확인/);
+    assert.ok(await again.locator('#scheduleEnabled').isChecked());
+    await again.getByRole('button',{name:'조건 해제',exact:true}).tap();
+    await again.locator('#conditionDialog').waitFor({state:'hidden'});
+    const restored=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-miniroom.state'").get(id).value);
+    assert.ok(!restored.savedRoutines[0].demoSchedule&&!restored.savedRoutines[0].condition);
+    await again.getByRole('button',{name:'동작 수정',exact:true}).tap();
+    await again.locator('#customNext').tap();
+    await again.locator('#reviewMode').selectOption('scheduled');
+    await again.locator('#reviewDays').selectOption('daily');
+    const later=seoulClock(Date.now()+3600000);
+    await again.locator('#reviewTime').fill(later.time);
+    await again.locator('#reviewSave').tap();
+    await again.locator('#routineReview').waitFor({state:'hidden'});
+    const changed=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-miniroom.state'").get(id).value);
+    assert.equal(changed.savedRoutines.length,1);
+    assert.equal(changed.savedRoutines[0].demoSchedule,true);
+    assert.deepEqual(changed.savedRoutines[0].condition,{days:'daily',time:later.time});
+    console.log('PASS real server clock, 360x780 Chrome, saved schedule with no open tab, power result, history and cancellation');
+  }finally{db.close();await browser.close()}
+}).catch(error=>{console.error(error);process.exitCode=1});

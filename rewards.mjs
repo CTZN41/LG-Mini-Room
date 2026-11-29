@@ -1,5 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import shop from './public/shop-catalog.js';
 import {operations} from './community.mjs';
 
 const families={tv:'TV',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
@@ -19,7 +20,12 @@ function identity(key){
   return products().prepare('SELECT 1 FROM products WHERE category=? AND model_name=? LIMIT 1').get(category,code)?category+'/'+code:null;
 }
 export function setupRewards(db){
-  db.exec(`CREATE TABLE IF NOT EXISTS rewards(
+  db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,PRIMARY KEY(owner,sku));
+    CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
+    CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
+    CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
+    CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS rewards(
     owner TEXT NOT NULL REFERENCES members(id),kind TEXT NOT NULL,event TEXT NOT NULL,points INTEGER NOT NULL,half_xp INTEGER NOT NULL,
     created INTEGER NOT NULL,PRIMARY KEY(owner,kind,event));
     CREATE TABLE IF NOT EXISTS coupons(owner TEXT NOT NULL REFERENCES members(id),family TEXT NOT NULL,import_id INTEGER NOT NULL REFERENCES imports(id),
@@ -76,15 +82,118 @@ export function claim(db,id){
   for(const model of progress.models){
     collected+=grant(db,id,'collection',model,1,collected===0?0:1);
   }
-  if(progress.placed)grant(db,id,'tutorial','first-placement',300,2);
+  const firstPlacement=progress.placed && !!grant(db,id,'tutorial','first-placement',300,2);
   for(const copy of db.prepare('SELECT id,recipe FROM imports WHERE owner=?').all(id))
     rewardImport(db,id,copy.id,JSON.parse(copy.recipe));
+  return firstPlacement;
 }
 export function levelFor(xp){return Math.min(99,1+Math.floor(xp/10))}
 export function wallet(db,id){
   const totals=db.prepare('SELECT coalesce(sum(points),0) points,coalesce(sum(half_xp),0) half FROM rewards WHERE owner=?').get(id);
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const xp=totals.half/2;
-  const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? ORDER BY created,family').all(id);
-  return {points:totals.points,xp,level:levelFor(xp),counts,coupons};
+  const coupons=db.prepare('SELECT c.family,c.import_id AS importId,c.created,t.model AS applied FROM coupons c LEFT JOIN coupon_trials t USING(owner,family) WHERE c.owner=? ORDER BY c.created,c.family').all(id);
+  const owned=coupons.length?ownedFamilies(states(db,id)):new Set();
+  const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
+  return {points:totals.points,xp,level:levelFor(xp),counts,coupons:coupons.map(c=>couponCard(c,owned)),history,
+    daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((db.prepare('SELECT weighted_ms FROM dream_usage WHERE owner=?').get(id)?.weighted_ms||0)/60000)};
+}
+
+const problem=(status,message,code)=>{throw Object.assign(new Error(message),{status,code})};
+export function atomic(db,fn){
+  db.exec('BEGIN IMMEDIATE');
+  try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}
+}
+const tasks=[['friend-visit','친구 드림룸 방문하기',30],['note','친구 방명록 남기기',20],
+  ['stranger','모르는 사람 드림룸 구경하기',30],['import','친구 루틴 가져오기',50]];
+const dayAt=now=>new Date(now+9*3600000).toISOString().slice(0,10);
+export function markDaily(db,id,task,now=Date.now()){
+  db.prepare('INSERT OR IGNORE INTO daily_activity VALUES(?,?,?)').run(id,dayAt(now),task);
+}
+function dailyStatus(db,id,now=Date.now()){
+  const day=dayAt(now);
+  const done=new Set(db.prepare('SELECT task FROM daily_activity WHERE owner=? AND day=?').all(id,day).map(r=>r.task));
+  const paid=new Set(db.prepare("SELECT event FROM rewards WHERE owner=? AND kind='daily' AND event LIKE ?").all(id,day+'/%').map(r=>r.event));
+  return {day,bonus:50,bonusPaid:paid.has(day+'/bonus'),tasks:tasks.map(([key,name,points])=>({key,name,points,done:done.has(key),paid:paid.has(day+'/'+key)}))};
+}
+export function claimDaily(db,id,now=Date.now()){
+  const daily=dailyStatus(db,id,now);
+  for(const task of daily.tasks)if(task.done)grant(db,id,'daily',daily.day+'/'+task.key,task.points,0);
+  if(daily.tasks.every(t=>t.done))grant(db,id,'daily',daily.day+'/bonus',daily.bonus,0);
+}
+export function ownedDecor(db,id){return db.prepare('SELECT sku FROM decor_owned WHERE owner=?').all(id).map(r=>r.sku)}
+function couponCard(c,families){
+  const owned=families.has(c.family);
+  const row=products().prepare('SELECT model_name AS model,product_name AS name FROM products WHERE category=? AND image_id IS NOT NULL ORDER BY model_name LIMIT 1').get(c.family);
+  return {...c,owned,product:row||null};
+}
+export function applyCoupon(db,id,{family,model}){
+  return atomic(db,()=>{
+    const coupon=wallet(db,id).coupons.find(c=>c.family===family);
+    if(!coupon||!coupon.product||coupon.product.model!==model)problem(400,'이 쿠폰에 해당하는 제품을 선택해 주세요.');
+    if(!coupon.applied){
+      if(coupon.owned)problem(409,'이미 등록한 제품군이에요.');
+      db.prepare('INSERT INTO coupon_trials VALUES(?,?,?)').run(id,family,model);
+    }
+    return wallet(db,id);
+  });
+}
+export function trade(db,id,{ticket,kind,item}){
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof item!=='string'||!['buy','sell'].includes(kind))problem(400,'거래 정보를 확인해 주세요.');
+  return atomic(db,()=>{
+    const receipt=db.prepare('SELECT kind,item,points FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    if(receipt){
+      if(receipt.item!==item||receipt.kind!==kind)problem(409,'이 요청은 다른 거래에 사용됐어요.');
+      return receipt;
+    }
+    let points;
+    if(kind==='buy'){
+      const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];
+      if(!bundle&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
+      const items=bundle?shop.set.items:[item],owned=ownedDecor(db,id);
+      if(items.some(k=>owned.includes(k)))problem(409,'이미 보유한 장식이 포함돼 있어요.');
+      points=-goods.price;
+      const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
+      if(balance+points<0)problem(409,'포인트가 부족해요.');
+      const add=db.prepare('INSERT INTO decor_owned VALUES(?,?)');
+      for(const sku of items)add.run(id,sku);
+    }else{
+      const model=identity(item);
+      if(!model)problem(400,'판매할 수 있는 수집 모델을 확인해 주세요.');
+      const load=key=>JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,key)?.value||'null');
+      const save=(key,value)=>db.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(JSON.stringify(value),id,key);
+      const state=load('lg-miniroom.state');
+      if(!state?.collection.includes(item))problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
+      const keys=new Set([item]);
+      if(model.startsWith('세탁기/')){const code=model.slice(4);keys.add('washer_'+code.toLowerCase());keys.add('catalog:washer:'+encodeURIComponent(code))}
+      state.collection=state.collection.filter(k=>!keys.has(k));state.revision=(state.revision||0)+1;
+      for(const [slot,k] of Object.entries(state.dreamLayout||{}))if(keys.has(k))delete state.dreamLayout[slot];
+      for(const k of keys)for(const field of ['collectionSources','photoSelections','collectedAt'])if(state[field])delete state[field][k];
+      save('lg-miniroom.state',state);
+      const layout=load('dotroom');
+      if(layout){
+        for(const [r,items] of Object.entries(layout.layouts))layout.layouts[r]=items.filter(o=>!keys.has(o.k));
+        save('dotroom',layout);
+      }
+      points=shop.salePrice(item);
+    }
+    grant(db,id,kind,ticket,points,0);
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,kind,item,points);
+    return {kind,item,points};
+  });
+}
+// Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
+export function dreamUsage(db,id,{session,weight},now=Date.now()){
+  if(typeof session!=='string'||!/^[-a-z0-9]{16,80}$/i.test(session)||!Number.isInteger(weight)||weight<0||weight>8)problem(400,'드림룸 실행 정보를 확인해 주세요.');
+  return atomic(db,()=>{
+    const last=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
+    const elapsed=now-(last?.last_ms??now);
+    if(last?.weight&&last.session!==session&&elapsed<45000)return {active:false};
+    const delta=last?.session===session&&elapsed>=0&&elapsed<=45000?last.weight*elapsed:0;
+    const total=(last?.weighted_ms||0)+delta;
+    const hours=Math.floor(total/3600000),previous=Math.floor((last?.weighted_ms||0)/3600000);
+    if(hours>previous)grant(db,id,'dream-time',String(hours),0,hours-previous);
+    db.prepare('INSERT INTO dream_usage VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET session=excluded.session,last_ms=excluded.last_ms,weight=excluded.weight,weighted_ms=excluded.weighted_ms').run(id,session,now,weight,total);
+    return {active:weight>0};
+  });
 }

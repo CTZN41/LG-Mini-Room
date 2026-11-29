@@ -19,7 +19,9 @@ async function main(){
       while(queue.length){
         const file=queue.shift(),origin=file==='visitor-experience.cjs'?visitor:base;
         try{
-          await run(process.execPath,[path.join('tests',file),origin],{cwd:root,windowsHide:true,timeout:360000,maxBuffer:4*1024*1024});
+          // The friends suite starts its own server and takes a viewport as its first argument.
+          const args=file==='member-friends.cjs'?[]:[origin];
+          await run(process.execPath,[path.join('tests',file),...args],{cwd:root,windowsHide:true,timeout:360000,maxBuffer:4*1024*1024});
           console.log('PASS',file);
         }catch(e){
           failed.push(file);

@@ -1,112 +1,346 @@
 'use strict';
 const $=id=>document.getElementById(id);
-let current;
+const params=new URLSearchParams(location.search);
+let current,visiting,wallet,mode='nickname',version=0;
+const roomURL=(id,space,layout)=>'/members?'+new URLSearchParams({visit:id,space,...(layout?{layout}:{})});
+function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+function link(label,href){const node=element('a',label);node.href=href;return node}
+function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
+function report(error){$('status').textContent=error.message}
 async function api(path,data){
   if(data&&['claim','import'].includes(path))await globalThis.miniroomStorage?.whenSynced?.();
-  const options=data?{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({...data,owner:current?.id})}:{};
+  const options=data?{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({...data,owner:current.id})}:{cache:'no-store'};
   const response=await fetch('/api/members/'+path,options);
   const body=await response.json();
   if(!response.ok)throw Error(body.error||'요청을 마칠 수 없어요.');
   return body;
 }
-function report(error){$('status').textContent=error.message}
 function form(id,handler){
   $(id).onsubmit=async event=>{
-    event.preventDefault();const button=event.submitter;button.disabled=true;
-    try{await handler(new FormData(event.currentTarget))}catch(error){report(error)}finally{button.disabled=false}
+    event.preventDefault();const submit=event.submitter;submit.disabled=true;
+    try{await handler(new FormData(event.currentTarget))}catch(error){report(error)}finally{submit.disabled=false}
   };
 }
+const labels={collection:'제품 수집',tutorial:'첫 수집·배치',friend:'친구 루틴 가져오기',daily:'일일 퀘스트',buy:'꾸미기 구매',sell:'가전 판매','dream-time':'드림룸 시간 보상'};
+let dailyRefresh;
 function showWallet(data){
+  wallet=data;
+  $('level').textContent='LV.'+data.level;$('coins').textContent=data.points;
+  const max=data.level>=99,xp=max?10:data.xp%10;
+  $('xp').value=$('levelProgress').value=xp;$('xpText').textContent=max?'MAX':xp+'/10';
+  $('levelBig').textContent='LV.'+data.level;$('nextLevel').textContent=max?'최고 레벨이에요.':'다음 레벨까지 '+(10-xp)+' EXP';
   $('balance').textContent='레벨 '+data.level+' · 경험치 '+data.xp+' · '+data.points+' 포인트';
-  const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'드림룸에 수집한 제품을 직접 배치하면 300 포인트';
+  const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'첫 수집·배치 보상 300 포인트';
   $('quests').textContent=tutorial+' · 수집 보상 '+(data.counts.collection||0)+'종 · 친구 루틴 '+(data.counts.friend||0)+'개';
-  $('coupons').replaceChildren();
-  for(const coupon of data.coupons){
-    const li=document.createElement('li');
-    li.textContent=coupon.family+' · '+new Date(coupon.created).toLocaleDateString('ko-KR')+' 발급';$('coupons').append(li);
-  }
+  $('ledger').replaceChildren(...(data.history||[]).map(e=>element('li',(labels[e.kind]||'보상')+'　'+(e.points>0?'+':'')+e.points+'P · '+date(e.created))));
+  if(!$('ledger').children.length)$('ledger').textContent='아직 받은 포인트가 없어요.';
+  const daily=data.daily;
+  clearTimeout(dailyRefresh);
+  const nextDay=Date.parse(daily.day+'T00:00:00+09:00')+86400000;
+  dailyRefresh=setTimeout(()=>api('wallet').then(showWallet).catch(report),Math.max(1000,nextDay-Date.now()+100));
+  $('dailyDate').textContent=daily.day+' · 한국 시간 자정에 새로 시작해요.';
+  $('dailyTasks').replaceChildren(...daily.tasks.map(t=>element('li',t.name+'　+'+t.points+'P · '+(t.paid?'받음':t.done?'완료':'진행 전'))));
+  const completed=daily.tasks.filter(t=>t.done).length;
+  $('dailyBonus').textContent=completed+'/4 완료 · 전체 완료 +'+daily.bonus+'P'+(daily.bonusPaid?' · 받음':'');
+  $('claimDaily').disabled=!daily.tasks.some(t=>t.done&&!t.paid);
+  $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
+  $('coupons').replaceChildren(...data.coupons.map(c=>{
+    const row=element('li','');
+    row.append(element('strong',c.family+' · 체험용 쿠폰'),element('small',date(c.created)+' 발급'));
+    if(c.product){
+      const details=document.createElement('details'),caption=element('summary','제품 보기');
+      const image=new Image();image.loading='lazy';image.width=80;image.height=80;image.alt=c.product.name;
+      image.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
+      const use=button(c.applied?'체험 적용됨':c.owned?'이미 등록한 제품군':'이 제품에 체험 적용',async()=>{
+        use.disabled=true;
+        try{showWallet(await api('coupon-trial',{family:c.family,model:c.product.model}));$('status').textContent='체험 적용을 기록했어요.'}
+        catch(error){use.disabled=false;throw error}
+      });
+      use.disabled=!!(c.owned||c.applied);details.append(caption,image,element('p',c.product.name+' · '+c.product.model),use);row.append(details);
+    }else row.append(element('small','연결할 판매 제품을 준비 중이에요.'));
+    return row;
+  }));
   if(!data.coupons.length)$('coupons').textContent='발급된 체험용 쿠폰이 없어요.';
 }
-$('claim').onclick=async()=>{
-  $('claim').disabled=true;
-  try{showWallet(await api('claim',{}));$('status').textContent='완료한 퀘스트의 보상을 확인했어요.'}
-  catch(error){report(error)}finally{$('claim').disabled=false}
+function date(ms){return new Date(ms).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}
+$('claimDaily').onclick=async()=>{
+  $('claimDaily').disabled=true;
+  try{showWallet(await api('daily-claim',{}));$('status').textContent='오늘 완료한 보상을 받았어요.'}
+  catch(error){$('claimDaily').disabled=false;report(error)}
 };
-let visiting=null;
+$('claim').onclick=async()=>{
+  $('claim').disabled=true;try{
+    const result=await api('claim',{});showWallet(result);
+    $('status').textContent='완료한 보상을 확인했어요.';
+    if(result.firstPlacement)$('tutorialReward').showModal();
+  }
+  catch(e){report(e)}finally{$('claim').disabled=false}
+};
 function showNotes(rows){
   $('notes').replaceChildren(...rows.map(row=>{
-    const li=document.createElement('li');li.textContent=row.nickname+' · '+row.message;return li;
+    const li=element('li',''),who=element('strong',row.nickname),time=element('small',date(row.created));
+    li.append(who,time,element('p',row.message));return li;
   }));
+  if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
 function matchLink(copy){
-  const a=document.createElement('a');
-  a.href='/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'});
-  a.textContent=copy.name+' · 내 기기에 맞추기';return a;
+  return link(copy.name+' · 내 기기에 맞추기','/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
 }
 async function loadCopies(){
   const {imports}=await api('imports');
-  $('copies').replaceChildren(...imports.map(copy=>{const p=document.createElement('p');p.append(matchLink(copy));return p}));
+  $('copies').replaceChildren(...imports.map(matchLink));
   if(!imports.length)$('copies').textContent='아직 가져온 루틴이 없어요.';
 }
 form('guestbook',async data=>{
-  const {notes}=await api('note',{source:visiting.id,space:visiting.space,message:data.get('message')});
+  if(!visiting)return;
+  const {notes}=await api('note',{source:visiting.owner.id,space:visiting.space,message:data.get('message')});
   showNotes(notes);$('guestbook').reset();$('status').textContent='방명록에 남겼어요.';
 });
-async function visit(id,space){
-  $('visit').hidden=true;
-  const room=await api('room?'+new URLSearchParams({id,space}));
-  await Promise.all([DotScene.load(),ProductCatalog.loadModels(),ProductCatalog.loadBodies()]);
-  const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
-  const bg=DotScene.bg(room.room,room.theme),canvas=$('preview');
-  canvas.width=bg.width;canvas.height=bg.height;
-  DotScene.paint(canvas.getContext('2d'),room.room,room.theme,DotScene.sorted(room.room,items),null,null,false,true);
-  $('visitTitle').textContent=room.owner.nickname+' · '+(space==='dream'?'드림룸':'마이룸');
-  visiting={id,space};showNotes(room.notes);
-  $('shared').replaceChildren();
-  for(const recipe of room.recipes){
-    const row=document.createElement('article'),title=document.createElement('h3'),detail=document.createElement('p');
-    title.textContent=recipe.name;detail.textContent=recipe.steps.map(s=>s.label+(s.required?' (필수)':' (선택)')).join(' · ');
-    row.append(title,detail);
-    if(id!==current.id){
-      const button=document.createElement('button');button.textContent=recipe.name+' 가져오기';
-      button.onclick=async()=>{
-        button.disabled=true;
-        try{const copy=await api('import',{source:id,share:recipe.share});await loadCopies();showWallet(await api('wallet'));
-          button.replaceWith(matchLink({...copy,name:recipe.name}));$('status').textContent='내 계정에 보관했어요.';
-        }catch(error){report(error);button.disabled=false}
-      };
-      row.append(button);
-    }
-    $('shared').append(row);
+let spritesReady;
+function roomSprites(){
+  return spritesReady??=DotScene.load().catch(error=>{spritesReady=null;throw error});
+}
+async function myOperations(){
+  try{
+    await Promise.all([roomSprites(),ProductCatalog.loadModels()]);
+    const model=await import('/state.js'),home=await model.inventoryHome();
+    return home.registered.map(unit=>{
+      ProductCatalog.restore(DotScene.products,unit.k);
+      return {unit,operations:new Set(model.customOptions(unit).map(op=>op.actionId))};
+    });
+  }catch{return null}
+}
+function compatibility(recipe,units){
+  const remaining=units?.slice();
+  const result=[];
+  for(const step of recipe.steps){
+    const index=remaining?.findIndex(d=>d.operations.has(step.operation));
+    result.push(remaining?(index>=0?remaining.splice(index,1)[0].unit:false):null);
   }
+  return result;
+}
+function dismiss(dialog){if(dialog.open)dialog.close()}
+for(const dialog of [$('friendBook'),$('recipeDetail'),$('couponDialog'),$('tutorialReward')]){
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  dialog.addEventListener('click',event=>{
+    const r=dialog.getBoundingClientRect();
+    if(event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))dialog.close();
+  });
+}
+const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
+function routineSymbol(step){
+  const icon=element('span',stepIcons[step?.operation]||'✦');
+  icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
+}
+function showDetail(room,recipe,units){
+  const matching=compatibility(recipe,units);
+  $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
+  $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
+  $('detailCount').textContent=units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
+  $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
+    const unit=matching[i],li=element('li','');
+    li.dataset.available=unit===null?'unknown':unit?'yes':'no';
+    if(unit&&DotScene.products[unit.k]){
+      const pic=document.createElement('canvas');pic.width=pic.height=48;DotScene.thumbnail(pic,unit.k,'pink');li.append(pic);
+    }else li.append(routineSymbol(s));
+    const info=element('div','');
+    info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
+    li.append(info,element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
+  }));
+  $('detailActions').replaceChildren();
+  if(room.owner.id!==current.id){
+    let busy=false;
+    async function keep(apply){
+      if(busy)return;busy=true;
+      const host=$('detailActions');for(const b of host.children)b.disabled=true;
+      try{
+        const copy=await api('import',{source:room.owner.id,share:recipe.share});
+        const target=matchLink({...copy,name:recipe.name});
+        await loadCopies();showWallet(await api('wallet'));
+        dismiss($('recipeDetail'));dismiss($('friendBook'));
+        const coupons=wallet.coupons.filter(c=>c.importId===copy.id);
+        if(coupons.length){
+          $('couponMessage').textContent=coupons.map(c=>c.family).join(' · ')+' 체험용 쿠폰을 보관했어요.';
+          const cards=coupons.filter(c=>c.product).map(c=>{
+            const card=link(c.product.name,'/members#coupons'),img=new Image(44,44);
+            img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
+            card.prepend(img);return card;
+          });
+          $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
+          $('couponDialog').querySelector('[data-close]').onclick=()=>{
+            $('couponDialog').close();if(apply)location.assign(target.href);
+          };
+          $('couponDialog').showModal();
+        }else if(apply){location.assign(target.href);return}
+        if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
+        $('status').textContent='내 계정에 보관했어요.';
+      }catch(e){$('detailStatus').textContent=e.message}
+      finally{busy=false;for(const b of host.children)b.disabled=false}
+    }
+    $('detailActions').append(button('내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
+  }
+  $('recipeDetail').showModal();
+}
+async function openBook(){
+  const room=visiting;if(!room)return;
+  // A fresh read enforces the owner's current publication setting, including visits from Dream Room.
+  const [published,units]=await Promise.all([api('room?'+new URLSearchParams({id:room.owner.id,space:'my'})),myOperations()]);
+  if(visiting!==room)return;
+  $('bookTitle').textContent=room.owner.nickname+'의 루틴 도감';
+  $('bookCount').textContent=published.recipes.length+'개';
+  $('recipeGrid').replaceChildren(...published.recipes.map(r=>{
+    const b=button(r.name,()=>showDetail(room,r,units));
+    const ready=compatibility(r,units).every(Boolean);
+    b.prepend(routineSymbol(r.steps[0]));
+    b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(ready?'모두 가능':'기기 확인 필요'));return b;
+  }));
+  if(!published.recipes.length)$('recipeGrid').textContent='공개된 루틴이 없어요.';
+  $('friendBook').showModal();
+}
+$('openBook').onclick=()=>openBook().catch(report);
+async function loadRoom(view,request){
+  const id=params.get('visit')||current.id,space=params.get('space')==='my'?'my':'dream';
+  const layout=params.get('layout');
+  const room=await api('room?'+new URLSearchParams({id,space,...(layout?{layout}:{})}));
+  if(request!==version)return;
+  visiting=room;
+  if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
+  const path=roomURL(id,space,layout);
+  $('sideNotes').href=$('visitNotes').href=path+'#guestbook';$('noteBack').href=path;
+  $('noteRoom').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');showNotes(room.notes);
+  if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
+  if(view==='guestbook'){
+    document.querySelector('[data-view=guestbook]').hidden=false;
+    if(id===current.id&&room.notes.length)await api('read-notes',{space,lastNote:room.notes[0].id});
+    return;
+  }
+  $('visitTitle').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');
+  $('visit').dataset.space=space;
+  $('visitUid').textContent='#'+room.owner.id+(layout?' · '+room.room+' '+DotScene.names[room.room]:'');
+  $('visitorStatus').textContent=room.owner.statusMessage;
+  $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
+  $('roomTabs').replaceChildren();
+  for(const [key,label] of [['dream','드림룸'],['my','마이룸']]){
+    const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key));
+    if(key===space)tab.setAttribute('aria-current','page');$('roomTabs').append(tab);
+  }
+  $('openBook').hidden=!room.owner.myPublic&&id!==current.id;
+  $('shared').replaceChildren(...room.recipes.map(r=>button(r.name+' 보기',async()=>{
+    const [latest,units]=await Promise.all([api('room?'+new URLSearchParams({id,space:'my'})),myOperations()]);
+    if(visiting!==room)return;
+    const recipe=latest.recipes.find(row=>row.share===r.share);
+    if(!recipe)throw Error('공개된 루틴을 찾을 수 없어요.');
+    showDetail(room,recipe,units);
+  })));
+  // Permission and the room contents have arrived. Navigation can be used while the artwork loads.
+  const canvas=$('preview');
+  canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+  canvas.setAttribute('aria-busy','true');
   $('visit').hidden=false;
+  const art=[roomSprites()];
+  if(room.items.some(item=>item.k?.startsWith('catalog:')))art.push(ProductCatalog.loadModels(),ProductCatalog.loadBodies());
+  try{await Promise.all(art)}finally{if(request===version)canvas.removeAttribute('aria-busy')}
+  if(request!==version)return;
+  const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
+  const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;
+  DotScene.paint(canvas.getContext('2d'),room.room,room.theme,DotScene.sorted(room.room,items),null,null,false,true);
 }
-async function init(){
-  const me=await api('me');current=me.user;
-  if(!current){location.replace('/login');return}
-  $('account').hidden=false;
-  $('setCredentials').hidden=!me.needsCredentials;
-  $('identity').textContent=current.nickname+' · UID '+current.id;
-  $('profile').elements.nickname.value=current.nickname;$('profile').elements.myPublic.checked=current.myPublic;
-  await loadCopies();showWallet(await api('wallet'));
-  const params=new URLSearchParams(location.search);
-  if(params.has('visit'))await visit(params.get('visit'),params.get('space'));
-  if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'nearest'});
+async function route(){
+  if(!current||location.hash==='#bgm')return;
+  dispatchEvent(new CustomEvent('miniroom-visit-music'));
+  const request=++version;visiting=null;$('status').textContent='';
+  let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
+  const allowed=Array.from(document.querySelectorAll('[data-view]'));
+  if(!allowed.some(p=>p.dataset.view===view))view='search';
+  allowed.forEach(p=>p.hidden=true);
+  $('questNotes').href=$('sideNotes').href=roomURL(current.id,'dream')+'#guestbook';
+  try{
+    if(['visit','guestbook'].includes(view))await loadRoom(view,request);
+    if(view==='copies')await loadCopies();
+    if(view==='search')await loadFriends();
+    if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
+    if(request!==version)return;
+    allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
+  }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
 }
-form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();await init();$('status').textContent='로그인 정보를 저장했어요.'});
-form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic')});await init();$('status').textContent='설정을 저장했어요.'});
-$('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(error){report(error)}};
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
+  mode=b.dataset.mode;const input=$('search').elements.q;
+  for(const tab of document.querySelectorAll('[data-mode]'))tab.setAttribute('aria-pressed',String(tab===b));
+  input.value='';input.placeholder=mode==='id'?'8자리 고유 ID':'닉네임 입력';input.inputMode=mode==='id'?'numeric':'text';input.maxLength=mode==='id'?8:32;
+  ++searchVersion;foundMembers=[];$('resultTitle').hidden=true;$('results').replaceChildren();$('status').textContent='';input.focus();
+};
 form('search',async data=>{
-  const {members}=await api('find?'+new URLSearchParams(data));
-  $('results').replaceChildren();
-  for(const member of members){
-    const row=document.createElement('article'),p=document.createElement('p');p.textContent=member.nickname+' · '+member.id;row.append(p);
-    const nav=document.createElement('nav');
-    for(const space of member.myPublic?['dream','my']:['dream']){
-      const link=document.createElement('a');link.href='/members?'+new URLSearchParams({visit:member.id,space});link.textContent=space==='dream'?'드림룸 방문':'마이룸 방문';nav.append(link);
-    }
-    row.append(nav);$('results').append(row);
-  }
+  const q=String(data.get('q')).trim();if(mode==='id'&&!/^\d{8}$/.test(q))throw Error('고유 ID 8자리를 입력해 주세요.');
+  const search=++searchVersion,request=version;
+  const {members}=await api('find?'+new URLSearchParams({q,by:mode}));
+  if(search!==searchVersion||request!==version)return;
+  foundMembers=members;$('resultTitle').hidden=false;renderPeople();
   $('status').textContent=members.length?members.length+'명':'검색 결과가 없어요.';
 });
+let friends=[],foundMembers=[],searchVersion=0;
+const changingFriends=new Set();
+function memberCard(m,inList){
+  const row=element('article',''),portrait=element('span','');
+  row.dataset.uid=m.id;portrait.className='result-avatar';portrait.setAttribute('aria-hidden','true');
+  if(m.avatar==='cat'){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.append(img)}
+  else portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[m.avatar]||'🐱';
+  const who=element('div','');who.append(element('strong',m.nickname),element('small','#'+m.id));
+  row.append(portrait,who,link('드림룸 방문',roomURL(m.id,'dream')));
+  if(m.myPublic)row.append(link('마이룸 방문',roomURL(m.id,'my')));
+  if(m.id!==current.id){
+    const added=friends.some(f=>f.id===m.id);
+    const toggle=button(inList?'친구 삭제':added?'추가됨':'친구 추가',async()=>{
+      if(changingFriends.has(m.id))return;
+      changingFriends.add(m.id);renderPeople();
+      try{
+        await api('friend',{friend:m.id,add:!inList});
+        await loadFriends();$('status').textContent=m.nickname+(inList?' · 내 친구에서 삭제했어요.':' · 내 친구에 추가했어요.');
+      }finally{changingFriends.delete(m.id);renderPeople()}
+    });
+    toggle.disabled=changingFriends.has(m.id)||(!inList&&added);row.append(toggle);
+  }
+  return row;
+}
+function renderPeople(){
+  $('friendCount').textContent=friends.length+'명';
+  $('results').replaceChildren(...foundMembers.map(m=>memberCard(m,false)));
+  $('friends').replaceChildren(...(friends.length?friends.map(m=>memberCard(m,true)):[element('p','아직 추가한 친구가 없어요.')]));
+}
+let friendsRequest=0;
+async function loadFriends(){
+  const request=++friendsRequest;
+  const result=await api('friends');if(request!==friendsRequest)return;
+  friends=result.members;renderPeople();
+}
+$('randomRoom').onclick=async()=>{
+  const button=$('randomRoom'),request=version;button.disabled=true;
+  try{
+    const {id}=await api('random-room');if(request!==version)return;
+    if(id)location.assign(roomURL(id,'dream'));
+    else $('status').textContent='지금 구경할 새로운 드림룸이 없어요.';
+  }catch(e){report(e)}finally{button.disabled=false}
+};
+function profile(me){
+  current=me.user;$('identity').textContent=current.nickname+' · UID '+current.id;
+  $('profile').elements.avatar.value=current.avatar;
+  $('profile').elements.nickname.value=current.nickname;$('profile').elements.myPublic.checked=current.myPublic;
+  $('setCredentials').hidden=!me.needsCredentials;
+}
+form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));$('status').textContent='로그인 정보를 저장했어요.'});
+form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));$('status').textContent='설정을 저장했어요.'});
+$('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
+addEventListener('hashchange',()=>void route());
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+async function init(){
+  const sync=$('accountSaveStatus');
+  const syncStatus=()=>{sync.hidden=!sync.textContent||sync.textContent==='계정에 저장됨'};
+  new MutationObserver(syncStatus).observe(sync,{childList:true,characterData:true,subtree:true});syncStatus();
+  const me=await api('me');if(!me.user){location.replace('/login');return}
+  profile(me);
+  const view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
+  if(['quests','balance','coupons'].includes(view))await route();
+  else await Promise.all([route(),api('wallet').then(showWallet)]);
+  const tick=()=>$('wallClock').textContent=new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit'});
+  tick();setInterval(tick,30000);
+}
 init().catch(report);

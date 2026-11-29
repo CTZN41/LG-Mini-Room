@@ -48,9 +48,11 @@ async function checkDream(browser,width,height){
   const dream=base+'/editor?space=dream',my=base+'/editor?space=my';
   const pixels=()=>page.locator('#scene').evaluate(c=>c.toDataURL());
   try{
-    await page.goto(dream);await btn('가전 수집').waitFor();assert.equal(await btn(offer).count(),0);
-    await tap('가전 수집');await page.locator('#libraryItems [data-product="'+catalogKey+'"] button').tap();
-    await tap('가전 목록 닫기');await btn('방에 놓기').waitFor();
+    await page.goto(dream);await page.locator('#scene').waitFor();assert.equal(await btn(offer).count(),0);
+    const item={id:catalogKey,modelCode:'AS235DWSA',category:'공기청정기',displayName:'LG 퓨리케어'};
+    await page.goto(dream+'&camera=collect&lgcam=registered&lgcam_item='+encodeURIComponent(JSON.stringify(item)));
+    await tap('인벤토리에 보관');await tap('도감 보기');await page.locator('#bagItems [data-item="'+catalogKey+'"]').waitFor();
+    await tap('인벤토리 닫기');await btn('방에 놓기').waitFor();
     assert.match(await page.locator('#lifeDetail').innerText(),/먼저 이 방에 놓아/);
     await tap('방에 놓기');await tap('배치 완료');
     const original=await pixels();

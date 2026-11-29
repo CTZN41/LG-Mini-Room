@@ -1,0 +1,84 @@
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {chromium}=require('playwright');
+const withServer=require('./member-server.cjs');
+
+function prepareDatabase(file){
+  const db=new DatabaseSync(file);
+  try{
+    db.exec("CREATE TABLE members(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,my_public INTEGER NOT NULL DEFAULT 0);INSERT INTO members VALUES('00000007','기존 회원',0)");
+  }finally{db.close()}
+}
+
+withServer(async base=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  try{
+    const context=()=>browser.newContext({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+    const host=await context(),visitor=await context();
+    const post=(c,path,data)=>c.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data});
+    const get=async(c,path)=>{const res=await c.request.get(base+'/api/members/'+path);assert.ok(res.ok());return res.json()};
+    const p=await host.newPage(),v=await visitor.newPage(),errors=[];
+    for(const page of [p,v]){page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(14000)}
+    await p.goto(base+'/login?from=miniroom');
+    await p.getByRole('button',{name:'회원가입',exact:true}).tap();
+    for(const [field,value] of Object.entries({name:'테스트',username:'p2-owner',password:'123456',nickname:'바람'}))
+      await p.locator('#join [name='+field+']').fill(value);
+    await p.locator('#join .avatars label').filter({hasText:'중성'}).tap();
+    await p.getByRole('button',{name:'가입하고 시작하기'}).tap();
+    await p.waitForURL('**/miniroom/home?space=dream');
+    const {user}=await get(host,'me'),id=user.id;
+    assert.equal(user.avatar,'neutral');assert.equal(user.myPublic,false);
+    const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
+    await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');
+    await p.locator('#messageForm .primary').tap();await p.getByText('주말의 미니룸',{exact:true}).waitFor();
+    await p.locator('#bgm .pick').tap();
+    for(const track of ['retro','cafe','walk','rain']){
+      await p.locator('.track[data-id='+track+']').tap();
+      await p.locator('.track[data-id='+track+'] em').filter({hasText:'정지'}).waitFor();
+    }
+    await p.locator('#music .apply').tap();await p.locator('#music').waitFor({state:'hidden'});
+    assert.equal((await get(host,'music')).bgm,'rain');
+    await p.locator('#bgm .transport').tap();await p.getByRole('button',{name:'배경음악 정지'}).tap();
+    const {id:guest} = await (await post(visitor,'join',{username:'p2-guest',password:'123456',name:'손님',nickname:'새싹'})).json();
+    assert.equal((await get(visitor,'music')).bgm,'');
+    assert.equal((await post(visitor,'status',{owner:id,message:'잘못된 회원'})).status(),409);
+    assert.equal((await post(visitor,'visit',{owner:guest,source:id,space:'my'})).status(),404);
+    assert.equal((await get(host,'home?space=dream')).visits.total,0);
+    const dest=base+'/members?visit='+id+'&space=dream';
+    await v.goto(dest);await v.locator('#visitorStatus').getByText('주말의 미니룸').waitFor();
+    await v.locator('#bgm strong').getByText('비 오는 방').waitFor();
+    await v.locator('#bgm .transport').tap();await v.getByRole('button',{name:'배경음악 정지'}).tap();
+    assert.equal((await get(visitor,'music')).bgm,'');
+    await v.reload();await v.locator('#visitNotes').tap();
+    await v.locator('#guestbook input').fill('반가워요');await v.locator('#guestbook button').tap();
+    await v.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
+    await p.reload();await p.locator('#noteTotal').getByText('NEW 1').waitFor();
+    assert.equal(await p.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
+    await p.locator('#guest').tap();await p.locator('#guestbook input').waitFor();await p.goBack();
+    await p.locator('#noteTotal').getByText('NEW 0').waitFor();
+    await p.locator('.avatar').tap();await p.locator('#profile .avatars label').filter({hasText:'여성'}).tap();
+    await p.locator('#profile button').tap();await p.getByText('설정을 저장했어요.').waitFor();
+    await p.locator('#logout').tap();await p.waitForURL('**/login');
+    await p.locator('#login [name=username]').fill('p2-owner');await p.locator('#login [name=password]').fill('123456');
+    await p.locator('#login .primary').tap();await p.waitForURL(base+'/');
+    await p.goto(base+'/miniroom/home?space=my');
+    await p.locator('#editMessage').getByText('주말의 미니룸').waitFor();
+    assert.equal(await p.locator('.avatar').textContent(),'👩');
+    await p.locator('#bgm strong').getByText('비 오는 방').waitFor();
+    assert.equal((await get(visitor,'me')).user.statusMessage,'');
+    await v.goto(base+'/members#search');
+    await v.getByLabel('닉네임 또는 회원 ID').fill('바람');
+    await v.getByRole('button',{name:'검색',exact:true}).tap();
+    await v.locator('#results .result-avatar').getByText('👩',{exact:true}).waitFor();
+    await p.goto(base+'/editor?space=dream&app=thinq');
+    await p.locator('body.personal-browse').waitFor();
+    const stamp=await p.evaluate(async()=>{
+      const mod=await import('/state.js'),key='catalog:tv:55LX1QKNA';
+      mod.collect(key,'catalog');const stamp=mod.state.collectedAt[key];mod.collect(key,'catalog');
+      await roomStorage.whenSynced();return {stamp,again:mod.state.collectedAt[key]};
+    });
+    assert.ok(stamp.stamp>0);assert.equal(stamp.stamp,stamp.again);
+    await p.goto(base+'/miniroom/home?space=dream');await p.locator('.unit-detail').filter({hasText:'수집'}).waitFor();
+    assert.deepEqual(errors,[]);console.log('PASS legacy profile migration, signup, settings, two accounts, public visit, guestbook read, BGM and collection date');
+  }finally{await browser.close()}
+},{prepareDatabase}).catch(e=>{console.error(e);process.exitCode=1});

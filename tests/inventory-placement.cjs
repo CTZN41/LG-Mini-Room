@@ -24,7 +24,7 @@ withServer(async base=>{
         await tap('인벤토리');await bag.getByRole('button',{name:'가전',exact:true}).tap();
         await bag.locator('[data-family="TV"]').tap();
       }
-      await page.goto(base+'/editor?space=my');await openBag();
+      await page.goto(base+'/editor?space=my');await page.locator('#rooms [data-room=B]').tap();await openBag();
       const original=await state(myKey);
       const bedroom=units.filter({hasText:'침실 TV'});
       await bag.getByRole('button',{name:'침실 TV 제품 정보'}).tap();
@@ -69,7 +69,7 @@ withServer(async base=>{
       await units.filter({hasText:'거실 TV'}).tap();assert.equal(await page.locator('#bagPlacementName').innerText(),'거실 TV');await tap('취소');
       const scanned={id:'test-tv',modelCode:'55LX1QKNA',displayName:'포제 TV',category:'TV'};
       await page.goto(base+'/editor?'+new URLSearchParams({space:'dream',camera:'collect',lgcam:'registered',lgcam_item:JSON.stringify(scanned)}));
-      await tap('인벤토리에 보관');await tap('인벤토리 닫기');
+      await tap('인벤토리에 보관');await tap('도감 보기');await tap('인벤토리 닫기');await page.locator('#rooms [data-room=B]').tap();
       const before=await state('dotroom');await openBag();await units.tap();
       assert.equal(await state('dotroom'),before);await page.reload();assert.equal(await state('dotroom'),before);
       await openBag();await units.tap();await tap('여기에 놓기');

@@ -38,7 +38,7 @@ const ProductCatalog=(()=>{
     if(origin?.keys.includes(o.k))delete o.bundleId;
   }
   async function loadBodies(){
-    const res=await fetch('/api/catalog/bodies',{signal:AbortSignal.timeout(5000)});
+    const res=await fetch('/api/catalog/bodies',{signal:AbortSignal.timeout(12000)});
     if(!res.ok)throw Error('catalog bodies');
     for(const [category,model,shape,upper,lower,detail,main,description,decision,inches] of await res.json()){
       bodyIndex.set(category+'|'+model,{shape,upper,lower,detail,main,description,decision,inches});
@@ -420,5 +420,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();

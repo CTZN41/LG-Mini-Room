@@ -32,6 +32,7 @@ withServer(async base=>{
         let now='2026-11-27T09:00:00Z',weather={temperature:28,raining:true,observedAt:now};
         await page.route('**/api/routine-context?**',route=>{
           const params=new URL(route.request().url()).searchParams;
+          if(!params.has('rule'))return route.continue();
           assert.equal(params.get('place'),'seoul-jongno');assert.deepEqual(JSON.parse(params.get('rule')),rule);
           const context={now,weather,placeId:'seoul-jongno',source:'kma'};
           return route.fulfill({json:{...context,check:evaluateRule(rule,context)}});

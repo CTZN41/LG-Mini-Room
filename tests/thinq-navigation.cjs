@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
+const tapItem=require('./support/tap-room-item.cjs');
 
 async function check(base,browser, width, height) {
   const page = await browser.newPage({viewport:{width,height}, isMobile:true, hasTouch:true});
@@ -11,9 +12,20 @@ async function check(base,browser, width, height) {
   page.on('response',response => { if (response.status() >= 400) errors.push(response.url()); });
   const nav = page.getByRole('navigation',{name:'ThinQ 하단 메뉴'});
   const tab = name => nav.getByRole('link',{name,exact:true});
+  async function enterMiniHome(){
+    await page.waitForURL('**/miniroom/start');
+    await page.getByRole('link',{name:'문 열고 들어가기'}).tap();
+    await page.getByRole('button',{name:'건너뛰기',exact:true}).tap();
+    await page.waitForURL('**/miniroom/home?space=dream');
+  }
   async function checkNav(name) {
     await nav.waitFor();
-    assert.deepEqual(await nav.getByRole('link').allTextContents(),['홈','디바이스','마이룸','케어','메뉴']);
+    const labels=['홈','디바이스','마이룸','케어','메뉴'];
+    assert.equal(await nav.getByRole('link').count(),labels.length);
+    for(const [i,label] of labels.entries()){
+      assert.equal(await tab(label).count(),1);
+      assert.equal(await nav.getByRole('link').nth(i).getAttribute('href'),await tab(label).getAttribute('href'));
+    }
     assert.equal(await tab(name).getAttribute('aria-current'),'page');
     for (const link of await nav.getByRole('link').all()) {
       const r = await link.boundingBox();
@@ -27,10 +39,10 @@ async function check(base,browser, width, height) {
     assert.ok(await page.locator('.home-art').evaluate(img => img.complete && img.naturalWidth > 0));
     for (const name of ['디바이스','케어','메뉴']) { await tab(name).tap(); await checkNav(name); }
     await page.getByRole('link',{name:'LG 미니룸'}).tap();
-    await page.waitForURL('**/editor?space=dream&app=thinq');
+    await enterMiniHome();
     await checkNav('마이룸');
     await tab('홈').tap();await tab('마이룸').tap();
-    await page.waitForURL('**/editor?space=dream&app=thinq');await page.locator('#myLink').tap();
+    await enterMiniHome();await page.locator('#roomTab').tap();await page.locator('#myLink').tap();
     await page.waitForURL('**/editor?space=my&app=thinq');
     await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();
     const button = name => page.getByRole('button',{name,exact:true});
@@ -43,14 +55,15 @@ async function check(base,browser, width, height) {
     await page.getByRole('button',{name:'미리보기',exact:true}).tap();
     await page.getByRole('button',{name:'내 루틴에 저장',exact:true}).tap();
     await page.getByRole('button',{name:'＋ 추가',exact:true}).waitFor();
-    const before = JSON.parse(await myState()).layouts.B.length;
     await page.getByRole('button',{name:'배치 편집',exact:true}).tap();
-    await page.locator('#products .card').first().tap();
+    await page.locator('#rooms [data-room=B]').tap();
+    const before = JSON.parse(await myState()).layouts.B.length;
+    await page.locator('#categories [data-cat="가구"]').tap();
+    await page.locator('#products [data-key=bed]').tap();
     await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
     assert.equal(JSON.parse(await myState()).layouts.B.length,before+1);
-    await page.locator('[data-tone=lime]').tap();
     await page.evaluate(()=>roomStorage.whenSynced());const layout = await myState();
-    assert.equal(JSON.parse(layout).theme,'lime');
+    assert.equal(JSON.parse(layout).room,'B');
     await checkNav('마이룸');
     const scene = await page.locator('#view').boundingBox();
     const bar = await nav.boundingBox();
@@ -63,7 +76,7 @@ async function check(base,browser, width, height) {
     await page.getByRole('button',{name:'＋ 추가',exact:true}).waitFor();
     assert.equal(await myState(), layout);
     await tab('메뉴').tap(); await checkNav('메뉴'); await tab('마이룸').tap();
-    await checkNav('마이룸');await page.locator('#myLink').tap();await page.waitForURL('**/editor?space=my&app=thinq');await button('＋ 추가').waitFor();
+    await enterMiniHome();await checkNav('마이룸');await page.locator('#roomTab').tap();await page.locator('#myLink').tap();await page.waitForURL('**/editor?space=my&app=thinq');await button('＋ 추가').waitFor();
     assert.equal(await myState(),layout);
     assert.deepEqual(errors,[]);
     console.log(width+'×'+height+' passed menus, room entry, movie save and restore');
@@ -76,22 +89,17 @@ async function checkImportedEntry(base,browser,width,height){
   p.setDefaultTimeout(8000);
   try{
     await join(p,base,'import-'+width);await p.goto(base+'/editor?space=dream&app=thinq');
-    await tap('가전 수집');
-    await p.locator('#libraryItems [data-product="catalog:robot:R560BL1"] button').tap();
-    await tap('방에 놓기');await tap('배치 완료');
-    const point=await p.evaluate(()=>{
-      const s=JSON.parse(roomStorage.getItem('dotroom')),items=DotScene.sorted(s.room,s.layouts[s.room]);
-      const robot=items.find(o=>o.k==='catalog:robot:R560BL1');
-      const q=DotScene.place(s.room,s.theme,robot),canvas=document.querySelector('#scene');
-      const r=canvas.getBoundingClientRect(),scale=r.width/canvas.width;
-      for(let y=2;y<q.s.h-2;y++)for(let x=2;x<q.s.w-2;x++){
-        const px=q.x+x,py=q.y+y;
-        if([[0,0],[-2,0],[2,0],[0,2],[0,-2]].every(([dx,dy])=>DotScene.hits(s.room,s.theme,items,px+dx,py+dy)[0]===robot))
-          return [r.x+(px+.5)*scale,r.y+(py+.5)*scale];
-      }
-      throw Error('로봇청소기 터치 지점을 찾지 못했습니다.');
+    const item={id:'test-robot',modelCode:'R560BL1',displayName:'로봇청소기',category:'로봇청소기'};
+    const result=new URL(p.url());
+    result.searchParams.set('camera','collect');result.searchParams.set('lgcam','registered');
+    result.searchParams.set('lgcam_item',JSON.stringify(item));
+    await p.goto(result.href);await p.locator('#placeCollected').tap();
+    await tap('여기에 놓기');await tap('배치 완료 안내 닫기');
+    const robotId=await p.evaluate(()=>{
+      const s=JSON.parse(roomStorage.getItem('dotroom'));
+      return s.layouts[s.room].find(o=>o.k==='catalog:robot:R560BL1').id;
     });
-    await p.touchscreen.tap(...point);await tap('청소 시간');await tap('미리보기');await tap('내 방에 맞추기');
+    await tapItem(p,robotId,'dotroom');await tap('청소 시간');await tap('미리보기');await tap('내 방에 맞추기');
     await button('방 둘러보기').waitFor();
     assert.equal(await p.locator('#lifeTitle').innerText(),'청소 시간 연결');
     const entry=p.url();

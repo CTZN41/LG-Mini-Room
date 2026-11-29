@@ -2,6 +2,8 @@
 const DotScene = (() => {
   const data = DOT_ASSETS;
   const products = Object.fromEntries(data.items.map(item => [item.k, item]));
+  const decor=typeof RoomShop==='undefined'?{}:RoomShop.goods;
+  for(const [k,g] of Object.entries(decor))products[k]={...products[g.base],k,n:g.name};
   const names = {A:'롱 스튜디오', B:'L자 거실', C:'현관 투존'};
   const images = new Map();
   const wallDisplay = [
@@ -96,6 +98,19 @@ const DotScene = (() => {
         const im=await loadPNG(sp.src);
         const appliance=group==='appl'||products[key.replace(/_rear$/,'')]?.c==='가전';
         images.set(group+':'+key,prepareSprite(im,sp,appliance));
+        for(const [sku,g] of Object.entries(decor)){
+          if(key!==g.base&&key!==g.base+'_rear')continue;
+          const brush=canvas(im.width,im.height).getContext('2d');
+          brush.drawImage(im,0,0);
+          const pixels=brush.getImageData(0,0,im.width,im.height),a=pixels.data;
+          for(let i=0;i<a.length;i+=4){
+            if(a[i+3]===0)continue;
+            const light=.30*a[i]+.59*a[i+1]+.11*a[i+2];
+            a[i]=light*1.08+11;a[i+1]=light*.81+7;a[i+2]=light*.65+16;
+          }
+          brush.putImageData(pixels,0,0);
+          images.set(group+':'+key.replace(g.base,sku),prepareSprite(brush.canvas,sp,false));
+        }
       })());
     }
     for (const [room,tones] of Object.entries(data.rooms)){
