@@ -543,6 +543,86 @@ const catWatching=raster(23,27,c=>{
     }
     ctx.restore();
   }
+  // The refrigerator front in sprite pixels: left edge, top edge at that column, and the upper door.
+  // Catalog sprites follow the room projection (catalog-art.js sprite()), so the door comes from doorEdge.
+  // The three hand-drawn demo refrigerators share one measured front.
+  function fridgeFront(o,s){
+    const item=products[o.k],d=(s.ax-3)/2,h=s.ay-3;
+    if(item.d===d&&s.w===2*(item.w+item.d)+7){
+      let x0=0,split=28;
+      if(s.doorEdge){x0=(s.doorEdge[0]-3)/2-.8;split=h+3+x0+.8+d-s.doorEdge[1]}
+      // A one-door body opens from the toe kick (catalog-art.js renderFridge row(4,h-1)).
+      if(item.body&&!['four','french','side','freezerTop','bottom','two','drawerFour','glassDrawers'].includes(item.body.shape))split=4;
+      const width=2*(item.w-2*x0),paired=['four','side','drawerFour','french'].includes(item.body?.shape);
+      return {left:Math.round(3+2*x0),top:Math.round(3+d+x0),door:Math.round(paired?width/2:width),high:1,low:Math.round(h-split-1)};
+    }
+    return {left:1,top:14,door:11,high:2,low:55};
+  }
+  const fridgeFood=[
+    (c,x,y)=>{rect(c,x,y-3,3,3,'#e2474f');rect(c,x,y-3,1,1,'#ff9d9d');rect(c,x+1,y-4,1,1,'#4f9a44');return 3},
+    (c,x,y)=>{rect(c,x,y-5,2,5,'#f4f6ff');rect(c,x,y-3,2,1,'#6f9fe0');return 2},
+    (c,x,y)=>{rect(c,x,y-3,3,3,'#ffd8e4');rect(c,x,y-3,3,1,'#ff8db0');rect(c,x+1,y-4,1,1,'#e2474f');return 3},
+    (c,x,y)=>{rect(c,x,y-2,3,2,'#ffcd48');rect(c,x+1,y-2,1,1,'#e3a72a');return 3},
+    (c,x,y)=>{rect(c,x,y-4,2,4,'#ff9a3c');rect(c,x,y-5,1,1,'#3f7d3f');return 2},
+    (c,x,y)=>{rect(c,x,y-3,3,2,'#9b6bd3');rect(c,x+1,y-1,1,1,'#7a4fb3');return 3},
+    (c,x,y)=>{rect(c,x,y-2,4,2,'#79c25e');rect(c,x+1,y-3,2,1,'#a8de7e');return 4}
+  ];
+  function drawOpenFridge(ctx,o,s,open){
+    const f=fridgeFront(o,s),width=f.door,top=f.high,bottom=f.low,height=bottom-top;
+    if(width<5||height<10)return;
+    ctx.save();
+    if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
+    // The lit inside sits on the sloping front, with food on every shelf.
+    ctx.save();ctx.globalAlpha=Math.min(1,open*1.6);
+    ctx.transform(1,.5,0,1,f.left,f.top);
+    rect(ctx,0,top,width,height,'#4b3a4c');
+    rect(ctx,1,top+1,width-2,height-2,'#fff3d4');
+    rect(ctx,1,top+1,width-2,2,'#ffe3a1');
+    const shelves=Math.max(2,Math.min(4,Math.floor(height/9)));
+    let food=o.id%fridgeFood.length;
+    for(let i=1;i<=shelves;i++){
+      const y=top+1+Math.round((height-2)*i/(shelves+.4));
+      rect(ctx,1,y,width-2,1,'#d8c4a6');
+      for(let x=2;;){
+        const draw=fridgeFood[food++%fridgeFood.length];
+        if(x+4>width-1)break;
+        x+=draw(ctx,x,y)+1;
+      }
+    }
+    ctx.restore();
+    // The door swings out on its left hinge and turns its shelves toward the room.
+    const angle=open*Math.PI*.58,reach=width/2;
+    const dx=2*reach*(Math.cos(angle)-Math.sin(angle)),dy=reach*(Math.cos(angle)+Math.sin(angle));
+    const at=(x,y)=>{
+      const i=((Math.min(s.h-1,Math.max(0,y))*s.w)+Math.min(s.w-1,Math.max(0,x)))*4;
+      return s.pixels[i+3]?'rgb('+s.pixels[i]+','+s.pixels[i+1]+','+s.pixels[i+2]+')':'#e8e2da';
+    };
+    const coat=at(f.left+3,f.top+top+Math.round(height/2)+1),columns=Math.max(1,Math.round(Math.abs(dx)));
+    for(let i=0;i<=columns;i++){
+      const t=i/columns,x=Math.round(f.left+dx*t),y0=Math.round(f.top+top+dy*t),y1=Math.round(f.top+bottom+dy*t);
+      const edge=i===columns||i===0;
+      rect(ctx,x,y0,1,y1-y0,edge?'#3e2f43':open>.5?'#f2ede6':coat);
+      rect(ctx,x,y0,1,1,'#3e2f43');rect(ctx,x,y1-1,1,1,'#3e2f43');
+      if(open>.5&&!edge&&columns>2)for(const share of [.32,.62,.88]){
+        const y=Math.round(y0+(y1-y0)*share);
+        rect(ctx,x,y,1,1,'#c9b9a6');
+        if(i%3===1)rect(ctx,x,y-2,1,2,['#6f9fe0','#ffcd48','#e2474f'][(Math.floor(i/3)+Math.round(share*10))%3]);
+      }
+    }
+    ctx.restore();
+  }
+  function drawHearts(ctx,progress,ease){
+    // Three hearts rise one after another above the cat's head.
+    for(let i=0;i<3;i++){
+      const rise=((progress-.12-i*.27)%1+1)%1;
+      if(rise>=.55)continue;
+      const t=rise/.55,x=[-8,2,-3][i]+Math.round(Math.sin(t*6)),y=-29-Math.round(12*t);
+      ctx.save();ctx.globalAlpha=ease*Math.sin(Math.PI*t);
+      rect(ctx,x,y,2,1,'#ff4f7b');rect(ctx,x+3,y,2,1,'#ff4f7b');rect(ctx,x,y+1,5,1,'#ff4f7b');
+      rect(ctx,x+1,y+2,3,1,'#ff4f7b');rect(ctx,x+2,y+3,1,1,'#ff4f7b');rect(ctx,x,y,1,1,'#ffd3de');
+      ctx.restore();
+    }
+  }
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
@@ -577,13 +657,7 @@ const catWatching=raster(23,27,c=>{
     }else if(kind==='styler'){
       drawSteam(ctx,s.w,progress);
     }else if(kind==='fridge'){
-      if(!rear(o)){
-        ctx.save();
-        ctx.globalAlpha=pulse(progress,.19,.78)*.85;
-        const [x,y]=s.doorEdge||[9,39];
-        rect(ctx,localX(x),y,1,5,'#fff4cc');rect(ctx,localX(x),y+3,2,1,'#fff4cc');
-        ctx.restore();
-      }
+      if(!rear(o))drawOpenFridge(ctx,o,s,fx.reaction.settle??1);
     }else if(kind==='vacuum'){
       // Short vibration strokes at the motor, timed just before the cat recoils.
       if(progress>.1&&progress<.39){
@@ -704,8 +778,10 @@ const catWatching=raster(23,27,c=>{
       lift=pulse(progress,.03,.94)+sniff;
       lean=2*sniff;
     }else if(kind==='fridge'){
+      // Look up at the food, then two happy hops.
       const look=Math.min(1,pulse(progress,.04,.94)*2);
       lift=-1+4*look;lean=1+look;
+      ctx.translate(0,-Math.round(3*(pulse(progress,.22,.38)+pulse(progress,.42,.58))*ease));
     }else if(kind==='lamp'){
       lift=2;lean=1;
     }else if(kind==='vacuum'){
@@ -729,6 +805,7 @@ const catWatching=raster(23,27,c=>{
       const sourceY=y+Math.round(lift*weight);
       ctx.drawImage(sprite,0,sourceY,sprite.width,1,-11+Math.round(lean*ease*weight),y-24,sprite.width,1);
     }
+    if(kind==='fridge')drawHearts(ctx,progress,ease);
   }
 
   function bedPoint(room,tone,o){
