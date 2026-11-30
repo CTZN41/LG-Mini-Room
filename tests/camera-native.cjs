@@ -43,7 +43,15 @@ async function check(browser,reply,space,button){
     ({page,errors}=await check(browser,monitor,'dream','#scanDream'));
     await page.waitForFunction(()=>/어디에 둘까요/.test(document.getElementById('library')?.innerText||''));
     await page.locator('#placeCollected').tap();
-    await page.waitForFunction(()=>/catalog:monitor:27U411A/.test(JSON.stringify(localStorage)));
+    await page.getByRole('button',{name:'여기에 놓기',exact:true}).tap();
+    const placedMonitor=()=>{
+      const saved=JSON.parse(localStorage.getItem('dotroom')||'{}');
+      return saved.layouts?.[saved.room]?.find(item=>item.k==='catalog:monitor:27U411A');
+    };
+    await page.waitForFunction(placedMonitor);
+    const placement=await page.evaluate(placedMonitor);
+    await page.reload();await page.locator('#scanDream').waitFor();
+    assert.deepEqual(await page.evaluate(placedMonitor),placement);
     if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
     assert.deepEqual(errors,[]);await page.close();
     // 마이룸: 등록 가전에 추가
