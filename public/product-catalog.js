@@ -107,7 +107,7 @@ const ProductCatalog=(()=>{
     ['dehumid','제습기','DQ203PCCA',10,9,'dehumidifier'],['robot','로봇청소기','R560BL1',8,8,'robot_vacuum'],
     ['stick','무선청소기','A912PM',6,6,'vacuum'],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
     ['sensor','센서','TMSA2A4W',4,4],['switch','조명 스위치','TMCS2W4W',5,1],
-    ['hub','AI 홈 허브','HMAK4W',7,7]
+    ['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5]
   ].map(([slug,name,model,w,d,behavior])=>({slug,name,model,w,d,behavior}));
   function keyFor(family,model){
     if(family.slug==='washer'){
@@ -128,6 +128,7 @@ const ProductCatalog=(()=>{
     제습기:/휘센|듀얼 인버터/,
     무선청소기:/A[0-9]+S?(?: (?:Core|Air|ThinQ))?|코드제로/i,
     로봇청소기:/로보킹|R[0-9]+|M[0-9]+|코드제로/i,
+    모니터:/울트라(?:기어|HD|와이드|파인)|스마트모니터/,
     에어컨:/벽걸이|창호형|이동식|상업용\s*스탠드|[124]\s*Way|타워(?:Ⅱ|Ⅰ)?|뷰(?:Ⅱ|Ⅰ)?(?: 프로)?|위너|칸|쿨(?: 프로)?|듀얼|사계절/i
   };
   function compactTitle(title,category){
