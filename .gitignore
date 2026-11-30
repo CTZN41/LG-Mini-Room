@@ -8,3 +8,25 @@ Thumbs.db
 /data/lg_appliances.db
 /data/products.sqlite
 /data/miniroom-members.sqlite*
+
+# Local databases, backups and SQLite sidecars; the reviewed team bundle is shared.
+*.db
+*.sqlite
+*.sqlite3
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.db.gz
+*.sqlite.gz
+*.sqlite3.gz
+!/data/dev-catalog/catalog.sqlite.gz
+
+# Private research, customer originals and credentials
+private/
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa
+id_ed25519

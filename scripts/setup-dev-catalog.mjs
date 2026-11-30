@@ -1,0 +1,69 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {link, open, readFile, unlink} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {gunzipSync} from 'node:zlib';
+import {DatabaseSync} from 'node:sqlite';
+
+const bundle = new URL('../data/dev-catalog/', import.meta.url);
+const target = fileURLToPath(new URL('../data/lg_appliances.db', import.meta.url));
+const digest = data => createHash('sha256').update(data).digest('hex');
+
+async function existingCatalog(manifest) {
+  let handle;
+  try {
+    handle = await open(target, 'r');
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+  try {
+    const hash = createHash('sha256');
+    for await (const chunk of handle.createReadStream({autoClose:false})) hash.update(chunk);
+    if (hash.digest('hex') === manifest.sha256) {
+      console.log('개발용 제품 DB가 이미 설치되어 있습니다.', manifest.version);
+    } else {
+      const db = new DatabaseSync(target, {readOnly:true});
+      try {
+        const row = db.prepare('SELECT count(*) AS n FROM products').get();
+        if (!row.n) throw Error('기존 제품 DB에 제품이 없습니다.');
+        console.log('기존 제품 DB를 유지합니다. 제품', row.n, '행. 개발판으로 교체하려면 기존 파일을 먼저 다른 경로에 보관하세요.');
+      } finally {
+        db.close();
+      }
+    }
+    return true;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function setup() {
+  const manifest = JSON.parse(await readFile(new URL('manifest.json', bundle), 'utf8'));
+  if (await existingCatalog(manifest)) return;
+  const compressed = await readFile(new URL('catalog.sqlite.gz', bundle));
+  if (digest(compressed) !== manifest.archiveSha256) throw Error('압축 파일 SHA-256 불일치');
+  const bytes = gunzipSync(compressed, {maxOutputLength:manifest.bytes});
+  if (bytes.length !== manifest.bytes || digest(bytes) !== manifest.sha256) throw Error('개발 DB SHA-256 불일치');
+  const temp = target + '.' + randomUUID() + '.tmp';
+  const file = await open(temp, 'wx', 0o600);
+  try {
+    try {
+      await file.writeFile(bytes);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    // Publish only the complete file and never replace a concurrent install.
+    try {
+      await link(temp, target);
+    } catch (error) {
+      if (error.code === 'EEXIST' && await existingCatalog(manifest)) return;
+      throw error;
+    }
+    console.log('개발용 제품 DB 설치 완료', manifest.version, '·', manifest.products, '행 · 사진', manifest.images, '장');
+  } finally {
+    await unlink(temp);
+  }
+}
+
+setup().catch(error => { console.error('제품 DB 설치 실패:', error.message); process.exitCode = 1; });
