@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 TABLES = (
     "appearance_groups", "images", "products", "product_components",
     "retired_sale_keys", "ai_home_source", "install_options",
-    "camera_import", "camera_label", "camera_held",
+    "camera_import", "camera_label", "camera_held", "monitor_source",
 )
 DEST = Path(__file__).resolve().parents[1] / "data" / "dev-catalog"
 

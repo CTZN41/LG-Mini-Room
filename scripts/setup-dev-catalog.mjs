@@ -19,8 +19,11 @@ async function existingCatalog(manifest) {
   try {
     const hash = createHash('sha256');
     for await (const chunk of handle.createReadStream({autoClose:false})) hash.update(chunk);
-    if (hash.digest('hex') === manifest.sha256) {
+    const installed = hash.digest('hex');
+    if (installed === manifest.sha256) {
       console.log('개발용 제품 DB가 이미 설치되어 있습니다.', manifest.version);
+    } else if (installed === '9d34b47a6b3c2bd223d28009dda00c02e420640bc1e5c5f1ae39788f909617eb') {
+      throw Error('이전 팀 개발 DB(2026-11-30.1)가 설치돼 있습니다. 설치방법.md의 “기존 팀 개발 DB 갱신”을 따라 주세요.');
     } else {
       const db = new DatabaseSync(target, {readOnly:true});
       try {
