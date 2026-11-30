@@ -42,6 +42,23 @@ node tests/camera-catalog.cjs
 node tests/camera-registration.cjs http://127.0.0.1:4174
 ```
 
+### 모니터
+
+LG 모니터 101개를 카메라와 같은 제품 DB에 넣었다. 출처는 위와 같은 카메라 `products.json` 스냅샷(모니터 132개, LG 공식 페이지와 공식 제품 사진)이다. 사진은 한 장씩 눈으로 검수했고, 결과는 `data/monitor-photo-review.json`에 모델별 판단·이유·사진 sha256으로 남겼다.
+
+- 넣은 것: 단품 모니터 101개. 상품 번호 300001부터, 분류 `모니터`, 사진 검수 상태 `확인`. `27GS60QC`와 `32GS60QC`는 LG가 같은 사진을 쓰므로 사진 한 장을 공유한다.
+- 뺀 것(31개): 두 대 판매 세트(`…TWIN`) 8, 모니터와 스탠드 판매 세트 13, 스탠드 단품 3, 공식 제품 사진이 없는 `32U720B` 1, 이미 TV(스윙 이동형 패키지)로 있는 6. 같은 모델을 두 분류에 두면 스캔 조회가 `ambiguous`가 된다.
+- 라벨 전체 코드(예: `27U411A-BD.CKRRMV`)는 아직 별칭으로 넣지 않았다. 모델명 `27U411A`로는 등록된다.
+- 미니룸 화면에는 아직 모니터 제품군과 도트 그림이 없다. 지금은 카메라에서 모니터를 받으면 ‘이 제품은 아직 방에 등록할 수 없어요.’가 표시된다.
+
+검수가 끝난 스냅샷(`monitors.db`)을 받았으면 바로 합친다. 다시 만들 때는 사진을 내려받아 검수 파일의 sha256과 같을 때만 만든다. LG가 사진을 바꿨으면 다시 검수한다. 두 번 실행해도 중복되지 않는다.
+
+```powershell
+python scripts/build-monitor-snapshot.py build "C:/경로/products.json" "C:/경로/monitor-photos" data/monitor-photo-review.json data/lg_appliances.db "C:/경로/monitors.db"
+python scripts/import-monitors.py "C:/경로/monitors.db" data/lg_appliances.db
+node tests/monitor-catalog.cjs
+```
+
 ## 제품 DB에서 수집하기
 
 수집과 가전 배치에는 실행 DB에 있는 모델만 사용한다. 새 드림룸은 소파 하나가 있는 롱 스튜디오에서 시작한다. B·C 탭을 누르면 이전에 저장한 배치도 다시 열린다. 모델명이 없던 기본 예시 가전은 기존 저장본에서도 정리된다.

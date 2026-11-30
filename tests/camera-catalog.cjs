@@ -27,7 +27,7 @@ withServer(async base => {
   assert.equal((await fetch(base+'/api/catalog/scan?code=')).status, 400);
   const models = await (await fetch(base+'/api/catalog/models')).json();
   assert.ok(models.some(([,model]) => model === 'RD21GSG'));
-  assert.ok(!models.some(([,model]) => model === '27U411A'));
+  assert.ok(!models.some(([,model]) => model === '14Z90R-GALGL'));
   const origin='https://lg-camera-lab.pages.dev';
   const feedResponse=await fetch(base+'/api/catalog/camera-products',{headers:{Origin:origin}});
   assert.equal(feedResponse.headers.get('access-control-allow-origin'),origin);
