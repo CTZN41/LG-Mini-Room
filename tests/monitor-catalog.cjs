@@ -21,6 +21,13 @@ withServer(async base => {
   // 두 대 세트 · 모니터+스탠드 세트 · 스탠드 단품 · 공식 사진 없는 모델은 들어가지 않는다
   for (const code of ['22U401ATWIN', '27U730SAW+STA32F', '32U889SA33P.BKGRAB', 'STA32F', '32U720B'])
     assert.equal((await scan(code)).status, 'not_found', code);
+  // 카메라가 라벨에서 읽는 전체 코드(모델명-패널.접미사)도 같은 모니터로 확인된다
+  for (const [label, model] of [['27U411A-BD.CKRRMV', '27U411A'], ['22U401A-BN.CKRPMV', '22U401A'], ['22U401A.AKRQ', '22U401A']]) {
+    const hit = await scan(label);
+    assert.deepEqual([hit.status, hit.category, hit.model], ['collectible', '모니터', model], label);
+  }
+  const labelled = products.find(p => p.modelCode === '27U411A');
+  assert.ok(labelled.labelCodes.includes('27U411A-BD.CKRRMV'), '카메라 목록에도 라벨 코드');
   // 이미 TV(스윙 이동형 패키지)로 있는 모델은 그대로 TV 하나
   const swing = await scan('27U730SAW');
   assert.deepEqual([swing.status, swing.category], ['collectible', 'TV']);

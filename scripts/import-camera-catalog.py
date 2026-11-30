@@ -27,8 +27,9 @@ def import_catalog(db, snapshot):
         for statement in Path(__file__).with_name('index-shared-catalog.sql').read_text(encoding='utf8').split(';'):
             if statement.strip():
                 db.execute(statement)
-        products = list(db.execute('SELECT model_name,product_name FROM products'))
-        known = {code(model) for model, _ in products}
+        products = list(db.execute('SELECT model_name,product_name,category FROM products'))
+        known = {code(model) for model, _, _ in products}
+        monitors = {code(model) for model, _, category in products if category == '모니터'}
         retired = {code(model) for model, in db.execute('SELECT sale_code FROM retired_sale_keys')}
         # A named combination is evidence of a sale package. AI+ or the marketing
         # name "컨버터블 패키지" alone says nothing about the number of appliances.
@@ -36,16 +37,24 @@ def import_catalog(db, snapshot):
             return re.search(r'\s\+\s|이동형 패키지', title or '') is not None
 
         held = set()
-        for model, title in products:
+        for model, title, _ in products:
             key = code(model)
             official = by_code.get(key)
             if bundle(official['displayName'] if official else title):
                 held.add(key)
+        def same_unit(label, model):
+            head = label.partition('.')[0]
+            if head == model:
+                return True
+            # LG monitor labels print the panel variant after a hyphen (27U411A-BD.CKRRMV).
+            # Only for monitors: elsewhere a hyphen marks kits such as RD21GSGR-KG.
+            return model in monitors and re.fullmatch(re.escape(model) + r'-[A-Z]{2}', head) is not None
+
         aliases = set()
         for model in known.intersection(by_code).difference(held, retired):
             for raw in by_code[model].get('labelCodes', []):
                 label = code(raw)
-                if label.partition('.')[0] == model and label != model and label not in known | retired:
+                if same_unit(label, model) and label != model and label not in known | retired:
                     aliases.add((label, model))
         # Replace the former permissive index atomically. It contains derived
         # camera rows only. Original product IDs and historical sale keys survive.

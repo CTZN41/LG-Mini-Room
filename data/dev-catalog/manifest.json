@@ -1,8 +1,8 @@
 {
-  "version": "2026-11-30.1",
-  "products": 3148,
-  "images": 2454,
-  "bytes": 9752576,
-  "sha256": "9d34b47a6b3c2bd223d28009dda00c02e420640bc1e5c5f1ae39788f909617eb",
-  "archiveSha256": "0615cce52623c88e1ec79f596cbd93343e41ccc800cc3dd648d4cce4605e5828"
+  "version": "2026-11-30.2",
+  "products": 3249,
+  "images": 2554,
+  "bytes": 10293248,
+  "sha256": "c0d7071773b0fe9561fb82a4ba782063a7c66d8c296e31c497c97af4a7b6cf2c",
+  "archiveSha256": "3bdc69c45d17ac6935059a45cea677ddd304e8394cc3f8f2d8db8e8a06f33ed6"
 }
