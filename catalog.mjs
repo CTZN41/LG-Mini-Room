@@ -1,9 +1,11 @@
 import { catalogBodies } from './catalog-bodies.mjs';
+import { readCatalogPhoto } from './catalog-photo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const defaultDB = fileURLToPath(new URL('./data/lg_appliances.db', import.meta.url));
 let blockedModels, cameraFeed, hasCameraIndex;
+let hasPhotoBlob, catalogBucket;
 let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 // Checked against the refrigerator compartment specs on LG's model pages:
 // https://www.lge.co.kr/refrigerators/h875gga011 and https://www.lge.co.kr/refrigerators/h875gga031
@@ -96,6 +98,9 @@ export async function serveCatalog(url, response) {
     const current=db.prepare('PRAGMA data_version').get().data_version;
     if(current!==version){
       version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
+      hasPhotoBlob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
+      const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
+      catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
       hasCameraIndex=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='camera_held'").get();
       blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
     }
@@ -112,11 +117,12 @@ export async function serveCatalog(url, response) {
     if(url.pathname==='/api/catalog/bodies')return json(200,bodyIndex??=catalogBodies(db));
     if(url.pathname==='/api/catalog/photo'){
       const byId=q.has('id');
-      const photo=db.prepare(`SELECT i.data,i.mime_type FROM products p JOIN images i USING(image_id)
+      const photo=db.prepare(`SELECT i.image_id,i.sha256,i.mime_type FROM products p JOIN images i USING(image_id)
         WHERE ${byId?'p.product_id=?':'p.category=? AND p.model_name=?'} ORDER BY p.product_id LIMIT 1`)
         .get(...(byId?[q.get('id')]:[category,q.get('model')||'']));
       if(!photo)return json(404,{error:'photo_missing'});
-      response.writeHead(200,{'Content-Type':photo.mime_type,'Cache-Control':'private, no-cache'}).end(photo.data);
+      const data=await readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
+      response.writeHead(200,{'Content-Type':photo.mime_type,'Cache-Control':'private, no-cache'}).end(data);
       return;
     }
     if(url.pathname==='/api/catalog/product'){

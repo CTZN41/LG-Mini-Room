@@ -1,0 +1,20 @@
+[Unit]
+Description=LG Mini Room staging
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=lg-miniroom-staging
+WorkingDirectory=/opt/lg-miniroom
+Environment=MINIROOM_HTTPS=1
+Environment=LG_MINI_ROOM_HOST=127.0.0.1
+Environment=LG_MINI_ROOM_PORT=4173
+Environment=MINIROOM_CATALOG_DB=/opt/lg-miniroom/data/lg_appliances.db
+Environment=MINIROOM_MEMBERS_DB=/var/lib/lg-miniroom-staging/miniroom-members.sqlite
+ExecStartPre=/usr/bin/test -s /opt/lg-miniroom/data/lg_appliances.db
+ExecStart=/usr/bin/env node /opt/lg-miniroom/server.mjs
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

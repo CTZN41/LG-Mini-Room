@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 import sqlite3
+from catalog_photo_store import prepare_snapshot_images
 import tempfile
 
 
@@ -112,13 +113,15 @@ def merge(target, clean):
         db.execute('BEGIN IMMEDIATE')
         # Detect a partial previous import, schema drift or any ID collision before committing.
         existing = db.execute("SELECT count(*) FROM main.products WHERE category='에어컨'").fetchone()[0]
+        image_columns = prepare_snapshot_images(db, 'ac')
         for table in TABLES:
-            missing = f'SELECT * FROM ac.{table} EXCEPT SELECT * FROM main.{table}'
+            columns = image_columns if table == 'images' else '*'
+            missing = f'SELECT {columns} FROM ac.{table} EXCEPT SELECT {columns} FROM main.{table}'
             if existing:
                 if db.execute('SELECT 1 FROM ('+missing+') LIMIT 1').fetchone():
                     raise ValueError('Existing AC records differ from the reviewed snapshot')
             else:
-                db.execute(f'INSERT INTO main.{table} SELECT * FROM ac.{table}')
+                db.execute(f'INSERT INTO main.{table} SELECT {columns} FROM ac.{table}')
         n = db.execute("SELECT count(*) FROM main.products WHERE category='에어컨'").fetchone()[0]
         if n != db.execute('SELECT count(*) FROM ac.products').fetchone()[0]:
             raise ValueError('AC model count mismatch')

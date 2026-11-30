@@ -5,7 +5,7 @@
 <script>
 const entry=new URL(document.querySelector('#entry').dataset.entry,location.origin);
 if(new URLSearchParams(location.search).get('observe')==='1')entry.searchParams.set('observe','1');
-if(entry.pathname!=='/experience'){
+if(entry.pathname==='/miniroom/start'){
  const campaign=document.querySelector('#campaign');
  campaign.hidden=false;campaign.href='/experience/start'+entry.search;
 }

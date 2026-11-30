@@ -4,6 +4,7 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import sqlite3
+from catalog_photo_store import prepare_snapshot_images
 
 
 def merge(source, target):
@@ -31,9 +32,11 @@ def merge(source, target):
                     product_id INTEGER NOT NULL REFERENCES products, page_title TEXT NOT NULL,
                     product_url TEXT PRIMARY KEY)''')
                 tables.append('install_options')
+            image_columns = prepare_snapshot_images(db, 'incoming')
             for table in tables:
-                db.execute(f'''INSERT INTO main.{table} SELECT * FROM incoming.{table}
-                    EXCEPT SELECT * FROM main.{table}''')
+                columns = image_columns if table == 'images' else '*'
+                db.execute(f'''INSERT INTO main.{table} SELECT {columns} FROM incoming.{table}
+                    EXCEPT SELECT {columns} FROM main.{table}''')
             if db.execute('PRAGMA foreign_key_check').fetchone() or db.execute('PRAGMA integrity_check').fetchone() != ('ok',):
                 raise ValueError('Catalog integrity check failed')
             print(f'{db.total_changes} rows added across catalog tables')

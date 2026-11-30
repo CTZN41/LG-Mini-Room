@@ -111,6 +111,9 @@ def build(args):
     with closing(sqlite3.connect(args.catalog.resolve().as_uri() + '?mode=ro', uri=True)) as cat, \
          closing(sqlite3.connect(args.out)) as db:
         for table in TABLES:
+            if table == 'images' and not any(r[1]=='data' for r in cat.execute('PRAGMA table_info(images)')):
+                db.execute('CREATE TABLE images(image_id INTEGER PRIMARY KEY, sha256 TEXT UNIQUE NOT NULL, mime_type TEXT NOT NULL, data BLOB NOT NULL)')
+                continue
             db.execute(cat.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0])
         db.execute('''CREATE TABLE monitor_source(product_id INTEGER PRIMARY KEY REFERENCES products,
             product_url TEXT NOT NULL, label_evidence TEXT NOT NULL, reviewed_on TEXT NOT NULL)''')

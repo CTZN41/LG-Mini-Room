@@ -101,10 +101,14 @@ export function bootstrap(request){
   const user=memberFor(request);
   return user?{user:profile(user),bgm:user.bgm,decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
+function sessionCookie(request,value,maxAge){
+  const secure=request.socket.encrypted || process.env.MINIROOM_HTTPS==='1';
+  return 'miniroom_session='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+maxAge+(secure?'; Secure':'');
+}
 function session(request,response,id){
   const secret=randomBytes(32).toString('hex'),ttl=30*86400;
   database().prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(secret),id,Date.now()+ttl*1000);
-  response.setHeader('Set-Cookie','miniroom_session='+secret+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+ttl+(request.socket.encrypted?'; Secure':''));
+  response.setHeader('Set-Cookie',sessionCookie(request,secret,ttl));
 }
 async function payload(request){
   const chunks=[];let length=0;
@@ -299,7 +303,7 @@ export async function serveMembers(request,response,url){
     }
     if(path==='logout'){
       conn.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest(token(request)));
-      response.setHeader('Set-Cookie','miniroom_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');
+      response.setHeader('Set-Cookie',sessionCookie(request,'',0));
       return send(200,{ok:true});
     }
     if(path==='profile'){

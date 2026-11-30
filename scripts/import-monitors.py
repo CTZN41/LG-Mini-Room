@@ -11,32 +11,35 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
+from catalog_photo_store import prepare_snapshot_images
 
 REVIEW = Path(__file__).resolve().parent.parent / 'data' / 'monitor-photo-review.json'
 TABLES = ('images', 'appearance_groups', 'products', 'product_components', 'monitor_source')
 
 
-def approved(source):
+def approved(db):
     review = json.loads(REVIEW.read_text(encoding='utf-8'))
     ok = {code: v['photo_sha256'] for code, v in review.items() if v['decision'] == 'ok'}
-    with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)) as src:
-        rows = src.execute('''SELECT p.model_name,p.category,i.sha256,i.data FROM products p
-            JOIN images i USING(image_id)''').fetchall()
+    rows = db.execute('''SELECT p.model_name,p.category,i.sha256,i.data FROM incoming.products p
+        LEFT JOIN incoming.images i USING(image_id)''').fetchall()
     if {model for model, *_ in rows} != set(ok) or len(rows) != len(ok):
         raise ValueError('Snapshot models differ from the approved review')
     for model, category, digest, blob in rows:
         if category != '모니터' or digest != ok[model] or sha256(blob).hexdigest() != digest:
             raise ValueError('Snapshot photo differs from the reviewed one: ' + model)
+    if {r[0] for r in db.execute('SELECT sha256 FROM incoming.images')} != set(ok.values()):
+        raise ValueError('Unexpected image in monitor snapshot')
     return len(rows)
 
 
 def merge(source, target):
-    count = approved(source)
     with closing(sqlite3.connect(target.resolve().as_uri() + '?mode=rw', uri=True)) as db:
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('ATTACH ? AS incoming', (source.resolve().as_uri() + '?mode=ro',))
         with db:
             db.execute('BEGIN IMMEDIATE')
+            count = approved(db)
+            image_columns = prepare_snapshot_images(db, 'incoming')
             db.execute('''CREATE TABLE IF NOT EXISTS monitor_source(product_id INTEGER PRIMARY KEY REFERENCES products,
                 product_url TEXT NOT NULL, label_evidence TEXT NOT NULL, reviewed_on TEXT NOT NULL)''')
             # One model name, one category: a second category would make the scan lookup ambiguous.
@@ -45,7 +48,8 @@ def merge(source, target):
             if clash:
                 raise ValueError('Model already in the catalog under another product: ' + clash[0])
             for table in TABLES:
-                db.execute(f'INSERT INTO main.{table} SELECT * FROM incoming.{table} EXCEPT SELECT * FROM main.{table}')
+                columns = image_columns if table == 'images' else '*'
+                db.execute(f'INSERT INTO main.{table} SELECT {columns} FROM incoming.{table} EXCEPT SELECT {columns} FROM main.{table}')
             n = db.execute("SELECT count(*) FROM main.products p JOIN incoming.products i USING(product_id)").fetchone()[0]
             if n != count:
                 raise ValueError('Monitor count mismatch after merge')

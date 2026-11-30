@@ -1,0 +1,9 @@
+{$MINIROOM_DOMAIN} {
+	@team remote_ip {$MINIROOM_TEAM_CIDRS}
+	handle @team {
+		reverse_proxy 127.0.0.1:4173
+	}
+	handle {
+		respond 403
+	}
+}

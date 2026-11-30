@@ -25,6 +25,11 @@ withServer(async base => {
       await page.goto(base+'/experience/qr?observe=1');
       assert.equal(await page.locator('#entry').getAttribute('href'),base+'/miniroom/start?observe=1');
       await page.getByRole('link',{name:'미니룸 체험 소개'}).tap();
+      await page.waitForURL(base+'/experience/start?observe=1');
+      await page.goto(base+'/experience/qr?audience=judges&observe=1');
+      await page.locator('#qr svg').waitFor();
+      assert.equal(await page.locator('#entry').getAttribute('href'),base+'/experience/start?observe=1');
+      await page.locator('#entry').tap();
       await screen('campaign',link('내 방에 놓아 보기'));
       assert.equal(await link('내 방에 놓아 보기').evaluate(a=>a.href),base+'/experience?observe=1');
       await link('내 방에 놓아 보기').tap();
@@ -34,7 +39,7 @@ withServer(async base => {
       await page.goBack();
       await page.locator('#fridgeCard').waitFor();
       await page.goBack();
-      await link('ThinQ 앱에서 열기').tap();
+      await link('로그인하고 내 미니룸 열기').tap();
       await link('문 열고 들어가기').waitFor();
       await page.goto(base);
       await page.evaluate(()=>localStorage.setItem('miniroom.intro.v1','1')); // Previously completed on the old version.

@@ -167,8 +167,10 @@ const server = createServer(async (request, response) => {
       body=Buffer.from(body.toString().replace('href="/login?from=miniroom">ThinQ에서 내 방 만들기','href="#finish">체험 마무리'));
     if(file==='dot-room.html'&&cameraOrigin!==publicCameraOrigin)
       body=Buffer.from(body.toString().replace('name="camera-origin" content="'+publicCameraOrigin+'"','name="camera-origin" content="'+cameraOrigin+'"'));
-    if(file==='experience-qr.html'&&!visitorOnly)
-      body=Buffer.from(body.toString().replace('data-entry="/experience"','data-entry="/miniroom/start"').replace('href="/experience"','href="/miniroom/start"'));
+    if(file==='experience-qr.html'&&!visitorOnly){
+      const entry=params.get('audience')==='judges'?'/experience/start':'/miniroom/start';
+      body=Buffer.from(body.toString().replace('data-entry="/experience"','data-entry="'+entry+'"').replace('href="/experience"','href="'+entry+'"'));
+    }
     if(file==='dot-room.html'||file==='members.html'){
       const snapshot=bootstrap(request);
       if(snapshot){

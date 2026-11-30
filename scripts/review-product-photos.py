@@ -9,20 +9,21 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from PIL import Image
+from catalog_photo_store import import_store, insert_image, stores_blobs
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / 'data' / 'reviewed-product-photos.json'
 
 
-def read_photos(db, entries, cache):
+def read_photos(db, entries, cache, store):
     photos = {}
     for item in entries:
         if item['decision'] != 'keep':
             continue
         digest = item['sha256']
-        stored = db.execute('SELECT data FROM images WHERE sha256=?', (digest,)).fetchone()
+        stored = db.execute('SELECT ' + ('data' if stores_blobs(db) else 'NULL') + ' FROM images WHERE sha256=?', (digest,)).fetchone()
         if stored:
-            data = stored[0]
+            data = stored[0] if stored[0] is not None else store.read(digest)
         elif item.get('asset'):
             data = (MANIFEST.parent / item['asset']).read_bytes()
         elif cache:
@@ -68,7 +69,7 @@ def apply(db, entries, photos):
         if keep:
             digest = item['sha256']
             data, mime = photos[digest]
-            db.execute('INSERT OR IGNORE INTO images(sha256,mime_type,data) VALUES(?,?,?)', (digest, mime, data))
+            insert_image(db, digest, mime, data)
             db.executemany("""UPDATE products SET image_id=(SELECT image_id FROM images WHERE sha256=?),
                           image_filename=?,photo_review_status='확인',photo_review_note=?,photo_source=?
                           WHERE product_id=?""",
@@ -107,7 +108,11 @@ def main():
     entries = entries + manifest['secondaryRows']
     with sqlite3.connect(args.database.resolve().as_uri() + '?mode=rw', uri=True, timeout=30) as db:
         db.execute('PRAGMA foreign_keys=ON')
-        photos = read_photos(db, entries, args.cache)
+        store = import_store(db)
+        photos = read_photos(db, entries, args.cache, store)
+        if args.apply and store:
+            for digest,(data,mime) in photos.items():
+                store.ensure(digest,mime,data)
         db.execute('BEGIN IMMEDIATE')
         apply(db, entries, photos)
         print('models', dict(Counter(i['decision'] for i in manifest['models'])),

@@ -7,6 +7,7 @@
     "test:phone": "node tests/mobile-touch.cjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1180.0",
     "qrcode-generator": "2.0.4"
   }
 }

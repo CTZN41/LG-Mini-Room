@@ -8,6 +8,7 @@ from PIL import Image
 from urllib.request import urlopen
 import sqlite3
 from pathlib import Path
+from catalog_photo_store import import_store, insert_image
 
 SET_SUBJECTS = {'여러 가전이 포함된 세트', '세탁기·건조기 세트'}
 WASHERS = {'트윈워시', '워시타워', '워시콤보'}
@@ -95,6 +96,7 @@ def migrate(db, apply, cache):
         raise ValueError('추가 검토가 필요한 본체 코드가 있음')
     if not apply:
         return
+    store = import_store(db)
     if units & {(r[1],r[2]) for r in redirects}:
         raise ValueError('판매 코드와 단품 코드가 겹침')
     # Old sale identifiers here are exclusively for migrating browser storage.
@@ -110,7 +112,9 @@ def migrate(db, apply, cache):
         source=PHOTOS[code]
         image=verified_image(code,cache)
         digest=hashlib.sha256(image).hexdigest()
-        db.execute('INSERT OR IGNORE INTO images(sha256,mime_type,data) VALUES(?,?,?)',(digest,'image/jpeg',image))
+        if store:
+            store.ensure(digest,'image/jpeg',image)
+        insert_image(db,digest,'image/jpeg',image)
         image_id=db.execute('SELECT image_id FROM images WHERE sha256=?',(digest,)).fetchone()[0]
         db.execute('INSERT INTO appearance_groups VALUES(?,?,?,?)',(group,subject,role+' '+code,'LG 단품 사진 대조'))
         brand='LG전자 '+{'건조기':'트롬 건조기','공기청정기':'퓨리케어 오브제컬렉션 에어로퍼니처',
