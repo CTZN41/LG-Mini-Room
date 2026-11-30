@@ -7,6 +7,8 @@ const monitor={id:'lg-monitor-27u411a',modelCode:'27U411A',displayName:'LG PC �
 async function check(browser,width,height){
   const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
   page.setDefaultTimeout(9000);
+  // 누른 순간이 아닐 때처럼 만들어 예전 카메라 페이지 이동(returnTo)을 시험한다. 기본 카메라 흐름은 tests/camera-native.cjs
+  await page.addInitScript(()=>Object.defineProperty(navigator,'userActivation',{value:{isActive:false,hasBeenActive:false}}));
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const tap=name=>page.getByRole('button',{name,exact:true}).tap();

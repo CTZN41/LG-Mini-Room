@@ -3257,7 +3257,56 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     inventory();refresh();render();$('catalogBrowse').hidden=true;showCollectionResult(item,row,true);
   }}):null;
   if(catalog)$('openCatalog').onclick=()=>{photoPicker.reset();catalog.gallery();$('library').scrollTop=0};
-  async function openScanner(){
+  // 가전 촬영: 버튼을 누른 순간 휴대폰 기본 카메라를 열고, 찍은 사진을 미니룸 안에 띄운 LG 카메라(/scan?embed=1)에 넘긴다.
+  // 브라우저는 사용자가 누른 그 순간에만 기본 카메라를 열 수 있으므로, 누른 순간이 아니면(홈 화면에서 넘어온 경우 등)
+  // 또는 카메라가 응답하지 않으면 예전처럼 카메라 페이지로 이동한다(openScannerPage).
+  // 메시지 규칙 (카메라 README 0장): lgcam.ready → lgcam.photo → lgcam.result
+  const cameraOrigin=()=>new URL(document.querySelector('meta[name="camera-origin"]').content).origin;
+  let cameraInput=null;
+  function openScanner(){
+    if(navigator.userActivation&&!navigator.userActivation.isActive)return void openScannerPage();
+    if(!cameraInput){
+      cameraInput=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});
+      cameraInput.setAttribute('capture','environment');
+      cameraInput.onchange=()=>{const file=cameraInput.files[0];if(file)scanInFrame(file)};
+      document.body.append(cameraInput);
+    }
+    cameraInput.value='';
+    cameraInput.click();
+  }
+  function scanInFrame(file){
+    const origin=cameraOrigin();
+    const dialog=document.createElement('dialog'),frame=document.createElement('iframe');
+    dialog.className='camera-frame';dialog.setAttribute('aria-label','LG 카메라');
+    frame.src=origin+'/scan?embed=1';frame.title='LG 카메라';frame.allow='camera';
+    // 카메라 화면이 무엇을 보여 주든 미니룸으로 돌아올 수 있게 닫기 버튼을 미니룸 쪽에 둔다
+    const close=Object.assign(document.createElement('button'),{type:'button',className:'camera-frame-close',textContent:'✕'});
+    close.setAttribute('aria-label','카메라 닫기');
+    close.onclick=()=>{finish();void receiveCamera(null)};
+    dialog.append(frame,close);document.body.append(dialog);dialog.showModal();
+    let ready=false,done=false;
+    const finish=()=>{
+      done=true;clearTimeout(slow);removeEventListener('message',onMessage);
+      if(dialog.open)dialog.close();dialog.remove();
+    };
+    // 카메라가 늦게 뜨면(연결 문제 등) 예전 방식으로 연다
+    const slow=setTimeout(()=>{if(!ready){finish();notice('카메라 연결이 늦어 카메라 화면으로 이동해요.');void openScannerPage()}},15000);
+    dialog.addEventListener('cancel',e=>{e.preventDefault();finish();void receiveCamera(null)});
+    function onMessage(e){
+      if(done||e.origin!==origin||e.source!==frame.contentWindow)return;
+      const data=e.data||{};
+      if(data.type==='lgcam.ready'&&!ready){ready=true;frame.contentWindow.postMessage({type:'lgcam.photo',file},origin);return}
+      if(data.type!=='lgcam.result')return;
+      finish();
+      if(data.status!=='registered'){void receiveCamera(null);return}
+      let record;
+      try{record=model.readCameraResult(new URLSearchParams({lgcam:'registered',lgcam_item:JSON.stringify(data.item)}))}
+      catch(error){showCameraLanding();showCameraError(error);return}
+      void receiveCamera(record);
+    }
+    addEventListener('message',onMessage);
+  }
+  async function openScannerPage(){
     const back=new URL(route(my?'my':'dream'));
     back.searchParams.set('camera',my?'register':'collect');
     const account=document.getElementById('account-data');
@@ -3360,6 +3409,50 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       anchor.tabIndex=-1;anchor.focus({preventScroll:true});
     };
     $('placeCollected').focus();
+  }
+  // 카메라 결과를 받을 화면: 마이룸은 등록 가전 목록, 드림룸은 수집 확인 창
+  function showCameraLanding(){
+    if(my)openLibrary();
+    else{
+      $('libraryBrowse').hidden=true;$('catalogBrowse').hidden=true;$('collectionResult').hidden=true;
+      if(!$('library').open)$('library').showModal();
+    }
+  }
+  function showCameraError(error){
+    if(my)$('libraryStatus').textContent=error.message;
+    else{$('library').close();notice(error.message)}
+  }
+  // 카메라 결과 하나를 처리한다 (주소로 돌아온 결과 · 미니룸 안에 띄운 카메라의 메시지 공통). record 가 null 이면 취소
+  async function receiveCameraRecord(record){
+    if(!record){
+      if(my)$('libraryStatus').textContent='촬영을 취소했어요.';
+      else{$('library').close();notice('촬영을 취소했어요.')}
+      return;
+    }
+    const result=await lookupCameraCode(record.modelCode);
+    if(result.status!=='collectible')throw Error(record.modelCode+'에 일치하는 수집 모델이 없어요. 제품 본체의 단품 모델 라벨을 확인해 주세요.');
+    const code=result.modelCode||result.model;
+    let review=false;
+    if(record.fullCode&&record.fullCode!==record.modelCode){
+      const full=await lookupCameraCode(record.fullCode);
+      if(full.status==='not_found'&&record.modelCode===code&&record.fullCode.startsWith(code+'.')&&
+          /^[A-Z0-9][A-Z0-9-]*$/.test(record.fullCode.slice(code.length+1))){
+        review=true;
+      }else if(full.status!=='collectible'||(full.modelCode||full.model)!==code||full.category!==result.category){
+        throw Error('모델명과 전체 코드를 함께 확인할 수 없어요. 제품 라벨을 다시 촬영해 주세요.');
+      }
+    }
+    const exact=ProductCatalog.matchModel(result.category,code);
+    if(!exact)throw Error('이 제품은 아직 방에 등록할 수 없어요.');
+    const unit={id:exact,modelCode:code,category:result.category,
+      displayName:result.displayName||ProductCatalog.productTitle(exact,code),imageUrl:''};
+    if($('library').open){
+      if(review)reviewCameraProduct(unit);else acceptCameraProduct(unit);
+    }
+  }
+  async function receiveCamera(record){
+    showCameraLanding();
+    try{await receiveCameraRecord(record)}catch(error){showCameraError(error)}
   }
   async function lookupCameraCode(code){
     const response=await fetch('/api/catalog/scan?'+new URLSearchParams({code}),{signal:AbortSignal.timeout(8000)});
@@ -4114,46 +4207,12 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       openBag();
     }
     if((my&&(params.has('modelCode')||params.get('camera')==='register'))||(space==='dream'&&params.get('camera')==='collect')){
-      if(my)openLibrary();
-      else{
-        $('libraryBrowse').hidden=true;$('catalogBrowse').hidden=true;$('collectionResult').hidden=true;
-        $('library').showModal();
-      }
+      showCameraLanding();
       try{
         const directSearch=space==='dream'&&params.get('lgcam')==='search';
-        const record=directSearch?null:model.readCameraResult(params);
-        if(directSearch){
-          $('library').close();void openCorrection();
-        }else if(!record){
-          if(my)$('libraryStatus').textContent='촬영을 취소했어요.';
-          else{$('library').close();notice('촬영을 취소했어요.')}
-        }
-        else{
-          const result=await lookupCameraCode(record.modelCode);
-          if(result.status!=='collectible')throw Error(record.modelCode+'에 일치하는 수집 모델이 없어요. 제품 본체의 단품 모델 라벨을 확인해 주세요.');
-          const code=result.modelCode||result.model;
-          let review=false;
-          if(record.fullCode&&record.fullCode!==record.modelCode){
-            const full=await lookupCameraCode(record.fullCode);
-            if(full.status==='not_found'&&record.modelCode===code&&record.fullCode.startsWith(code+'.')&&
-                /^[A-Z0-9][A-Z0-9-]*$/.test(record.fullCode.slice(code.length+1))){
-              review=true;
-            }else if(full.status!=='collectible'||(full.modelCode||full.model)!==code||full.category!==result.category){
-              throw Error('모델명과 전체 코드를 함께 확인할 수 없어요. 제품 라벨을 다시 촬영해 주세요.');
-            }
-          }
-          const exact=ProductCatalog.matchModel(result.category,code);
-          if(!exact)throw Error('이 제품은 아직 방에 등록할 수 없어요.');
-          const unit={id:exact,modelCode:code,category:result.category,
-            displayName:result.displayName||ProductCatalog.productTitle(exact,code),imageUrl:''};
-          if($('library').open){
-            if(review)reviewCameraProduct(unit);else acceptCameraProduct(unit);
-          }
-        }
-      }catch(error){
-        if(my)$('libraryStatus').textContent=error.message;
-        else{$('library').close();notice(error.message)}
-      }
+        if(directSearch){$('library').close();void openCorrection()}
+        else await receiveCameraRecord(model.readCameraResult(params));
+      }catch(error){showCameraError(error)}
       finally{
         const clean=new URL(location.href);
         for(const field of [...clean.searchParams.keys()]){
