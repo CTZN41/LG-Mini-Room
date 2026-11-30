@@ -10,6 +10,14 @@
 - `snap.certbot.renew.timer`가 갱신을 예약한다. 갱신 후 `/etc/letsencrypt/renewal-hooks/deploy/miniroom-caddy`가 인증서를 반영한다. `sudo /snap/bin/certbot renew --cert-name miniroom-ip --dry-run --run-deploy-hooks --no-random-sleep-on-renew`로 모의 갱신과 반영을 확인했다.
 - 외부 PC의 Chrome 터치 에뮬레이션(390×844)에서 인증서 검증, QR 생성과 목적지, 체험 시작 링크를 확인했다. 로그인 화면, TV 제품 API, 외부 카메라 웹앱도 열렸다. 실제 휴대폰에서의 촬영·등록 및 Wi-Fi·셀룰러 전환은 확인할 항목이다.
 
+### 카메라 연동 배포 기록 (2026-11-30)
+
+- 운영 코드는 GitHub `main`의 `ddcd57e`다. 카메라 변경이 들어간 `92f220d`를 포함한다. 외부 HTTPS로 받은 `/dot-editor.js`가 해당 커밋의 파일과 바이트 단위로 일치했고 `scanInFrame`을 확인했다.
+- 기존 `/opt/lg-miniroom`은 파일 복사본이었다. 새 코드는 `/opt/lg-miniroom-releases/<커밋 전체 해시>`에 받고 별도 포트에서 검증한 뒤 systemd의 `20-release.conf`로 실행 경로를 전환했다. 현재 경로는 `systemctl show miniroom -p WorkingDirectory --value`로 확인한다. 운영 제품 DB는 `/opt/lg-miniroom/data/lg_appliances.db`, 회원 DB는 기존 상태 디렉터리를 사용한다. 후속 배포도 새 릴리스 디렉터리에서 먼저 검증한다.
+- 모니터 전달본의 SHA-256은 `557cde7d649d5e30087b8280d098211cb5a61007bb869e0fcbe02a152e7abda6`이다. 운영 제품 DB 백업을 `/var/backups/lg-miniroom/`에 보관했다. 사본에 2회 가져와 두 번째에는 추가 행이 0임을 확인한 뒤 운영 DB에 반영했다. 팀 PC용 개발 DB `2026-11-30.1`은 이 반영 전 버전이다.
+- 카메라 연동 주소는 `https://54.116.181.56`이다. 공개 `/api/catalog/camera-products` 응답은 3,148개이며 모니터 101개, 에어컨 259개, 조명 스위치 2개를 포함한다. Chrome에서 카메라 사이트를 열고 해당 출처에서 목록·스캔 API를 조회해 `27U411A`, `FQ16ET4HSN`, `TMCS2W4W`의 사진이 표시되는지 확인했다. 별도의 모의 카메라 검사로 파일 선택, iframe 전달, 취소와 복귀도 확인했다. 실물 라벨 판독과 미니룸 화면의 모니터 배치는 별도 검수 대상이다.
+- Lightsail API에서 `LG-Mini-Room-ip`가 인스턴스에 연결됐음을 확인했다. 현재 외부 인증서 만료는 12월 7일 01:43:17 한국 시간(12월 6일 16:43:17 UTC)이다. Certbot 갱신 타이머는 활성 상태이며, 배포 훅을 포함한 모의 갱신이 성공했다.
+
 ## 배포할 때 필요한 것
 
 - Node.js 24, npm, systemd, Caddy 2가 설치된 Linux 서버와 DNS를 설정할 수 있는 서브도메인 하나. DNS는 서버로 직접 연결하고 외부에서는 TCP 80과 443을 열어 둔다. Caddy가 인증서를 발급하고 갱신한다.
