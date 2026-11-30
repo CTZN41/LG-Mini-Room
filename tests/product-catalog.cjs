@@ -6,7 +6,7 @@ const representatives=[
   ['TV','55LX1QKNA'],['냉장고','M876GBC472'],['세탁기','FG19WNR'],
   ['건조기','RD20WNR'],['공기청정기','AS235DWSA'],['가습기','AW141YBW'],
   ['제습기','DQ203PCCA'],['로봇청소기','R560BL1'],['무선청소기','A912PM'],['에어컨','FQ16ET4HSN'],
-  ['센서','TMSA2A4W'],['조명 스위치','TMCS2W4W'],['AI 홈 허브','HMAK4W']
+  ['센서','TMSA2A4W'],['조명 스위치','TMCS2W4W'],['AI 홈 허브','HMAK4W'],['모니터','27U411A']
 ];
 async function check(browser,width,height){
   const p=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:'reduce'});

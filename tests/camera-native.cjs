@@ -38,6 +38,14 @@ async function check(browser,reply,space,button){
     let {page,errors}=await check(browser,fridge,'dream','#scanDream');
     await page.waitForFunction(()=>/어디에 둘까요/.test(document.getElementById('library')?.innerText||''));
     assert.deepEqual(errors,[]);await page.close();
+    // 모니터: 라벨 전체 코드(-BD)와 함께 넘어와도 수집하고, 모니터 도트로 방에 놓는다
+    const monitor={status:'registered',item:{id:'x',modelCode:'27U411A',displayName:'LG PC 모니터',fullCode:'27U411A-BD.CKRRMV',category:'모니터'}};
+    ({page,errors}=await check(browser,monitor,'dream','#scanDream'));
+    await page.waitForFunction(()=>/어디에 둘까요/.test(document.getElementById('library')?.innerText||''));
+    await page.locator('#placeCollected').tap();
+    await page.waitForFunction(()=>/catalog:monitor:27U411A/.test(JSON.stringify(localStorage)));
+    if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
+    assert.deepEqual(errors,[]);await page.close();
     // 마이룸: 등록 가전에 추가
     ({page,errors}=await check(browser,fridge,'my','#openCamera'));
     await page.waitForFunction(()=>/등록/.test(document.getElementById('libraryStatus').textContent));

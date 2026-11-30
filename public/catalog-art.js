@@ -177,6 +177,19 @@ const CatalogArt=(()=>{
     face([[1,4,31],[7,4,47],[13,4,35],[17,4,42],[21,4,36],[21,4,29],[1,4,29]],'#889aaa');
     bar([0,4,25],[22,4,25],'#b3a393');
   });
+  // Desk monitor: thin black panel on a silver neck and flat foot. The rear shows the neck in front of the panel back.
+  add('monitor',12,5,29,({rear,box,bar,face})=>{
+    box(3,0,0,6,5,1,silver);
+    if(rear){
+      box(0,1,8,12,1,20,black);
+      for(let i=2;i<11;i+=2)bar([i,2,25],[i+1,2,25],'#7a7b86');
+      box(5,2,1,2,1,16,silver);return;
+    }
+    box(5,1,1,2,1,9,silver);
+    box(0,2,8,12,1,20,black);
+    face([[.6,3,27.4],[11.4,3,27.4],[11.4,3,9.6],[.6,3,9.6]],'#3c4a68');
+    face([[.6,3,10.6],[4,3,19],[7,3,13],[9,3,16],[11.4,3,12],[11.4,3,9.6],[.6,3,9.6]],'#6f87a8');
+  });
   add('humid',9,9,34,({roundBody,point,ellipse})=>{
     roundBody(4.5,4.5,1,11,12,3,black);roundBody(4.5,4.5,4,9,12,22,white);
     roundBody(4.5,4.5,25,12,9,8,glass);
