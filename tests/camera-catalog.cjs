@@ -13,8 +13,10 @@ withServer(async base => {
   assert.equal((await lookup('55LX1QKNA', 'collectible')).model, '55LX1QKNA');
   assert.equal((await lookup('RD21GSGR', 'collectible')).model, 'RD21GSGR');
   assert.equal((await lookup('rd21gsgr.akor', 'collectible')).model, 'RD21GSGR');
-  for(const code of ['RD21GSGR-KG','RD21GSGR-KG.AKOR','RD21GSGR.BAD','27U411A-BD.CKRRMV'])
+  for(const code of ['RD21GSGR-KG','RD21GSGR-KG.AKOR','RD21GSGR.BAD','27U411A-BD.XXXXX'])
     await lookup(code, 'not_found');
+  // 모니터 라벨은 모델명 뒤 하이픈 두 글자로 패널을 표기한다. 검증된 라벨 코드만 같은 모니터로 받는다 (모니터에만 적용)
+  assert.equal((await lookup('27U411A-BD.CKRRMV', 'collectible')).model, '27U411A');
   assert.equal((await lookup('27LX6TPGAF', 'collectible')).model, '27LX6TPGAF');
   assert.ok((await lookup('RG19WNX', 'review_required')).reasons.includes('sale_package'));
   const browse=await (await fetch(base+'/api/catalog?'+new URLSearchParams({category:'건조기',q:'RG19WN'}))).json();
