@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const base=process.argv[2]||'http://127.0.0.1:4173';
 const room=base+'/editor?space=my';
 const fridge={id:'camera-fridge',modelCode:'M876GBC472',displayName:'LG 오브제 냉장고',category:'냉장고',imageUrl:''};
-const monitor={id:'lg-monitor-27u411a',modelCode:'27U411A',displayName:'LG PC 모니터 FHD',category:'모니터',imageUrl:''};
+const notebook={id:'lg-notebook-14z90r-galgl',modelCode:'14Z90R-GALGL',displayName:'LG 그램',category:'노트북',imageUrl:''}; // 카메라에만 있고 미니룸 DB에는 없는 제품
 async function check(browser,width,height){
   const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
   page.setDefaultTimeout(9000);
@@ -29,8 +29,8 @@ async function check(browser,width,height){
     await page.reload();await tap('등록 가전');assert.equal((await state()).cameraAppliances.length,1);
     await callback({...fridge,id:'another-id',modelCode:' m876gbc472 '});await status('이미 등록');
     assert.equal((await state()).cameraAppliances.length,1);
-    await callback({...monitor,serialNumber:'do-not-store'});await status('단품 모델 라벨');
-    await callback({...monitor,modelCode:'RD21GSGR-KG'});await status('단품 모델 라벨');
+    await callback({...notebook,serialNumber:'do-not-store'});await status('단품 모델 라벨');
+    await callback({...notebook,modelCode:'RD21GSGR-KG'});await status('단품 모델 라벨');
     assert.equal((await state()).cameraAppliances.length,1);
     const dryer={id:'label-id',modelCode:'RD21GSGR.AKOR',category:'의류건조기',displayName:'판매처 이름'};
     const paired={...dryer,modelCode:'RD21GSGR',fullCode:'RD21GSGR.BAD'};
@@ -68,7 +68,7 @@ async function check(browser,width,height){
     assert.equal((await state()).myFixtureId,'sample-home-v1');
     assert.equal(await page.locator('#libraryItems [data-product="catalog:fridge:M876GBC472"]').count(),1);
     await callback({...fridge,id:'demo-vac',modelCode:'A727TA',category:'청소기'});await status('이미 등록');
-    await callback({...monitor,modelCode:''});await status('다시 촬영');
+    await callback({...notebook,modelCode:''});await status('다시 촬영');
     assert.equal((await state()).cameraAppliances.length,2);
     await page.route('**/api/my-appliances',route=>route.fulfill({json:{mode:'thinq',devices:[{id:'account-fridge',category:'냉장고',modelCode:'M876GBC472',name:'내 냉장고'}]}}));
     await callback(fridge);await status('이미 등록');

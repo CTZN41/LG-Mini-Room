@@ -1,0 +1,530 @@
+{
+ "17BR35L": {
+  "decision": "ok",
+  "photo_sha256": "a1b31a8c4299e7105df1ce3114dcb01e9dfc7eceb1e582eea8f9d812a27fa636"
+ },
+ "19BR35L": {
+  "decision": "ok",
+  "photo_sha256": "40004ece01b2537191f4b5077599c40af45bf9a3010694c7074874f86d622655"
+ },
+ "22U401A": {
+  "decision": "ok",
+  "photo_sha256": "9444a1ef3dc208e5546f8270ac7055498b1d2e05e10c92149c0ec98eb8a5e630"
+ },
+ "22U401ATWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "22U403A": {
+  "decision": "ok",
+  "photo_sha256": "47724a6f8450e5875954d4391ada679ef9f7e0318137211f79333cbbe363ade3"
+ },
+ "24BA400": {
+  "decision": "ok",
+  "photo_sha256": "301b74a64e1f5c632ec34e262749d9a2ee2cd1215077b3e0064050d1e06bfa0a"
+ },
+ "24BA450": {
+  "decision": "ok",
+  "photo_sha256": "4ea2901c051c5e4cc0352fa8186f3a14d2817101f2677f8a09ca0b2239989670"
+ },
+ "24BA560": {
+  "decision": "ok",
+  "photo_sha256": "9633ea97c75d3afb07d9495b22dfddd697c456f48a16af6df132693d52049e39"
+ },
+ "24G411A": {
+  "decision": "ok",
+  "photo_sha256": "db485237dd4ffbfed3764fec20615e8e73157fd5b2edf6d2d00b8dbaeb405006"
+ },
+ "24G411B": {
+  "decision": "ok",
+  "photo_sha256": "9acb677b84e1122a6d34c68b91bd325540e6e6c5b3d328bac64388acebbc835e"
+ },
+ "24G411BW": {
+  "decision": "ok",
+  "photo_sha256": "ff45841a0dc4a8630ae4a8dde45ec628f2a3ed09d3bd2be22b1a371d8fe2696f"
+ },
+ "24G414B": {
+  "decision": "ok",
+  "photo_sha256": "d26d044821e78d966f538ee44605cda229427bdc09bdb3ac37fe8e52752b0548"
+ },
+ "24GS50F": {
+  "decision": "ok",
+  "photo_sha256": "73b8997cd3e4baa479b2dfb9e25fbcb13ee70816240dc518061f7ee47388e86b"
+ },
+ "24MS500": {
+  "decision": "ok",
+  "photo_sha256": "8bede1551053bb47ecb0fe851e355613d563cf90cd129a0a0505d814267429f3"
+ },
+ "24U411A": {
+  "decision": "ok",
+  "photo_sha256": "866719921defd86af8656b5f6d6b0293c3f4b4bf095796a3e369e2b9c39a2a3a"
+ },
+ "24U411B": {
+  "decision": "ok",
+  "photo_sha256": "95d2489de952cd7fec5bc360d2cd7f254d2739eae26c3433ee2263ea280ca1f8"
+ },
+ "24U411BTWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "24U421A": {
+  "decision": "ok",
+  "photo_sha256": "7851b0c6b208d68229235bcd4288778e66d2425d90872c96df0a0420d17081b9"
+ },
+ "25G520B": {
+  "decision": "ok",
+  "photo_sha256": "b310516615b7c4b972829bc526328bdedcf93e374f446e15c4ce38fd158dc05b"
+ },
+ "25G523B": {
+  "decision": "ok",
+  "photo_sha256": "e1e70b97a6707bd0c6b9162d3ec1368a5bd19f018ff6deac82df41ca882b9f12"
+ },
+ "25G550B": {
+  "decision": "ok",
+  "photo_sha256": "4f8b76eee7cc45c5943acbe284cf59a4cd1f30e8bf8d46569d0fdda259bed4b4"
+ },
+ "25G590B": {
+  "decision": "ok",
+  "photo_sha256": "7683cb45d5e6a5e2b1283ea038341a9359ae4e7dd8cf967eeadbbcd872c09d35"
+ },
+ "27BA400": {
+  "decision": "ok",
+  "photo_sha256": "c3ba4342e2aa6b592ac2ed26e74d3c6da0e0d6a8f724539bc295d8022e67d1b5"
+ },
+ "27BA450": {
+  "decision": "ok",
+  "photo_sha256": "3a1f1125bbdef2fad46117c811cb58d36806d71b5f951d517d977d579f1738bb"
+ },
+ "27BA45U": {
+  "decision": "ok",
+  "photo_sha256": "260604378bae892a41baa3fe7e613435d1c5c81769d570686d80471501e00b21"
+ },
+ "27BA54QB": {
+  "decision": "ok",
+  "photo_sha256": "0914c0a324ef92d971f9b84801957bd643f49ca92eec5ecb4d4052b11fb62d57"
+ },
+ "27BA560": {
+  "decision": "ok",
+  "photo_sha256": "17a6ce82614cec9b2758301916424e9997f8579ec89f4f799ad598e0684d7104"
+ },
+ "27G411A": {
+  "decision": "ok",
+  "photo_sha256": "f511b89145caf189d37fa25f9e454e743b4c4a7e261659160bcdb698cf3f0069"
+ },
+ "27G411B": {
+  "decision": "ok",
+  "photo_sha256": "064e0e870d3a2d4611f9892249dce744472daf4f41a10017a939e39e3ecadd05"
+ },
+ "27G411BW": {
+  "decision": "ok",
+  "photo_sha256": "044274e0feac955af47a961693597e4240a002e946ad677f4c7618697f844199"
+ },
+ "27G414B": {
+  "decision": "ok",
+  "photo_sha256": "50a0f5d1b34e5d0cd230e395f24e76b43fc1755837076e84cd1396642afe6b82"
+ },
+ "27G440A": {
+  "decision": "ok",
+  "photo_sha256": "7447bde4e0b79403e73d25d1a8e8454f5d6f9818e74886316fb81e8e930ca5a4"
+ },
+ "27G520B": {
+  "decision": "ok",
+  "photo_sha256": "c021f17c6fef9abc78319ab16b4f497f2eff6bc3e564ffba5037768fd51ef4fc"
+ },
+ "27G521B": {
+  "decision": "ok",
+  "photo_sha256": "5c31edd2773837d12d61b9946ad6c17cb66b98c804594807dfde61c7e06893dd"
+ },
+ "27G523B": {
+  "decision": "ok",
+  "photo_sha256": "bac22b9209e44063fc8562719f29ac8086a7fa20c75d572bfa676efd3a203af1"
+ },
+ "27G550B": {
+  "decision": "ok",
+  "photo_sha256": "69e465895de257b09bcd069ee1a16a2b0dad493509ee3212f9d5e6aa487243e1"
+ },
+ "27G610A": {
+  "decision": "ok",
+  "photo_sha256": "69264bf0f2f4a504f474433be922db8806391e0c05bb317ba35932860d56f0a4"
+ },
+ "27G64NA": {
+  "decision": "ok",
+  "photo_sha256": "bec5b38013753c13b1c7f4ca229cb20f47e0a5d543c5e2898b638512b94ffdcd"
+ },
+ "27G810A": {
+  "decision": "ok",
+  "photo_sha256": "20b554f42bfe19114f9430d8223e54661720e6ef9e528ae09d4a93a82b7fd826"
+ },
+ "27G850A": {
+  "decision": "ok",
+  "photo_sha256": "ce37c046789c441e02ec6a72a1939b3beeb33b6a0af0196b86c1c90b54cd48ca"
+ },
+ "27GM950B": {
+  "decision": "ok",
+  "photo_sha256": "0bfc61d0392480cb4fab91aa3913fe97d89439e15e0395251ef54c7bbd2a5716"
+ },
+ "27GS60F": {
+  "decision": "ok",
+  "photo_sha256": "37fe3ec208818578d9118496d0b71d0c128f0b50160c3c265c3dfdbdde0bc173"
+ },
+ "27GS60QC": {
+  "decision": "ok",
+  "photo_sha256": "600ac07465d5797cc90c31f382d5c46d2a58b70d6d28099a6e4ebaf7c669231f"
+ },
+ "27GS75Q": {
+  "decision": "ok",
+  "photo_sha256": "8db69e9046158f4271ef2ba73571be2eada267a4b60afa75067ea028e4030730"
+ },
+ "27GX700A": {
+  "decision": "ok",
+  "photo_sha256": "b18ae863b0dd6cd5de122d15461e11f2cf528cc8eb0440ca8b610ba34256aa1d"
+ },
+ "27GX704A": {
+  "decision": "ok",
+  "photo_sha256": "37ee8d9ccf2399b4004b1e06cc10eda36bcf45c0fa8c501d76c584290c00364c"
+ },
+ "27GX790B": {
+  "decision": "ok",
+  "photo_sha256": "00e938492656e114c1f3446035f0c2fe1bf371958c4b714d257488e87b5f4926"
+ },
+ "27HJ712C": {
+  "decision": "ok",
+  "photo_sha256": "6d373a57d833362757debe0590341e7b1d3fb56de0145d578872a21ab0d1d0c0"
+ },
+ "27HJ713C": {
+  "decision": "ok",
+  "photo_sha256": "924d032e165d83043a915750770bfb14bb983c5502ed929f9e05d67a5665b7a6"
+ },
+ "27MN430HW": {
+  "decision": "ok",
+  "photo_sha256": "2c41f4d021fbd4cb865491b5f2ab997e2ea7ec686435c159b933efea6b9d243e"
+ },
+ "27MP500": {
+  "decision": "ok",
+  "photo_sha256": "39460862af5a242cbf3f3c6a21be6465138bcb16b2397e2fcad834731ad77201"
+ },
+ "27MQ400": {
+  "decision": "ok",
+  "photo_sha256": "cba9247531767a225abcf12afea2c7f85515b270395a82309c3784e7e5c3e24b"
+ },
+ "27MS500": {
+  "decision": "ok",
+  "photo_sha256": "26a1f500f5d5a58d27f0f6326303e42cc90fe69def00b878be80c43bb60296bc"
+ },
+ "27U411A": {
+  "decision": "ok",
+  "photo_sha256": "0a3ba1ad8d33a04a30d9539b91de509ea68e61738861fe3db3341eead7046bf0"
+ },
+ "27U411B": {
+  "decision": "ok",
+  "photo_sha256": "47f060cbf80961a14ddd6a68228e8a7d956bef215a2ef3ed45c67240b848543a"
+ },
+ "27U411BTWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "27U421A": {
+  "decision": "ok",
+  "photo_sha256": "7f9d9f35c70a5acc132525520d904fa0278065cddceb4cd422488e7c22dc741a"
+ },
+ "27U511SBW": {
+  "decision": "ok",
+  "photo_sha256": "f4016d7a6e859ef332a4b971888116de51f4e77d87a7732c5fa1026b9ea1f17c"
+ },
+ "27U511SBWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "27U631A": {
+  "decision": "ok",
+  "photo_sha256": "91874f68eccf517ef2de3670fe35fc0cb9bb24943444b2ad1ab8ae98e16ea29e"
+ },
+ "27U631ATWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "27U710B": {
+  "decision": "ok",
+  "photo_sha256": "c8287e868f31fae58fa265d7afad9c5c084c52a9eef35944a69904877687eb52"
+ },
+ "27U710BTWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "27U711B": {
+  "decision": "ok",
+  "photo_sha256": "e54602c905584e06c1afe5415cc12fe29188b5cd025fd9203408953b70a69158"
+ },
+ "27U730SAW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "27U730SAW+STA32F": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "27U730SAWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "27U731SBW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "27U731SBWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "27UP650K": {
+  "decision": "ok",
+  "photo_sha256": "b936ba992f464e724dad08619863f69334f42b7be20c71745f38895fa8c048c3"
+ },
+ "27UP850K": {
+  "decision": "ok",
+  "photo_sha256": "410a9d73295e93aa1cad76c0364c76ac6736bbc4b7a5b75ed62dab921225d47c"
+ },
+ "27US500": {
+  "decision": "ok",
+  "photo_sha256": "d7e3d507d89d97e23a9b94c5795bb04264b45e9964e09b34b5737930c567dbcb"
+ },
+ "27US550": {
+  "decision": "ok",
+  "photo_sha256": "9db41c114d390b1c3aeb27292006c6e8f4fb90a42f77f37fc2c752343b186506"
+ },
+ "29U511A": {
+  "decision": "ok",
+  "photo_sha256": "25be2bddf79e857419bd395de62c58732273d893539529b63ff080005ee1195c"
+ },
+ "29U531AW": {
+  "decision": "ok",
+  "photo_sha256": "e1b5c85cae3797711af6e4b964b8e352fe5c3cbebe096361b4a0611d3020c3e6"
+ },
+ "32G403B": {
+  "decision": "ok",
+  "photo_sha256": "aa126bfaa9fc1f2ad0fe79c4e7b480b1c19eb09b3655b0d78fe513984ae2e58c"
+ },
+ "32G403BW": {
+  "decision": "ok",
+  "photo_sha256": "dd64600338c708f34a6e84d8c6c8deba095ddcbd61fbf31d16fb2a4c155f90f3"
+ },
+ "32G600A": {
+  "decision": "ok",
+  "photo_sha256": "5b93aeb12a46002848d2b621107c4bb17fd2dd0c9f0fb837695c93568922d196"
+ },
+ "32G620B": {
+  "decision": "ok",
+  "photo_sha256": "77e853a72e904d26ee858ad63c62cf2fd26b619cfdd916ce2e33ac65e9a9ca53"
+ },
+ "32G650B": {
+  "decision": "ok",
+  "photo_sha256": "3fdcb83ce6b3841d3b7a24f1ebaeec9fcf99f7187bf55c44ffb1c0e6f696518b"
+ },
+ "32G810SAW": {
+  "decision": "ok",
+  "photo_sha256": "a41665c6e30490412c0a589d3d73740e65f7b7478ce78555376636bd309a5413"
+ },
+ "32GS60QC": {
+  "decision": "ok",
+  "photo_sha256": "600ac07465d5797cc90c31f382d5c46d2a58b70d6d28099a6e4ebaf7c669231f"
+ },
+ "32GS75Q": {
+  "decision": "ok",
+  "photo_sha256": "d711e63375025a52f9720d11e938e7fb42327433bf2f9d9cadf78e5181636ffe"
+ },
+ "32GS85Q": {
+  "decision": "ok",
+  "photo_sha256": "43f2a36f3f30d96e63b0ef8d9843b83d470692f424a0c77b8e6e8ec04e37244a"
+ },
+ "32GS94U": {
+  "decision": "ok",
+  "photo_sha256": "f1fd74a65bd67298e575818ef8bb32f57d5bbcde3d8916ec37e25f494e1a6dbf"
+ },
+ "32GS95UVW": {
+  "decision": "ok",
+  "photo_sha256": "cc262a0ba17f6fc2fa18527bcdac29f627fe021c19e8a7cb2f276b2f49249383"
+ },
+ "32GX850A": {
+  "decision": "ok",
+  "photo_sha256": "c880f558d636b96710cef9a78f9f5fb4537aa051185aafcf747f92b0ec8b1b4a"
+ },
+ "32GX870B": {
+  "decision": "ok",
+  "photo_sha256": "31140377dba2a7dfcdff30df49387d857c516c7ce9157018bce314ba2a53952f"
+ },
+ "32U401B": {
+  "decision": "ok",
+  "photo_sha256": "b24c35956333dd5efc272e61048942b49a29a8ce7601460b1abc314f77c4043a"
+ },
+ "32U401BTWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "32U501SB": {
+  "decision": "ok",
+  "photo_sha256": "f02a3a96e4777128a9a12f56e0941dfa16c52c3a1caf7cbc0e277ae03e3b49e9"
+ },
+ "32U501SBW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "32U501SBWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U631A": {
+  "decision": "ok",
+  "photo_sha256": "43be9bcef8342810c8a3be16df48f6069cdfbe2559a53b845b408755bbe22633"
+ },
+ "32U631ATWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "32U700B": {
+  "decision": "ok",
+  "photo_sha256": "00bf1b14822d5b456623bd1790b092b6f24ffaca736cb1d00bd38ec0f03e1450"
+ },
+ "32U700BTWIN": {
+  "decision": "exclude",
+  "reason": "두 대 판매 세트"
+ },
+ "32U701B": {
+  "decision": "ok",
+  "photo_sha256": "dcbd2602ff61722a176cb8359133b967d3e4638cab2d139fe905eddc380b4626"
+ },
+ "32U701SB": {
+  "decision": "ok",
+  "photo_sha256": "eeb3101eaf0851a2a16a454675bbbdc5e3db0d9611e8c4b6908ec33ce62367f2"
+ },
+ "32U720A": {
+  "decision": "ok",
+  "photo_sha256": "2317f4eabdf850020eaacc58681d41e43a08b2577a48bcc128fc19c9c7e7a924"
+ },
+ "32U720B": {
+  "decision": "exclude",
+  "reason": "공식 제품 사진 없음 (공식 페이지 대표 이미지가 기본 공유 이미지)"
+ },
+ "32U721SAW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "32U721SAW+STA32F": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U721SAWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U721SBW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "32U721SBWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U880SAWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U889SA33P.BKBOUNC": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U889SA33P.BKGRAB": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U889SA33P.WGGRAB": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "32U889SAW": {
+  "decision": "ok",
+  "photo_sha256": "7cf0cb4b501935ce9479b8f39e52aaeb61eeabb435792db81317e3b13809d1e7"
+ },
+ "32U990AS": {
+  "decision": "ok",
+  "photo_sha256": "a24b6c914da539fb09e5535bb297de2812b88cd2009b3e1b7b7a2b24d035387d"
+ },
+ "32UN550": {
+  "decision": "ok",
+  "photo_sha256": "f820396eb094dcf0ee82a9ee0dfe62dda7d38ebf27a630fd5291ceb29faaa960"
+ },
+ "32UN880K": {
+  "decision": "ok",
+  "photo_sha256": "bb39be9bb9ebb7c0f8ca2d238d816c057b7d5addaa2fe76483dc3838626c5a1b"
+ },
+ "32UP830K": {
+  "decision": "ok",
+  "photo_sha256": "9d63944695d3ee5168ed67e9ce9ad20406877497681e57cf4322b0e106774abd"
+ },
+ "34G600A": {
+  "decision": "ok",
+  "photo_sha256": "e71abf011f0161eef63f6567dafb28a9f618715f8a2284fe53d2d8f92748c3a1"
+ },
+ "34GX900A": {
+  "decision": "ok",
+  "photo_sha256": "04574c3c464d14387e33cef4c4241972fd1086f8329edcac0c290c7892d6a0d2"
+ },
+ "34U511A": {
+  "decision": "ok",
+  "photo_sha256": "7e1175e75b1f147ca557dcf15d754f3c0a1c7b3a1eee2dfb83083231b0f6ebcc"
+ },
+ "34U530AW": {
+  "decision": "ok",
+  "photo_sha256": "f32c5c744e9b13f9dbd387667f11a58678e3f70620a7835b04010e1f4af2ceb2"
+ },
+ "34U601B": {
+  "decision": "ok",
+  "photo_sha256": "0f18bf72d88300c65e8008f8a5f3a0f4711b0dea5a5d53af060f5ea6f2d2189c"
+ },
+ "34U620B": {
+  "decision": "ok",
+  "photo_sha256": "2dab3c19e055c9bf598fc3ef7523dadd2984185f4995ca7d697efe3750fd5654"
+ },
+ "37U730SAW": {
+  "decision": "exclude",
+  "reason": "이미 미니룸 DB에 TV(스윙 이동형 패키지)로 있음 · 두 분류에 같은 모델을 두지 않음"
+ },
+ "37U730SAWSTD1": {
+  "decision": "exclude",
+  "reason": "모니터와 스탠드(액세서리) 판매 세트"
+ },
+ "39GX950B": {
+  "decision": "ok",
+  "photo_sha256": "db90ecdee9f3273ce55f344f76e55ff067266867e855ea32a93dc22a514f1d5c"
+ },
+ "40U990AW": {
+  "decision": "ok",
+  "photo_sha256": "c5371d41f1cdd402999469aaa155cbce2a5f95e650bf771d6512b6bc7c0d98e1"
+ },
+ "43U712A": {
+  "decision": "ok",
+  "photo_sha256": "532f4b95e6647f26caca3107f53ff214a2cd6f6d460ba79c899b0e921722b75e"
+ },
+ "45GX950B": {
+  "decision": "ok",
+  "photo_sha256": "9158f3ab8e6e1c1ee033b7c508245fa9c252e7f69de00f907f51ee5b9f3724c5"
+ },
+ "49U950AW": {
+  "decision": "ok",
+  "photo_sha256": "036094ea2bb99c78d0e5ac43bfb26325ddfe7254ff357aed9f2b7b36b38c6574"
+ },
+ "52G930B": {
+  "decision": "ok",
+  "photo_sha256": "11641943031c9c93725d11b7eb746b55ae0e10ca0111ab03cdb6aefa0d5c3616"
+ },
+ "PM56-STD": {
+  "decision": "exclude",
+  "reason": "스탠드 단품 (모니터 아님)"
+ },
+ "STA32F": {
+  "decision": "exclude",
+  "reason": "스탠드 단품 (모니터 아님)"
+ },
+ "STA33P": {
+  "decision": "exclude",
+  "reason": "스탠드 단품 (모니터 아님)"
+ }
+}
