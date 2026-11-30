@@ -185,6 +185,12 @@ async function exercise(browser,space,width,height,reduced){
     assert.equal(await page.evaluate(()=>pose.reaction.kind),device.kind.startsWith('fridge_')?'fridge':device.kind);
     assert.deepEqual(await page.evaluate(()=>pose.appliances),{});
     assert.equal(await btn('미리보기').count(),0);
+    // The refrigerator opens: its lit inside (#fff3d4) appears in the scene.
+    if(device.kind.startsWith('fridge_'))await page.waitForFunction(()=>{
+      const c=document.querySelector('#scene'),p=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      for(let i=0;i<p.length;i+=4)if(p[i]===255&&p[i+1]===243&&p[i+2]===212)return true;
+      return false;
+    });
     const frame=await page.locator('#scene').evaluate(c=>c.toDataURL());
     if(reduced){
       await page.waitForTimeout(180);

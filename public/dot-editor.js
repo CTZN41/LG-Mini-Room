@@ -1101,7 +1101,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     humidifier:'고양이가 가습기 옆에 앉아 가습기를 바라봐요.',
     washer:'고양이가 세탁조 안에서 도는 양말을 눈으로 따라가요.',
     styler:'고양이가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
-    fridge:'고양이가 냉장고 문을 올려다보며 간식을 기다려요.',
+    fridge:'고양이가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
     vacuum:'청소기가 떨리면 고양이가 한 발 물러났다가 다시 들여다봐요.',
     robot_vacuum:'고양이가 움직이는 로봇청소기를 눈으로 따라가요.'
   };
