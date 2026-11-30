@@ -1,5 +1,31 @@
 # LG 미니룸
 
+## 팀원 PC에서 처음 실행하기
+
+처음 참여하는 팀원은 [설치 설명서](./설치방법.md)와 [팀 작업 규칙](./AGENTS.md)을 확인한다.
+
+**Windows에서는 Node.js 24.x 설치 후 [start-miniroom.cmd](./start-miniroom.cmd)를 더블클릭하면 된다.** 패키지 설치, 제품 DB 준비, 서버 시작을 순서대로 실행한다. 창에 서버 주소가 뜨면 브라우저에서 열고, 사용하는 동안 이 창을 열어 둔다. 아래는 같은 과정을 직접 실행하는 방법이다.
+
+1. Node.js **24.x**를 설치하고 저장소 폴더에서 `node -v`로 버전을 확인한다. 아래는 Windows PowerShell 기준이다. macOS·Linux에서는 `npm.cmd` 대신 `npm`을 쓴다.
+2. 아래 세 줄을 순서대로 실행한다. 첫 줄은 서버와 브라우저 테스트 도구를 설치하고, 둘째 줄은 제품 DB를 `data/lg_appliances.db`에 풀고, 마지막 줄은 서버를 시작한다.
+
+   ```powershell
+   npm.cmd ci
+   npm.cmd run db:setup
+   npm.cmd start
+   ```
+
+3. 브라우저에서 [체험 드림룸](http://127.0.0.1:4173/experience)을 열고 냉장고를 눌러 배치한다. 이어서 [건조기 한 건 조회](http://127.0.0.1:4173/api/catalog/scan?code=RD21GSGR)를 열어 `status`가 `collectible`이고 `model`이 `RD21GSGR`인지 확인한다. 첫 화면만 열리고 조회 결과가 `503 catalog_unavailable`이면 서버를 종료하고 2번의 DB 설치 결과와 `MINIROOM_CATALOG_DB`에 지정된 경로를 확인한다.
+4. **브라우저 검사**는 Google Chrome을 설치한 뒤 아래 명령으로 실행한다. Playwright는 `npm ci`에 포함된다. 검사는 임시 회원 DB와 별도 로컬 포트를 사용한다. 카메라 모델명과 라벨 조회, 모바일 크롬 화면에서 냉장고 배치, 냉장고·건조기 사진 표시까지 확인한다.
+
+   ```powershell
+   npm.cmd run test:team
+   ```
+
+**개발용 제품 DB**는 [저장소의 압축 파일](data/dev-catalog/catalog.sqlite.gz)로 공유한다. [버전·SHA-256 목록](data/dev-catalog/manifest.json)에 압축 파일과 설치된 DB의 해시가 각각 있다. 설치 명령은 두 값을 검증하고 기존 DB가 있으면 그대로 둔다. 개발판 `2026-11-30.1`에는 13개 제품군 3,148행과 해당 제품이 사용하는 사진 2,454장이 들어 있다. 모델·제품 ID·라벨은 원본과 같고 사진은 긴 변 최대 192px의 WebP다. 원본 사진 화질이나 S3 전환을 검수할 때는 운영용 제품 DB를 사용한다.
+
+로컬 체험에는 AWS 로그인이나 별도 키가 필요 없다. 회원·방 저장 데이터는 각 PC에서 별도로 생성된다. 제품 DB를 갱신하는 담당자는 Python과 Pillow가 설치된 환경에서 `python scripts/build-dev-catalog.py "검수한 원본 제품 DB 경로" 새버전`을 실행한 뒤 압축 파일과 목록을 함께 반영한다.
+
 ## ThinQ에서 마이룸 열기
 
 첫 방문은 ThinQ 디바이스 탭에서 시작한다. 위쪽 분홍 카드나 하단 **마이룸**을 눌러 문을 열고 소개 세 장을 보거나 건너뛴 뒤 미니룸 계정으로 로그인·회원가입하면 드림룸이 열린다. 반복 테스트 기간에는 미니룸 입구를 누를 때마다 소개 첫 화면이 열린다. 로그인한 회원은 소개를 끝내거나 건너뛰면 바로 방으로 들어간다. 미니홈피에서 **마이룸**을 누르면 등록 가전을, **드림룸**을 누르면 수집 가전을 본다. 두 미리보기에는 각각 A 롱 스튜디오가 보인다. 방에 들어가면 A 롱 스튜디오·B L자 거실·C 현관 투존 중 마지막으로 사용한 구조가 열리며 두 공간의 배치는 따로 저장된다. 방을 누르면 방 화면으로, 모서리 버튼을 누르면 전체 보기로 들어간다. 로그인 후 [미니홈피 열기](http://127.0.0.1:4173/miniroom/home?space=dream). **메뉴 → 제품 및 앱 활용 → LG 미니룸**은 드림룸으로 연결된다. 홈·디바이스·케어·메뉴 화면의 삽화는 제공된 ThinQ 캡처에서 가져왔다. 가입·로그인·방 복원은 `node tests/members.cjs`, UID 발급과 기존 계정 전환은 `node tests/auth-migration.cjs`로 확인한다.
@@ -180,7 +206,7 @@ npm.cmd start
 
 ## 로컬 실행
 
-Node.js가 설치된 Windows PowerShell에서 프로젝트 폴더로 이동한 뒤 실행한다. 별도 패키지 설치 없이 npm.cmd start로 실행한다. 방과 가구는 브라우저의 Canvas 2D로 그린다.
+첫 설치는 위의 팀원 PC 실행 절차를 따른다. 이후에는 프로젝트 폴더에서 아래 명령으로 다시 시작한다. 방과 가구는 브라우저의 Canvas 2D로 그린다.
 
 ```powershell
 npm.cmd start
@@ -207,7 +233,7 @@ npm.cmd start
 Chrome이 설치된 PC에서 체험용 서버를 실행한다. 서버를 시작할 터미널에서 `THINQ_PAT`를 비워 두면 체험용 계정을 사용한다. 저장소 폴더에 두 번째 터미널을 열어 아래 명령으로 전체 회귀 테스트를 실행한다. 각 테스트는 격리된 브라우저 저장 공간을 쓴다. 서버를 사용하는 테스트에는 첫 번째 인수로 다른 로컬 주소를 전달할 수 있다. `standalone-editor.cjs`는 로컬 HTML 파일을 직접 열어 원래 편집 동작을 검증한다.
 
 ```powershell
-npm.cmd install --no-save --package-lock=false playwright
+npm.cmd ci
 foreach ($suite in (Get-ChildItem tests/*.cjs | Sort-Object Name)) {
   node $suite.FullName
   if ($LASTEXITCODE -ne 0) { throw "$($suite.Name) 실패" }
