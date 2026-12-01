@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const steps=[
-  ['PLACE','놓아 보기','사기 전에 LG 가전을 내 방에 먼저 놓아 봐요. 밖에서 만난 가전은 카메라로 찍어 모을 수 있어요.','여기에 딱 맞네!','❄ 에어컨'],
+  ['PLACE','놓아 보기','사기 전에 LG 가전을 내 방에 먼저 놓아 봐요. 밖에서 만난 가전은 카메라로 찍어 모을 수 있어요.','여기에 딱 맞네!',['🧊','냉장고']],
   ['LIVE','살아 보기','가구를 누르면 루틴이 시작돼요. 고양이가 먼저 살아 보니까, 실제 가전은 그대로예요.','🌙 잘 준비 미리보기 중','조명 켜짐 → 꺼짐'],
   ['SHARE','가져와 쓰기','친구 방에서 마음에 드는 루틴을 가져와요. 내 가전에 맞게 바꾸고, 모을수록 레벨이 올라요.']
 ];
@@ -45,7 +45,13 @@ function render(){
   const [tag,title,detail,...hints]=steps[i];
   $('mode').textContent=tag;$('slideTitle').textContent=title;$('detail').textContent=detail;
   $('progress').textContent=(i+1)+' / 3';
-  $('sceneHints').replaceChildren(...hints.map(t=>{const span=document.createElement('span');span.textContent=t;return span}));
+  // A [icon,label] hint is the tilted product card from the design; plain strings are speech bubbles.
+  $('sceneHints').replaceChildren(...hints.map(t=>{
+    const span=document.createElement('span');
+    if(Array.isArray(t)){const icon=document.createElement('i');icon.textContent=t[0];icon.setAttribute('aria-hidden','true');span.className='hint-card';span.append(icon,t[1])}
+    else span.textContent=t;
+    return span;
+  }));
   $('preview').dataset.step=tag;
   document.querySelector('.room-art').hidden=i===2;
   document.querySelector('.shared').hidden=i!==2;
