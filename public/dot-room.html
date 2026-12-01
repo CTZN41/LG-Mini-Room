@@ -11,6 +11,7 @@
     if(entryParams.get('camera')==='resume')document.documentElement.classList.add('camera-return');
     else if(location.pathname==='/inventory'){
       document.documentElement.dataset.inventoryEntry='loading';
+      if(window.frameElement?.id==='inventoryFrame')document.documentElement.dataset.inventoryOverlay='';
       document.title='인벤토리 · LG 미니룸';
     }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
       document.documentElement.dataset.roomEntry=entryParams.get('space')==='my'?'my':'dream';
@@ -37,6 +38,12 @@
     html[data-inventory-entry] #routineBag::backdrop{background:#eee8f3}
     html[data-inventory-entry="loading"] body>:not(#routineBag),
     html[data-inventory-entry="loading"] #routineBag>:not(header):not(#inventoryLoading):not(footer){visibility:hidden}
+    html[data-inventory-overlay][data-inventory-entry],
+    html[data-inventory-overlay][data-inventory-entry] body{background:transparent!important;box-shadow:none!important}
+    html[data-inventory-overlay][data-inventory-entry] body>:not(dialog[open]),
+    html[data-inventory-overlay][data-inventory-entry] body::before,
+    html[data-inventory-overlay][data-inventory-entry] body::after{visibility:hidden!important}
+    html[data-inventory-overlay][data-inventory-entry] #routineBag::backdrop{background:transparent}
     #inventoryLoading{display:none}
     html[data-inventory-entry="loading"] #inventoryLoading{display:block;text-align:center}
     html[data-room-entry] body>:not(#roomEntry){display:none!important}
@@ -214,10 +221,17 @@ if(location.pathname==='/inventory'){
   const root=document.documentElement;
   const space=entryParams.get('space')==='my'?'my':'dream';
   const source=document.referrer?new URL(document.referrer):null;
+  const hostFrame=root.hasAttribute('data-inventory-overlay')?window.frameElement:null;
   const returnToSource=()=>{
+    if(hostFrame){hostFrame.dispatchEvent(new Event('inventory-dismiss'));return}
     if(history.length>1&&source?.origin===location.origin&&['/miniroom/home','/members'].includes(source.pathname))history.back();
     else location.replace(entryParams.get('app')==='thinq'?'/miniroom/home?space='+space:'/editor?space='+space);
   };
+  if(hostFrame){
+    const heading=document.getElementById('bagTitle');
+    heading.tabIndex=-1;
+    heading.autofocus=true;
+  }
   bag.showModal();
   bag.addEventListener('click',event=>{
     if(!root.hasAttribute('data-inventory-entry')||!event.target.closest('#bookConfirm, #routineBag > header .close'))return;
@@ -234,6 +248,7 @@ if(location.pathname==='/inventory'){
     const room=new URL(location.href);room.pathname='/editor';
     history.replaceState(history.state,'',room);
     document.title=(space==='my'?'마이룸':'드림룸')+' · LG 미니룸';
+    hostFrame?.dispatchEvent(new Event('inventory-enter-room'));
   });
 }
 </script>

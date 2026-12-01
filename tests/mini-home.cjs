@@ -117,7 +117,7 @@ withServer(async base=>{
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
       await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();await p.goBack();
-      await p.locator('#bookTab').tap();await p.locator('#routineBag[open]').waitFor();await p.goBack();
+      await p.locator('#bookTab').tap();await p.frameLocator('#inventoryFrame').locator('#routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
       for(const r of ['A','B','C']){await roomButton(r).tap();await current(r)}
