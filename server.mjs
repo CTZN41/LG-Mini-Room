@@ -85,6 +85,7 @@ const pages = new Map([
     return ["/" + file, [file, "image/webp"]];
   }),
   ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/inventory", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/editor", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/dot-room.html", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/dot-editor.css", ["dot-editor.css", "text/css; charset=utf-8"]],
@@ -160,7 +161,7 @@ const server = createServer(async (request, response) => {
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
     if(isMember && (file==='login.html' || (file==='onboarding.html' && isMember.intro_seen && params.get('replay')!=='1'))){
       const next=params.get('next');
-      return redirect(next&&/^\/(?:editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
+      return redirect(next&&/^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
     if(file==='onboarding.html'&&isMember)body=Buffer.from(body.toString().replace('id="journey"','id="journey" data-owner="'+isMember.id+'"'));
@@ -182,7 +183,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": body.length,
-      "Cache-Control": "no-store",
+      "Cache-Control": file==='dot-assets.js'?'private, max-age=60':'no-store',
     });
     response.end(request.method === "HEAD" ? undefined : body);
   } catch (error) {
