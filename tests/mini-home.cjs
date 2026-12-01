@@ -71,7 +71,7 @@ withServer(async base=>{
             ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
             ['.room',23.5,175.5,285,242],['.switch',177.5,183.5,123,29],
             ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,456.5,285,44.4],
-            ['#shoot',286,586,60,60],['#bgm',0,660,360,40]
+            ['#shoot',293,593,53,53],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){
             if(space==='my'&&selector==='#shoot')continue;
@@ -86,6 +86,12 @@ withServer(async base=>{
       }
       const homeHeader=await headerBounds(['.sky-top','.status','#clock','.status img','.hud','#level','#xp','#xpText','#coins','.quest','#sheet']);
       await checkHomeLayout('dream');
+      const cameraStyle=el=>{
+        const style=getComputedStyle(el),icon=getComputedStyle(el,'::before');
+        return [style.width,style.height,style.border,style.backgroundColor,style.boxShadow,icon.width,icon.maskImage,icon.backgroundColor];
+      };
+      const homeCamera=await p.locator('#shoot').evaluate(cameraStyle);
+      const myPreview=new Map();
       const dream=await shot.getAttribute('src');
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H03.png')});
       await p.locator('#bgm .pick').tap();await p.locator('#settingsMusic').tap();await p.locator('#music[open]').waitFor();assert.equal(await p.locator('.track').count(),4);
@@ -119,6 +125,7 @@ withServer(async base=>{
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){
         await roomButton(r).tap();await current(r);
+        myPreview.set(r,await p.locator('#view').boundingBox());
         assert.equal(await p.locator('#roomBelow').getByRole('heading',{name:'수집한 가전'}).count(),0);
         assert.ok(await p.locator('#roomShortcuts').isHidden());
         if(r==='A'){
@@ -140,7 +147,11 @@ withServer(async base=>{
       await p.locator('#bookTab').tap();await p.frameLocator('#inventoryFrame').locator('#routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
-      for(const r of ['A','B','C']){await roomButton(r).tap();await current(r)}
+      assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
+      for(const r of ['A','B','C']){
+        await roomButton(r).tap();await current(r);
+        assert.deepEqual(await p.locator('#view').boundingBox(),myPreview.get(r),'same preview bounds in room '+r);
+      }
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B02.png')});
       await p.locator('#sideInventory').tap();await p.locator('#bagItems [data-family="TV"]').tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();

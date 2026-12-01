@@ -515,13 +515,15 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 #roomContext{position:absolute;top:10px;left:9px;padding:4px 9px;max-width:calc(100% - 61px);background:#302535;border-radius:12px;color:#fff;font-size:10px;pointer-events:none}
 [data-space=dream] #roomContext{background:#795898}
 .personal-browse:not(.room-overview) #overview{width:35px;min-width:35px;height:35px;min-height:35px;padding:0;background:white;border:1.5px solid #302735;border-radius:9px;box-shadow:0 1px #302735}
-.personal-browse #scanDream:before{content:'';width:18px;height:18px;background:currentColor;mask:var(--tool-icon) center/contain no-repeat}
 .personal-browse:not(.room-overview) #overview{left:auto;top:auto;right:9px;bottom:9px}
 .personal-browse #overview span{width:15px;height:15px}
 .room-overview #roomContext{display:none}
-.personal-browse .camera{align-self:flex-end;padding:4px 0 3px;background:transparent}
-.personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#ff5f9c;background:#fff;border-radius:50%;border:1.5px solid #ffc2da;box-shadow:0 3px 10px rgba(38,36,54,.16)}
-.personal-browse #scanDream:before{width:24px;height:24px}
+.room-actions{display:contents}
+.personal-browse:not(.room-overview,.scan-placed,.friend-matching) .room-actions{
+  display:flex;justify-content:flex-end;align-items:center;flex:none;
+  height:calc(var(--capture-size) + 7px);padding:4px 0 3px;
+}
+.personal-browse .camera{padding:0;background:transparent}
 .personal-browse #living{margin-top:5px;padding:4px;border:0;border-radius:7px;background:#fff}
 .personal-browse #living.browse-card{height:auto;max-height:122px;min-height:39px}
 .personal-browse:not(.room-overview) #roomBelow{display:block;flex:1;min-height:min(115px,23dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:4px}
@@ -539,7 +541,7 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 #roomSide>*:nth-child(1){background:#97c9f4}#roomSide>*:nth-child(2){background:white;color:#bd3871}#roomSide>*:nth-child(3){background:#94dac9}#roomSide>*:nth-child(4){background:#c6a0ea}#roomSide>*:nth-child(5){background:#ffbc83}
 .personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5;background:#101014}
 .personal-browse .thinq-tabs a[aria-current=page]{background:#ff79a9;color:#261d29}
-@media(max-height:660px){.personal-browse:not(.room-overview) #roomHud{height:57px;padding-block:3px}.room-status{height:20px}.room-wallet{height:30px}.personal-browse:not(.room-overview) #roomSide{top:97px}.personal-browse #living.browse-card{max-height:85px}.personal-browse #scanDream{width:45px;height:45px}}
+@media(max-height:660px){.personal-browse:not(.room-overview) #roomHud{height:57px;padding-block:3px}.room-status{height:20px}.room-wallet{height:30px}.personal-browse:not(.room-overview) #roomSide{top:97px}.personal-browse #living.browse-card{max-height:85px}}
 
 /* Smart routines share the collection book's white sheets and pink action color. */
 #composer[open],#routineReview[open],#shelfAdd[open]{
