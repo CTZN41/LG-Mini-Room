@@ -70,12 +70,12 @@
 <section id="roomEntry" aria-label="미니룸"><div class="entry-card"><h2>LG 미니룸</h2><p id="roomEntryMessage" role="status" aria-label="미니룸 열기">방을 여는 중이에요…</p><button type="button" onclick="location.reload()" id="retryRoom" hidden>다시 시도</button></div></section>
 <section id="cameraReturn" hidden><p role="status">촬영을 시작한 방으로 돌아가는 중이에요.</p><a href="/" hidden>ThinQ 홈 열기</a></section>
 <header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
-<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/members#balance" aria-label="보유 포인트">—</a><a class="room-quest" href="/members#quests" aria-label="퀘스트와 보상">◎</a></div></header>
+<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/members#balance" aria-label="보유 포인트"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="room-quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header>
 <header class="top">
   <button id="editBack" aria-label="방으로 돌아가기">‹</button>
   <h1><span id="editHeading" hidden>배치 편집</span><canvas id="logo" aria-label="MY DOT ROOM"></canvas></h1>
   <nav id="rooms" aria-label="방 구조"></nav>
-  <span id="environmentLabel" aria-label="방 밖의 환경"></span>
+  <time id="environmentLabel"></time>
   <button id="more" aria-label="방 메뉴" title="방 메뉴">⋯</button>
 </header>
 <nav id="spaces" hidden aria-label="미니룸"><strong id="personalRoomName" hidden></strong><a id="myLink" href="?space=my">마이룸</a><a id="dreamLink" href="?space=dream">드림룸</a><a id="washerShelf" hidden></a><button id="libraryButton" hidden></button><button id="routineBagButton" hidden>인벤토리</button><button id="editMode">배치 편집</button></nav>

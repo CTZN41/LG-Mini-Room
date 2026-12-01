@@ -45,15 +45,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 @media(max-height:660px){.sky-top{height:60px;padding-top:2px}.hud{height:32px}.profile{height:65px}.side{top:28px}.shoot{width:49px;height:49px}.book{margin-bottom:5px}}
 
 /* H01 and H03 share the same notebook geometry. The inner sheet scrolls on short phones. */
-.home-screen{border-radius:28px}
-.home-screen .status{padding:0 8px;height:20px}
-.home-screen .status img{height:12px}
-.home-screen .hud{height:58px}
-.hompy.home-screen #level{min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
-.home-screen .hud progress{height:12px}
-.home-screen .hud progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
-.hompy.home-screen #coins{min-width:56px;gap:8px}
-.home-screen #coins::before{content:none}
 .home-screen .quest svg,.home-screen #bgm em svg{display:block}
 .home-screen #sheet{border-color:#e8a3b9}
 .home-screen .who{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;height:61px}
@@ -94,7 +85,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen #bgm .music-meter i{background:#ff8fb1}
 .home-screen #bgm .music-meter i:nth-child(even){background:#ffc6d8}
 @media(max-height:660px){
-  .home-screen .hud{height:36px}
   .home-screen .who{height:52px}
   .home-screen .shoot{width:49px;height:49px}
   .hompy.home-screen .thinq-footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
