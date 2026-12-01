@@ -7,10 +7,10 @@ const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/mi
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
-import {setupCommunity,publicRecipes,notes,listImports} from './community.mjs';
+import {setupCommunity,setupFriendRequests,publicRecipes,notes,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
-import {setupRewards,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic} from './rewards.mjs';
+import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -41,6 +41,8 @@ function database(){
   setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
   conn.exec('BEGIN IMMEDIATE');
   try{
+    setupFriendRequests(conn);
+    setupCollectionBackfill(conn);
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
@@ -162,7 +164,9 @@ export async function serveMembers(request,response,url){
       }
       if(path==='friends'){
         const rows=conn.prepare('SELECT m.* FROM member_friends f JOIN members m ON m.id=f.friend WHERE f.owner=? ORDER BY m.nickname,m.id').all(user.id);
-        return send(200,{members:rows.map(profile)});
+        const incoming=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.sender WHERE r.recipient=? ORDER BY m.nickname,m.id').all(user.id);
+        const outgoing=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.recipient WHERE r.sender=? ORDER BY m.nickname,m.id').all(user.id);
+        return send(200,{members:rows.map(profile),incoming:incoming.map(profile),outgoing:outgoing.map(profile)});
       }
       if(path==='random-room'){
         const member=conn.prepare(`SELECT id FROM members m WHERE id<>? AND id<>? AND NOT EXISTS
@@ -241,12 +245,31 @@ export async function serveMembers(request,response,url){
       setCredentials(conn,user.id,fields);return send(200,{ok:true});
     }
     if(path==='friend'){
-      if(typeof data.friend!=='string'||!/^\d{8}$/.test(data.friend)||typeof data.add!=='boolean')fail(400,'친구 정보를 확인해 주세요.');
-      if(data.friend===user.id)fail(400,'자신은 친구로 추가할 수 없어요.');
-      if(!conn.prepare('SELECT 1 FROM members WHERE id=?').get(data.friend))fail(404,'회원을 찾을 수 없어요.');
-      if(data.add)conn.prepare('INSERT OR IGNORE INTO member_friends(owner,friend) VALUES(?,?)').run(user.id,data.friend);
-      else conn.prepare('DELETE FROM member_friends WHERE owner=? AND friend=?').run(user.id,data.friend);
-      return send(200,{ok:true});
+      const peer=data.friend,me=user.id;
+      const action=data.action??(data.add===true?'request':data.add===false?'remove':null);
+      if(typeof peer!=='string'||!/^\d{8}$/.test(peer)||!['request','accept','decline','cancel','remove'].includes(action))fail(400,'친구 정보를 확인해 주세요.');
+      if(peer===me)fail(400,'자신에게 친구 신청을 보낼 수 없어요.');
+      const state=atomic(conn,()=>{
+        if(!conn.prepare('SELECT 1 FROM members WHERE id=?').get(peer))fail(404,'회원을 찾을 수 없어요.');
+        const friends=conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(me,peer);
+        const drop=conn.prepare('DELETE FROM friend_requests WHERE sender=? AND recipient=?');
+        if(action==='remove'){
+          conn.prepare('DELETE FROM member_friends WHERE (owner=? AND friend=?) OR (owner=? AND friend=?)').run(me,peer,peer,me);
+          return 'none';
+        }
+        if(friends)return 'friends';
+        if(action==='cancel'){drop.run(me,peer);return 'none'}
+        if(action==='decline'){drop.run(peer,me);return 'none'}
+        if(action==='accept'){
+          if(!drop.run(peer,me).changes)fail(409,'받은 친구 신청이 없어요. 목록을 다시 확인해 주세요.');
+          conn.prepare('INSERT INTO member_friends(owner,friend) VALUES(?,?),(?,?)').run(me,peer,peer,me);
+          return 'friends';
+        }
+        if(conn.prepare('SELECT 1 FROM friend_requests WHERE sender=? AND recipient=?').get(peer,me))return 'incoming';
+        conn.prepare('INSERT OR IGNORE INTO friend_requests(sender,recipient) VALUES(?,?)').run(me,peer);
+        return 'outgoing';
+      });
+      return send(200,{ok:true,state});
     }
     if(path==='visit'){
       const room=conn.prepare('SELECT my_public FROM members WHERE id=?').get(data.source);
@@ -321,13 +344,22 @@ export async function serveMembers(request,response,url){
     if(path==='save'){
       if(!validKey(data.key))fail(400,'알 수 없는 저장 항목입니다.');
       if(data.value!==null)validateEntry(data.key,data.value);
-      const prior=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,data.key)?.value??null;
-      if(prior!==data.value){
-        if(prior!==data.before)fail(409,'다른 세션에서 변경했어요. 새로고침해 서버 저장본을 확인하세요.');
-        if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
-        else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);
-      }
-      return send(200,{ok:true});
+      const result=atomic(conn,()=>{
+        const prior=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,data.key)?.value??null;
+        if(prior!==data.value&&prior!==data.before)fail(409,'다른 세션에서 변경했어요. 새로고침해 서버 저장본을 확인하세요.');
+        const collectionState=data.key==='lg-miniroom.state'||data.key==='lg-miniroom.state.thinq';
+        if(collectionState)settleOldCollection(conn,user.id);
+        if(prior!==data.value){
+          if(collectionState&&data.value){
+            const oldKeys=new Set(JSON.parse(prior)?.collection||[]);
+            creditCollection(conn,user.id,JSON.parse(data.value).collection.filter(key=>!oldKeys.has(key)));
+          }
+          if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
+          else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);
+        }
+        return {ok:true,collectionState};
+      });
+      return send(200,result);
     }
     fail(404,'경로를 찾을 수 없어요.');
   }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined})}

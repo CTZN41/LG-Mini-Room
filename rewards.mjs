@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import shop from './public/shop-catalog.js';
 import {operations} from './community.mjs';
 
-const families={tv:'TV',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
+const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
 const kinds={tv:'TV',light:'조명',curtain:'커튼',air:'에어컨',purifier:'공기청정기',washer:'세탁기',styler:'스타일러',robot_vacuum:'로봇청소기'};
 const cameraNames={'스탠바이미':'TV','벽걸이형 에어컨':'에어컨','시스템 에어컨':'에어컨','의류관리기':'스타일러','세탁 건조기':'세탁기','가습 공기청정기':'공기청정기'};
 let catalog;
@@ -64,31 +64,40 @@ export function rewardImport(db,owner,id,recipe){
     if(family&&!owned.has(family))put.run(owner,family,id,Date.now());
   }
 }
-function collectionProgress(db,id){
-  const keys=new Map();
-  for(const h of states(db,id)){
-    for(const key of new Set(h.collection||[])){
-      const model=identity(key);if(model)keys.set(key,model);
-    }
+export function setupCollectionBackfill(db){
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_collection_rewards'").get())return;
+  db.exec(`CREATE TABLE pending_collection_rewards(owner TEXT PRIMARY KEY REFERENCES members(id));
+    INSERT INTO pending_collection_rewards SELECT DISTINCT owner FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq');
+    UPDATE rewards SET half_xp=1 WHERE kind='collection' AND half_xp=0;`);
+}
+export function creditCollection(db,id,keys){
+  for(const key of new Set(keys)){
+    const model=identity(key);
+    if(model)grant(db,id,'collection',model,1,1);
   }
-  const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id);
-  const rooms=Object.values(layout?JSON.parse(layout.value).layouts:{});
-  const placed=rooms.some(items=>Array.isArray(items)&&items.some(o=>o&&!o.exhibit&&keys.has(o.k)));
-  return {models:new Set(keys.values()),placed};
+}
+export function settleOldCollection(db,id){
+  if(!db.prepare('SELECT 1 FROM pending_collection_rewards WHERE owner=?').get(id))return;
+  const settle=()=>{
+    for(const home of states(db,id))creditCollection(db,id,home.collection||[]);
+    db.prepare('DELETE FROM pending_collection_rewards WHERE owner=?').run(id);
+  };
+  if(db.isTransaction)settle();else atomic(db,settle);
 }
 export function claim(db,id){
-  const progress=collectionProgress(db,id);
-  let collected=db.prepare("SELECT count(*) AS n FROM rewards WHERE owner=? AND kind='collection'").get(id).n;
-  for(const model of progress.models){
-    collected+=grant(db,id,'collection',model,1,collected===0?0:1);
-  }
-  const firstPlacement=progress.placed && !!grant(db,id,'tutorial','first-placement',300,2);
+  settleOldCollection(db,id);
+  const keys=new Set(states(db,id).flatMap(h=>h.collection||[]));
+  const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id);
+  const rooms=Object.values(layout?JSON.parse(layout.value).layouts:{});
+  const placed=rooms.some(items=>Array.isArray(items)&&items.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k)));
+  const firstPlacement=placed && !!grant(db,id,'tutorial','first-placement',300,2);
   for(const copy of db.prepare('SELECT id,recipe FROM imports WHERE owner=?').all(id))
     rewardImport(db,id,copy.id,JSON.parse(copy.recipe));
   return firstPlacement;
 }
 export function levelFor(xp){return Math.min(99,1+Math.floor(xp/10))}
 export function wallet(db,id){
+  settleOldCollection(db,id);
   const totals=db.prepare('SELECT coalesce(sum(points),0) points,coalesce(sum(half_xp),0) half FROM rewards WHERE owner=?').get(id);
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const xp=totals.half/2;

@@ -29,27 +29,28 @@ withServer(async base=>{
     await post(guest,'save',{owner,key:'dotroom',value:JSON.stringify(layout),before:null});
     const room=await (await guest.request.get(origin+'room?id='+source+'&space=my')).json();
     await post(guest,'visit',{owner,source,space:'dream'});
-    await post(guest,'friend',{owner,friend:source,add:true});
+    await post(guest,'friend',{owner,friend:source,action:'request'});
+    await post(host,'friend',{owner:source,friend:owner,action:'accept'});
     await post(guest,'visit',{owner,source,space:'dream'});
     await post(guest,'note',{owner,source,space:'dream',message:'방 잘 봤어요.'});
     const imports=await Promise.all(Array.from({length:5},()=>post(guest,'import',{owner,source,share:room.recipes[0].share})));
     assert.equal(new Set(imports.map(r=>r.id)).size,1);
     const first=await wallet(guest);
-    assert.equal(first.points,10);assert.equal(first.xp,1);
+    assert.equal(first.points,12);assert.equal(first.xp,2);
     assert.deepEqual(first.coupons.map(c=>c.family).sort(),['공기청정기','에어컨'].sort());
     const exhibit=await post(guest,'claim',{owner});
-    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,1.5);
+    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,2);
     const page=await guest.newPage();
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
-    await page.goto(base+'/members');await page.getByText('레벨 1 · 경험치 1.5 · 12 포인트',{exact:true}).waitFor();
+    await page.goto(base+'/members');await page.getByText('레벨 1 · 경험치 2 · 12 포인트',{exact:true}).waitFor();
     // Make a pending personal placement and claim from the same tab before its save responds.
     const personal={...layout,layouts:{B:[{k:tv,x:22,y:32}]}};
     await page.evaluate(value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));document.getElementById('claim').click()},personal);
-    await page.getByText('레벨 1 · 경험치 2.5 · 312 포인트',{exact:true}).waitFor();
+    await page.getByText('레벨 1 · 경험치 3 · 312 포인트',{exact:true}).waitFor();
     await page.locator('#tutorialReward[open]').waitFor();await page.locator('#tutorialReward [data-close]').click();
     const repeated=await Promise.all(Array.from({length:5},()=>post(guest,'claim',{owner})));
     for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,312);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
-    await page.reload();await page.getByText('레벨 1 · 경험치 2.5 · 312 포인트',{exact:true}).waitFor();
+    await page.reload();await page.getByText('레벨 1 · 경험치 3 · 312 포인트',{exact:true}).waitFor();
     await page.getByRole('link',{name:'체험용 쿠폰',exact:true}).tap();await page.locator('[data-view=coupons]:visible').waitFor();
     assert.equal(await page.locator('#coupons li').count(),2);
     const coupon=(await wallet(guest)).coupons.find(c=>c.family==='공기청정기');
@@ -78,7 +79,21 @@ withServer(async base=>{
     assert.equal(receipts.filter(r=>r.firstPlacement).length,1);
     assert.ok(receipts.every(r=>r.points===301));
     await newcomer.close();
-    const {levelFor}=await import('../rewards.mjs');assert.deepEqual([0,9.5,10,980,10000].map(levelFor),[1,1,2,99,99]);
+    const {levelFor,setupCollectionBackfill,settleOldCollection}=await import('../rewards.mjs');
+    assert.deepEqual([0,9.5,10,980,10000].map(levelFor),[1,1,2,99,99]);
+    // An older account claimed its TV for points only, and never got credit for its monitor.
+    const legacy=new (require('node:sqlite').DatabaseSync)(':memory:');
+    try{
+      legacy.exec(`CREATE TABLE members(id TEXT PRIMARY KEY); INSERT INTO members VALUES('old');
+        CREATE TABLE saves(owner TEXT,key TEXT,value TEXT);
+        CREATE TABLE rewards(owner TEXT,kind TEXT,event TEXT,points INTEGER,half_xp INTEGER,created INTEGER,PRIMARY KEY(owner,kind,event));
+        INSERT INTO rewards VALUES('old','collection','TV/55LX1QKNA',1,0,1);`);
+      for(const key of ['lg-miniroom.state','lg-miniroom.state.thinq'])
+        legacy.prepare('INSERT INTO saves VALUES(?,?,?)').run('old',key,JSON.stringify({...state,collection:[tv,'catalog:monitor:27U411A']}));
+      for(let i=0;i<2;i++){setupCollectionBackfill(legacy);settleOldCollection(legacy,'old')}
+      const totals=legacy.prepare('SELECT sum(points) p,sum(half_xp) h,count(*) n FROM rewards').get();
+      assert.deepEqual([totals.p,totals.h,totals.n],[2,2,2]);
+    }finally{legacy.close()}
     assert.deepEqual(errors,[]);
     console.log('PASS Phase 5 concurrent import and claims, registered vs collected families, coupon history, exhibit exclusion, level cap, account isolation and wallet reload');
   }finally{await browser.close()}

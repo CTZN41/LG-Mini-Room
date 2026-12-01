@@ -74,7 +74,7 @@ withServer(async(base,filename)=>{
     assert.equal(used('dream-test-owner-2',1,day+100).active,false);
     for(let i=1;i<=180;i++)used(session,1,day+i*20000);
     used(session,0,day+3600000);used(session,1,day+7200000);
-    assert.equal(api.wallet(db,owner).dreamMinutes,60);assert.equal(api.wallet(db,owner).xp,1.5);
+    assert.equal(api.wallet(db,owner).dreamMinutes,60);assert.equal(api.wallet(db,owner).xp,2);
     assert.deepEqual(errors,[]);console.log('PASS 360x780: shop, placement, sale recovery, isolation, bundle, daily rollover and foreground-time accounting');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

@@ -14,6 +14,19 @@ export function setupCommunity(db){
       id INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES members(id), source TEXT NOT NULL REFERENCES members(id),
       share TEXT NOT NULL, recipe TEXT NOT NULL, UNIQUE(owner,source,share));`);
 }
+// Called inside the member schema transaction. Mutual legacy additions already carry both consents.
+export function setupFriendRequests(db){
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='friend_requests'").get())return;
+  db.exec(`CREATE TABLE friend_requests(
+    sender TEXT NOT NULL REFERENCES members(id), recipient TEXT NOT NULL REFERENCES members(id),
+    PRIMARY KEY(sender,recipient), CHECK(sender<>recipient));
+    CREATE INDEX friend_requests_received ON friend_requests(recipient,sender);
+    INSERT INTO friend_requests(sender,recipient)
+      SELECT f.owner,f.friend FROM member_friends f WHERE NOT EXISTS
+        (SELECT 1 FROM member_friends r WHERE r.owner=f.friend AND r.friend=f.owner);
+    DELETE FROM member_friends WHERE (owner,friend) IN (SELECT sender,recipient FROM friend_requests);`);
+}
+
 const titles={'movie-night':'영화 보기','cleaning-time':'청소 시간','room-comfort':'쾌적한 방','clothes-care':'의류 관리'};
 export const operations={
   'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],

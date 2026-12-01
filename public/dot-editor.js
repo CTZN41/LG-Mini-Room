@@ -820,8 +820,9 @@
       view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
       if(changed)queueMicrotask(()=>view.dispatchEvent(new Event('room-environment')));
       const label=$('environmentLabel');
-      const time=local.toISOString().slice(11,19);
-      label.textContent=time+(rain==='rain'?' · 비':fresh&&Number.isFinite(sample.temperature)?' · '+sample.temperature+'°':'');
+      const time=local.toISOString().slice(11,16);
+      const caption=time+(rain==='rain'?' · 비':fresh&&Number.isFinite(sample.temperature)?' · '+sample.temperature+'°':'');
+      if(label.textContent!==caption)label.textContent=caption;
       label.title=(place?.label||'한국')+' · '+({dawn:'아침',day:'낮',dusk:'저녁',night:'밤'})[period]+
         (rain==='unknown'?' · 날씨 확인 대기':rain==='rain'?' · 비':' · 비 없음');
       label.setAttribute('aria-label',label.title+' · '+time);
@@ -3961,12 +3962,20 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       $('roomHomeLink').href='/miniroom/home?space='+space;
       $('roomNotesLink').href=user?'/members?'+new URLSearchParams({visit:user.id,space})+'#guestbook':'/members';
       $('sideInventory').onclick=()=>openBag('appliance');
-      if(user)friendWallet=fetch('/api/members/wallet').then(r=>r.ok?r.json():null).then(w=>{
-        if(!w)return [];
-        $('roomLevel').textContent='LV.'+w.level;$('roomPoints').textContent=w.points;$('roomPoints').setAttribute('aria-label',w.points+' 포인트');
-        $('roomXp').value=w.level>=99?10:w.xp%10;$('roomXpText').textContent=w.level>=99?'MAX':w.xp%10+'/10';
-        return w.coupons||[];
-      }).catch(()=>[]);
+      let walletVersion=0;
+      function refreshWallet(){
+        const version=++walletVersion;
+        friendWallet=fetch('/api/members/wallet',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(w=>{
+          if(!w||version!==walletVersion)return [];
+          $('roomLevel').textContent='LV.'+w.level;$('roomPoints').textContent=w.points;$('roomPoints').setAttribute('aria-label',w.points+' 포인트');
+          $('roomXp').value=w.level>=99?10:w.xp%10;$('roomXpText').textContent=w.level>=99?'MAX':w.xp%10+'/10';
+          return w.coupons||[];
+        }).catch(()=>[]);
+      }
+      if(user){
+        window.addEventListener('miniroom-collection-saved',refreshWallet);
+        refreshWallet();
+      }
     }
     $('washerComparison').hidden=compareWashers;
     if(menu){$('view').tabIndex=-1;$('view').setAttribute('aria-label','드림룸 미리보기')}
