@@ -7,12 +7,20 @@
   <div class="door-copy"><p class="brands"><b>LG ThinQ</b> × <b>MINIROOM</b></p><h1 id="doorTitle" tabindex="-1">잠깐, 여기서부터는<br>도트 세상이에요</h1><p>ThinQ 안에 숨어 있는 작은 방, LG 미니룸으로 들어가요. 내 방을 꾸미고, 가전을 놓아 보고, 루틴을 미리 살아 볼 수 있어요.</p></div>
   <div class="door-actions"><a class="button dark" href="#loading">문 열고 들어가기</a><a class="later" href="/?tab=devices">다음에 할게요</a></div>
 </section>
-<section class="loading sky" id="loading" hidden aria-label="도트 세상 로딩"><img width="96" src="/onboarding/loading-cat.svg" alt=""><b>LOADING...</b><div class="loadbar"></div><strong>내 방을 도트로 바꾸는 중…</strong><p class="loading-tip">TIP　ThinQ에 등록한 가전이 미니룸에 자동으로 들어와요</p></section>
+<section class="loading sky" id="loading" hidden aria-labelledby="loadTitle">
+  <div class="load-mascot" aria-hidden="true"><img src="/onboarding/loading-cat.svg" alt=""><i></i></div>
+  <div class="load-panel">
+    <div class="load-heading"><h2 id="loadTitle" tabindex="-1">미니룸 준비 중</h2><span id="loadCount" aria-hidden="true">0 / 3</span></div>
+    <progress id="loadProgress" value="0" max="3" aria-label="소개 화면 준비"></progress>
+    <p id="loadStatus" role="status">방 미리보기를 불러오는 중…</p>
+    <div id="loadRecovery" hidden><button type="button" id="loadRetry">다시 시도</button><button type="button" id="loadContinue">소개로 계속</button></div>
+  </div>
+</section>
 <section class="slides sky" id="slides" hidden aria-labelledby="slideTitle">
   <div class="intro-status" aria-hidden="true"><time></time><img src="/onboarding/signals.svg" alt=""></div>
   <div class="steps"><strong id="progress"></strong><button id="skip">건너뛰기</button></div>
   <article class="sheet"><div class="vignette" id="preview">
-    <img class="room-art" src="/onboarding/room-photo.png" alt=""><div id="sceneHints"></div>
+    <template id="roomArtTemplate"><img class="room-art" src="/onboarding/room-photo.png" alt=""></template><div id="sceneHints"></div>
     <div class="shared" hidden><div>📺 지수의 “영화 보기” <b>가져오기</b></div><div>🌙 도준의 “잘 준비” <b>가져오기</b></div><small><b>LV.12</b><b>도감 18</b><b>🪙 300</b></small></div>
   </div><small class="pill" id="mode"></small><h1 tabindex="-1" id="slideTitle"></h1><p id="detail"></p></article>
   <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><button class="primary" id="next"></button>

@@ -34,11 +34,6 @@ h1 {font-size:clamp(25px,7vw,34px);letter-spacing:-1.4px;line-height:1.27;word-b
 .sky {background:#add9fc url(/onboarding/sky.svg) center/cover}
 .loading {display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center}
 .loading img,.room-art {image-rendering:pixelated}
-.loading>b {font:800 23px monospace;letter-spacing:2px}
-.loadbar {width:145px;height:15px;border:2px solid #25212e;background:white;padding:2px}
-.loadbar::after {content:"";display:block;height:100%;background:#ef92be;animation:fill 1.4s linear both;transform-origin:left}
-@keyframes fill {from{transform:scaleX(.05)}to{transform:scaleX(1)}}
-@media(prefers-reduced-motion:reduce){.loadbar::after{animation:none}}
 .slides {display:flex;flex-direction:column;gap:15px}
 .steps {display:flex;justify-content:space-between;align-items:center;margin-top:8px}
 #skip {background:transparent;border:0}
@@ -80,7 +75,7 @@ button:disabled {opacity:.6}
 .intro-status{margin-inline:6px}
 .intro-status img{width:62px;height:12px}
 .intro .steps{height:32px;flex:none;padding:0 12px;margin:12px 0 2px;border:1.5px solid #1a1c2c;border-radius:16px;background:white}
-#progress,.intro .pill,.loading>b,.brands b:last-child{font-family:Silkscreen,monospace}
+#progress,.intro .pill,.brands b:last-child{font-family:Silkscreen,monospace}
 #progress,.intro .pill{font-size:11px}
 #skip{min-height:32px;text-decoration:none;font:13px Jua,sans-serif}
 .slides .sheet{flex:1;min-height:0;overflow:auto;margin:0;padding:18px;background:white;border-radius:20px}
@@ -101,11 +96,26 @@ button:disabled {opacity:.6}
 .intro .dots i{height:8px;width:8px;border:1px solid #1a1c2c;border-radius:0;background:white}
 .intro .dots i.current{width:22px;background:#1a1c2c}
 .intro .primary{background:#ff77a8;color:#1a1c2c;font:18px Jua,sans-serif;border-radius:15px}
-.loading img{width:120px}.loading>b{font-size:18px}
-.loadbar{width:min(230px,80%);height:30px;padding:5px;border-radius:6px}
-.loadbar::after{background:repeating-linear-gradient(to right,#ff77a8 0 16px,transparent 16px 20px)}
-.loading strong,.loading-tip{font-family:Jua,sans-serif}
-.loading-tip{max-width:100%;padding:8px 12px;background:white;border:1.5px solid #1a1c2c;border-radius:10px;box-shadow:0 3px #1a1c2c;font-size:13px;text-align:center}
+/* The meter counts prepared resources. Only the mascot loops while waiting. */
+.load-mascot {display:grid;justify-items:center;gap:12px}
+.load-mascot img {width:82px;height:auto;animation:cat-hop .85s ease-in-out infinite alternate}
+.load-mascot i {width:54px;height:6px;border-radius:50%;background:#516e9640;animation:cat-shadow .85s ease-in-out infinite alternate}
+@keyframes cat-hop {to {transform:translateY(-7px)}}
+@keyframes cat-shadow {to {transform:scaleX(.78)}}
+.load-panel {width:min(100%,282px);padding:17px 19px 15px;border:2px solid #302839;border-radius:14px;background:#fffdfb;box-shadow:0 4px #302839}
+.load-heading {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.load-heading h2 {margin:0;color:#302839;font:400 21px Jua,sans-serif}
+#loadCount {color:#775887;font:13px Silkscreen,monospace}
+#loadProgress {display:block;appearance:none;width:100%;height:16px;margin:11px 0 9px;border:1.5px solid #302839;border-radius:5px;overflow:hidden;background:#eee7f2;color:#ed79aa}
+#loadProgress::-webkit-progress-bar {background:#eee7f2}
+#loadProgress::-webkit-progress-value {background:repeating-linear-gradient(90deg,#f888b7 0 13px,#ffadc9 13px 15px)}
+#loadProgress::-moz-progress-bar {background:#f888b7}
+#loadStatus {font-size:13px;color:#56475b;line-height:1.5;word-break:keep-all}
+#loadRecovery {display:flex;gap:8px;margin-top:12px}
+#loadRecovery button {flex:1;min-height:40px;border:1px solid #67536d;border-radius:7px;background:#fff}
+#loadRetry {background:#ffe0ed!important}
+.loading:has(#loadRecovery:not([hidden])) .load-mascot>* {animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.load-mascot>* {animation:none!important}}
 @media(max-height:650px){.intro .slides{gap:7px;padding-bottom:max(12px,env(safe-area-inset-bottom))}.slides .sheet{padding:12px}.slides .vignette{height:32dvh}.intro .steps{margin-top:3px}}
 @media(min-height:651px){.slides .dots{margin-block:4px}.slides .primary{min-height:52px;border-width:1.5px}}
 /* Figma intro slides: thin light outlines and quiet controls around the unchanged room art. */
