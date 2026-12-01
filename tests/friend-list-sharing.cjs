@@ -1,12 +1,25 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
-const prior=[];
 const headers={'X-Miniroom':'1'};
-withServer(async base=>{
+(async()=>{
+  // Older versions stored one directed row per add. Only mutual pairs were agreed to by both people.
+  const {DatabaseSync}=require('node:sqlite');
+  const {setupCommunity,setupFriendRequests}=await import('../community.mjs');
+  const legacy=new DatabaseSync(':memory:');
+  try{
+    legacy.exec("CREATE TABLE members(id TEXT PRIMARY KEY);INSERT INTO members VALUES('A'),('B'),('C')");
+    setupCommunity(legacy);
+    legacy.exec("INSERT INTO member_friends VALUES('A','B'),('B','A'),('A','C')");
+    for(let pass=0;pass<2;pass++){
+      legacy.exec('BEGIN IMMEDIATE');setupFriendRequests(legacy);legacy.exec('COMMIT');
+      assert.deepEqual(legacy.prepare('SELECT owner||friend AS pair FROM member_friends ORDER BY pair').all().map(row=>row.pair),['AB','BA']);
+      assert.deepEqual(legacy.prepare('SELECT sender||recipient AS pair FROM friend_requests').all().map(row=>row.pair),['AC']);
+    }
+  }finally{legacy.close()}
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    for(const width of [320,390]){
+    for(const width of [320,390])await withServer(async base=>{
       const opts={viewport:{width,height:width===320?568:844},isMobile:true,hasTouch:true};
       const host=await browser.newContext(opts),guest=await browser.newContext(opts),other=await browser.newContext(opts);
       const post=(ctx,path,data)=>ctx.request.post(base+'/api/members/'+path,{headers,data});
@@ -26,16 +39,42 @@ withServer(async base=>{
       const userRow=(list,id)=>p.locator('#'+list+' article[data-uid="'+id+'"]');
       await p.locator('#results article').first().waitFor();
       assert.equal(await p.locator('#results article').count(),2);
-      await userRow('results',owner).getByText('친구 추가').tap();
+      const act=(ctx,me,friend,action)=>post(ctx,'friend',{owner:me,friend,action});
+      const lists=async ctx=>(await ctx.request.get(base+'/api/members/friends')).json();
+      const hostRequest=h.locator('#incomingFriends article[data-uid="'+visitor+'"]');
+      await h.goto(base+'/members#search');await h.getByText('아직 추가한 친구가 없어요.').waitFor();
+      await userRow('results',owner).getByRole('button',{name:'친구 신청'}).tap();
+      await userRow('outgoingFriends',owner).getByText('수락 대기 중').waitFor();
+      await p.reload();await userRow('outgoingFriends',owner).waitFor();
+      await hostRequest.waitFor();
+      assert.equal((await lists(guest)).members.length,0);assert.equal((await lists(host)).members.length,0);
+      assert.equal((await act(guest,visitor,owner,'accept')).status(),409);
+      assert.equal((await act(other,peer,visitor,'accept')).status(),409);
+      assert.equal((await act(guest,owner,visitor,'accept')).status(),409);
+      const reverse=await act(host,owner,visitor,'request');
+      assert.equal((await reverse.json()).state,'incoming');assert.equal((await lists(host)).members.length,0);
+      const duplicates=await Promise.all([act(guest,visitor,owner,'request'),post(guest,'friend',{owner:visitor,friend:owner,add:true})]);
+      assert.ok(duplicates.every(r=>r.ok()));assert.equal((await lists(host)).incoming.length,1);
+      await hostRequest.getByRole('button',{name:'거절'}).tap();await hostRequest.waitFor({state:'detached'});
+      await userRow('outgoingFriends',owner).waitFor({state:'detached'});
+      assert.equal((await lists(guest)).members.length,0);
+      await act(guest,visitor,owner,'request');await p.reload();
+      await userRow('outgoingFriends',owner).getByRole('button',{name:'신청 취소'}).tap();
+      await userRow('outgoingFriends',owner).waitFor({state:'detached'});
+      assert.equal((await lists(host)).incoming.length,0);assert.equal((await act(host,owner,visitor,'accept')).status(),409);
+      await act(guest,visitor,owner,'request');await hostRequest.getByRole('button',{name:'수락'}).tap();
+      await h.locator('#friends article[data-uid="'+visitor+'"]').waitFor();
       await userRow('friends',owner).waitFor();await p.reload();await userRow('friends',owner).waitFor();
-      const request=await post(guest,'friend',{owner:visitor,friend:owner,add:true});
-      assert.ok(request.ok());
-      assert.equal((await (await guest.request.get(base+'/api/members/friends')).json()).members.length,1);
+      assert.equal((await lists(guest)).outgoing.length,0);assert.equal((await lists(host)).incoming.length,0);
+      assert.equal((await act(host,owner,visitor,'accept')).status(),200);
       await userRow('friends',owner).getByRole('button',{name:'친구 삭제'}).tap();
       await p.getByText('아직 추가한 친구가 없어요.').waitFor();
-      await post(guest,'friend',{owner:visitor,friend:owner,add:true});
-      // Exclude earlier viewport accounts so exactly one stranger is eligible.
-      for(const id of prior)await post(guest,'friend',{owner:visitor,friend:id,add:true});
+      assert.equal((await lists(host)).members.length,0);
+      async function befriend(ctx,id){
+        assert.ok((await act(guest,visitor,id,'request')).ok());
+        assert.ok((await act(ctx,id,visitor,'accept')).ok());
+      }
+      await befriend(host,owner);
       await p.locator('#randomRoom').tap();await p.locator('#visitUid').waitFor();
       assert.equal(new URL(p.url()).searchParams.get('visit'),peer);
       await p.locator('#nextRandomRoom').tap();await p.getByText('지금 구경할 새로운 드림룸이 없어요.').waitFor();
@@ -51,8 +90,7 @@ withServer(async base=>{
       await p.locator('#preview:not([aria-busy])').waitFor();const first=await p.locator('#preview').evaluate(c=>c.toDataURL());
       await p.locator('#nextRandomRoom').tap();await p.locator('#visitUid').getByText('#'+peer,{exact:true}).waitFor();
       await p.locator('#preview:not([aria-busy])').waitFor();assert.notEqual(await p.locator('#preview').evaluate(c=>c.toDataURL()),first);
-      await post(guest,'friend',{owner:visitor,friend:owner,add:true});
-      await post(guest,'friend',{owner:visitor,friend:peer,add:true});
+      await befriend(host,owner);await befriend(other,peer);
       await p.goto(base+'/members#search');await p.locator('#randomRoom').tap();
       await p.getByText('지금 구경할 새로운 드림룸이 없어요.').waitFor();
       assert.equal((await post(guest,'friend',{owner:visitor,friend:visitor,add:true})).status(),400);
@@ -93,9 +131,9 @@ withServer(async base=>{
       await p.locator('#login input[name=password]').fill('123456');
       await p.locator('#login button[type=submit],#login button:not([type])').first().tap();
       await p.waitForURL(url);await p.getByText('#'+owner+' · B L자 거실').waitFor();
-      assert.deepEqual(errors,[]);prior.push(owner,visitor,peer);
+      assert.deepEqual(errors,[]);
       for(const ctx of [host,guest,other])await ctx.close();
-      console.log('PASS',width,'동명 회원, 추가·삭제·복원, 무작위 방문과 빈 목록, 현재 방 공유·로그인 복귀·공개 철회');
-    }
+      console.log('PASS',width,'동명 회원, 신청·거절·취소·상호 수락·삭제·복원, 무작위 방문과 빈 목록, 현재 방 공유·로그인 복귀·공개 철회');
+    });
   }finally{await browser.close()}
-}).catch(e=>{console.error(e);process.exitCode=1});
+})().catch(e=>{console.error(e);process.exitCode=1});

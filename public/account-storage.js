@@ -24,7 +24,10 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
           const res=await fetch('/api/members/save',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
             body:JSON.stringify({owner:user.id,key,before,value})});
           if(!res.ok)throw Error((await res.json()).error);
+          const saved=await res.json();
           entries[key]=value;
+          if(saved.collectionState&&JSON.stringify(JSON.parse(before)?.collection)!==JSON.stringify(JSON.parse(value)?.collection))
+            window.dispatchEvent(new Event('miniroom-collection-saved'));
         }
         if(draft[key].value===value)delete draft[key];
         else draft[key].before=value;

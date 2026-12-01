@@ -22,10 +22,12 @@ withServer(async base=>{
         const ready=async(period,weather)=>page.locator('#view[data-period='+period+'][data-weather='+weather+']').waitFor();
         await ready('day','dry');assert.equal(requested,'seoul-jongno');
         await page.locator('#view[data-zoom]').waitFor();
-        const previousTime=await page.locator('#environmentLabel').innerText();
+        const label=page.locator('#environmentLabel');
+        assert.equal(await label.innerText(),'12:00 · 15.2°');
         await page.clock.fastForward(2000);
-        assert.notEqual(await page.locator('#environmentLabel').innerText(),previousTime);
-        assert.match(await page.locator('#environmentLabel').innerText(),/^12:00:\d{2}/);
+        assert.equal(await label.innerText(),'12:00 · 15.2°');
+        await page.clock.fastForward(60000);
+        assert.equal(await label.innerText(),'12:01 · 15.2°');
         assert.equal(await view.getAttribute('data-zoom'),'1');
         assert.equal(await page.locator('[data-tone],#wallView,#scale').count(),0);
         assert.equal(await page.locator('.camera button:visible').count(),1);
@@ -102,7 +104,7 @@ withServer(async base=>{
         await page.locator('body:not(.room-overview)').waitFor();
         await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.weatherPlace='jeju-si'})});
         now='2026-11-27T13:00:00.000Z';rain=true;await page.clock.setSystemTime(new Date(now));await page.reload();await ready('night','rain');assert.deepEqual(await position(),placed);
-        assert.equal(requested,'jeju-si');assert.match(await page.locator('#environmentLabel').innerText(),/22:00:\d{2} · 비/);
+        assert.equal(requested,'jeju-si');assert.equal(await label.innerText(),'22:00 · 비');
         age=96*60*1000;await page.reload();await ready('night','unknown');
         assert.doesNotMatch(await page.locator('#environmentLabel').innerText(),/비|°/);
         offline=true;await page.reload();await page.locator('#view[data-weather=unknown]').waitFor();

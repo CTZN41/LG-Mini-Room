@@ -27,6 +27,8 @@ withServer(async base=>{
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     const url=base+'/members?visit='+source+'&space=my';
     await page.goto(base+'/members#search');
+    await page.locator('#wallClock').filter({hasText:/^\d{2}:\d{2}$/}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'가전 촬영'}).count(),0);
     await page.getByLabel('닉네임 또는 회원 ID').fill('주인');await page.getByRole('button',{name:'검색',exact:true}).tap();
     await page.locator('#results').getByText('#'+source,{exact:true}).waitFor();
     await page.getByRole('button',{name:'고유 ID',exact:true}).tap();

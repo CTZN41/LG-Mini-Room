@@ -284,7 +284,7 @@ form('search',async data=>{
   foundMembers=members;$('resultTitle').hidden=false;renderPeople();
   $('status').textContent=members.length?members.length+'명':'검색 결과가 없어요.';
 });
-let friends=[],foundMembers=[],searchVersion=0;
+let friends=[],incoming=[],outgoing=[],foundMembers=[],searchVersion=0;
 const changingFriends=new Set();
 function memberCard(m,inList){
   const row=element('article',''),portrait=element('span','');
@@ -295,30 +295,55 @@ function memberCard(m,inList){
   row.append(portrait,who,link('드림룸 방문',roomURL(m.id,'dream')));
   if(m.myPublic)row.append(link('마이룸 방문',roomURL(m.id,'my')));
   if(m.id!==current.id){
-    const added=friends.some(f=>f.id===m.id);
-    const toggle=button(inList?'친구 삭제':added?'추가됨':'친구 추가',async()=>{
-      if(changingFriends.has(m.id))return;
-      changingFriends.add(m.id);renderPeople();
-      try{
-        await api('friend',{friend:m.id,add:!inList});
-        await loadFriends();$('status').textContent=m.nickname+(inList?' · 내 친구에서 삭제했어요.':' · 내 친구에 추가했어요.');
-      }finally{changingFriends.delete(m.id);renderPeople()}
-    });
-    toggle.disabled=changingFriends.has(m.id)||(!inList&&added);row.append(toggle);
+    const addControl=(label,action)=>{
+      const control=button(label,async()=>{
+        if(changingFriends.has(m.id))return;
+        changingFriends.add(m.id);renderPeople();
+        try{
+          const result=await api('friend',{friend:m.id,action});
+          await loadFriends();
+          const message=result.state==='incoming'?'이미 받은 신청이 있어요. 수락해 주세요.':
+            result.state==='friends'?'서로 친구가 되었어요.':result.state==='outgoing'?'친구 신청을 보냈어요.':
+            {cancel:'친구 신청을 취소했어요.',decline:'친구 신청을 거절했어요.',remove:'친구 목록에서 삭제했어요.'}[action];
+          $('status').textContent=m.nickname+' · '+message;
+        }catch(error){await loadFriends();throw error}
+        finally{changingFriends.delete(m.id);renderPeople()}
+      });
+      control.disabled=!action||changingFriends.has(m.id);row.append(control);
+    };
+    if(inList)addControl('친구 삭제','remove');
+    else if(friends.some(f=>f.id===m.id))addControl('친구','');
+    else if(incoming.some(f=>f.id===m.id)){
+      addControl('수락','accept');addControl('거절','decline');
+    }else if(outgoing.some(f=>f.id===m.id)){
+      row.append(element('small','수락 대기 중'));addControl('신청 취소','cancel');
+    }else addControl('친구 신청','request');
   }
   return row;
 }
 function renderPeople(){
+  $('receivedRequests').hidden=!incoming.length;$('sentRequests').hidden=!outgoing.length;
+  $('incomingFriends').replaceChildren(...incoming.map(m=>memberCard(m,false)));
+  $('outgoingFriends').replaceChildren(...outgoing.map(m=>memberCard(m,false)));
   $('friendCount').textContent=friends.length+'명';
   $('results').replaceChildren(...foundMembers.map(m=>memberCard(m,false)));
   $('friends').replaceChildren(...(friends.length?friends.map(m=>memberCard(m,true)):[element('p','아직 추가한 친구가 없어요.')]));
 }
-let friendsRequest=0;
+let friendsRequest=0,lastFriends='',refreshingFriends=false;
 async function loadFriends(){
   const request=++friendsRequest;
   const result=await api('friends');if(request!==friendsRequest)return;
-  friends=result.members;renderPeople();
+  const snapshot=JSON.stringify(result);
+  if(snapshot===lastFriends)return;
+  lastFriends=snapshot;friends=result.members;incoming=result.incoming;outgoing=result.outgoing;renderPeople();
 }
+async function refreshFriendTab(){
+  if(refreshingFriends||document.hidden||!current||document.querySelector('[data-view="search"]').hidden)return;
+  refreshingFriends=true;
+  try{await loadFriends()}catch(error){report(error)}finally{refreshingFriends=false}
+}
+setInterval(refreshFriendTab,5000);
+document.addEventListener('visibilitychange',refreshFriendTab);
 async function randomVisit(button,exclude=''){
   const request=version;button.disabled=true;
   try{

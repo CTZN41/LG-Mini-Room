@@ -8,11 +8,11 @@
 .social #sheet .segments{display:flex;gap:2px;padding:3px;background:#f3edf2;border-radius:11px}
 .social #sheet .segments>*{flex:1;text-align:center;align-content:center;min-height:36px;padding:3px;border:1px solid transparent}
 .social #sheet .segments :is([aria-current=page],[aria-pressed=true]){background:white;border:1.5px solid #2d2935;border-radius:9px}
-.social .searchbox,.social :is(#results,#friends) article{display:flex;align-items:center;gap:6px;padding:6px;border:1.5px solid;border-radius:14px}
-.social #sheet .searchbox input{border:0}.social #sheet .searchbox button,.social :is(#results,#friends) a{background:#ff9ac3}
-.social :is(#results,#friends) article{margin:8px 0;flex-wrap:wrap}.social :is(#results,#friends) img{width:32px;height:32px;border-radius:50%;background:#bce4d4}
-.social :is(#results,#friends) article div{flex:1;min-width:58px;overflow-wrap:anywhere}.social :is(#results,#friends) small,.social #notes small{display:block;color:#696171}
-.social :is(#results,#friends) article a{min-height:34px;font-size:12px;padding:3px 6px}
+.social .searchbox,.social :is(#results,#friends,#incomingFriends,#outgoingFriends) article{display:flex;align-items:center;gap:6px;padding:6px;border:1.5px solid;border-radius:14px}
+.social #sheet .searchbox input{border:0}.social #sheet .searchbox button,.social :is(#results,#friends,#incomingFriends,#outgoingFriends) a{background:#ff9ac3}
+.social :is(#results,#friends,#incomingFriends,#outgoingFriends) article{margin:8px 0;flex-wrap:wrap}.social :is(#results,#friends,#incomingFriends,#outgoingFriends) img{width:32px;height:32px;border-radius:50%;background:#bce4d4}
+.social :is(#results,#friends,#incomingFriends,#outgoingFriends) article div{flex:1;min-width:58px;overflow-wrap:anywhere}.social :is(#results,#friends,#incomingFriends,#outgoingFriends) small,.social #notes small{display:block;color:#696171}
+.social :is(#results,#friends,#incomingFriends,#outgoingFriends) article a{min-height:34px;font-size:12px;padding:3px 6px}
 .social ul{display:grid;gap:6px;list-style:none;margin:0;padding:0}.social li,.social .card,.social .level-card{padding:12px;border:1.5px solid #282436;border-radius:14px;overflow-wrap:anywhere}
 .social .level-card{background:#fff0f7;box-shadow:0 3px #282436}.level-card strong{font:27px Silkscreen,monospace}
 .social progress{accent-color:#ff85b7}.level-card progress{display:block;width:100%;margin:10px 0}
@@ -37,7 +37,6 @@
 .social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:#ff85b7}.social #detailActions button:last-child{background:white}
 .social .card small{display:block;margin-top:4px;color:#655c68}
 
-.social .book:not(:has([data-view=search]:not([hidden]))) .shoot{display:none}
 .social #sheet{padding-bottom:16px;border-color:#e5aec3}
 .social #sheet:has([data-view=search]:not([hidden])){padding-bottom:65px}
 .social #visit{grid-template-columns:minmax(0,1fr)}
@@ -98,7 +97,7 @@
 #friendCount{font-size:13px;color:#98365e}
 .social #friends p{color:#675d69;font-size:14px}
 .social #sheet #randomRoom{background:#ffd080;box-shadow:0 3px #302735}
-.social :is(#results,#friends) article button{font-size:12px;padding:4px 7px}
+.social :is(#results,#friends,#incomingFriends,#outgoingFriends) article button{font-size:12px;padding:4px 7px}
 
 #dailyTasks li,#coupons li{padding:8px 0;border-bottom:1px solid #dfd2e0}
 #coupons li small{display:block}
