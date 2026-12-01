@@ -110,3 +110,38 @@
 #toast[hidden]{display:none}
 @keyframes toast-in{from{opacity:0;transform:translate(-50%,8px)}}
 @media (prefers-reduced-motion:reduce){#toast{animation:none}}
+
+/* Notebook details on the friends and settings sheets. */
+.social :is([data-view="search"], [data-view="profile"]) h1 { color: #7244b2; }
+.social :is([data-view="search"], [data-view="profile"]) h2 {
+  color: #285c9c;
+  padding-bottom: 4px;
+  border-bottom: 1px dotted #b4c6dc;
+}
+.social [data-view="search"] h2 small,
+.social .wave-go {
+  font: 10px Silkscreen, monospace;
+  letter-spacing: .04em;
+}
+.social [data-view="search"] h2 small { color: #627590; }
+.social #friendCount { color: #a52d63; font: 12px Silkscreen, sans-serif; }
+.social [data-view="search"] :is(.searchbox, article),
+.social [data-view="profile"] .card,
+.social #sheet [data-view="profile"] input:is([type="password"], [name="name"], [name="username"], [name="nickname"], [name="message"]) {
+  border: 1px solid #b3c5dd;
+  border-radius: 6px;
+}
+.social #sheet #randomRoom {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  text-align: left;
+  padding: 12px;
+  color: #223649;
+  background: linear-gradient(105deg, #a9dcf6, #d7ebfc);
+  border: 1px solid #a9bfd7;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.social #randomRoom small { display: block; margin-top: 3px; font-size: 12px; }
+.social #randomRoom .wave { font-size: 22px; }

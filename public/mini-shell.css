@@ -94,3 +94,15 @@ body:not(.personal-browse) #roomPoints svg{display:none}
 }
 #inventoryOverlay::backdrop { background: #2c263126; }
 #inventoryFrame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+
+/* The settings shortcut uses the same tab in each notebook. */
+.hompy .side .settings-tab,
+.personal-browse:not(.room-overview) #roomSide > .settings-tab {
+  background: #f7f6fa;
+  writing-mode: horizontal-tb;
+}
+.settings-tab svg { display: block; }
+.hompy .side .settings-tab[aria-current="page"] {
+  background: #ede5fa;
+  border-color: #79589d;
+}
