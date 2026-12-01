@@ -28,13 +28,20 @@ withServer(async base => {
             await page.goBack();release();await page.locator('#door:visible').waitFor();
             await page.locator('#door .button').tap();
           }
+          if(scenario==='slow')assert.ok(await page.locator('#loadStatus').isVisible());
           release();
         } else {
           await page.locator('#loadRecovery:visible').waitFor();
           await page.locator(scenario==='retry'?'#loadRetry':'#loadContinue').tap();
         }
+        if(scenario==='slow'){
+          await page.getByRole('heading',{name:'미니룸 준비 완료!',exact:true}).waitFor();
+          assert.equal(await page.locator('#loadCount').innerText(),'3 / 3');
+          assert.ok(await page.locator('#loadStatus').isHidden());
+          assert.equal(await page.locator('#loadTitle').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 0)');
+        }
         await page.waitForURL('**#place');
-        assert.ok(await page.locator('#slides').isVisible());
+        await page.locator('#slides').waitFor({state:'visible'});
         if(scenario==='retry')assert.ok(requests>=2);
         assert.equal(await page.locator('.room-art').evaluate(img=>img.complete && img.naturalWidth>0),scenario!=='continue');
         await page.goto(base+'/miniroom/start#loading');

@@ -29,7 +29,6 @@ function prepareIntro(){
   const version=loadVersion,started=performance.now();
   const image=roomArt();
   $('loadRecovery').hidden=true;
-  $('loadTitle').textContent='미니룸 준비 중';
   const tasks=new Map([
     ['room',['방 미리보기를 불러오는 중…',image.decode()]],
     ['title',['소개 글꼴을 준비하는 중…',document.fonts.load('20px Jua').catch(()=>[])]],
@@ -40,7 +39,9 @@ function prepareIntro(){
     const done=tasks.size-pending.size;
     $('loadCount').textContent=done+' / '+tasks.size;
     $('loadProgress').value=done;
-    $('loadStatus').textContent=pending.size?tasks.get(pending.values().next().value)[0]:'준비됐어요. 미니룸 소개를 열어요.';
+    $('loadTitle').textContent=pending.size?'미니룸 준비 중':'미니룸 준비 완료!';
+    $('loadStatus').hidden=pending.size===0;
+    $('loadStatus').textContent=pending.size?tasks.get(pending.values().next().value)[0]:'';
   }
   function failed(){
     if(version!==loadVersion)return;
