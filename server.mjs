@@ -70,6 +70,7 @@ const pages = new Map([
   ["/onboarding.js", ["onboarding.js","text/javascript; charset=utf-8"]],
   ...['banner','bell','signals','room','transition','grass','door','door-cat','sky','loading-cat','pointer',
     'nav-home','nav-grid','nav-room','nav-care','nav-menu'].map(name=>['/onboarding/'+name+'.svg',['onboarding/'+name+'.svg','image/svg+xml']]),
+  ["/onboarding/room-photo.png", ["onboarding/room-photo.png","image/png"]],
   ["/login", ["login.html","text/html; charset=utf-8"]],
   ["/login.js", ["login.js","text/javascript; charset=utf-8"]],
   ["/login.css", ["login.css","text/css; charset=utf-8"]],

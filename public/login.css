@@ -128,3 +128,6 @@ button:disabled {opacity:.6}
 .intro .dots i.current{border-color:#1a1c2c}
 .intro .primary,.slides .primary{border:0;box-shadow:none;border-radius:12px}
 @media(max-height:650px){#sceneHints span{padding:3px 7px;font-size:10px}.vignette[data-step=PLACE] #sceneHints span:first-child{left:4%;top:8%}.vignette[data-step=PLACE] #sceneHints .hint-card{right:6%;top:5%;width:46px;height:50px;padding:4px 3px;font-size:10px}.hint-card i{font-size:19px}}
+/* Intro room: the in-app room capture. PLACE keeps the capture's sky gradient; LIVE puts it on lavender. */
+.slides .room-art{padding:3%;box-sizing:border-box;image-rendering:auto}
+.slides .vignette[data-step=PLACE]{background:linear-gradient(#85a8ba,#c4d4d0);border-color:#b9cad2}
