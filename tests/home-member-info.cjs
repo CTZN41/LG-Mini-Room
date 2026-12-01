@@ -31,10 +31,10 @@ withServer(async base=>{
     assert.equal(user.avatar,'neutral');assert.equal(user.myPublic,false);
     const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
     await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');
-    await p.locator('#messageForm .primary').tap();await p.getByText('상태 메시지를 저장했어요.',{exact:true}).waitFor();
+    await p.locator('#messageForm .primary').tap();await p.locator('#toast').getByText('상태 메시지를 저장했어요.',{exact:true}).waitFor();
     await p.locator('#weatherSettings select').selectOption({index:1});
     const region=await p.locator('#weatherSettings select').inputValue();
-    await p.locator('#weatherSettings button').tap();await p.getByText('날씨 지역을 저장했어요.').waitFor();
+    await p.locator('#weatherSettings button').tap();await p.locator('#toast').getByText('날씨 지역을 저장했어요.').waitFor();
     await p.reload();await p.waitForFunction(value=>document.querySelector('#weatherSettings select').value===value,region);
     await p.locator('#settingsMusic').tap();
     for(const track of ['retro','cafe','walk','rain']){
@@ -63,7 +63,7 @@ withServer(async base=>{
     await p.locator('#guest').tap();await p.locator('#guestbook input').waitFor();await p.goBack();
     await p.locator('#noteTotal').getByText('NEW 0').waitFor();
     await p.locator('.avatar').tap();await p.locator('#profile .avatars label').filter({hasText:'여성'}).tap();
-    await p.locator('#profile button').tap();await p.getByText('설정을 저장했어요.').waitFor();
+    await p.locator('#profile button').tap();await p.locator('#toast').getByText('설정을 저장했어요.').waitFor();
     await p.locator('#logout').tap();await p.waitForURL('**/login');
     await p.locator('#login [name=username]').fill('p2-owner');await p.locator('#login [name=password]').fill('123456');
     await p.locator('#login .primary').tap();await p.waitForURL(base+'/');
