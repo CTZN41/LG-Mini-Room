@@ -203,6 +203,132 @@ const CatalogArt=(()=>{
     face([[.6,3,27.4],[11.4,3,27.4],[11.4,3,9.6],[.6,3,9.6]],'#3c4a68');
     face([[.6,3,10.6],[4,3,19],[7,3,13],[9,3,16],[11.4,3,12],[11.4,3,9.6],[.6,3,9.6]],'#6f87a8');
   });
+  // The stand, bezel, proportions and neck are traced from the reviewed catalog photos.
+  // A screen motif is illustration only; product identity always stays with the model key.
+  const monitors=new Map(), monitorBodies=new Set();
+  const monitorStands={round:'원판',pad:'사각 받침',blade:'얇은 판',fork:'V자 다리',
+    arc:'곡선 받침',block:'넓은 기둥',arm:'한쪽 암',swing:'이동식 기둥',feet:'양쪽 다리'};
+  const monitorRatios={square:5/4,wide:16/9,cinema:21/9,panorama:32/9};
+  const monitorScreens={
+    glass:['#39404b','#525c66','#78818a'], office:['#dba88f','#e3c7a4','#b77568'],
+    sunset:['#d79579','#b76478','#6e587d'], teal:['#9bcab0','#70b5ac','#477a8f'],
+    game:['#222538','#395768','#67b9bd'], violet:['#29263c','#66538b','#ba83c0'],
+    ember:['#352a3b','#ae5963','#e8a25e'], landscape:['#8fabb0','#707f85','#434e58'],
+    medical:['#252731','#8c969d','#59646f'], smart:['#383750','#72628a','#a3a0b9']
+  };
+  function monitorGroup(stand,finish,format,neck,motif,codes,curved=false){
+    for(const model of codes.split(' ')){
+      const inches=Number(model.slice(0,2));
+      const w=Math.round(inches*.47)+(format==='panorama'?2:0);
+      const d=stand==='swing'?8:5;
+      const panel=Math.round(2.35*w/monitorRatios[format]);
+      const key=['monitor',inches,stand,finish,format,neck,motif,curved?'bow':'flat'].join('_');
+      const appearance=inches+'인치급 · '+({square:'5:4형',wide:'와이드',cinema:'울트라와이드',panorama:'슈퍼 울트라와이드'}[format])+
+        (curved?' 곡면':'')+' · '+monitorStands[stand]+' · '+({dark:'차콜',light:'화이트',metal:'실버 받침'}[finish]);
+      monitors.set(model,{spriteKey:'db_'+key,w,d,appearance,displayInches:inches});
+      if(monitorBodies.has(key))continue;
+      monitorBodies.add(key);
+      const top=neck+panel, mid=w/2;
+      const trim=finish==='light'?white:black, support=finish==='metal'?silver:trim;
+      add(key,w,d,top,({rear,face,box,bar,ellipse,point})=>{
+        const shaft=stand==='arm'?w*.84:mid;
+        const curvedGear=stand==='block'&&motif==='landscape'&&curved;
+        let thick=1.4;
+        if(stand==='block')thick=curvedGear?3:w*.24;
+        if(stand==='swing')thick=0.8;
+        const base=(pts,c=support[1])=>face(pts.map(([x,y])=>[x,y,1]),c,support[3]);
+        function drawStand(){
+          if(stand==='feet'){
+            for(const x of [1,w-2])face([[x,2,neck],[x+1,2,neck],[x+1.5,4,0],[x,4,0]],support[1],support[3]);
+            return;
+          }
+          if(stand==='round'||stand==='swing'){
+            const [x,y]=point(mid,d/2,1);
+            ellipse(x,y,Math.round(w*.68),stand==='swing'?4:2,support[1],support[3]);
+          }else if(stand==='fork'||stand==='arc'){
+            for(const sign of [-1,1])base([[mid,1],[mid+sign*w*.22,stand==='arc'?3.5:2.4],
+              [mid+sign*w*.47,5],[mid+sign*w*.42,5],[mid,2.6]]);
+          }else{
+            const span=stand==='arm'?2.2:w*(stand==='pad'?.27:.32);
+            base([[shaft-span,2],[shaft-span*.72,.3],[shaft+span*.72,.3],[shaft+span,2],
+              [shaft+span,stand==='pad'?4.7:3.3],[shaft-span,stand==='pad'?4.7:3.3]]);
+          }
+          box(shaft-thick/2,1,1,thick,1.3,neck+(rear?panel*.34:0),support);
+          if(stand==='arm'&&rear)box(mid,1,neck+panel*.25,shaft-mid,1,2,support);
+        }
+        if(!rear)drawStand();
+        // A bowed panel has forward-facing tips and a recessed centre.
+        const depth=x=>1+(curved?1.65*(2*x/w-1)**2:0);
+        const front=(x,z)=>[x,depth(x)+1,z];
+        const edge=(x,z)=>[x,depth(x),z];
+        const xs=curved?[0,w*.25,mid,w*.75,w]:[0,w];
+        const strip=(lo,hi)=>xs.map(x=>front(x,hi)).concat(xs.slice().reverse().map(x=>front(x,lo)));
+        face(xs.map(x=>edge(x,top)).concat(xs.slice().reverse().map(x=>front(x,top))),trim[0],trim[3]);
+        face([edge(w,top),front(w,top),front(w,neck),edge(w,neck)],trim[2],trim[3]);
+        const bezel=finish==='light'&&stand!=='arc'&&!rear?black:trim;
+        face(strip(neck,top),bezel[1],bezel[3]);
+        if(rear){
+          if(curved||stand==='block'){
+            const badge=[[.25,.28],[.24,.55],[.34,.83],[.66,.83],[.76,.55],[.75,.28]];
+            face(badge.map(([x,z])=>front(x*w,neck+z*panel)),trim[2],trim[3]);
+            if(curvedGear)bar(front(w*.26,neck+panel*.33),front(w*.74,neck+panel*.33),trim[3]);
+          }
+          drawStand();return;
+        }
+        const colors=monitorScreens[motif],rim=.55;
+        const cols=xs.map(x=>rim+x*(w-2*rim)/w),low=neck+2,high=top-1;
+        const lineAt=z=>cols.map(x=>front(x,z));
+        face(lineAt(high).concat(lineAt(low).reverse()),colors[0]);
+        // Two broad pixel bands stay readable even on a small inventory card.
+        for(const [i,heights] of [[1,[.28,.60,.68,.49,.80]],[2,[.08,.28,.45,.32,.50]]]){
+          const ridge=heights.map((v,j)=>front(rim+(w-2*rim)*j/4,low+(high-low)*v));
+          face(ridge.concat(lineAt(low).reverse()),colors[i]);
+        }
+      });
+    }
+  }
+  monitorGroup('round','dark','square',5,'glass','17BR35L');
+  monitorGroup('round','dark','square',5,'landscape','19BR35L');
+  monitorGroup('pad','dark','wide',5,'sunset','22U401A 22U403A 24U411A 27U411A 27MQ400');
+  monitorGroup('blade','dark','wide',6,'sunset','24U421A 27U421A 27U631A 32U631A 32U720A 27BA45U');
+  monitorGroup('pad','dark','wide',5,'office','24BA400 27BA400 24MS500 27MS500');
+  monitorGroup('pad','dark','wide',10,'office','24BA450 24BA560 27BA450 27BA560 27BA54QB');
+  monitorGroup('pad','dark','wide',5,'teal','24U411B 27U411B 32U401B 27MP500 27U710B 27U711B 32U700B 32U701B');
+  monitorGroup('pad','dark','wide',5,'violet','24G411A 27G411A');
+  monitorGroup('pad','dark','wide',5,'game','24G411B 24G414B 27G411B 27G414B 32G403B');
+  monitorGroup('pad','light','wide',5,'game','24G411BW 27G411BW 32G403BW');
+  monitorGroup('blade','dark','wide',9,'game','25G520B 25G550B 27G520B 27G550B');
+  monitorGroup('blade','dark','wide',5,'game','25G523B 27G521B 27G523B');
+  monitorGroup('blade','dark','wide',9,'ember','25G590B 32G620B 32G650B');
+  monitorGroup('blade','dark','wide',9,'violet','27G440A 27G810A 27GM950B 27GX704A');
+  monitorGroup('blade','dark','wide',5,'ember','27GX790B');
+  monitorGroup('fork','dark','wide',6,'violet','24GS50F 27GS60F');
+  monitorGroup('fork','dark','wide',9,'landscape','27GS75Q 32GS75Q 32GS85Q');
+  monitorGroup('block','dark','wide',8,'ember','27G610A 32G600A 32GX850A 32GX870B');
+  monitorGroup('pad','dark','wide',7,'ember','27G64NA');
+  monitorGroup('block','dark','wide',9,'violet','27G850A 27GX700A 32GS94U');
+  // LG's front gallery photos 01–04 match byte for byte. The back views show
+  // the same tapered housing and a relatively narrower support on the 80 cm panel.
+  monitorGroup('block','dark','wide',5,'landscape','27GS60QC 32GS60QC',true);
+  monitorGroup('blade','light','wide',9,'medical','27HJ712C');
+  monitorGroup('pad','dark','wide',5,'medical','27HJ713C');
+  monitorGroup('arc','light','wide',8,'teal','27MN430HW');
+  monitorGroup('pad','light','wide',6,'smart','27U511SBW');
+  monitorGroup('arc','metal','wide',9,'landscape','27UP650K 27UP850K 32UN550 32UP830K');
+  monitorGroup('pad','light','wide',5,'teal','27US500');
+  monitorGroup('pad','light','wide',10,'teal','27US550');
+  monitorGroup('blade','dark','cinema',6,'sunset','29U511A 34U511A');
+  monitorGroup('blade','light','cinema',6,'sunset','29U531AW 34U530AW');
+  monitorGroup('block','light','wide',9,'violet','32G810SAW 32GS95UVW 32U990AS');
+  monitorGroup('pad','dark','wide',5,'smart','32U501SB 32U701SB');
+  monitorGroup('swing','light','wide',25,'smart','32U889SAW');
+  monitorGroup('arm','dark','wide',10,'landscape','32UN880K');
+  monitorGroup('block','dark','cinema',9,'ember','34G600A',true);
+  monitorGroup('block','dark','cinema',9,'violet','34GX900A 39GX950B 45GX950B 52G930B',true);
+  monitorGroup('pad','dark','cinema',5,'sunset','34U601B 34U620B',true);
+  monitorGroup('block','light','cinema',8,'sunset','40U990AW',true);
+  monitorGroup('feet','dark','wide',4,'smart','43U712A');
+  monitorGroup('block','light','panorama',7,'sunset','49U950AW',true);
   add('humid',9,9,34,({roundBody,point,ellipse})=>{
     roundBody(4.5,4.5,1,11,12,3,black);roundBody(4.5,4.5,4,9,12,22,white);
     roundBody(4.5,4.5,25,12,9,8,glass);
@@ -984,5 +1110,5 @@ const CatalogArt=(()=>{
       return {...master,drumCenter:point(w/2,d,center),lid:washerFront==='opaqueDoor'?point(w-3,d,h-5):undefined};
     },true);
   }
-  return {robots:models,renderBody,standlessTV};
+  return {robots:models,monitors,renderBody,standlessTV};
 })();
