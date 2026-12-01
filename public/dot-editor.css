@@ -184,6 +184,8 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #placeCollected{background:var(--accent)}
 #routineBagButton{font-size:13px;color:var(--ink)}
 #routineBag[open]{--ink:#292330;--paper:#fff;--line:#322b37;--muted:#675e69;--selected:#ffdfec;--accent:#ff8abb;display:flex;flex-direction:column;width:min(368px,calc(var(--phone-w) - 24px));height:calc(var(--phone-h) - 120px);max-height:88dvh;overflow:hidden;border:2px solid #493a49;border-radius:18px;background:white;padding:12px;box-shadow:0 4px #3d3042}
+/* Reserve space above the bottom tabs while keeping the inventory scroll area. */
+#routineBag[open]{inset-block-end:min(48px,6dvh)}
 #routineBag header{gap:8px;margin:0 0 6px}#routineBag header .close,.sheet-close{border:0;box-shadow:none;background:transparent;min-width:44px;min-height:44px}
 #bookLegend{font-size:11px;color:#675c69;margin:2px 0 8px}
 .book-wordmark{margin-left:auto;letter-spacing:.18em;font:bold 11px monospace;color:#9c3461}
