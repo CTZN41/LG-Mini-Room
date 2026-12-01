@@ -224,7 +224,8 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #routineBag .book-families .bag-group small{margin:0}
 #routineBag .book-families .in-room,#routineBag .in-room>.bag-unit{background:#f0edef}
 #bookFooter{margin-top:auto;padding-top:8px;display:flex;justify-content:flex-end;gap:6px}
-#bookShop{flex:1}#bookScan{background:#ff9ec6}
+#bookConfirm{min-width:80px;background:#ff9ec6}
+#bookRecommend{margin-left:auto;min-height:36px;border-radius:10px}
 #bagFilters{display:flex;gap:6px;padding:4px 0 10px}
 #bagFilters button{flex:1;min-height:44px}
 #bagFilters button[aria-pressed=true]{background:var(--accent)}
@@ -499,7 +500,7 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 [data-space=dream] #roomCardList button{flex:0 0 calc((100% - 18px)/4);align-items:center;justify-content:space-between;background:#f6f1fa;border-color:#b9a1da;min-height:66px}
 [data-space=dream] #roomCardList canvas{width:31px;height:26px}
 .personal-browse .camera{align-self:flex-end;padding:4px 0 3px;background:transparent}
-.personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#fff;background:#ff79a9;border-radius:50%;border:2px solid #fff;box-shadow:0 3px #29232c}
+.personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#fff;background:#ff79a9;border-radius:50%;border:2px solid #fff;box-shadow:none}
 .personal-browse #scanDream:before{width:24px;height:24px}
 .personal-browse #living{margin-top:5px;padding:4px;border:0;border-radius:7px;background:#fff}
 .personal-browse #living.browse-card{height:auto;max-height:122px;min-height:39px}
@@ -710,13 +711,13 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #composer .batch-fields select{max-width:100%}
 #reviewDevices li{border:1.5px solid #302730;background:white}
 
-#library:has(#libraryBrowse:not([hidden]) #openCamera:not([hidden])){
+#library:has(#libraryBrowse:not([hidden]) #libraryDemo:not([hidden])){
  width:min(350px,calc(var(--phone-w) - 20px));padding:16px;background:white;color:#1a1c2c;
  border:1.5px solid #302735;border-radius:18px;box-shadow:0 3px #302735
 }
-#library:has(#openCamera:not([hidden])) #libraryNote{color:#6b5965;font-size:13px;line-height:1.5}
+#library #libraryNote{color:#6b5965;font-size:13px;line-height:1.5}
 #libraryItems [data-device-id]{margin:7px 0;padding:8px;border:1.5px solid #302735;border-radius:12px;background:white}
-#libraryItems [data-device-id]>button:last-child,#openCamera:not([hidden]),#registeredPlace{
+#libraryItems [data-device-id]>button:last-child,#registeredPlace{
  color:#1a1c2c;background:#ff91bd;border:1.5px solid #302735;border-radius:10px;box-shadow:0 2px #302735
 }
 #registeredDetail[open]{position:fixed;inset:auto 0 max(0px,calc((100dvh - var(--phone-h))/2));margin:0 auto;
@@ -890,3 +891,30 @@ dialog.camera-frame{position:fixed;inset:0;width:100%;height:100%;max-width:none
 dialog.camera-frame::backdrop{background:#000}
 dialog.camera-frame iframe{display:block;width:100%;height:100%;border:0}
 dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px;line-height:44px;box-shadow:none}
+
+/* Inventory navigation and the member's saved routines. */
+#routineBag #bagFilters{margin:3px 0 9px;padding:3px;background:#f2edf6}
+#routineBag #bagFilters button[aria-pressed=true]{background:#483350;color:#fff;border-color:#483350}
+.inventory-switch{display:flex;gap:5px;flex:none;margin-bottom:8px}
+#routineBag .inventory-switch button{flex:1;min-height:36px;border:1px solid #dbd2e0;box-shadow:none;border-radius:18px;background:white;color:#57465e;font-size:13px}
+#routineBag .inventory-switch button[aria-pressed=true]{background:#f4e9fa;border-color:#8d689e;color:#523161}
+#routineBag .book-progress{background:transparent;border:0;padding:0;min-height:22px;margin:0 0 8px;color:#66556c}
+#routineBag [hidden]{display:none!important}
+#savedRoutineList{list-style:none;padding:0;margin:0;overflow:auto;min-height:0}
+#savedRoutineList li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 2px;border-bottom:1px solid #ebe5ef}
+#savedRoutineList li div{min-width:0}
+#savedRoutineList small{display:block;color:#716778;margin-top:4px}
+#savedRoutineList button{flex:none;min-height:38px;border-radius:10px;background:#f6eff9;box-shadow:none}
+#savedRoutineList .inventory-empty{flex-direction:column;text-align:center;justify-content:center;min-height:140px;color:#66556c}
+#importRoutineDialog{background:#fff;color:#35273b;width:min(340px,90vw);border:2px solid #493a49;border-radius:16px;padding:16px;max-height:85dvh;overflow:auto}
+#importRoutineDialog header{display:flex;align-items:center;justify-content:space-between}
+#importBindings label{display:grid;gap:6px;margin:12px 0;font-weight:bold}
+#importBindings select{width:100%;min-height:42px;border:1px solid #c9bccf;background:#faf7fc;border-radius:8px;color:#35273b;padding:6px}
+#importRoutineForm>button{width:100%;min-height:44px;border-radius:10px}
+
+.personal-browse[data-space=my]:not(.room-overview) .room-stage:has(~ #roomBelow #living[hidden]){
+  flex:1;max-height:none;height:auto;
+}
+.personal-browse[data-space=my]:not(.room-overview) #roomBelow:has(#living[hidden]){
+  flex:none;min-height:0;max-height:25%;padding:0;
+}

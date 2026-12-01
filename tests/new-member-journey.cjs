@@ -75,7 +75,7 @@ withServer(async base=>{
     const initial=await read('dotroom');
     await scan('dream',null,liveCamera);
     assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
-    await scan('dream',tv);await tap('인벤토리에 보관');await tap('도감 보기');
+    await scan('dream',tv);await tap('인벤토리에 보관');await tap('인벤토리 보기');
     assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);assert.deepEqual(await read('dotroom'),initial);
     await p.locator('#bagItems .bag-unit').tap();await tap('여기에 놓기');await tap('배치 완료');
     // Tap an opaque, visible pixel on the TV that this new member actually placed.

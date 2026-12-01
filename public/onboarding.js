@@ -9,13 +9,21 @@ const params=new URLSearchParams(location.search);
 const login=new URL('/login?from=miniroom',location.origin);
 if(params.has('next'))login.searchParams.set('next',params.get('next'));
 let timer;
-function finish(){location.replace(login.href)}
+const seenLoading='miniroom.loading.seen.v1',finishedIntro='miniroom.intro.finished.v1';
+function finish(){sessionStorage.setItem(finishedIntro,'1');location.replace(login.href)}
 function render(){
   clearTimeout(timer);
   const screen=location.hash.slice(1),i=['place','live','share'].indexOf(screen);
+  if(sessionStorage.getItem(finishedIntro)&&params.get('replay')!=='1'){
+    $('journey').hidden=true;location.replace(login.href);return;
+  }
+  if(screen==='loading'&&sessionStorage.getItem(seenLoading)){
+    location.replace('#place');return;
+  }
   $('door').hidden=i>=0||screen==='loading';
   $('loading').hidden=screen!=='loading';$('slides').hidden=i<0;
   if(screen==='loading'){
+    sessionStorage.setItem(seenLoading,'1');
     timer=setTimeout(()=>location.replace('#place'),1500);return;
   }
   if(i<0){$('doorTitle').focus({preventScroll:true});return}

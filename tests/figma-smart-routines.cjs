@@ -41,7 +41,7 @@ withServer(async base=>{
         assert.match(await page.locator('#reviewDevices').innerText(),/침실 TV/);
         assert.match(await page.locator('#reviewDevices').innerText(),/제외.*커튼/);
         await page.locator('#reviewMode').selectOption('time');
-        await page.locator('#reviewTime').fill('23:00');await tap('도감에 등록');
+        await page.locator('#reviewTime').fill('23:00');await tap('내 루틴에 저장');
         await page.locator('#routineBag[open]').waitFor();await tap('인벤토리 닫기');
         assert.equal((await records())[0].condition.time,'23:00');
         await page.reload();await page.locator('#living.routine-shelf').waitFor();await tapItem(page,sofa);
@@ -60,7 +60,7 @@ withServer(async base=>{
         const chosen=await page.evaluate(()=>{const d=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));return d.layouts[d.room].find(o=>o.deviceId==='my-tv-2').id});
         assert.equal(await page.evaluate(()=>window.previewFrame.tv),chosen);
         await tap('다시 보기');assert.equal(await page.evaluate(()=>window.previewFrame.tv),chosen);
-        await tap('실행 설정');await tap('도감에 등록');
+        await tap('실행 설정');await tap('내 루틴에 저장');
         await page.locator('#routineBag[open]').waitFor();assert.equal((await records()).length,2);
         await tap('인벤토리 닫기');await tapItem(page,sofa);
         assert.equal(await sheet.locator('.furniture-play').count(),2);
@@ -77,7 +77,7 @@ withServer(async base=>{
         }
         await tap('닫기');await page.locator('#sofaSelection').waitFor({state:'hidden'});
         await page.locator('#routineBagButton').tap();
-        await tap('추천 루틴');await page.locator('#shelfAdd[open]').waitFor();assert.ok(await page.locator('#shelfEnvironment').innerText());
+        await page.locator('[data-bag=routine]').tap();await tap('추천 루틴');await page.locator('#shelfAdd[open]').waitFor();assert.ok(await page.locator('#shelfEnvironment').innerText());
         assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
         console.log('PASS',width,height,'침실 TV·조명·커튼 제외, 조건 저장, 소파 재열기, 장면 복원, 초안 뒤로·다시 보기, 추천, 제어 요청 없음');
       }finally{await page.close()}

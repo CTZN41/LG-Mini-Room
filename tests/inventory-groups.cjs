@@ -42,7 +42,7 @@ withServer(async base=>{
       await family('냉장고').tap();
       const scroll=await items.evaluate(e=>{e.scrollTop=200;return e.scrollTop});
       assert.ok(scroll>0);
-      assert.deepEqual(await bag.locator('#bagFilters button:visible').allTextContents(),['루틴','가전']);
+      assert.deepEqual(await bag.locator('#bagFilters button:visible').allTextContents(),['가전','루틴','가구']);
       await tab('routine');
       await tab('appliance');assert.equal(await bag.locator('#bagGroupTitle').innerText(),'냉장고');
       assert.equal(await items.evaluate(e=>e.scrollTop),scroll);
@@ -52,7 +52,7 @@ withServer(async base=>{
       await page.keyboard.press('Escape');assert.ok(await family('냉장고').isVisible());
       assert.deepEqual(await snapshot(),before);assert.deepEqual(errors,[]);
       await page.context().close();
-      console.log('PASS',width,height,'available families, two switch models, hidden furniture tab, navigation and scroll restoration, browse without saving');
+      console.log('PASS',width,height,'available families, two switch models, owned furniture tab, navigation and scroll restoration, browse without saving');
     }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

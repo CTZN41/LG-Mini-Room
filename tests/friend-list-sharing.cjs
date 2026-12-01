@@ -38,6 +38,20 @@ withServer(async base=>{
       for(const id of prior)await post(guest,'friend',{owner:visitor,friend:id,add:true});
       await p.locator('#randomRoom').tap();await p.locator('#visitUid').waitFor();
       assert.equal(new URL(p.url()).searchParams.get('visit'),peer);
+      await p.locator('#nextRandomRoom').tap();await p.getByText('지금 구경할 새로운 드림룸이 없어요.').waitFor();
+      assert.ok(await p.locator('#visit').isVisible());
+      await post(guest,'friend',{owner:visitor,friend:owner,add:false});
+      const layout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:17,k:'sofa',x:27,y:24,e:0,f:0,turn:0}],B:[],C:[]}};
+      assert.ok((await post(host,'save',{owner,key:'dotroom',before:null,value:JSON.stringify(layout)})).ok());
+      const response=p.waitForResponse(r=>new URL(r.url()).pathname==='/api/members/room'&&new URL(r.url()).searchParams.get('id')===owner);
+      await p.locator('#nextRandomRoom').tap();
+      await p.locator('#visitUid').getByText('#'+owner,{exact:true}).waitFor();
+      assert.match(await p.locator('#visitTitle').innerText(),new RegExp('구름'+width));
+      const rendered=await (await response).json();assert.equal(rendered.owner.id,owner);assert.deepEqual(rendered.items.map(o=>o.k),['sofa']);
+      await p.locator('#preview:not([aria-busy])').waitFor();const first=await p.locator('#preview').evaluate(c=>c.toDataURL());
+      await p.locator('#nextRandomRoom').tap();await p.locator('#visitUid').getByText('#'+peer,{exact:true}).waitFor();
+      await p.locator('#preview:not([aria-busy])').waitFor();assert.notEqual(await p.locator('#preview').evaluate(c=>c.toDataURL()),first);
+      await post(guest,'friend',{owner:visitor,friend:owner,add:true});
       await post(guest,'friend',{owner:visitor,friend:peer,add:true});
       await p.goto(base+'/members#search');await p.locator('#randomRoom').tap();
       await p.getByText('지금 구경할 새로운 드림룸이 없어요.').waitFor();
@@ -45,7 +59,7 @@ withServer(async base=>{
       const dreamLayout={layoutVersion:1,room:'C',theme:'pink',layouts:{
         A:[],B:[],C:[{id:1,k:'sofa',x:28,y:20,e:0,f:0,turn:0}]
       }};
-      assert.ok((await post(host,'save',{owner,key:'dotroom',before:null,value:JSON.stringify(dreamLayout)})).ok());
+      assert.ok((await post(host,'save',{owner,key:'dotroom',before:JSON.stringify(layout),value:JSON.stringify(dreamLayout)})).ok());
       await h.goto(base+'/editor?space=dream&app=thinq&homeAction=overview&room=C');
       await h.locator('#shareRoomTool').tap();await h.locator('#shareLink:visible').waitFor();
       const dreamUrl=await h.locator('#shareLink').inputValue();await p.goto(dreamUrl);

@@ -58,13 +58,14 @@ withServer(async base => {
       }
       await screen('login',button('로그인'));
       await page.goto(base+'/miniroom/start');
-      await link('문 열고 들어가기').waitFor();
+      await button('로그인').waitFor();
       const target = '/editor?space=my&app=thinq';
       await page.goto(base+target);
-      await link('문 열고 들어가기').tap();
-      await button('건너뛰기').tap();
+      await button('로그인').waitFor();
       await link('미니룸 소개 다시 보기').tap();
       await link('문 열고 들어가기').tap();
+      await page.waitForURL('**#place');
+      assert.ok(await page.locator('#loading').isHidden());
       await button('건너뛰기').tap();
       assert.equal(new URL(page.url()).searchParams.get('next'),target);
       await button('회원가입').tap();
@@ -76,8 +77,6 @@ withServer(async base => {
       await page.goto(base+'/?tab=devices');
       for (const entry of [page.locator('.room-invite'),link('마이룸')]) {
         await entry.tap();
-        await link('문 열고 들어가기').tap();
-        await button('건너뛰기').tap();
         await page.waitForURL(base+'/miniroom/home?space=dream');
         await page.goto(base+'/?tab=devices');
       }

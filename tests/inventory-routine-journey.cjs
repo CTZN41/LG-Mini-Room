@@ -15,7 +15,7 @@ withServer(async base=>{
       await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices}}));
       const tap=name=>page.getByRole('button',{name,exact:true}).tap();
       const bindings=()=>page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state.thinq']).savedRoutines);
-      await page.goto(base+'/editor?space=my&room=B');await tap('인벤토리');
+      await page.goto(base+'/editor?space=my&room=B');await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
       await tap('TV 골라 놓기');
       const picker=page.getByLabel('재생할 TV');
       await picker.selectOption('tv1');await tap('거실 조명 방에 놓기');await tap('여기에 놓기');
@@ -31,11 +31,11 @@ withServer(async base=>{
       assert.equal(record.exclusions['curtain-close'],'no_device');
       // All three entry points read the same saved binding, including after TV replacement.
       async function checkEntrypoints(id,name){
-        await tap('인벤토리');await tap('저장한 연결 보기');
+        await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await tap('저장한 연결 보기');
         assert.equal(await picker.inputValue(),id);await tap('방 둘러보기');
         await tap('영화 보기');assert.match(await page.locator('#lifeDetail').innerText(),new RegExp(name));await tap('재생 종료');
         await tap('인벤토리');const bag=page.locator('#routineBag');
-        assert.ok(await bag.locator('[data-bag=furniture]').isHidden());await tap('인벤토리 닫기');
+        assert.ok(await bag.locator('[data-bag=furniture]').isVisible());await tap('인벤토리 닫기');
         const layoutKey='lg-miniroom.dot.my.thinq';
         const sofaId=await page.evaluate(key=>{
           const r=JSON.parse(localStorage.getItem(key));return r.layouts[r.room].find(o=>o.k==='sofa').id;
@@ -56,7 +56,7 @@ withServer(async base=>{
       await tap('여기에 놓기');await tap('영화 보기');
       assert.match(await page.locator('#lifeDetail').innerText(),/침실 TV.*조명 30%/);
       await tap('재생 종료');assert.deepEqual((await bindings())[0],record);
-      await tap('배치 편집');await page.locator('[data-room="A"]').tap();await tap('배치 완료');
+      await tap('배치 편집');await page.locator('[data-room="A"]:visible').first().tap();await tap('배치 완료');
       await tap('B룸에서 침실 TV 보기');await tap('영화 보기');
       assert.match(await page.locator('#lifeDetail').innerText(),/침실 TV.*조명 30%/);
       await tap('재생 종료');assert.deepEqual((await bindings())[0],record);
@@ -68,7 +68,7 @@ withServer(async base=>{
       assert.equal(records.length,1);assert.deepEqual(records[0].bindings,{'tv-on':'tv0','light-dim':'lamp'});
       assert.equal(records[0].exclusions['curtain-close'],'no_device');
       await page.route('**/api/my-appliances',r=>r.fulfill({status:503,body:'unavailable'}));
-      await page.reload();await tap('인벤토리');
+      await page.reload();await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
       await bag.getByText('영화 보기 · 이 방의 배치',{exact:true}).waitFor();
       assert.match(await bag.locator('article').first().innerText(),/확인 필요/);
       assert.deepEqual(await bindings(),records);

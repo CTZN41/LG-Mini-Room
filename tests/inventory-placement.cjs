@@ -69,7 +69,7 @@ withServer(async base=>{
       await units.filter({hasText:'거실 TV'}).tap();assert.equal(await page.locator('#bagPlacementName').innerText(),'거실 TV');await tap('취소');
       const scanned={id:'test-tv',modelCode:'55LX1QKNA',displayName:'포제 TV',category:'TV'};
       await page.goto(base+'/editor?'+new URLSearchParams({space:'dream',camera:'collect',lgcam:'registered',lgcam_item:JSON.stringify(scanned)}));
-      await tap('인벤토리에 보관');await tap('도감 보기');await tap('인벤토리 닫기');await page.locator('#rooms [data-room=B]').tap();
+      await tap('인벤토리에 보관');await tap('인벤토리 보기');await tap('인벤토리 닫기');await page.locator('#rooms [data-room=B]').tap();
       const before=await state('dotroom');await openBag();await units.tap();
       assert.equal(await state('dotroom'),before);await page.reload();assert.equal(await state('dotroom'),before);
       await openBag();await units.tap();await tap('여기에 놓기');
@@ -101,7 +101,7 @@ withServer(async base=>{
       await page.reload();assert.deepEqual(await savedTVs(),dreamTVs);
       assert.equal(await state('lg-miniroom.state'),collection);
       const beforeBed=await state('dotroom');
-      await tap('인벤토리');assert.ok(await bag.locator('[data-bag=furniture]').isHidden());
+      await tap('인벤토리');assert.ok(await bag.locator('[data-bag=furniture]').isVisible());
       await tap('인벤토리 닫기');assert.equal(await state('dotroom'),beforeBed);
       await tap('배치 편집');await tap('가구');await page.locator('#products [data-key=bed]').tap();
       await tap('배치 완료');await page.reload();
@@ -122,7 +122,7 @@ withServer(async base=>{
       assert.ok(await page.locator('#remove').isVisible());
       await tap('다른 제품 놓기');assert.ok(await drawer.isVisible());
       assert.equal(await page.locator('#products .card').first().getAttribute('data-unit'),'study');
-      await page.locator('[data-room="A"]').tap();
+      await page.locator('[data-room="A"]:visible').first().tap();
       assert.equal(await page.locator('#products .card').first().getAttribute('data-unit'),'study');
       assert.equal(await page.locator('#drawerTitle').innerText(),'가전 · 배치 가능 1대');
       const located=page.locator('#products [data-unit="living"]');
@@ -130,13 +130,13 @@ withServer(async base=>{
       await located.tap();
       assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'B');
       assert.match(await page.locator('#name').innerText(),/거실 TV/);
-      await page.locator('[data-room="A"]').tap();await openBag();
+      await page.locator('[data-room="A"]:visible').first().tap();await openBag();
       const living=units.filter({hasText:'거실 TV'});
       assert.match(await living.innerText(),/B룸 찾기/);await living.tap();
       assert.ok(await bag.isHidden());
       assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'B');
       assert.match(await page.locator('#name').innerText(),/거실 TV/);
-      await page.locator('[data-room="A"]').tap();await openBag();
+      await page.locator('[data-room="A"]:visible').first().tap();await openBag();
       assert.equal(await bag.locator('.unit-summary').innerText(),summary(2));
       await units.filter({hasText:'서재 TV'}).tap();await tap('여기에 놓기');
       await page.locator('#bagPlacement').waitFor({state:'hidden'});
@@ -145,8 +145,8 @@ withServer(async base=>{
       assert.equal(await page.locator('#count').innerText(),summary(3));
       await tap('수납');assert.equal(await page.locator('#count').innerText(),summary(2));
       assert.deepEqual(await roomUnits(),['bed','living']);
-      await page.locator('[data-room="B"]').tap();await tap('서재 TV');
-      await page.locator('[data-room="A"]').tap();await page.locator('#undo').tap();
+      await page.locator('[data-room="B"]:visible').first().tap();await tap('서재 TV');
+      await page.locator('[data-room="A"]:visible').first().tap();await page.locator('#undo').tap();
       assert.deepEqual(await roomUnits(),['bed','living','study']);
       const afterUndo=JSON.parse(await state(myKey)).layouts;
       assert.ok(afterUndo.B.some(o=>o.deviceId==='study'));

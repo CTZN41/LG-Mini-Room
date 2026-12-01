@@ -26,6 +26,7 @@ withServer(async base=>{
         const detail=name=>tap(name+' 상세');
         const book=async space=>{
           await page.goto(base+'/editor?space='+space+'&inventory=1');
+          await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
           await page.locator('#bagRows [data-card-id="movie-night"]').waitFor();
         };
         const stored=()=>page.evaluate(async()=>{
@@ -56,7 +57,7 @@ withServer(async base=>{
         const raw=await page.evaluate(()=>roomStorage.getItem('lg-miniroom.state'));
         const missing=JSON.parse(raw);missing.registeredTvIds=['my-tv-1'];missing.revision++;
         assert.equal((await save(raw,missing)).status(),200);
-        await page.reload();await page.locator('#routineBagButton').tap();await detail('영화 보기');
+        await page.reload();await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await detail('영화 보기');
         assert.match(await sheet.innerText(),/재연결 필요/);
         await tap('장착 해제');await confirm('해제하기');
         const final=await stored();assert.equal(final.equippedRoutines.dream,undefined);
@@ -84,9 +85,9 @@ withServer(async base=>{
       await hint.getByRole('button',{name:'시간대 추천 닫기'}).tap();await page.reload();
       await page.locator('body.personal-browse #routineBagButton').waitFor();
       assert.equal(await hint.isVisible(),false,'같은 밤에 다시 제안하지 않는다');
-      await page.locator('#routineBagButton').tap();await page.locator('#bookRecommend').tap();
+      await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
       assert.match(await page.locator('#shelfChoices').innerText(),/밤이에요/);
-      await page.goto(base+'/editor?space=dream&inventory=1');await page.locator('#bookRecommend').tap();
+      await page.goto(base+'/editor?space=dream&inventory=1');await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
       assert.equal(await page.locator('#shelfAddTitle').innerText(),'드림룸 추천 루틴');
       assert.equal(await page.getByRole('button',{name:'직접 만들기'}).count(),0);
       temperature=29;
@@ -94,7 +95,7 @@ withServer(async base=>{
       await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.myFixtureId='sample-home-v1'})});
       await page.reload();await page.locator('#view[data-temperature="29"]').waitFor();
       const recommendations=async()=>{
-        await page.locator('#routineBagButton').tap();await page.locator('#bookRecommend').tap();
+        await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
         return page.locator('#shelfChoices').innerText();
       };
       assert.match(await recommendations(),/바깥 기온이 29°/);

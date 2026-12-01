@@ -3,7 +3,7 @@ const byId=id=>document.getElementById(id);
 const roomName={my:'마이룸',dream:'드림룸'};
 const spaceFromURL=()=>new URLSearchParams(location.search).get('space')==='my'?'my':'dream';
 let stopPower=()=>{};
-let memberId,statusMessage,space,reader,loadNumber=0,timeout;
+let statusMessage,space,reader,loadNumber=0,timeout;
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
@@ -55,7 +55,8 @@ async function showRoom(){
   byId('full').href=editor(space,{homeAction:'overview'});
   byId('all').href=editor(space,{homeAction:my?'registered':'products'});
   byId('bookTab').href=editor(space,{inventory:'1'});
-  byId('shoot').href=editor('dream',{homeAction:'scan'});
+  byId('shoot').hidden=my;
+  if(my)byId('shoot').removeAttribute('href');else byId('shoot').href=editor('dream',{homeAction:'scan'});
   byId('listTitle').textContent=my?'등록 가전 상태':'수집한 가전';
   byId('badgeLabel').textContent='장착 루틴';
   byId('roomRoutine').querySelector('span').textContent='루틴 고르기';
@@ -71,13 +72,13 @@ async function showRoom(){
     const res=await fetch('/api/members/home?space='+space,{cache:'no-store'});
     if(!res.ok)throw Error();
     const {user,wallet,notes,visits,unread}=await res.json();if(sequence!==loadNumber)return;
-    memberId=user.id;statusMessage=user.statusMessage;
+    statusMessage=user.statusMessage;
     byId('editMessage').disabled=false;byId('editMessage').textContent=statusMessage||'상태 메시지';
     byId('visits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
     const portrait=document.querySelector('.avatar');
     if(user.avatar!=='cat')portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[user.avatar]||'🐱';
     else if(!portrait.querySelector('img')){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.replaceChildren(img)}
-    byId('nickname').textContent=user.nickname+'의 방';
+    byId('nickname').textContent=user.nickname+'의 방';byId('homeUid').textContent='#'+user.id;
     byId('level').textContent='LV.'+wallet.level;byId('coins').querySelector('span').textContent=wallet.points;byId('coins').setAttribute('aria-label',wallet.points+' 포인트');
     byId('xp').value=wallet.level>=99?10:wallet.xp%10;byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
     const guest='/members?'+new URLSearchParams({visit:user.id,space})+'#guestbook';
@@ -98,22 +99,7 @@ for(const button of document.querySelectorAll('[data-equipped]'))button.onclick=
 for(const button of document.querySelectorAll('[data-pending]'))button.onclick=()=>{
   byId('pendingTitle').textContent=button.dataset.pending;byId('pending').showModal();
 };
-const messageDialog=byId('statusDialog'),messageForm=byId('messageForm');
-byId('editMessage').onclick=()=>{
-  messageForm.elements.message.value=statusMessage||'';
-  messageForm.querySelector('[role=status]').textContent='';messageDialog.showModal();
-};
-byId('cancelMessage').onclick=()=>messageDialog.close();
-messageForm.onsubmit=async event=>{
-  event.preventDefault();const save=messageForm.querySelector('.primary');if(save.disabled)return;
-  save.disabled=true;
-  try{
-    const response=await fetch('/api/members/status',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner:memberId,message:messageForm.elements.message.value})});
-    const result=await response.json();if(!response.ok)throw Error(result.error);
-    statusMessage=result.message;byId('editMessage').textContent=statusMessage||'상태 메시지';messageDialog.close();
-  }catch(error){messageForm.querySelector('[role=status]').textContent=error.message}
-  finally{save.disabled=false}
-};
+byId('editMessage').onclick=()=>location.assign('/members#profile');
 const pending=byId('pending');
 pending.querySelector('.close').onclick=()=>pending.close();
 pending.onclick=e=>{if(e.target===pending){const r=pending.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pending.close()}};

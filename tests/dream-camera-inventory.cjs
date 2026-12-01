@@ -38,7 +38,7 @@ async function exercise(browser,width,height){
     assert.equal((await state()).collection?.length||0,0);
     await tap('이 제품이 맞아요');
     assert.equal((await state()).collection?.length||0,0);
-    await tap('인벤토리에 보관');await tap('도감 보기');await page.locator('#bagItems li').waitFor();
+    await tap('인벤토리에 보관');await tap('인벤토리 보기');await page.locator('#bagItems li').waitFor();
     assert.equal(await page.locator('#bagItems li').count(),1);assert.match(await page.locator('#bagItems').innerText(),/미배치/);
     assert.deepEqual(await layout(),original);
     await tap('인벤토리 닫기');await scan(tv);
@@ -48,12 +48,12 @@ async function exercise(browser,width,height){
     assert.deepEqual(saved.collection,[key]);assert.equal(saved.collectionSources[key],'photo');
     assert.equal(saved.photoSelections[key].provider,'lg-camera');assert.equal(saved.cameraAppliances,undefined);
     assert.equal(room.layouts[room.room].filter(o=>o.k===key).length,1);
-    await tap('인벤토리');const movie=page.locator('[data-card-id="movie-night"]');
+    await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();const movie=page.locator('[data-card-id="movie-night"]');
     await tap('영화 보기 상세');assert.match(await movie.innerText(),/일부 적용 가능/);
     assert.match(await movie.innerText(),/TV 켜기 · 필수 · 가능/);assert.match(await movie.innerText(),/커튼 닫기 · 선택 · 기기 없음/);
     assert.equal(await movie.locator('.routine-orb.compatible').count(),0);
     await movie.getByRole('button',{name:'미리보기',exact:true}).tap();await tap('재생 종료');
-    await page.reload();await tap('인벤토리');await movie.waitFor();
+    await page.reload();await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await movie.waitFor();
     assert.equal(await movie.locator('.routine-orb small').innerText(),'드림');
     assert.deepEqual(errors,[]);
     console.log(width+'×'+height+' PASS scan handoff, cancel, unknown, store, rescan and place, reload, room isolation and routine details');

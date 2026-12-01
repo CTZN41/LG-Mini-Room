@@ -153,7 +153,7 @@ async function lightThenBed(browser,width,height,base){
     await page.reload();await replay();await button(name).waitFor();
     await link(true);const linkedBed=await bed();
     await tap('인벤토리');const bag=page.locator('#routineBag');
-    assert.ok(await bag.locator('[data-bag=furniture]').isHidden());await tap('인벤토리 닫기');
+    assert.ok(await bag.locator('[data-bag=furniture]').isVisible());await tap('인벤토리 닫기');
     await tap('배치 편집');await tapItem(page,id,layoutKey);
     assert.ok(await bag.isHidden());await tap('수납');assert.equal(await bed(),undefined);
     await page.locator('#undo').tap();assert.deepEqual(await bed(),linkedBed);

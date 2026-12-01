@@ -242,7 +242,11 @@ export async function inventoryHome(){
   const layout=read('lg-miniroom.dot.my'+suffix);
   const registered=uniqueDevices((home.mode==='demo'?sampleAppliances(stored):matchedAccountDevices(home.devices)).concat(cameraDevices(stored)));
   const placed=layout?(layout.layouts?.[layout.room]||[]).filter(o=>registered.some(d=>d.id===o.deviceId&&d.k===o.k)):null;
-  return {records:stored?.savedRoutines||[],placed,registered};
+  const locations={};
+  for(const [room,items] of Object.entries(layout?.layouts||{})){
+    if(Array.isArray(items))for(const item of items)if(item.deviceId&&item.bundleId==null)locations[item.deviceId]=room;
+  }
+  return {mode:home.mode,records:stored?.savedRoutines||[],placed,registered,locations};
 }
 function catalogKey(k){
   return k===model?'tvset':k;

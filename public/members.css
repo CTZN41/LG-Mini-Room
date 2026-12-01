@@ -104,3 +104,5 @@
 #coupons li small{display:block}
 #coupons summary{padding:8px 0;cursor:pointer}
 #coupons img{object-fit:contain}
+
+.social .visit-identity{flex:1;min-width:0}.social .visit-identity h1{display:inline}.social .visit-identity small{white-space:nowrap;color:#666}.social #nextRandomRoom{min-width:44px;min-height:44px}.social #nextRandomRoom[hidden]{display:none}
