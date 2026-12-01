@@ -108,3 +108,22 @@ button:disabled {opacity:.6}
 .loading-tip{max-width:100%;padding:8px 12px;background:white;border:1.5px solid #1a1c2c;border-radius:10px;box-shadow:0 3px #1a1c2c;font-size:13px;text-align:center}
 @media(max-height:650px){.intro .slides{gap:7px;padding-bottom:max(12px,env(safe-area-inset-bottom))}.slides .sheet{padding:12px}.slides .vignette{height:32dvh}.intro .steps{margin-top:3px}}
 @media(min-height:651px){.slides .dots{margin-block:4px}.slides .primary{min-height:52px;border-width:1.5px}}
+/* Figma intro slides: thin light outlines and quiet controls around the unchanged room art. */
+.slides .sheet{border:1px solid #dfe3ea;box-shadow:none;border-radius:22px}
+.slides .vignette{border:1px solid #e6dfd4;border-radius:8px}
+.vignette[data-step=LIVE]{border-color:#e3dcf0}
+.vignette[data-step=SHARE]{border-color:#d3e6dc}
+#sceneHints span{padding:4px 9px;background:#fff;border:1px solid #dcd8dd;border-radius:8px;box-shadow:0 1px 3px rgba(40,30,50,.08);font-size:11px;font-weight:700;color:#e0457b}
+.vignette[data-step=PLACE] #sceneHints{inset:0;display:block}
+.vignette[data-step=PLACE] #sceneHints span:first-child{position:absolute;left:11%;top:22%}
+.vignette[data-step=PLACE] #sceneHints .hint-card{position:absolute;right:15%;top:12%;display:grid;place-items:center;gap:3px;width:62px;height:66px;padding:6px 4px;border-radius:9px;transform:rotate(8deg);font-size:12px;color:#26212a;box-shadow:0 2px 6px rgba(40,30,50,.12)}
+.hint-card i{font-style:normal;font-size:27px;line-height:1;color:#5aaef0}
+.intro .pill{background:#fff;border:1px solid #ff9cc0;border-radius:14px;padding:4px 12px;color:#e0457b}
+.slides .sheet h1{color:#6f45d6}
+.slides .sheet p{color:#6b6773}
+.shared div{background:#fff;border:1px solid #d6e3dc;border-radius:6px}
+.shared small b{border:1px solid #d9dde3;border-radius:8px}
+.shared small b:first-child{border-color:#f0b84f}
+.intro .dots i{border-color:#c6ccd6;border-radius:2px}
+.intro .dots i.current{border-color:#1a1c2c}
+.intro .primary,.slides .primary{border:0;box-shadow:none;border-radius:12px}
