@@ -7,6 +7,14 @@ function element(tag,text){const node=document.createElement(tag);node.textConte
 function link(label,href){const node=element('a',label);node.href=href;return node}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
 function report(error){$('status').textContent=error.message}
+// Settings sit far below the page status line, so their results pop up where the user is looking.
+let toastTimer;
+function toast(text){
+  let box=$('toast');
+  if(!box){box=element('p','');box.id='toast';box.setAttribute('role','status');document.body.append(box)}
+  box.textContent=text;box.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{box.hidden=true},2400);
+}
 async function api(path,data){
   if(data&&['claim','import'].includes(path))await globalThis.miniroomStorage?.whenSynced?.();
   const options=data?{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({...data,owner:current.id})}:{cache:'no-store'};
@@ -18,7 +26,9 @@ async function api(path,data){
 function form(id,handler){
   $(id).onsubmit=async event=>{
     event.preventDefault();const submit=event.submitter;submit.disabled=true;
-    try{await handler(new FormData(event.currentTarget))}catch(error){report(error)}finally{submit.disabled=false}
+    try{await handler(new FormData(event.currentTarget))}
+    catch(error){if($(id).closest('[data-view="profile"]'))toast(error.message);else report(error)}
+    finally{submit.disabled=false}
   };
 }
 const labels={collection:'제품 수집',tutorial:'첫 수집·배치',friend:'친구 루틴 가져오기',daily:'일일 퀘스트',buy:'꾸미기 구매',sell:'가전 판매','dream-time':'드림룸 시간 보상'};
@@ -367,7 +377,7 @@ function profile(me){
 form('messageForm',async data=>{
   const result=await api('status',{message:data.get('message')});
   current.statusMessage=result.message;$('messageForm').elements.message.value=result.message;
-  $('status').textContent='상태 메시지를 저장했어요.';
+  toast('상태 메시지를 저장했어요.');
 });
 $('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
 let weatherModel;
@@ -382,10 +392,10 @@ async function setupWeather(){
 }
 form('weatherSettings',async data=>{
   weatherModel.update(home=>{home.weatherPlace=data.get('place')});
-  await roomStorage.whenSynced();$('status').textContent='날씨 지역을 저장했어요.';
+  await roomStorage.whenSynced();toast('날씨 지역을 저장했어요.');
 });
-form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));$('status').textContent='로그인 정보를 저장했어요.'});
-form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));$('status').textContent='설정을 저장했어요.'});
+form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
+form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));toast('설정을 저장했어요.')});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
