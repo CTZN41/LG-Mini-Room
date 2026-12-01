@@ -31,7 +31,9 @@ withServer(async base=>{
         await tab('routine');await mode('mine');await bag.getByText('아직 저장한 루틴이 없어요.').waitFor();
         await mode('book');await bag.locator('#bagRows strong').filter({hasText:/^영화 보기$/}).first().waitFor();
         assert.deepEqual(await bag.locator('#bagRows article').evaluateAll(nodes=>nodes.map(n=>n.dataset.cardId)),['movie-night']);
-        await movie();assert.ok(await take.isDisabled());await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
+        await movie();assert.ok(await take.isDisabled());
+        assert.doesNotMatch(await sheet.innerText(),/저장 후 장착 가능|가전 \d+\/\d+|미발견/,'저장 전 도감 상세는 기기 목록과 버튼만');
+        await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
         for(const space of ['dream','my']){
           await open(space);await tab('furniture');
           await bag.getByText('표시할 가구가 없어요.',{exact:true}).waitFor();

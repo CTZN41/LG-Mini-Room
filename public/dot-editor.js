@@ -2809,7 +2809,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('routineBag').append(sheet);sheet.append(close,details);
     dismissRoutineSheet=dismiss;sheet.showModal();
   }
-  function bagCard(rows,{id,title,status,badge,sprite,steps,scope,unknown,known=true,ready=true}){
+  function bagCard(rows,{id,title,status,badge,sprite,steps,scope,unknown,known=true,ready=true,saved=true}){
     const section=document.createElement('article'),toggle=document.createElement('button'),icon=document.createElement('span');
     const pic=document.createElement('canvas'),tag=document.createElement('small'),summary=document.createElement('span');
     const name=document.createElement('strong'),caption=document.createElement('small'),details=document.createElement('div');
@@ -2832,9 +2832,14 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       const line=document.createElement('li');
       line.textContent=step.label+' · '+(step.required?'필수':'선택')+' · '+(unknown?'확인 필요':step.state||(step.available?'가능':'기기 없음'));list.append(line);
     }
-    const fitLabel=document.createElement('p');fitLabel.className='book-fit';
-    fitLabel.textContent=status+' · '+fit+(unknown?'':' · 가전 '+steps.filter(step=>step.available).length+'/'+steps.length);
-    details.append(heading,fitLabel,list);
+    details.append(heading);
+    // A routine not saved yet shows only its devices and actions in the book.
+    if(saved){
+      const fitLabel=document.createElement('p');fitLabel.className='book-fit';
+      fitLabel.textContent=status+' · '+fit+(unknown?'':' · 가전 '+steps.filter(step=>step.available).length+'/'+steps.length);
+      details.append(fitLabel);
+    }
+    details.append(list);
     details.hidden=true;
     toggle.setAttribute('aria-expanded','false');
     toggle.setAttribute('aria-haspopup','dialog');
@@ -2955,7 +2960,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       rows.replaceChildren();
       const equipped=model.equippedRoutine(space,records);
       function equipControl(section,record,broken){
-        const active=!!record&&equipped===record;
+        if(!record)return; // Unsaved routines cannot be equipped, so no disabled button.
+        const active=equipped===record;
         const button=action(active?'장착 해제':equipped?'루틴 교체':'루틴 장착',()=>{
           const dialog=$('equipDialog'),roomName=my?'마이룸':'드림룸';
           const card=section.parentElement.querySelector('.routine-card');
@@ -2984,8 +2990,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
           };
           dialog.showModal();
         },true,section);
-        button.disabled=!record||unknown||(!active&&broken);
-        if(!record)button.textContent='저장 후 장착 가능';
+        button.disabled=unknown||(!active&&broken);
       }
       const current=list().filter(o=>visible(o)&&!o.exhibit);
       const sprites={tv:'tvset',air:'tower_ac',washer:'wash_m',robot_vacuum:'robot_vacuum'};
@@ -3013,7 +3018,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
         const sourceTag=origin==='example_room'?'친구':origin==='collection'?'드림':origin==='my_room'?'마이':'';
         const badge=record?(sourceTag?sourceTag+'·저장':'마이·저장'):(sourceTag||'미발견');
         const section=bagCard(movie?rows:otherDetails,{id:t.id,title:t.name,status:status+' · '+need+' 필수',badge,sprite:sprites[required.kind],
-          steps,scope:'이 방의 배치',known,ready:ready||canImport,unknown});
+          steps,scope:'이 방의 배치',known,ready:ready||canImport,unknown,saved:!!record});
         const take=action(record?'내 루틴에 추가됨':'루틴 가져오기',()=>importFromBook(t,registered),true,section);
         take.disabled=!!record||!canImport;
         if(!record&&!canImport){
