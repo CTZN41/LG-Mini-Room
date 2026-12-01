@@ -166,6 +166,10 @@ const server = createServer(async (request, response) => {
       return redirect(next&&/^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(isMember && ['members.html','mini-home.html','dot-room.html'].includes(file)){
+      const attrs=['skin','tone','note_alert'].map(key=>'data-'+key.replace('_','-')+'="'+String(isMember[key]).replace(/[^a-z]/g,'')+'"').join(' ');
+      body=Buffer.from(body.toString().replace('<html ', '<html '+attrs+' '));
+    }
     if(file==='onboarding.html'&&isMember)body=Buffer.from(body.toString().replace('id="journey"','id="journey" data-owner="'+isMember.id+'"'));
     if(file==='experience.html'&&visitorOnly)
       body=Buffer.from(body.toString().replace('href="/login?from=miniroom">ThinQ에서 내 방 만들기','href="#finish">체험 마무리'));

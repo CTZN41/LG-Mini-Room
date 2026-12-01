@@ -128,7 +128,7 @@ for(const button of document.querySelectorAll('[data-equipped]'))button.onclick=
 for(const button of document.querySelectorAll('[data-pending]'))button.onclick=()=>{
   byId('pendingTitle').textContent=button.dataset.pending;byId('pending').showModal();
 };
-byId('editMessage').onclick=()=>location.assign('/members#profile');
+byId('editMessage').onclick=()=>location.assign('/members?edit=status#profile');
 const pending=byId('pending');
 pending.querySelector('.close').onclick=()=>pending.close();
 pending.onclick=e=>{if(e.target===pending){const r=pending.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)pending.close()}};

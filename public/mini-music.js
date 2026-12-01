@@ -19,6 +19,8 @@
     const track=tracks.find(t=>t.id===(guestRoom?guestRoom.bgm:saved));
     bar.querySelector('small').textContent=guestRoom?guestRoom.nickname+'의 BGM':'BGM · 미니룸';
     bar.querySelector('strong').textContent=track?.name||(guestRoom?'설정한 곡이 없어요':'탭해서 곡 고르기');
+    const settingsTrack=document.querySelector('#settingsMusic b');
+    if(settingsTrack)settingsTrack.textContent=track?.name||'배경음악 선택';
     transport.disabled=bar.querySelector('.pick').disabled=!!guestRoom&&!track;
     transport.setAttribute('aria-label',playing?'배경음악 정지':'배경음악 재생');
     transport.setAttribute('aria-pressed',String(!!playing));

@@ -67,7 +67,8 @@ const headers={'X-Miniroom':'1'};
       await userRow('friends',owner).waitFor();await p.reload();await userRow('friends',owner).waitFor();
       assert.equal((await lists(guest)).outgoing.length,0);assert.equal((await lists(host)).incoming.length,0);
       assert.equal((await act(host,owner,visitor,'accept')).status(),200);
-      await userRow('friends',owner).getByRole('button',{name:'친구 삭제'}).tap();
+      await userRow('friends',owner).getByRole('button').tap();
+      await p.locator('#friendDetail:modal').getByRole('button',{name:'친구 삭제'}).tap();
       await p.getByText('아직 추가한 친구가 없어요.').waitFor();
       assert.equal((await lists(host)).members.length,0);
       async function befriend(ctx,id){
