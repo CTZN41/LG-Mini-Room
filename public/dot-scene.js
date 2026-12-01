@@ -892,7 +892,9 @@ const catWatching=raster(23,27,c=>{
   function thumbnail(c,k,tone,pose={f:0}) {
     const x=c.getContext('2d'),s=orientedSprite({...pose,k},tone),flipped=pose.f;
     x.clearRect(0,0,c.width,c.height);
-    const scale=Math.min((c.width-4)/s.w,(c.height-4)/s.h,2);
+    // Keep monitors on a common scale in adjacent inventory cards as well as in the room.
+    const monitor=products[k]?.catalogFamily==='모니터';
+    const scale=Math.min((c.width-4)/Math.max(s.w,monitor?66:0),(c.height-4)/Math.max(s.h,monitor?59:0),2);
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }

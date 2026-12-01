@@ -272,6 +272,10 @@ const ProductCatalog=(()=>{
       }
     }
     if(f.slug==='tv')item.screen=[10,11,39,30];
+    if(f.slug==='monitor'&&CatalogArt.monitors.has(model)){
+      item.previousFootprint={w:item.w,d:item.d};
+      Object.assign(item,CatalogArt.monitors.get(model));
+    }
     if(f.slug==='dehumid'&&dehumidifierArt.has(model))Object.assign(item,dehumidifierArt.get(model));
     if(f.slug==='humid'&&humidifierArt.has(model))Object.assign(item,humidifierArt.get(model));
     if(f.slug==='robot'&&CatalogArt.robots.has(model))Object.assign(item,CatalogArt.robots.get(model));
