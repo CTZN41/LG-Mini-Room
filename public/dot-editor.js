@@ -33,7 +33,6 @@
     document.documentElement.style.setProperty('--preview-scale',String(previewScale));
   }
   fitPhone();window.addEventListener('resize',fitPhone);
-  const cats=['가전','가구','소품','바닥','벽','구조'];
   const myDrawerOrder=new Map(['catalog:fridge:M876GBC472','catalog:robot:R560BL1','catalog:stick:A727TA','catalog:fridge:B315DS11','catalog:fridge:S836MDS002'].map((key,i)=>[key,i]));
   const hist={A:[],B:[],C:[]};
   let room='B', tone='pink', layouts={}, next=1, cat='가전', selected=null, overlap=[];
@@ -41,7 +40,9 @@
   let life=null,bagDraft=null,afterBagPlacement=null;
   const online=location.protocol!=="file:";
   const requestedSpace=new URLSearchParams(location.search).get('space');
-  const space=online&&['menu','example','my'].includes(requestedSpace)?requestedSpace:'dream';
+  const supportedSpaces=location.pathname==='/inventory'?['my']:['menu','example','my'];
+  const space=online&&supportedSpaces.includes(requestedSpace)?requestedSpace:'dream';
+  const drawerCategories=space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조'];
   const readOnly=space==='menu'||space==='example';
   const compareWashers=space==='example'&&new URLSearchParams(location.search).get('compare')==='washers';
   const params=new URLSearchParams(location.search);
@@ -49,7 +50,12 @@
   const scanControl=$('dreamScanControl');
   if(online&&space==='dream'&&!homePreview)scanControl.replaceWith(scanControl.content);
   function entryError(message){
+    window.releaseRoomSwitch?.();
     if(homePreview)parent.postMessage({type:'miniroom-home-preview',space,error:true},location.origin);
+    if(document.documentElement.dataset.inventoryEntry==='loading'){
+      const status=$('inventoryLoading');
+      status.firstChild.textContent=message+' ';status.querySelector('button').hidden=false;return;
+    }
     if(personalRoom){
       document.documentElement.dataset.roomEntry=space;
       $('roomEntryMessage').textContent=message;$('retryRoom').hidden=false;
@@ -284,6 +290,9 @@
       document.querySelectorAll('[data-'+attr+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===value)));
   }
   const drawerPages=new Map();
+  function setDrawerCategory(category){
+    cat=drawerCategories.includes(category)?category:drawerCategories[0];
+  }
   function inventory(){
     const items=Object.values(M.products).filter(i=>
       i.c===cat&&
@@ -407,7 +416,8 @@
     if(!item){notice('이 방에 놓을 자리가 없어요. 다른 가구를 옮기거나 수납해 주세요.');return}
     life.bindUnit(item,unit.id);
     enterEditor();
-    bagDraft=item;afterBagPlacement=onFinish;select(item);cat=life.isAppliance(item.k)?'가전':M.products[item.k].c;drawerOpen(false);
+    bagDraft=item;afterBagPlacement=onFinish;select(item);
+    setDrawerCategory(life.isAppliance(item.k)?'가전':M.products[item.k].c);drawerOpen(false);
     document.body.classList.add('placing-from-bag');$('bagPlacement').hidden=false;
     for(const el of [document.querySelector('.top'),$('spaces'),$('roomSide'),$('placementFooter')])el.inert=true;
     $('bagPlacementName').textContent=ProductCatalog.unitTitle(unit,M.products[item.k]);
@@ -451,7 +461,7 @@
   bindTapButton($('bagPlaceConfirm'),()=>finishBagPlacement(true));
   bindTapButton($('bagPlaceCancel'),()=>finishBagPlacement(false));
   function placeCollected(k){
-    cat=M.products[k].c;sync();inventory();const placed=add(k);
+    setDrawerCategory(M.products[k].c);sync();inventory();const placed=add(k);
     view.focus({preventScroll:true});
     return placed;
   }
@@ -856,18 +866,17 @@
   }
   async function init(){
     logo();let raw=null;
-    if(online){
-      try{await ProductCatalog.loadModels();await ProductCatalog.loadRetiredSales()}catch{
-        storageOK=false;entryError('제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.');return;
-      }
-    }
+    let catalogFailed=false;
     try{
-      await Promise.all([M.load(),online&&ProductCatalog.loadBodies().catch(error=>{
+      const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
+        catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
+      });
+      await Promise.all([models,M.load(),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
     }catch{
-      entryError('제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
+      entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
     }
     if(online){
       if(compareWashers){
@@ -983,11 +992,12 @@
         if(!bagDraft&&!gesture)changeRoom(r);
       });$('rooms').append(b);
     }
-    for(const c of cats){const b=document.createElement('button');b.dataset.cat=c;b.textContent=c;
+    for(const c of drawerCategories){const b=document.createElement('button');b.dataset.cat=c;b.textContent=c;
       b.onclick=()=>{cat=c;sync();inventory()};$('categories').append(b)}
     if(location.protocol==='file:')$('mini').hidden=true;
     ready=true;renderRoom();
     delete document.documentElement.dataset.roomEntry;
+    window.releaseRoomSwitch?.();
     home();await life?.enter();
 
     if(params.get('homeAction')==='overview'){
@@ -995,7 +1005,7 @@
       if(ref&&ref.origin===location.origin&&ref.pathname==='/miniroom/home')overviewFromHome=ref.href;
       overview(true);
     }else if(personalRoom&&history.state?.dotOverview)overview(true);
-    save();
+    if(location.pathname!=='/inventory')save();
     new ResizeObserver(fit).observe(view);
   }
   if(!homePreview)void startRoomEnvironment();
@@ -3786,7 +3796,11 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('manageTVs').hidden=!my||!sample||model.state.myFixtureId==='sample-light-v1'||!hasHome()||!!playback||editMode;
     $('spaces').hidden=false;$('friendRoom').hidden=friend;$('mini').hidden=menu;
     $('dreamLink').href=route('dream');$('myLink').href=route('my');
-    if(!readOnly)$(my?'myLink':'dreamLink').setAttribute('aria-current','page');
+    if(!readOnly){
+      const active=$(my?'myLink':'dreamLink');
+      active.setAttribute('aria-current','page');
+      active.onclick=event=>event.preventDefault();
+    }
     $('editMode').textContent=editMode?'배치 완료':'배치 편집';$('editMode').disabled=!!playback||(my&&model.homeSource==='unavailable');
     $('overviewEdit').disabled=$('editMode').disabled;
     $('overview').disabled=!!playback;
@@ -4178,13 +4192,14 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
         if(unit)$('bagItems').querySelector('[data-unit="'+CSS.escape(unit)+'"] button')?.focus();
       }
     }
-    if(!readOnly&&params.get('inventory')==='1'){
+    if(!readOnly&&(location.pathname==='/inventory'||params.get('inventory')==='1')){
       const url=new URL(location.href);url.searchParams.delete('inventory');history.replaceState(history.state,'',url);
       const requested=params.get('savedRoutine');
       if(requested){
         routineMode='mine';openBag('routine');
         $('savedRoutineList').querySelector('[data-routine-id="'+CSS.escape(requested)+'"] button')?.focus();
       }else openBag('appliance');
+      if(location.pathname==='/inventory')document.documentElement.dataset.inventoryEntry='ready';
     }
     if(my&&params.has('inventoryImport')){
       const t=batchTemplates.find(t=>t.id===params.get('inventoryImport'));

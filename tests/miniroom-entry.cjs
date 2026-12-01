@@ -42,7 +42,10 @@ withServer(async base=>{
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
       await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
       await page.locator('#more').tap();
-      await page.locator('#editMode').tap();await page.getByRole('button',{name:'배치 완료'}).tap();
+      await page.locator('#editMode').tap();
+      assert.deepEqual(await page.locator('#categories [data-cat]').allTextContents(),
+        space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조']);
+      await page.getByRole('button',{name:'배치 완료'}).tap();
       await page.locator('#more').tap();await page.locator('#mini').tap();
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);

@@ -85,6 +85,17 @@ const DotScene = (() => {
     rc.putImageData(outline,0,0);
     return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen};
   }
+  // Decode the atlas once per document. Build touch outlines and wood masks only
+  // for sprites and rooms that actually appear in this session.
+  const lazyImages=new Map();
+  function imageFor(key){
+    const make=lazyImages.get(key);
+    if(make){
+      images.set(key,make());
+      lazyImages.delete(key);
+    }
+    return images.get(key);
+  }
   async function load() {
     const icon=canvas(20,24),brush=icon.getContext('2d');
     brush.fillStyle='#463749';brush.fillRect(1,1,18,22);
@@ -94,22 +105,32 @@ const DotScene = (() => {
     images.set('appl:camera_generic',prepareSprite(icon,{ax:10,ay:21},false));
     const jobs=[];
     for (const [group,entries] of Object.entries(data.sprites)) {
-      for (const [key,sp] of Object.entries(entries)) jobs.push((async()=>{
+      for (const key of Object.keys(entries)) jobs.push((async()=>{
+        if(Object.getOwnPropertyDescriptor(entries,key).get){
+          lazyImages.set(group+':'+key,()=>{
+            const art=entries[key];
+            return prepareSprite(art.canvas,art,true);
+          });
+          return;
+        }
+        const sp=entries[key];
         const im=await loadPNG(sp.src);
         const appliance=group==='appl'||products[key.replace(/_rear$/,'')]?.c==='가전';
-        images.set(group+':'+key,prepareSprite(im,sp,appliance));
+        lazyImages.set(group+':'+key,()=>prepareSprite(im,sp,appliance));
         for(const [sku,g] of Object.entries(decor)){
           if(key!==g.base&&key!==g.base+'_rear')continue;
-          const brush=canvas(im.width,im.height).getContext('2d');
-          brush.drawImage(im,0,0);
-          const pixels=brush.getImageData(0,0,im.width,im.height),a=pixels.data;
-          for(let i=0;i<a.length;i+=4){
-            if(a[i+3]===0)continue;
-            const light=.30*a[i]+.59*a[i+1]+.11*a[i+2];
-            a[i]=light*1.08+11;a[i+1]=light*.81+7;a[i+2]=light*.65+16;
-          }
-          brush.putImageData(pixels,0,0);
-          images.set(group+':'+key.replace(g.base,sku),prepareSprite(brush.canvas,sp,false));
+          lazyImages.set(group+':'+key.replace(g.base,sku),()=>{
+            const brush=canvas(im.width,im.height).getContext('2d');
+            brush.drawImage(im,0,0);
+            const pixels=brush.getImageData(0,0,im.width,im.height),a=pixels.data;
+            for(let i=0;i<a.length;i+=4){
+              if(a[i+3]===0)continue;
+              const light=.30*a[i]+.59*a[i+1]+.11*a[i+2];
+              a[i]=light*1.08+11;a[i+1]=light*.81+7;a[i+2]=light*.65+16;
+            }
+            brush.putImageData(pixels,0,0);
+            return prepareSprite(brush.canvas,sp,false);
+          });
         }
       })());
     }
@@ -122,38 +143,40 @@ const DotScene = (() => {
         wc.drawImage(im,0,0);wc.drawImage(await overlay,0,0);images.set('wood:'+room+':'+tone,wood);
         // The exported art keeps its original matte. On screen the sky shows through outside the walls.
         for(const [name,source] of [['room',im],['wood',wood]]){
-          const cut=canvas(im.width,im.height),cc=cut.getContext('2d');
-          cc.drawImage(source,0,0);
-          const pixels=cc.getImageData(0,0,cut.width,cut.height),rgba=pixels.data;
-          const [r,g,b]=rgba;
-          // Only the connected room silhouette counts. Isolated stars in the old
-          // backdrop must never extend a scanline across the new sky.
-          const w=cut.width,h=cut.height,visited=new Uint8Array(w*h),queue=new Int32Array(w*h);
-          let silhouette=[];
-          for(let i=0;i<w*h;i++)visited[i]=Number(rgba[i*4]===r&&rgba[i*4+1]===g&&rgba[i*4+2]===b);
-          for(let start=0;start<visited.length;start++){
-            if(visited[start])continue;
-            let end=1;queue[0]=start;visited[start]=1;
-            const visit=j=>{if(!visited[j]){visited[j]=1;queue[end++]=j}};
-            for(let pos=0;pos<end;pos++){
-              const j=queue[pos],x=j%w;
-              if(x>0)visit(j-1);if(x<w-1)visit(j+1);
-              if(j>=w)visit(j-w);if(j+w<w*h)visit(j+w);
+          lazyImages.set('outside:'+name+':'+room+':'+tone,()=>{
+            const cut=canvas(im.width,im.height),cc=cut.getContext('2d');
+            cc.drawImage(source,0,0);
+            const pixels=cc.getImageData(0,0,cut.width,cut.height),rgba=pixels.data;
+            const [r,g,b]=rgba;
+            // Only the connected room silhouette counts. Isolated stars in the old
+            // backdrop must never extend a scanline across the new sky.
+            const w=cut.width,h=cut.height,visited=new Uint8Array(w*h),queue=new Int32Array(w*h);
+            let silhouette=[];
+            for(let i=0;i<w*h;i++)visited[i]=Number(rgba[i*4]===r&&rgba[i*4+1]===g&&rgba[i*4+2]===b);
+            for(let start=0;start<visited.length;start++){
+              if(visited[start])continue;
+              let end=1;queue[0]=start;visited[start]=1;
+              const visit=j=>{if(!visited[j]){visited[j]=1;queue[end++]=j}};
+              for(let pos=0;pos<end;pos++){
+                const j=queue[pos],x=j%w;
+                if(x>0)visit(j-1);if(x<w-1)visit(j+1);
+                if(j>=w)visit(j-w);if(j+w<w*h)visit(j+w);
+              }
+              if(end>silhouette.length)silhouette=queue.slice(0,end);
             }
-            if(end>silhouette.length)silhouette=queue.slice(0,end);
-          }
-          visited.fill(0);
-          for(const j of silhouette)visited[j]=1;
-          let tail=0;
-          const exterior=j=>{if(!visited[j]){visited[j]=1;queue[tail++]=j}};
-          for(let x=0;x<w;x++){exterior(x);exterior((h-1)*w+x)}
-          for(let y=0;y<h;y++){exterior(y*w);exterior(y*w+w-1)}
-          for(let pos=0;pos<tail;pos++){
-            const j=queue[pos],x=j%w;rgba[j*4+3]=0;
-            if(x>0)exterior(j-1);if(x<w-1)exterior(j+1);
-            if(j>=w)exterior(j-w);if(j+w<w*h)exterior(j+w);
-          }
-          cc.putImageData(pixels,0,0);images.set('outside:'+name+':'+room+':'+tone,cut);
+            visited.fill(0);
+            for(const j of silhouette)visited[j]=1;
+            let tail=0;
+            const exterior=j=>{if(!visited[j]){visited[j]=1;queue[tail++]=j}};
+            for(let x=0;x<w;x++){exterior(x);exterior((h-1)*w+x)}
+            for(let y=0;y<h;y++){exterior(y*w);exterior(y*w+w-1)}
+            for(let pos=0;pos<tail;pos++){
+              const j=queue[pos],x=j%w;rgba[j*4+3]=0;
+              if(x>0)exterior(j-1);if(x<w-1)exterior(j+1);
+              if(j>=w)exterior(j-w);if(j+w<w*h)exterior(j+w);
+            }
+            cc.putImageData(pixels,0,0);return cut;
+          });
         }
         const shade=canvas(im.width,im.height),sc=shade.getContext('2d');
         sc.drawImage(im,0,0);const pixels=sc.getImageData(0,0,im.width,im.height),a=pixels.data;
@@ -167,7 +190,7 @@ const DotScene = (() => {
     }
     await Promise.all(jobs);
   }
-  const sprite=(k,t)=>images.get(t+':'+k)||images.get('appl:'+k);
+  const sprite=(k,t)=>imageFor(t+':'+k)||imageFor('appl:'+k);
   const bg=(r,t)=>images.get(r+':'+t);
   const roomData=r=>data.rooms[r].pink;
   // Fronts point along +Y, -X, -Y and +X, clockwise on the floor.
@@ -824,7 +847,7 @@ const catWatching=raster(23,27,c=>{
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     if(outdoors)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
-    const background=outdoors?images.get('outside:'+(wood?'wood':'room')+':'+room+':'+tone):wood?images.get('wood:'+room+':'+tone):bg(room,tone);
+    const background=outdoors?imageFor('outside:'+(wood?'wood':'room')+':'+room+':'+tone):wood?images.get('wood:'+room+':'+tone):bg(room,tone);
     ctx.drawImage(background,0,0);
     if(fx?.dim) ctx.drawImage(images.get('shade:'+room+':'+tone),0,0);
     let catPainted=fx?.sleepBed!=null;
