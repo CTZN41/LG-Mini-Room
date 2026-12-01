@@ -493,7 +493,7 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 #roomLevel{padding:4px 8px;background:#ff9ec5;border-radius:6px;box-shadow:0 2px #302534}
 .room-wallet progress{appearance:none;flex:1;min-width:25px;height:11px;border:1px solid #292431;border-radius:7px;overflow:hidden}
 .room-wallet progress::-webkit-progress-bar{background:white}.room-wallet progress::-webkit-progress-value{background:#ff91bd}
-.room-wallet small{font-size:9px}.room-quest{display:grid;place-items:center;width:30px;height:30px;border:1px solid;border-radius:50%;background:white;color:#c63e73;font-size:20px}
+.room-wallet small{font-size:9px}
 body.personal-browse:not(.room-overview) .top{display:contents}
 .personal-browse .top h1{display:none}
 .personal-browse #environmentLabel{position:absolute;top:8px;left:17px;margin:0;font-size:12px;color:#252033}

@@ -107,7 +107,7 @@ withServer(async base=>{
       await p.goBack();
       await p.locator('#roomTab').tap();
       await p.locator('body.personal-browse #bgm').waitFor();await checkMusicBar();
-      const roomHeader=await headerBounds(['#roomHud','.room-status','#environmentLabel','.room-status img','.room-wallet','#roomLevel','#roomXp','#roomXpText','#roomPoints','.room-quest','#spaces']);
+      const roomHeader=await headerBounds(['#roomHud','.room-status','#environmentLabel','.room-status img','.room-wallet','#roomLevel','#roomXp','#roomXpText','#roomPoints','.room-wallet .quest','#spaces']);
       for(const [i,bounds] of roomHeader.entries())for(const dim of ['x','y','width','height']){
         // Clock digits can have different widths when the minute changes between screens.
         if((i===2 && dim==='width')||(i===10 && dim==='height'))continue;
