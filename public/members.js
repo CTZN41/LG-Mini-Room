@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
-let current,visiting,wallet,mode='nickname',version=0;
+let current,visiting,wallet,version=0;
 const roomURL=(id,space,layout)=>'/members?'+new URLSearchParams({visit:id,space,...(layout?{layout}:{})});
 function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
 function link(label,href){const node=element('a',label);node.href=href;return node}
@@ -274,33 +274,51 @@ async function route(){
     if(['visit','guestbook'].includes(view))await loadRoom(view,request);
     if(view==='copies')await loadCopies();
     if(view==='search')await loadFriends();
-    if(view==='profile')void setupWeather().catch(report);
+    if(view==='profile'){
+      renderPreferences();
+      if(['profile','status'].includes(params.get('edit')))$('accountDetails').open=true;
+      void setupWeather().catch(report);
+    }
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
+    if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
 }
-for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
-  mode=b.dataset.mode;const input=$('search').elements.q;
-  for(const tab of document.querySelectorAll('[data-mode]'))tab.setAttribute('aria-pressed',String(tab===b));
-  input.value='';input.placeholder=mode==='id'?'8자리 고유 ID':'닉네임 입력';input.inputMode=mode==='id'?'numeric':'text';input.maxLength=mode==='id'?8:32;
-  ++searchVersion;foundMembers=[];$('resultTitle').hidden=true;$('results').replaceChildren();$('status').textContent='';input.focus();
-};
 form('search',async data=>{
-  const q=String(data.get('q')).trim();if(mode==='id'&&!/^\d{8}$/.test(q))throw Error('고유 ID 8자리를 입력해 주세요.');
+  const q=String(data.get('q')).trim();
   const search=++searchVersion,request=version;
-  const {members}=await api('find?'+new URLSearchParams({q,by:mode}));
+  const {members}=await api('find?'+new URLSearchParams({q}));
   if(search!==searchVersion||request!==version)return;
   foundMembers=members;$('resultTitle').hidden=false;renderPeople();
   $('status').textContent=members.length?members.length+'명':'검색 결과가 없어요.';
 });
 let friends=[],incoming=[],outgoing=[],foundMembers=[],searchVersion=0;
 const changingFriends=new Set();
-function memberCard(m,inList){
-  const row=element('article',''),portrait=element('span','');
-  row.dataset.uid=m.id;portrait.className='result-avatar';portrait.setAttribute('aria-hidden','true');
+function portraitFor(m){
+  const portrait=element('span','');portrait.className='result-avatar';portrait.setAttribute('aria-hidden','true');
+  portrait.style.setProperty('--avatar-tone',['#81cbb5','#9bc6fc','#ffbe76','#bd9ce9'][Number(m.id)%4]);
   if(m.avatar==='cat'){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.append(img)}
   else portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[m.avatar]||'🐱';
+  return portrait;
+}
+let selectedFriend='';
+$('friendDetail').querySelector('button').onclick=()=>$('friendDetail').close();
+$('friendDetail').onclose=()=>{selectedFriend=''};
+$('allFriends').onclick=()=>{
+  const expanded=$('allFriends').getAttribute('aria-expanded')==='true';
+  $('allFriends').setAttribute('aria-expanded',String(!expanded));renderPeople();
+};
+function friendTile(m){
+  const row=element('article','');row.dataset.uid=m.id;
+  const opener=button('',()=>{
+    selectedFriend=m.id;$('friendActions').replaceChildren(memberCard(m,true));$('friendDetail').showModal();
+  });
+  opener.append(portraitFor(m),element('strong',m.nickname),element('small',m.statusMessage||'#'+m.id));row.append(opener);return row;
+}
+function memberCard(m,inList){
+  const row=element('article',''),portrait=portraitFor(m);
+  row.dataset.uid=m.id;
   const who=element('div','');who.append(element('strong',m.nickname),element('small','#'+m.id));
   row.append(portrait,who,link('드림룸 방문',roomURL(m.id,'dream')));
   if(m.myPublic)row.append(link('마이룸 방문',roomURL(m.id,'my')));
@@ -331,13 +349,22 @@ function memberCard(m,inList){
   }
   return row;
 }
+function newsTime(timestamp){
+  const minutes=Math.max(0,Math.floor((Date.now()-timestamp)/60000));
+  if(minutes<1)return '방금';
+  if(minutes<60)return minutes+'분 전';
+  if(minutes<1440)return Math.floor(minutes/60)+'시간 전';
+  return date(timestamp);
+}
 function renderPeople(){
   $('receivedRequests').hidden=!incoming.length;$('sentRequests').hidden=!outgoing.length;
   $('incomingFriends').replaceChildren(...incoming.map(m=>memberCard(m,false)));
   $('outgoingFriends').replaceChildren(...outgoing.map(m=>memberCard(m,false)));
   $('friendCount').textContent=friends.length+'명';
   $('results').replaceChildren(...foundMembers.map(m=>memberCard(m,false)));
-  $('friends').replaceChildren(...(friends.length?friends.map(m=>memberCard(m,true)):[element('p','아직 추가한 친구가 없어요.')]));
+  $('allFriends').hidden=friends.length<=4;
+  const visible=$('allFriends').getAttribute('aria-expanded')==='true'?friends:friends.slice(0,4);
+  $('friends').replaceChildren(...(friends.length?visible.map(friendTile):[element('p','아직 추가한 친구가 없어요.')]));
 }
 let friendsRequest=0,lastFriends='',refreshingFriends=false;
 async function loadFriends(){
@@ -345,6 +372,18 @@ async function loadFriends(){
   const result=await api('friends');if(request!==friendsRequest)return;
   const snapshot=JSON.stringify(result);
   if(snapshot===lastFriends)return;
+  const {visits,news}=result;
+  $('socialVisits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
+  $('visitorFaces').replaceChildren(...visits.visitors.map(m=>{const face=portraitFor(m);face.title=m.nickname;face.removeAttribute('aria-hidden');face.setAttribute('aria-label',m.nickname);return face}));
+  $('newsCount').textContent='최근 '+news.length;
+  $('friendNews').replaceChildren(...(news.length?news.map(m=>{
+    const row=link('',roomURL(m.id,'dream')),body=element('span','');
+    const message=m.kind==='friend'?'친구 루틴을 가져왔어요.':(m.family?'드림룸 가전 수집 · '+m.family:'드림룸 가전을 수집했어요.');
+    body.append(element('strong',m.nickname),element('small',message));
+    const time=element('time',newsTime(m.created));time.dateTime=new Date(m.created).toISOString();
+    row.append(portraitFor(m),body,time);return row;
+  }):[element('p','아직 친구의 새 소식이 없어요.')]));
+  if(selectedFriend && !result.members.some(m=>m.id===selectedFriend))$('friendDetail').close();
   lastFriends=snapshot;friends=result.members;incoming=result.incoming;outgoing=result.outgoing;renderPeople();
 }
 async function refreshFriendTab(){
@@ -367,11 +406,31 @@ async function randomVisit(button,exclude=''){
 }
 $('randomRoom').onclick=e=>randomVisit(e.currentTarget);
 $('nextRandomRoom').onclick=e=>randomVisit(e.currentTarget,visiting.owner.id);
+function renderPreferences(){
+  const root=document.documentElement;
+  for(const button of document.querySelectorAll('[data-pref]')){
+    const active=root.dataset[button.dataset.pref]===button.dataset.value;
+    button.setAttribute('aria-pressed',String(active));
+    if(active)$(button.dataset.pref+'Name').textContent='✓ 적용 중 · '+button.getAttribute('aria-label');
+  }
+  $('noteAlert').checked=root.dataset.noteAlert!=='off';
+}
+async function savePreference(key,value){
+  const controls=document.querySelectorAll('[data-pref],#noteAlert');
+  controls.forEach(control=>control.disabled=true);
+  try{
+    await api('appearance',{key,value});
+    document.documentElement.dataset[key==='note_alert'?'noteAlert':key]=value;
+  }catch(error){toast(error.message)}
+  finally{renderPreferences();controls.forEach(control=>control.disabled=false)}
+}
+for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
+$('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
 function profile(me){
   current=me.user;$('identity').textContent=current.nickname+' · UID '+current.id;
   $('messageForm').elements.message.value=current.statusMessage||'';
-  $('profile').elements.avatar.value=current.avatar;
-  $('profile').elements.nickname.value=current.nickname;$('profile').elements.myPublic.checked=current.myPublic;
+  $('profileForm').elements.avatar.value=current.avatar;
+  $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
 form('messageForm',async data=>{
@@ -395,7 +454,7 @@ form('weatherSettings',async data=>{
   await roomStorage.whenSynced();toast('날씨 지역을 저장했어요.');
 });
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
-form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));toast('설정을 저장했어요.')});
+form('profileForm',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));toast('설정을 저장했어요.')});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

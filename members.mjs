@@ -47,7 +47,7 @@ function database(){
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
     if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
-    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm','']]){
+    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
     }
     conn.exec('COMMIT');
@@ -166,7 +166,15 @@ export async function serveMembers(request,response,url){
         const rows=conn.prepare('SELECT m.* FROM member_friends f JOIN members m ON m.id=f.friend WHERE f.owner=? ORDER BY m.nickname,m.id').all(user.id);
         const incoming=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.sender WHERE r.recipient=? ORDER BY m.nickname,m.id').all(user.id);
         const outgoing=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.recipient WHERE r.sender=? ORDER BY m.nickname,m.id').all(user.id);
-        return send(200,{members:rows.map(profile),incoming:incoming.map(profile),outgoing:outgoing.map(profile)});
+        const day=koreaDay();
+        const counts=conn.prepare('SELECT COUNT(*) AS total, COUNT(CASE WHEN day=? THEN 1 END) AS today FROM home_visits WHERE owner=?').get(day,user.id);
+        const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
+        const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,r.kind,r.created,
+          CASE WHEN r.kind='collection' AND instr(r.event,'/')>1 THEN substr(r.event,1,instr(r.event,'/')-1) END AS family
+          FROM member_friends f
+          JOIN members m ON m.id=f.friend JOIN rewards r ON r.owner=f.friend
+          WHERE f.owner=? AND r.kind IN ('collection','friend') ORDER BY r.created DESC,r.rowid DESC LIMIT 3`).all(user.id);
+        return send(200,{visits:{...counts,visitors},news,members:rows.map(profile),incoming:incoming.map(profile),outgoing:outgoing.map(profile)});
       }
       if(path==='random-room'){
         const member=conn.prepare(`SELECT id FROM members m WHERE id<>? AND id<>? AND NOT EXISTS
@@ -243,6 +251,12 @@ export async function serveMembers(request,response,url){
       if(memberFor(request)?.id!==user.id)fail(401,'다시 로그인하세요.');
       if(conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id))fail(409,'이미 로그인 정보가 설정됐어요.');
       setCredentials(conn,user.id,fields);return send(200,{ok:true});
+    }
+    if(path==='appearance'){
+      const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off']};
+      if(!Object.hasOwn(choices,data.key)||!choices[data.key].includes(data.value))fail(400,'설정값을 다시 선택하세요.');
+      conn.prepare('UPDATE members SET '+data.key+'=? WHERE id=?').run(data.value,user.id);
+      return send(200,{ok:true});
     }
     if(path==='friend'){
       const peer=data.friend,me=user.id;

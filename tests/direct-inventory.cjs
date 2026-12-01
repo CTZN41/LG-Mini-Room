@@ -25,12 +25,13 @@ async function check(base,desktop=false){
     const link=page.locator('nav.side a[href^="/inventory"]');
     const routes=[
       ['/miniroom/home?space=dream'],['/miniroom/home?space=my'],
-      ['/members#search','input[name=q]'],['/members#profile','#profile [name=nickname]'],
+      ['/members#search','input[name=q]'],['/members#profile','#profileForm [name=nickname]'],
       ['/members?visit='+owner+'&space=dream#guestbook','#guestbook input'],['/members#quests']
     ];
     for(const [route,input] of routes){
       await page.goto(base+route);
       if(route.endsWith('#quests'))await page.locator('#dailyTasks li').first().waitFor();
+      if(route.endsWith('#profile'))await page.locator('#accountDetails summary').tap();
       if(input)await page.locator(input).fill('팝업 열기 전 입력');
       await link.evaluate(a=>a.dataset.before='original');
       const scroll=await page.locator('main').first().evaluate(n=>{n.scrollTop=72;return n.scrollTop});

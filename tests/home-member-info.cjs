@@ -62,8 +62,8 @@ withServer(async base=>{
     assert.equal(await p.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
     await p.locator('#guest').tap();await p.locator('#guestbook input').waitFor();await p.goBack();
     await p.locator('#noteTotal').getByText('NEW 0').waitFor();
-    await p.locator('.avatar').tap();await p.locator('#profile .avatars label').filter({hasText:'여성'}).tap();
-    await p.locator('#profile button').tap();await p.locator('#toast').getByText('설정을 저장했어요.').waitFor();
+    await p.locator('.avatar').tap();await p.locator('#profileForm .avatars label').filter({hasText:'여성'}).tap();
+    await p.locator('#profileForm button').tap();await p.locator('#toast').getByText('설정을 저장했어요.').waitFor();
     await p.locator('#logout').tap();await p.waitForURL('**/login');
     await p.locator('#login [name=username]').fill('p2-owner');await p.locator('#login [name=password]').fill('123456');
     await p.locator('#login .primary').tap();await p.waitForURL(base+'/');

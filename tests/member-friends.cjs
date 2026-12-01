@@ -31,7 +31,6 @@ withServer(async base=>{
     assert.equal(await page.getByRole('link',{name:'가전 촬영'}).count(),0);
     await page.getByLabel('닉네임 또는 회원 ID').fill('주인');await page.getByRole('button',{name:'검색',exact:true}).tap();
     await page.locator('#results').getByText('#'+source,{exact:true}).waitFor();
-    await page.getByRole('button',{name:'고유 ID',exact:true}).tap();
     await page.getByLabel('닉네임 또는 회원 ID').fill(source);await page.getByRole('button',{name:'검색',exact:true}).tap();
     await page.getByRole('link',{name:'드림룸 방문'}).tap();await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).waitFor();
     const dreamPreview=await page.locator('#preview').boundingBox();
@@ -109,11 +108,12 @@ withServer(async base=>{
     const synced=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
     assert.equal(synced.length,1);assert.equal(synced[0].condition,undefined);
     assert.deepEqual(synced[0].omitted,['조명 30%','커튼 닫기']);
-    assert.match(await page.locator('#ledger').innerText(),/친구 루틴 가져오기.*10P/);
+    await page.locator('#ledger li').filter({hasText:/친구 루틴 가져오기.*10P/}).waitFor();
     await page.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('#levelBig').waitFor();
     assert.equal(await page.locator('#levelBig').innerText(),'LV.1');
     await page.goto(url);await page.getByRole('button',{name:'저녁 휴식 보기'}).tap();
     const settings=await host.newPage();await settings.goto(base+'/members#profile');
+    await settings.locator('#accountDetails summary').tap();
     await settings.getByLabel('내 마이룸도 공개').uncheck();await settings.getByRole('button',{name:'설정 저장'}).tap();
     await settings.getByText('설정을 저장했어요.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'가져가기',exact:true}).tap();
