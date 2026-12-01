@@ -254,6 +254,11 @@ async function route(){
   const allowed=Array.from(document.querySelectorAll('[data-view]'));
   if(!allowed.some(p=>p.dataset.view===view))view='search';
   allowed.forEach(p=>p.hidden=true);
+  for(const tab of document.querySelectorAll('.side a')){
+    const active=(view==='profile' && tab.hash==='#profile') || (view==='search' && tab.hash==='#search') || (view==='guestbook' && tab.id==='sideNotes');
+    if(active)tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
   $('questNotes').href=$('sideNotes').href=roomURL(current.id,'dream')+'#guestbook';
   try{
     if(['visit','guestbook'].includes(view))await loadRoom(view,request);

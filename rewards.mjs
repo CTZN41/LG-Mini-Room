@@ -146,6 +146,7 @@ export function trade(db,id,{ticket,kind,item}){
       if(receipt.item!==item||receipt.kind!==kind)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return receipt;
     }
+    if(!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
     let points;
     if(kind==='buy'){
       const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];

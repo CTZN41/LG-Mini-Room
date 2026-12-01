@@ -34,7 +34,8 @@ withServer(async base=>{
       const before=await readings();
       assert.equal(before.find(d=>d.deviceId===tv).power,'off');
       await page.goto(base+'/editor?app=thinq&space=my');
-      await tap('연결 기기 변경');await tap('미리보기');
+      const manage=async()=>{await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap()};
+      await manage();await tap('연결 기기 변경');await tap('미리보기');
       await page.locator('#previewChanges:visible').waitFor();
       assert.equal(await results.count(),0);
       await tap('재생 종료');await page.reload();
@@ -48,7 +49,7 @@ withServer(async base=>{
         if(lightMode==='offline')return route.abort('internetdisconnected');
         return route.fulfill({json:{...data,status:'failed',reason:'시험 기기 응답 실패'}});
       });
-      await tap('영화 보기');
+      await manage();await tap('영화 보기');
       await line('침실 TV','동작 확인');await line('거실 조명','응답 대기');await line('커튼','제외');
       release();await line('거실 조명','동작 확인');
       assert.deepEqual(calls.map(d=>d.deviceId).sort(),[tv,light].sort());
@@ -60,7 +61,7 @@ withServer(async base=>{
       lightMode='failed';await tap('영화 보기');
       await line('침실 TV','동작 확인');await line('거실 조명','실패 · 시험 기기 응답 실패');
       assert.equal(calls.length,4);await tap('재생 종료');await tap('닫기');
-      lightMode='offline';await tap('영화 보기');await line('거실 조명','응답 확인 불가');
+      lightMode='offline';await manage();await tap('영화 보기');await line('거실 조명','응답 확인 불가');
       assert.equal(calls.length,6);assert.ok(calls.every(c=>[light,tv].includes(c.deviceId)));
       // A late response must not reopen a finished run.
       await tap('재생 종료');
@@ -72,7 +73,7 @@ withServer(async base=>{
         await oldReply;
         return route.fulfill({json:{...data,status:'confirmed'}});
       });
-      await tap('영화 보기');await line('침실 TV','동작 확인');await line('거실 조명','응답 대기');
+      await manage();await tap('영화 보기');await line('침실 TV','동작 확인');await line('거실 조명','응답 대기');
       await tap('재생 종료');
       const delayed=page.waitForResponse(r=>r.url()===endpoint&&r.request().postDataJSON().deviceId===light);
       finishOld();await delayed;

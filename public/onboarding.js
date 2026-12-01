@@ -10,11 +10,26 @@ const login=new URL('/login?from=miniroom',location.origin);
 if(params.has('next'))login.searchParams.set('next',params.get('next'));
 let timer;
 const seenLoading='miniroom.loading.seen.v1',finishedIntro='miniroom.intro.finished.v1';
-function finish(){sessionStorage.setItem(finishedIntro,'1');location.replace(login.href)}
+const owner=$('journey').dataset.owner;
+async function finish(destination=login.href){
+  if($('skip').disabled)return;
+  $('skip').disabled=$('next').disabled=true;
+  try{
+    if(owner){
+      const response=await fetch('/api/members/intro-complete',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner})});
+      if(!response.ok)throw Error();
+    }else sessionStorage.setItem(finishedIntro,'1');
+    localStorage.setItem(finishedIntro,'1');
+    location.replace(destination);
+  }catch{
+    $('introError').hidden=false;$('introError').textContent='소개 완료를 저장하지 못했어요. 다시 눌러 주세요.';
+    $('skip').disabled=$('next').disabled=false;
+  }
+}
 function render(){
   clearTimeout(timer);
   const screen=location.hash.slice(1),i=['place','live','share'].indexOf(screen);
-  if(sessionStorage.getItem(finishedIntro)&&params.get('replay')!=='1'){
+  if(!owner && (localStorage.getItem(finishedIntro)||sessionStorage.getItem(finishedIntro)) && params.get('replay')!=='1'){
     $('journey').hidden=true;location.replace(login.href);return;
   }
   if(screen==='loading'&&sessionStorage.getItem(seenLoading)){
@@ -36,10 +51,14 @@ function render(){
   document.querySelector('.shared').hidden=i!==2;
   document.querySelectorAll('.dots i').forEach((el,n)=>el.classList.toggle('current',n===i));
   $('next').textContent=i===2?'내 미니룸 만들기':'다음';
-  $('next').onclick=i===2?finish:()=>{location.hash=i===0?'live':'share'};
+  $('next').onclick=i===2?()=>finish():()=>{location.hash=i===0?'live':'share'};
   $('slideTitle').focus({preventScroll:true});
 }
-$('skip').onclick=finish;
+$('skip').onclick=()=>finish();
+document.querySelector('.later').onclick=event=>{
+  event.preventDefault();
+  void finish(event.currentTarget.href);
+};
 function clock(){const time=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());document.querySelectorAll('.intro-status time').forEach(el=>el.textContent=time)}
 clock();
 setInterval(clock,30000);

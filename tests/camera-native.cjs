@@ -22,7 +22,6 @@ async function check(browser,reply,space,button){
   await page.route(camera+'/scan?embed=1',r=>r.fulfill({contentType:'text/html',body:fakeCamera(reply)}));
   await page.route(camera+'/scan?returnTo=**',r=>r.fulfill({contentType:'text/html',body:'old camera page'}));
   await page.goto(base+'/editor?space='+space);
-  if(space==='my')await page.getByRole('button',{name:'등록 가전',exact:true}).tap();
   const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator(button).tap()]);
   assert.equal(await chooser.element().getAttribute('capture'),'environment','버튼을 누른 순간 기본 카메라');
   assert.ok(page.url().startsWith(base),'카메라 페이지로 이동하지 않음');
@@ -54,11 +53,11 @@ async function check(browser,reply,space,button){
     assert.deepEqual(await page.evaluate(placedMonitor),placement);
     if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
     assert.deepEqual(errors,[]);await page.close();
-    // 마이룸: 등록 가전에 추가
-    ({page,errors}=await check(browser,fridge,'my','#openCamera'));
-    await page.waitForFunction(()=>/등록/.test(document.getElementById('libraryStatus').textContent));
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state']).cameraAppliances.map(u=>u.modelCode)),['M876GBC472']);
-    assert.deepEqual(errors,[]);await page.close();
+    // 마이룸에는 촬영 진입점이 없고 드림룸만 촬영할 수 있다.
+    page=await browser.newPage();
+    await page.goto(base+'/editor?space=my');await page.locator('body.personal-browse').waitFor();
+    assert.equal(await page.locator('#openCamera:visible,#scanDream:visible').count(),0);
+    await page.close();
     // 카메라에서 취소
     ({page}=await check(browser,{status:'cancelled'},'dream','#scanDream'));
     await page.waitForFunction(()=>/촬영을 취소/.test(document.getElementById('notice').textContent));await page.close();

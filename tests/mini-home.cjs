@@ -49,21 +49,20 @@ withServer(async base=>{
       }
       async function checkHomeLayout(space){
         const box=async selector=>p.locator(selector).boundingBox();
-        const toggle=await box('.switch'), tag=await box('#roomRoutine');
-        assert.ok(tag.x+tag.width<=toggle.x,'room tag must not cover the switch');
+        assert.equal(await p.locator('.room [data-equipped]').count(),0);
         assert.equal(await p.locator('.badge svg:visible').count(),1);
         assert.equal(await p.locator('.badge svg:visible use').getAttribute('href'),'/home-icons.svg#'+(space==='my'?'night':'air'));
         assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
-        const shoot=await box('#shoot'), guestHeading=await box('.guest header');
-        if(space==='my')assert.equal(shoot,null);
-        else assert.ok(guestHeading.x+guestHeading.width<shoot.x,'camera must leave guestbook heading and notes readable');
+        const guestHeading=await box('.guest header');
+        if(space==='my')assert.equal(await p.locator('#shoot').count(),0);
+        else assert.ok(guestHeading.x+guestHeading.width<(await box('#shoot')).x,'camera must leave guestbook heading and notes readable');
         const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
         assert.equal(overflow,false);
         if(width===360){
           const geometry=[
             ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
             ['.room',23.5,175.5,285,196],['.switch',177.5,183.5,123,29],
-            ['.side a:last-child',322,386,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
+            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
             ['#shoot',286,586,60,60],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){
@@ -100,7 +99,7 @@ withServer(async base=>{
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){
         await roomButton(r).tap();await current(r);
-        assert.ok(await p.locator('#roomCards').isHidden());
+        assert.equal(await p.locator('#roomBelow').getByRole('heading',{name:'수집한 가전'}).count(),0);
         assert.ok(await p.locator('#roomShortcuts').isHidden());
         if(r==='A'){
           if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
@@ -123,7 +122,7 @@ withServer(async base=>{
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
       for(const r of ['A','B','C']){await roomButton(r).tap();await current(r)}
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B02.png')});
-      await p.locator('#roomCardList button').filter({hasText:'TV'}).tap();
+      await p.locator('#sideInventory').tap();await p.locator('#bagItems [data-family="TV"]').tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();
       await p.goto(base+'/miniroom/home?space=dream');await shot.waitFor();
       // A PNG encoder may choose a different encoding for the same frame.

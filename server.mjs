@@ -152,17 +152,18 @@ const server = createServer(async (request, response) => {
   try {
     const params=new URL(request.url,'http://localhost').searchParams;
     const inRoom=file==='dot-room.html'&&params.get('app')==='thinq';
-    const isMember=(file==='index.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
+    const isMember=(file==='index.html'||file==='onboarding.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
     if(file==='members.html'&&!isMember)return redirect(params.has('visit')?'/login?'+new URLSearchParams({next:request.url}):'/login');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
-    if(file==='login.html'&&isMember){
+    if(isMember && (file==='login.html' || (file==='onboarding.html' && isMember.intro_seen && params.get('replay')!=='1'))){
       const next=params.get('next');
-      return redirect(next&&/^\/(?:editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:params.get('from')==='miniroom'?'/miniroom/home?space=dream':'/');
+      return redirect(next&&/^\/(?:editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(file==='onboarding.html'&&isMember)body=Buffer.from(body.toString().replace('id="journey"','id="journey" data-owner="'+isMember.id+'"'));
     if(file==='experience.html'&&visitorOnly)
       body=Buffer.from(body.toString().replace('href="/login?from=miniroom">ThinQ에서 내 방 만들기','href="#finish">체험 마무리'));
     if(file==='dot-room.html'&&cameraOrigin!==publicCameraOrigin)

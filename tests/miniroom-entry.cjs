@@ -29,17 +29,19 @@ withServer(async base=>{
         assert.deepEqual(legacy,[],'old controls visible while catalog is loading');
         await page.getByRole('status',{name:'미니룸 열기'}).waitFor();
       }finally{release()}
-      await page.locator('body.personal-browse #roomCards').waitFor();
+      await page.locator('body.personal-browse #view').waitFor();
       assert.equal(await page.locator('#roomEntry').isVisible(),false);
       await page.locator('#roomHud').waitFor();
       await page.screenshot({path:require('node:path').join(require('node:os').tmpdir(),'miniroom-room-'+space+'.png')});
       assert.equal(await page.locator('#roomSide [aria-current=page]').innerText(),'미니룸');
       await page.locator('#sideInventory').tap();await page.locator('#routineBag[open] .close').tap();
-      await page.locator('#bgm').tap();await page.locator('#music[open]').waitFor();
+      await page.locator('#bgm .pick').tap();await page.locator('#settingsMusic').tap();await page.locator('#music[open]').waitFor();
       assert.equal(await page.locator('#music .track').count(),4);
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});
+      await page.goBack();await page.locator('body.personal-browse').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
       await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
+      await page.locator('#more').tap();
       await page.locator('#editMode').tap();await page.getByRole('button',{name:'배치 완료'}).tap();
       await page.locator('#more').tap();await page.locator('#mini').tap();
       await page.waitForURL(base+'/miniroom/home?space='+space);

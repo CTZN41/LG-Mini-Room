@@ -21,10 +21,12 @@ for(const form of forms) form.onsubmit=async event=>{
   try{
     const data=Object.fromEntries(new FormData(form));
     const joining=form.id==='join';
+    data.completedIntro=sessionStorage.getItem('miniroom.intro.finished.v1')==='1';
     if(joining)data.myPublic=form.elements.myPublic.checked;
     const response=await fetch('/api/members/'+(joining?'join':'login'),{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify(data)});
     const result=await response.json();
     if(!response.ok)throw Error(result.error||'다시 시도해 주세요.');
+    sessionStorage.removeItem('miniroom.intro.finished.v1');
     if(joining)sessionStorage.setItem('miniroom.welcomeUid',result.id);
     location.replace(destination);
   }catch(error){statusText.textContent=error.message;}finally{button.disabled=false;}

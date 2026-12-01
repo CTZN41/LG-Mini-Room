@@ -28,7 +28,7 @@ const base=process.argv[2]||'http://127.0.0.1:4173';
       await click('내 루틴에 저장');await button('빈 방 조명').waitFor();
       await page.reload();await click('빈 방 조명');assert.match(await detail(),/침실 조명.*미배치/);
       await click('재생 종료');const [emptyRoomRecord]=await records();
-      await click('배치 편집');await click('소품');await page.locator('#products [data-key="floor_lamp"]').click();await click('배치 완료');
+      await click('배치 편집');await click('가구');await page.locator('#products [data-key="floor_lamp"]').click();await click('배치 완료');
       await click('＋ 추가');await click('직접 만들기');assert.equal(await page.locator('#customDevices select').count(),1);
       await page.getByLabel('루틴 이름').fill('잘 때 불 끄기');assert.ok(await button('미리보기').isDisabled());
       await choose('침실 조명','light-off');

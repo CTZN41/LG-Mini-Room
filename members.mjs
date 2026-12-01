@@ -44,6 +44,7 @@ function database(){
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
+    if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
     for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm','']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
     }
@@ -93,6 +94,9 @@ export function memberFor(request){
   const value=token(request);
   if(!value)return null;
   return database().prepare('SELECT m.* FROM sessions s JOIN members m ON m.id=s.owner WHERE token_hash=? AND expires>?').get(digest(value),Date.now());
+}
+function markIntroSeen(conn,id){
+  conn.prepare('UPDATE members SET intro_seen=1 WHERE id=? AND intro_seen=0').run(id);
 }
 function entries(id){
   return Object.fromEntries(database().prepare('SELECT key,value FROM saves WHERE owner=?').all(id).map(r=>[r.key,r.value]));
@@ -198,6 +202,7 @@ export async function serveMembers(request,response,url){
         if(data.myPublic!==undefined && typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
         conn.prepare('INSERT INTO members(id,nickname,avatar,my_public) VALUES(?,?,?,?)').run(id,name,avatar(data.avatar??'cat'),Number(data.myPublic??false));
         setCredentials(conn,id,fields);
+        if(data.completedIntro===true)markIntroSeen(conn,id);
         session(request,response,id);conn.exec('COMMIT');
         return send(201,{id});
       }catch(error){conn.exec('ROLLBACK');throw error}
@@ -212,11 +217,13 @@ export async function serveMembers(request,response,url){
         const hash=await derive(data.password,row.salt,64);
         if(!timingSafeEqual(Buffer.from(row.password_hash,'hex'),hash))invalid();
         conn.prepare('UPDATE member_credentials SET attempts=0,window_end=0 WHERE owner=?').run(row.owner);
+        if(data.completedIntro===true)markIntroSeen(conn,row.owner);
         session(request,response,row.owner);
         return send(200,{user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(row.owner))});
     }
     if(!user)fail(401,'다시 로그인하세요.');
     if(data.owner!==user.id)fail(409,'로그인한 계정이 변경됐어요.');
+    if(path==='intro-complete'){markIntroSeen(conn,user.id);return send(200,{ok:true})}
     if(path==='demo-routine-step'){
       const result=atomic(conn,()=>runDemoStep(conn,user.id,data));
       // The demo lamp acknowledges brightness changes later than the TV.

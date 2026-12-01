@@ -64,8 +64,11 @@ withServer(async base=>{
         const view=page.locator('#view'), zoom=await view.getAttribute('data-zoom');
         await page.locator('#overview').tap();
         assert.equal(await page.locator('#overviewRoom [aria-pressed=true]').getAttribute('data-room'),r);
-        await page.locator('#in').tap();await page.locator('#overviewEdit').tap();await page.locator('#overviewTools').waitFor({state:'hidden'});
-        assert.equal(await view.getAttribute('data-zoom'),zoom);
+        await page.locator('#in').tap();
+        const overviewZoom=await view.getAttribute('data-zoom');
+        assert.ok(Number(overviewZoom)>1);
+        await page.locator('body.room-overview.personal-edit').waitFor();
+        assert.equal(await page.locator('#overviewEdit').innerText(),'배치 완료');
         assert.equal((await page.locator('#name').innerText()).split(' · ')[0],device.name);
         const beforeMove=await savedUnits();
         const unit=list=>list.find(o=>o.deviceId===device.id);
@@ -79,7 +82,10 @@ withServer(async base=>{
         assert.deepEqual(await placements(),expected.filter(([,id])=>id!==device.id));
         await page.locator('#undo').tap();
         assert.deepEqual(await placements(),expected);
-        await page.locator('#editMode').tap();await page.locator('body.personal-browse').waitFor();
+        await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-browse').waitFor();
+        assert.equal(await view.getAttribute('data-zoom'),overviewZoom);
+        await page.locator('#overview').tap();
+        assert.equal(await view.getAttribute('data-zoom'),zoom);
         await page.reload();await page.locator('body.personal-browse').waitFor();
         assert.deepEqual(await savedUnits(),rotated);
       }

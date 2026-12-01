@@ -1,5 +1,8 @@
 // Cosmetic editions reuse the room's sprite geometry and have their own palette.
 const RoomShop={
+  // Published lists are separate from the sprite definitions used by saved rooms.
+  inventoryFurniture:[],
+  listings:{buy:[],sell:[]},
   goods:{
     decor_coffee:{base:'coffee',name:'호박빛 티테이블',price:100},
     decor_stool:{base:'stool',name:'레트로 스툴',price:100},

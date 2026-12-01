@@ -10,7 +10,7 @@ withServer(async base=>{
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto(base+'/editor?space=dream');
-      await page.locator('#routineBagButton').waitFor();
+      await page.locator('#sideInventory').waitFor();
       // Give the isolated guest one of each family and enough refrigerators to scroll.
       const expected=await page.evaluate(async()=>{
         const families=new Map();
@@ -30,7 +30,7 @@ withServer(async base=>{
       const family=name=>items.locator('[data-family="'+name+'"]');
       const tab=name=>bag.locator('[data-bag="'+name+'"]').tap();
       const snapshot=()=>page.evaluate(()=>[localStorage.dotroom,localStorage.getItem('lg-miniroom.state')]);
-      await page.locator('#routineBagButton').tap();const before=await snapshot();
+      await page.locator('#sideInventory').tap();const before=await snapshot();
       await tab('appliance');
       assert.deepEqual(await items.locator('[data-family]').evaluateAll(bs=>bs.map(b=>b.dataset.family).sort()),expected);
       await family('조명 스위치').scrollIntoViewIfNeeded();

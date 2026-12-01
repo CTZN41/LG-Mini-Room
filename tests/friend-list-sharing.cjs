@@ -61,7 +61,7 @@ withServer(async base=>{
       }};
       assert.ok((await post(host,'save',{owner,key:'dotroom',before:JSON.stringify(layout),value:JSON.stringify(dreamLayout)})).ok());
       await h.goto(base+'/editor?space=dream&app=thinq&homeAction=overview&room=C');
-      await h.locator('#shareRoomTool').tap();await h.locator('#shareLink:visible').waitFor();
+      await h.locator('#shareRoom').tap();await h.locator('#shareLink:visible').waitFor();
       const dreamUrl=await h.locator('#shareLink').inputValue();await p.goto(dreamUrl);
       await p.getByText('#'+owner+' · C 현관 투존').waitFor();
       const shared=await (await guest.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'C'}))).json();
