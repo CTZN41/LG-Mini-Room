@@ -50,7 +50,9 @@ withServer(async base=>{
     await page.locator('body.room-overview.personal-edit').waitFor();
     await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();
     const camera=page.locator('#scanDream');
-    assert.equal(await camera.evaluate(b=>getComputedStyle(b).boxShadow),'none');
+    // White button with a pink icon and a soft shadow, not the old dark offset shadow.
+    assert.deepEqual(await camera.evaluate(b=>{const s=getComputedStyle(b);return [s.backgroundColor,s.color,s.boxShadow]}),
+      ['rgb(255, 255, 255)','rgb(255, 95, 156)','rgba(38, 36, 54, 0.16) 0px 3px 10px 0px']);
     const chooser=page.waitForEvent('filechooser');await camera.tap();
     assert.equal(await (await chooser).element().getAttribute('capture'),'environment');
     assert.deepEqual(errors,[]);

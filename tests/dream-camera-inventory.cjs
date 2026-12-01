@@ -20,7 +20,7 @@ async function exercise(browser,width,height){
     const original=await layout();
     await scan(null);assert.match(await page.locator('#notice').innerText(),/취소/);
     assert.ok(await page.locator('#library').isHidden());
-    await scan({...tv,modelCode:'UNKNOWN'});assert.match(await page.locator('#notice').innerText(),/일치하는 수집 모델이 없어요/);
+    await scan({...tv,modelCode:'UNKNOWN'});await page.locator('#notice').filter({hasText:'일치하는 수집 모델이 없어요'}).waitFor();
     assert.ok(await page.locator('#library').isHidden());
     await scan({...tv,fullCode:tv.modelCode+'.BAD'});
     await page.locator('#scanReview[open]').waitFor();
@@ -31,7 +31,7 @@ async function exercise(browser,width,height){
     assert.equal(await page.locator('#bagItems li').count(),1);assert.equal(await page.locator('#bagItems .bag-unit').count(),1);
     assert.deepEqual(await layout(),original);
     await page.locator('#bookConfirm').tap();await scan(tv);
-    assert.equal(await page.locator('#scanBadge').innerText(),'이미 수집');
+    await page.locator('#scanBadge').getByText('이미 수집',{exact:true}).waitFor();
     await tap('드림룸에 놓기');await tap('여기에 놓기');await page.locator('#scanPlaced').waitFor();await page.reload();
     const saved=await state(),room=await layout();
     assert.deepEqual(saved.collection,[key]);assert.equal(saved.collectionSources[key],'photo');

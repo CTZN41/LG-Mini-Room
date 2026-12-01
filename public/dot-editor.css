@@ -518,7 +518,7 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse #overview span{width:15px;height:15px}
 .room-overview #roomContext{display:none}
 .personal-browse .camera{align-self:flex-end;padding:4px 0 3px;background:transparent}
-.personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#fff;background:#ff79a9;border-radius:50%;border:2px solid #fff;box-shadow:none}
+.personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#ff5f9c;background:#fff;border-radius:50%;border:1.5px solid #ffc2da;box-shadow:0 3px 10px rgba(38,36,54,.16)}
 .personal-browse #scanDream:before{width:24px;height:24px}
 .personal-browse #living{margin-top:5px;padding:4px;border:0;border-radius:7px;background:#fff}
 .personal-browse #living.browse-card{height:auto;max-height:122px;min-height:39px}
