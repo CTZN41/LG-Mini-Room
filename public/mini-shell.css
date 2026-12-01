@@ -46,3 +46,11 @@
   .hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:3px}
 }
 .hompy .side #bookTab,.hompy .side a[href^="/inventory"],.personal-browse:not(.room-overview) #roomSide #sideInventory{height:auto;min-height:68px;padding:5px 0;white-space:nowrap}
+
+#inventoryOverlay[open] {
+  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
+  width: 100%; height: 100dvh; max-width: none; max-height: none;
+  background: transparent; box-shadow: none; border-radius: 0; overflow: hidden;
+}
+#inventoryOverlay::backdrop { background: #2c263126; }
+#inventoryFrame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
