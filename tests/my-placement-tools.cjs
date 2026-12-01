@@ -58,7 +58,7 @@ async function check(browser, base, width, height) {
     await page.locator('[data-room=A]').tap();
     assert.ok(await page.locator('#undo').isDisabled());
     await page.locator('#expand').tap();
-    assert.equal(await drawer.locator('[data-cat]').count(),6);
+    assert.deepEqual(await drawer.locator('[data-cat]').allTextContents(),['가전']);
     const last = drawer.locator('[data-unit="display-22"]');
     await last.scrollIntoViewIfNeeded();
     assert.ok(await page.locator('#products').evaluate(el=>el.scrollTop>0));

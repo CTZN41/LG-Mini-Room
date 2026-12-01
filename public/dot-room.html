@@ -9,15 +9,39 @@
   <script>
     const entryParams=new URLSearchParams(location.search);
     if(entryParams.get('camera')==='resume')document.documentElement.classList.add('camera-return');
-    else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
+    else if(location.pathname==='/inventory'){
+      document.documentElement.dataset.inventoryEntry='loading';
+      document.title='인벤토리 · LG 미니룸';
+    }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
       document.documentElement.dataset.roomEntry=entryParams.get('space')==='my'?'my':'dream';
+      const from=document.referrer && new URL(document.referrer);
+      if(from && from.origin===location.origin && from.pathname==='/editor' &&
+          ['my','dream'].includes(from.searchParams.get('space')) &&
+          from.searchParams.get('space')!==entryParams.get('space')){
+        const root=document.documentElement;
+        root.dataset.roomSwitch='waiting';
+        const paint=document.createElement('link');
+        paint.rel='expect';paint.href='#room-switch-ready';paint.setAttribute('blocking','render');
+        document.head.append(paint);
+        window.releaseRoomSwitch=()=>{
+          delete root.dataset.roomSwitch;
+          paint.remove();
+        };
+        setTimeout(window.releaseRoomSwitch,400);
+      }
       document.title=(entryParams.get('space')==='my'?'마이룸':'드림룸')+' · LG 미니룸';
     }
   </script>
   <style>
     #roomEntry{display:none}
+    html[data-inventory-entry] #routineBag::backdrop{background:#eee8f3}
+    html[data-inventory-entry="loading"] body>:not(#routineBag),
+    html[data-inventory-entry="loading"] #routineBag>:not(header):not(#inventoryLoading):not(footer){visibility:hidden}
+    #inventoryLoading{display:none}
+    html[data-inventory-entry="loading"] #inventoryLoading{display:block;text-align:center}
     html[data-room-entry] body>:not(#roomEntry){display:none!important}
     html[data-room-entry] #roomEntry{display:grid;align-content:center;justify-items:center;gap:10px;height:100%;padding:24px;text-align:center;background:#a6d5fa url('/onboarding/sky.svg') center/cover;color:#272331}
+    html[data-room-switch] #roomEntry{visibility:hidden}
     #roomEntry .entry-card{display:grid;gap:12px;padding:20px 24px;max-width:100%;border:1px solid #675d6e;border-radius:12px;background:#fff}
     #roomEntry h2,#roomEntry p{margin:0}
   </style>
@@ -166,6 +190,7 @@
 </dialog>
 <dialog id="routineBag" aria-labelledby="bagTitle">
   <header><h2 id="bagTitle">인벤토리</h2><span class="book-wordmark" aria-hidden="true">INVENTORY</span><button class="close" aria-label="인벤토리 닫기">×</button></header>
+  <p id="inventoryLoading" role="status">인벤토리를 불러오는 중이에요. <button type="button" hidden onclick="location.reload()">다시 시도</button></p>
   <div id="bagFilters" role="group" aria-label="인벤토리 종류">
     <button data-bag="appliance">가전</button><button data-bag="routine">루틴</button><button data-bag="furniture">가구</button>
   </div>
@@ -183,6 +208,35 @@
   <ul id="bagItems" hidden></ul>
   <footer id="bookFooter"><button type="button" id="bookConfirm">확인</button></footer>
 </dialog>
+<script>
+if(location.pathname==='/inventory'){
+  const bag=document.getElementById('routineBag');
+  const root=document.documentElement;
+  const space=entryParams.get('space')==='my'?'my':'dream';
+  const source=document.referrer?new URL(document.referrer):null;
+  const returnToSource=()=>{
+    if(history.length>1&&source?.origin===location.origin&&['/miniroom/home','/members'].includes(source.pathname))history.back();
+    else location.replace(entryParams.get('app')==='thinq'?'/miniroom/home?space='+space:'/editor?space='+space);
+  };
+  bag.showModal();
+  bag.addEventListener('click',event=>{
+    if(!root.hasAttribute('data-inventory-entry')||!event.target.closest('#bookConfirm, #routineBag > header .close'))return;
+    event.stopPropagation();returnToSource();
+  },true);
+  bag.addEventListener('cancel',event=>{
+    if(!root.hasAttribute('data-inventory-entry')||!document.getElementById('bagGroupNav').hidden)return;
+    event.preventDefault();returnToSource();
+  });
+  // Placement and routine actions close the inventory and continue in the room.
+  bag.addEventListener('close',()=>{
+    if(bag.open||!root.hasAttribute('data-inventory-entry'))return;
+    delete root.dataset.inventoryEntry;
+    const room=new URL(location.href);room.pathname='/editor';
+    history.replaceState(history.state,'',room);
+    document.title=(space==='my'?'마이룸':'드림룸')+' · LG 미니룸';
+  });
+}
+</script>
 <dialog id="importRoutineDialog" aria-labelledby="importRoutineTitle">
   <form id="importRoutineForm">
     <header><h2 id="importRoutineTitle">루틴 가져오기</h2><button type="button" class="close" aria-label="가져오기 닫기">×</button></header>

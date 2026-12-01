@@ -125,7 +125,20 @@ const CatalogArt=(()=>{
   const black=['#62636e','#363741','#454653','#282832'],silver=['#e0dedd','#c1c1c2','#96969e','#67646b'];
   const glass=['#959fab','#485363','#606a78','#343942'];
   function add(key,w,d,h,draw){
-    for(const rear of [false,true])DOT_ASSETS.sprites.appl['db_'+key+(rear?'_rear':'')]=sprite(w,d,h,rear,draw);
+    for(const rear of [false,true]){
+      let art;
+      Object.defineProperty(DOT_ASSETS.sprites.appl,'db_'+key+(rear?'_rear':''),{
+        enumerable:true,configurable:true,
+        get(){
+          if(!art){
+            art=sprite(w,d,h,rear,draw,true);
+            // The editor can draw this canvas directly. Only exports need PNG bytes.
+            Object.defineProperty(art,'src',{enumerable:true,get:()=>art.canvas.toDataURL('image/png').split(',')[1]});
+          }
+          return art;
+        }
+      });
+    }
   }
   for(const [key,buttons] of [['switch_two',2],['switch_three',3]]){
     add(key,5,1,15,({box,bar})=>{
@@ -542,7 +555,8 @@ const CatalogArt=(()=>{
     });
   }
   // Older imported layouts can still use the generic category art for unknown models.
-  for(const suffix of ['','_rear'])DOT_ASSETS.sprites.appl['db_robot'+suffix]=DOT_ASSETS.sprites.appl['db_robot_disc_black_pad'+suffix];
+  for(const suffix of ['','_rear'])Object.defineProperty(DOT_ASSETS.sprites.appl,'db_robot'+suffix,
+    Object.getOwnPropertyDescriptor(DOT_ASSETS.sprites.appl,'db_robot_disc_black_pad'+suffix));
   add('stick',6,6,52,({box,bar,drum,rear})=>{
     box(0,1,0,6,4,3,black);bar([.5,5,2],[5.5,5,2],'#a3a5a6');
     bar([3,3,4],[3,2,39],'#965d68');bar([3.5,3,4],[3.5,2,39],'#e7adb2');

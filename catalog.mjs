@@ -89,7 +89,8 @@ function scanLookup(db,code){
 
 export async function serveCatalog(url, response) {
   function json(status, body) {
-    response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(body));
+    const reusable=status===200&&['/api/catalog/models','/api/catalog/bodies','/api/catalog/retired-sales'].includes(url.pathname);
+    response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':reusable?'private, max-age=60':'no-store'}).end(JSON.stringify(body));
   }
   const q=url.searchParams;
   const category=q.get('category')||'';
