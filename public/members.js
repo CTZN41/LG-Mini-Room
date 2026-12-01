@@ -205,7 +205,7 @@ async function loadRoom(view,request){
   if(request!==version)return;
   visiting=room;
   if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
-  const path=roomURL(id,space,layout);
+  const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
   $('sideNotes').href=$('visitNotes').href=path+'#guestbook';$('noteBack').href=path;
   $('noteRoom').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');showNotes(room.notes);
   if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
@@ -216,12 +216,13 @@ async function loadRoom(view,request){
   }
   $('visitTitle').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');
   $('visit').dataset.space=space;
+  $('nextRandomRoom').hidden=params.get('random')!=='1';
   $('visitUid').textContent='#'+room.owner.id+(layout?' · '+room.room+' '+DotScene.names[room.room]:'');
   $('visitorStatus').textContent=room.owner.statusMessage;
   $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
   $('roomTabs').replaceChildren();
   for(const [key,label] of [['dream','드림룸'],['my','마이룸']]){
-    const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key));
+    const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key)+(params.get('random')==='1'?'&random=1':''));
     if(key===space)tab.setAttribute('aria-current','page');$('roomTabs').append(tab);
   }
   $('openBook').hidden=!room.owner.myPublic&&id!==current.id;
@@ -258,6 +259,7 @@ async function route(){
     if(['visit','guestbook'].includes(view))await loadRoom(view,request);
     if(view==='copies')await loadCopies();
     if(view==='search')await loadFriends();
+    if(view==='profile')void setupWeather().catch(report);
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
@@ -312,20 +314,46 @@ async function loadFriends(){
   const result=await api('friends');if(request!==friendsRequest)return;
   friends=result.members;renderPeople();
 }
-$('randomRoom').onclick=async()=>{
-  const button=$('randomRoom'),request=version;button.disabled=true;
+async function randomVisit(button,exclude=''){
+  const request=version;button.disabled=true;
   try{
-    const {id}=await api('random-room');if(request!==version)return;
-    if(id)location.assign(roomURL(id,'dream'));
+    const {id}=await api('random-room?'+new URLSearchParams({exclude}));if(request!==version)return;
+    if(id){
+      const next=roomURL(id,'dream')+'&random=1';
+      if(exclude)location.replace(next);else location.assign(next);
+    }
     else $('status').textContent='지금 구경할 새로운 드림룸이 없어요.';
-  }catch(e){report(e)}finally{button.disabled=false}
-};
+  }catch(e){if(request===version)report(e)}finally{button.disabled=false}
+}
+$('randomRoom').onclick=e=>randomVisit(e.currentTarget);
+$('nextRandomRoom').onclick=e=>randomVisit(e.currentTarget,visiting.owner.id);
 function profile(me){
   current=me.user;$('identity').textContent=current.nickname+' · UID '+current.id;
+  $('messageForm').elements.message.value=current.statusMessage||'';
   $('profile').elements.avatar.value=current.avatar;
   $('profile').elements.nickname.value=current.nickname;$('profile').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
+form('messageForm',async data=>{
+  const result=await api('status',{message:data.get('message')});
+  current.statusMessage=result.message;$('messageForm').elements.message.value=result.message;
+  $('status').textContent='상태 메시지를 저장했어요.';
+});
+$('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
+let weatherModel;
+async function setupWeather(){
+  const form=$('weatherSettings'),select=form.elements.place;
+  if(weatherModel)return;
+  const [model,{places}]=await Promise.all([import('./state.js'),import('./routine-places.mjs')]);
+  await model.loadHome();
+  if(model.homeSource==='unavailable')throw Error('날씨 지역을 불러오지 못했어요.');
+  if(!weatherModel)for(const place of places)select.add(new Option(place.label,place.id));
+  weatherModel=model;select.value=model.state.weatherPlace||'';form.querySelector('button').disabled=false;
+}
+form('weatherSettings',async data=>{
+  weatherModel.update(home=>{home.weatherPlace=data.get('place')});
+  await roomStorage.whenSynced();$('status').textContent='날씨 지역을 저장했어요.';
+});
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));$('status').textContent='로그인 정보를 저장했어요.'});
 form('profile',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));$('status').textContent='설정을 저장했어요.'});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};

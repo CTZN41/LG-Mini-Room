@@ -85,7 +85,10 @@
   }
   bar.querySelector('.pick').onclick=()=>{
     if(guestRoom){const t=tracks.find(t=>t.id===guestRoom.bgm);if(t)void play(t);return}
-    history.pushState({music:true},'','#bgm');syncSheet()};
+    if(document.getElementById('settingsMusic')&&location.hash==='#profile'){
+      history.pushState({music:true},'','#bgm');syncSheet();
+    }else location.assign('/members#profile');
+  };
   transport.onclick=()=>{const t=tracks.find(t=>t.id===(guestRoom?guestRoom.bgm:saved));if(t)void play(t);else bar.querySelector('.pick').click()};
   apply.onclick=async()=>{
     if(apply.disabled)return;

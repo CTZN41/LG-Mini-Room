@@ -34,7 +34,7 @@ async function check(browser,viewport){
     await row(name).getByRole('button',{name:name+' 상세'}).tap();
     await bag.locator('.book-sheet[open]').getByRole('button',{name:action,exact:true}).tap();
   };
-  const open=async()=>{await tap('인벤토리');await row('영화 보기').waitFor()};
+  const open=async()=>{await tap('인벤토리');await p.locator('[data-bag=routine]').tap();await p.locator('[data-mode=book]').tap();await row('영화 보기').waitFor()};
   const close=()=>tap('인벤토리 닫기');
   async function checkMissingAirConditioner(){
     const card=row('쾌적한 방');
@@ -52,7 +52,7 @@ async function check(browser,viewport){
   const items=bag.locator('#bagItems');
   const beforeBrowse=await p.evaluate(()=>localStorage.dotroom);
   await bag.getByRole('button',{name:'가전',exact:true}).tap();assert.match(await items.innerText(),/가전 촬영/);
-  assert.ok(await bag.locator('[data-bag=furniture]').isHidden());
+  assert.ok(await bag.locator('[data-bag=furniture]').isVisible());
   await tap('루틴');assert.ok(await items.isHidden());
   assert.equal(await p.evaluate(()=>localStorage.dotroom),beforeBrowse);await close();
   for(const [category,code,routine] of products){

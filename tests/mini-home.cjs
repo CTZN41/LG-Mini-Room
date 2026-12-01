@@ -55,17 +55,19 @@ withServer(async base=>{
         assert.equal(await p.locator('.badge svg:visible use').getAttribute('href'),'/home-icons.svg#'+(space==='my'?'night':'air'));
         assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
         const shoot=await box('#shoot'), guestHeading=await box('.guest header');
-        assert.ok(guestHeading.x+guestHeading.width<shoot.x,'camera must leave guestbook heading and notes readable');
+        if(space==='my')assert.equal(shoot,null);
+        else assert.ok(guestHeading.x+guestHeading.width<shoot.x,'camera must leave guestbook heading and notes readable');
         const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
         assert.equal(overflow,false);
         if(width===360){
           const geometry=[
             ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
             ['.room',23.5,175.5,285,196],['.switch',177.5,183.5,123,29],
-            ['.side a:last-child',322,370,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
+            ['.side a:last-child',322,386,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
             ['#shoot',286,586,60,60],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){
+            if(space==='my'&&selector==='#shoot')continue;
             const rect=await box(selector);
             for(const [field,value] of Object.entries({x,y,width:w,height:h}))
               assert.ok(Math.abs(rect[field]-value)<=2,selector+' '+field+' '+rect[field]+' expected '+value);
@@ -75,10 +77,10 @@ withServer(async base=>{
       await checkHomeLayout('dream');
       const dream=await shot.getAttribute('src');
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H03.png')});
-      await p.locator('#bgm').tap();await p.locator('#music[open]').waitFor();assert.equal(await p.locator('.track').count(),4);
+      await p.locator('#bgm .pick').tap();await p.locator('#settingsMusic').tap();await p.locator('#music[open]').waitFor();assert.equal(await p.locator('.track').count(),4);
       await p.locator('.track').nth(2).tap();assert.equal(await p.locator('.apply').isEnabled(),true);
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H02.png')});
-      await p.goBack();await p.locator('#music').waitFor({state:'hidden'});
+      await p.goBack();await p.locator('#music').waitFor({state:'hidden'});await p.goBack();
       await p.getByRole('button',{name:'마이룸'}).tap();await shot.waitFor();
       await checkHomeLayout('my');
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
@@ -98,12 +100,12 @@ withServer(async base=>{
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){
         await roomButton(r).tap();await current(r);
-        assert.equal(await p.locator('#roomCardsTitle').innerText(),'가구를 눌러 루틴 시작');
-        if(r==='C')assert.equal(await p.locator('#roomCardList button').count(),0);
+        assert.ok(await p.locator('#roomCards').isHidden());
+        assert.ok(await p.locator('#roomShortcuts').isHidden());
         if(r==='A'){
-          const movie=p.locator('#roomCardList button').filter({hasText:'영화 보기'});
           if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
-          await movie.tap();await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
+          await p.locator('#view').press('ArrowRight');await p.locator('#view').press('Enter');
+          await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
           const sheet=p.locator('#sofaRoutines');
           await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
           await sheet.waitFor({state:'hidden'});

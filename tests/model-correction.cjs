@@ -44,7 +44,7 @@ async function verify(browser,width,height){
     await dialog.locator('[data-model="RD21GSGR"]').tap();
     assert.match(await page.locator('#collectedUse').innerText(),/RD21GSGR/);
     assert.deepEqual((await state()).collection||[],[]);
-    await button('인벤토리에 보관').tap();await button('도감 보기').tap();
+    await button('인벤토리에 보관').tap();await button('인벤토리 보기').tap();
     await page.locator('#routineBag[open]').waitFor();
     const key='catalog:dryer:RD21GSGR';
     assert.deepEqual((await state()).collection,[key]);

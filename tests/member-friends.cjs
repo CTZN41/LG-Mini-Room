@@ -91,9 +91,10 @@ withServer(async base=>{
     assert.equal(await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines.length),0);
     await page.getByRole('button',{name:'미리보기',exact:true}).click();await page.getByText(/제외된 동작 조명 30%/).waitFor();
     await page.getByRole('button',{name:'내 루틴에 저장'}).click();
-    await page.getByRole('button',{name:'저녁 휴식',exact:true}).waitFor();
+    const manageSaved=async()=>{await page.locator('body.personal-browse').waitFor();await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap()};
+    await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).waitFor();
     await page.waitForFunction(()=>document.getElementById('accountSaveStatus').textContent==='계정에 저장됨');
-    await page.reload();await page.getByRole('button',{name:'저녁 휴식',exact:true}).click();
+    await page.reload();await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).click();
     await page.getByRole('button',{name:'재생 종료'}).waitFor();
     const state=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')));
     assert.deepEqual(Object.values(state.savedRoutines[0].bindings),['my-tv-2']);assert.deepEqual(state.savedRoutines[0].condition,{time:'19:45',days:'weekend'});

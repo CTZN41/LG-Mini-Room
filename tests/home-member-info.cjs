@@ -27,17 +27,23 @@ withServer(async base=>{
     await p.getByRole('button',{name:'가입하고 시작하기'}).tap();
     await p.waitForURL('**/miniroom/home?space=dream');
     const {user}=await get(host,'me'),id=user.id;
+    await p.locator('#homeUid').getByText('#'+id,{exact:true}).waitFor();
     assert.equal(user.avatar,'neutral');assert.equal(user.myPublic,false);
     const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
     await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');
-    await p.locator('#messageForm .primary').tap();await p.getByText('주말의 미니룸',{exact:true}).waitFor();
-    await p.locator('#bgm .pick').tap();
+    await p.locator('#messageForm .primary').tap();await p.getByText('상태 메시지를 저장했어요.',{exact:true}).waitFor();
+    await p.locator('#weatherSettings select').selectOption({index:1});
+    const region=await p.locator('#weatherSettings select').inputValue();
+    await p.locator('#weatherSettings button').tap();await p.getByText('날씨 지역을 저장했어요.').waitFor();
+    await p.reload();await p.waitForFunction(value=>document.querySelector('#weatherSettings select').value===value,region);
+    await p.locator('#settingsMusic').tap();
     for(const track of ['retro','cafe','walk','rain']){
       await p.locator('.track[data-id='+track+']').tap();
       await p.locator('.track[data-id='+track+'] em').filter({hasText:'정지'}).waitFor();
     }
     await p.locator('#music .apply').tap();await p.locator('#music').waitFor({state:'hidden'});
     assert.equal((await get(host,'music')).bgm,'rain');
+    await p.goto(base+'/miniroom/home?space=dream');await p.locator('#bgm strong').getByText('비 오는 방').waitFor();
     await p.locator('#bgm .transport').tap();await p.getByRole('button',{name:'배경음악 정지'}).tap();
     const {id:guest} = await (await post(visitor,'join',{username:'p2-guest',password:'123456',name:'손님',nickname:'새싹'})).json();
     assert.equal((await get(visitor,'music')).bgm,'');

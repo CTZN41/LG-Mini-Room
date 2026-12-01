@@ -48,7 +48,7 @@ async function check(browser,width,height){
     await tap('저장하고 이 침대에 연결');await tap('닫기');
     await tap('＋ 추가');await tap('직접 만들기');await page.getByLabel('루틴 이름').fill('취침 모드');
     await page.getByRole('combobox',{name:'거실 조명',exact:true}).selectOption('light-dim');
-    await tap('미리보기');await tap('내 루틴에 저장');await page.reload();await tap('인벤토리');
+    await tap('미리보기');await tap('내 루틴에 저장');await page.reload();await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
     const cards=bag.locator('article[data-routine-id]');
     await cards.nth(1).waitFor();
     const ids=await cards.evaluateAll(nodes=>nodes.map(n=>n.dataset.routineId));
@@ -67,7 +67,7 @@ async function check(browser,width,height){
     assert.ok((await pixels())!==original,'취침 장면 표시');
     await page.goBack();await card(ids[0]).waitFor();
     assert.ok((await pixels())===original,'미리보기 전 장면 복원');
-    await go('dream');await tap('인벤토리');
+    await go('dream');await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
     await card(ids[1]).locator('.routine-card').tap();
     await card(ids[1]).getByRole('button',{name:'마이룸에서 실행'}).tap();
     await button('재생 종료').waitFor();assert.equal(new URL(page.url()).searchParams.get('space'),'my');
@@ -77,7 +77,7 @@ async function check(browser,width,height){
     await tap('취침 모드 (1)');await page.waitForFunction(id=>renderedRoom?.sleepBed===id,bed.id);
     await tap('재생 종료');
     await page.evaluate(async()=>{const {update}=await import('/state.js');update(s=>{delete s.myLayout['light-slot']})});
-    await page.reload();await tap('인벤토리');
+    await page.reload();await tap('인벤토리');await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
     await card(ids[0]).locator('.routine-card').tap();
     await card(ids[0]).getByRole('button',{name:'다시 연결'}).tap();
     assert.ok(await button('미리보기').isDisabled());

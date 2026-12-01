@@ -161,8 +161,8 @@ export async function serveMembers(request,response,url){
         return send(200,{members:rows.map(profile)});
       }
       if(path==='random-room'){
-        const member=conn.prepare(`SELECT id FROM members m WHERE id<>? AND NOT EXISTS
-          (SELECT 1 FROM member_friends f WHERE f.owner=? AND f.friend=m.id) ORDER BY random() LIMIT 1`).get(user.id,user.id);
+        const member=conn.prepare(`SELECT id FROM members m WHERE id<>? AND id<>? AND NOT EXISTS
+          (SELECT 1 FROM member_friends f WHERE f.owner=? AND f.friend=m.id) ORDER BY random() LIMIT 1`).get(user.id,url.searchParams.get('exclude')||'',user.id);
         return send(200,{id:member?.id??null});
       }
       if(path==='find'){
