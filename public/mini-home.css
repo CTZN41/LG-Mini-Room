@@ -45,7 +45,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 @media(max-height:660px){.sky-top{height:60px;padding-top:2px}.hud{height:32px}.profile{height:65px}.side{top:28px}.shoot{width:49px;height:49px}.book{margin-bottom:5px}}
 
 /* H01 and H03 share the same notebook geometry. The inner sheet scrolls on short phones. */
-.home-screen .quest svg,.home-screen #bgm em svg{display:block}
+.home-screen #bgm em svg{display:block}
 .home-screen #sheet{border-color:#e8a3b9}
 .home-screen .who{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;height:61px}
 .home-screen .who h1{max-width:100%}
