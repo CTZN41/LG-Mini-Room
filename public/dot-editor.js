@@ -954,10 +954,11 @@
       }
       const units=space==='my'?model.inventoryAppliances():[...new Set(model.state.collection)]
         .filter(model.isCollectibleProduct)
+        .reverse() // Later additions win when collection timestamps are equal or missing.
         .sort((a,b)=>(model.state.collectedAt?.[b]||0)-(model.state.collectedAt?.[a]||0))
         .map(k=>({k}));
       const placed=new Set(Object.values(layouts).flat().filter(o=>!o.exhibit && o.bundleId==null).map(o=>o.k));
-      const rows=units.slice(0,3).map(unit=>{
+      const rows=units.slice(0,space==='my'?3:2).map(unit=>{
         const item=ProductCatalog.restore(M.products,unit.k), pic=document.createElement('canvas');
         pic.width=48;pic.height=42;M.thumbnail(pic,unit.k,tone);
         const name=ProductCatalog.unitTitle(unit,item),shortName=ProductCatalog.listTitle(item.k,item.n);

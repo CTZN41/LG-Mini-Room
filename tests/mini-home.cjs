@@ -17,10 +17,14 @@ withServer(async base=>{
       const inactive=[{id:8,k:key,x:12,y:12,f:0,e:0,deviceId:'my-tv-1'}];
       const couch={id:1,k:'sofa',x:46,y:26,turn:1,f:1,e:0};
       const layout={layoutVersion:1,room:'C',theme:'pink',woodRooms:['A','B','C'],layouts:{A:[couch],C:inactive}};
+      const fridge='catalog:fridge:M876GBC472',ac='catalog:ac:FQ16ET4HSN',robot='catalog:robot:R560BL1';
+      const collection=[robot,key,fridge,ac];
+      const collectedAt=width===320?{}:{[fridge]:1700000000000,[key]:1710000000000,[robot]:1720000000000};
+      const message='드림룸 방명록 시험 · 새로 꾸민 거실과 가전이 잘 어울려요. 다음에는 어떤 가전을 놓을지 궁금해요.';
       const data={'dotroom':{...layout,layouts:{...layout.layouts,A:[couch,{id:2,k:key,x:10,y:12,f:0,e:0}]}},
-        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection:[key],dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'my-tv-1'},exclusions:{}}],myFixtureId:'sample-home-v1'}};
+        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'my-tv-1'},exclusions:{}}],myFixtureId:'sample-home-v1'}};
       for(const [key,value] of Object.entries(data))assert.equal((await api('save',{owner,key,before:null,value:JSON.stringify(value)})).status(),200);
-      assert.equal((await api('note',{owner,source:owner,space:'dream',message:'드림룸 방명록 시험'})).status(),201);
+      assert.equal((await api('note',{owner,source:owner,space:'dream',message})).status(),201);
       await p.goto(base+'/miniroom/home?space=dream');
       async function checkMusicBar(){
         const bars=await p.locator('#bgm .music-meter i').evaluateAll(items=>items.map(item=>{
@@ -38,7 +42,11 @@ withServer(async base=>{
       await shot.waitFor();assert.match(await shot.getAttribute('alt'),/드림룸 A/);
       await p.getByText('구름의 방',{exact:true}).waitFor();
       await p.locator('#notes').getByText('드림룸 방명록 시험',{exact:false}).waitFor();
-      assert.equal(await p.locator('.unit small').innerText(),'배치됨');
+      const visibleProducts=await p.locator('#rows .unit').evaluateAll(rows=>rows.map(a=>new URL(a.href).searchParams.get('product')));
+      assert.deepEqual(visibleProducts,width===320?[ac,fridge]:[robot,key]);
+      assert.equal(await p.locator('#all').innerText(),'ALL 4 ›');
+      assert.ok((await p.locator('.guest').boundingBox()).height>=108);
+      assert.ok((await p.locator('#notes p').boundingBox()).height>=40,'long guestbook entry wraps to two lines');
       await p.evaluate(()=>document.fonts.ready);
       assert.ok(await p.evaluate(()=>document.fonts.check('18px Jua')&&document.fonts.check('9px Silkscreen')));
       await checkMusicBar();
@@ -61,8 +69,8 @@ withServer(async base=>{
         if(width===360){
           const geometry=[
             ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
-            ['.room',23.5,175.5,285,196],['.switch',177.5,183.5,123,29],
-            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,410.5,285,44.4],
+            ['.room',23.5,175.5,285,242],['.switch',177.5,183.5,123,29],
+            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,456.5,285,44.4],
             ['#shoot',286,586,60,60],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){
