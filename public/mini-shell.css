@@ -37,6 +37,36 @@
 .music-meter i:nth-child(2){height:13px}.music-meter i:nth-child(3){height:10px}.music-meter i:nth-child(4){height:15px}
 #bgm span{font:12px/1.2 Jua,sans-serif}#bgm small{font:9px/1.2 system-ui,sans-serif}
 @media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}.hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:6px;min-height:40px}}
+/* Clip the whole phone, including the bottom navigation and full-room canvas. */
+html:not([data-inventory-overlay]) > body{
+  --phone-corner:28px;
+  border-radius:var(--phone-corner);
+  clip-path:inset(0 round var(--phone-corner));
+}
+
+/* Fit the room notebook to the same phone frame as the home, including short VS Code previews. */
+body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:100dvh;zoom:1}
+@media(min-width:501px){
+  body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
+}
+body:not(.personal-browse) #roomPoints svg{display:none}
+/* Home and room browsing share the same two header rows at every viewport size. */
+:is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:78px;padding:7px 14px 0}
+:is(.home-screen .status,.personal-browse .room-status){display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;font:750 14px/1.35 "Malgun Gothic",system-ui,sans-serif;color:#1a1c2c}
+:is(.home-screen .status,.personal-browse .room-status) img{width:62px;height:12px}
+.personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}
+:is(.home-screen .hud,.personal-browse .room-wallet){height:58px}
+:is(.hompy.home-screen #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
+:is(.home-screen .hud,.personal-browse .room-wallet) progress{height:12px}
+:is(.home-screen .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
+:is(.hompy.home-screen #coins,.personal-browse #roomPoints){min-width:56px;gap:8px}
+:is(.home-screen #coins,.personal-browse #roomPoints)::before{content:none}
+.personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
+@media(max-height:660px){
+  :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:60px;padding-top:2px}
+  :is(.home-screen .hud,.personal-browse .room-wallet){height:36px}
+}
+
 #scanDream,.hompy .shoot{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h5l2-3h4l2%203h5v13H3z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2213%22%20r%3D%224%22/%3E%3C/svg%3E")}
 
 @media(max-height:660px){

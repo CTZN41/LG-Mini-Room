@@ -81,6 +81,10 @@ withServer(async base=>{
           }
         }
       }
+      async function headerBounds(selectors){
+        return Promise.all(selectors.map(selector=>p.locator(selector).boundingBox()));
+      }
+      const homeHeader=await headerBounds(['.sky-top','.status','#clock','.status img','.hud','#level','#xp','#xpText','#coins','.quest','#sheet']);
       await checkHomeLayout('dream');
       const dream=await shot.getAttribute('src');
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H03.png')});
@@ -103,6 +107,14 @@ withServer(async base=>{
       await p.goBack();
       await p.locator('#roomTab').tap();
       await p.locator('body.personal-browse #bgm').waitFor();await checkMusicBar();
+      const roomHeader=await headerBounds(['#roomHud','.room-status','#environmentLabel','.room-status img','.room-wallet','#roomLevel','#roomXp','#roomXpText','#roomPoints','.room-quest','#spaces']);
+      for(const [i,bounds] of roomHeader.entries())for(const dim of ['x','y','width','height']){
+        // Clock digits can have different widths when the minute changes between screens.
+        if((i===2 && dim==='width')||(i===10 && dim==='height'))continue;
+        assert.ok(Math.abs(bounds[dim]-homeHeader[i][dim])<=1,'header '+i+' '+dim+': '+bounds[dim]+' vs home '+homeHeader[i][dim]);
+      }
+      assert.match(await p.locator('#environmentLabel').innerText(),/^\d{2}:\d{2}$/);
+      await p.locator('#more').tap();await p.locator('#menu[open]').waitFor();await p.keyboard.press('Escape');
       const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){

@@ -33,6 +33,7 @@
     document.documentElement.style.setProperty('--preview-scale',String(previewScale));
   }
   fitPhone();window.addEventListener('resize',fitPhone);
+  new ResizeObserver(fitPhone).observe(document.body);
   const myDrawerOrder=new Map(['catalog:fridge:M876GBC472','catalog:robot:R560BL1','catalog:stick:A727TA','catalog:fridge:B315DS11','catalog:fridge:S836MDS002'].map((key,i)=>[key,i]));
   const hist={A:[],B:[],C:[]};
   let room='B', tone='pink', layouts={}, next=1, cat='가전', selected=null, overlap=[];
@@ -658,6 +659,7 @@
       overviewCamera={room,x:camera.x,y:camera.y,zoom:camera.zoom};
     }
     document.body.classList.toggle('room-overview',open);
+    fitPhone();
     const button=$('overview');
     button.setAttribute('aria-pressed',String(open));
     button.title=open?(overviewFromHome?'미니홈피로 돌아가기':'전체 보기 닫기'):'전체 보기';
@@ -831,8 +833,7 @@
       if(changed)queueMicrotask(()=>view.dispatchEvent(new Event('room-environment')));
       const label=$('environmentLabel');
       const time=local.toISOString().slice(11,16);
-      const caption=time+(rain==='rain'?' · 비':fresh&&Number.isFinite(sample.temperature)?' · '+sample.temperature+'°':'');
-      if(label.textContent!==caption)label.textContent=caption;
+      if(label.textContent!==time)label.textContent=time;
       label.title=(place?.label||'한국')+' · '+({dawn:'아침',day:'낮',dusk:'저녁',night:'밤'})[period]+
         (rain==='unknown'?' · 날씨 확인 대기':rain==='rain'?' · 비':' · 비 없음');
       label.setAttribute('aria-label',label.title+' · '+time);
@@ -3739,6 +3740,13 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
     const title=$('personalRoomName');title.hidden=!browse;
+    const menuButton=$('more'),clock=$('environmentLabel');
+    if(browse && menuButton.parentElement!==$('spaces')){
+      document.querySelector('.room-status').prepend(clock);
+      title.after(menuButton);
+    }else if(!browse && menuButton.parentElement===$('spaces')){
+      document.querySelector('.top').append(clock,menuButton);
+    }
     $('myRoomRoutines').hidden=!my||!browse;
     $('myRoomRoutines').disabled=!!playback||model.homeSource==='unavailable';
     if(browse){
@@ -3987,7 +3995,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
         const version=++walletVersion;
         friendWallet=fetch('/api/members/wallet',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(w=>{
           if(!w||version!==walletVersion)return [];
-          $('roomLevel').textContent='LV.'+w.level;$('roomPoints').textContent=w.points;$('roomPoints').setAttribute('aria-label',w.points+' 포인트');
+          $('roomLevel').textContent='LV.'+w.level;$('roomPointsValue').textContent=w.points;$('roomPoints').setAttribute('aria-label',w.points+' 포인트');
           $('roomXp').value=w.level>=99?10:w.xp%10;$('roomXpText').textContent=w.level>=99?'MAX':w.xp%10+'/10';
           return w.coupons||[];
         }).catch(()=>[]);
