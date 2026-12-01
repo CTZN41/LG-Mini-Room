@@ -38,13 +38,13 @@ withServer(async base=>{
         async function home(space,label){
           await page.goto(base+'/miniroom/home?space='+space);
           await page.locator('#roomImage:not([hidden])').waitFor();
-          assert.equal(await page.locator('#roomRoutine span').innerText(),label);
-          await page.locator('#roomRoutine').tap();
+          assert.equal(await page.locator('.room [data-equipped]').count(),0);
+          await page.getByRole('button',{name:'장착 중 · '+label,exact:true}).tap();
         }
         await book('my');await detail('영화 보기');await tap('루틴 장착');await confirm('취소');
         assert.equal((await stored()).equippedRoutines,undefined);
         await sheet.waitFor();await tap('루틴 장착');await confirm('장착하기');
-        await sheet.waitFor();await tap('닫기');await detail('침실 취침');await tap('루틴 교체');await confirm('취소');
+        await sheet.waitFor();await tap('닫기');assert.equal(await page.locator('#bagRows article').count(),1);await page.locator('[data-mode=mine]').tap();await page.locator('#savedRoutineList [data-routine-id="custom-light"]').getByRole('button',{name:'상세 보기'}).tap();await tap('루틴 교체');await confirm('취소');
         assert.equal((await stored()).equippedRoutines.my.templateId,'movie-night');
         await sheet.waitFor();await tap('루틴 교체');await confirm('교체하기');
         assert.equal((await stored()).equippedRoutines.my.templateId,'custom-light');
@@ -57,7 +57,7 @@ withServer(async base=>{
         const raw=await page.evaluate(()=>roomStorage.getItem('lg-miniroom.state'));
         const missing=JSON.parse(raw);missing.registeredTvIds=['my-tv-1'];missing.revision++;
         assert.equal((await save(raw,missing)).status(),200);
-        await page.reload();await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await detail('영화 보기');
+        await page.reload();await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await detail('영화 보기');
         assert.match(await sheet.innerText(),/재연결 필요/);
         await tap('장착 해제');await confirm('해제하기');
         const final=await stored();assert.equal(final.equippedRoutines.dream,undefined);
@@ -79,32 +79,38 @@ withServer(async base=>{
         placeId:new URL(route.request().url()).searchParams.get('place'),
         weather:{temperature,raining,observedAt}
       }}));
-      await page.goto(base+'/editor?space=my');await page.getByRole('button',{name:'조명 한 대로 체험'}).tap();
-      const hint=page.locator('#contextHint');
-      await hint.waitFor();assert.match(await hint.innerText(),/밤이에요/);
-      await hint.getByRole('button',{name:'시간대 추천 닫기'}).tap();await page.reload();
-      await page.locator('body.personal-browse #routineBagButton').waitFor();
-      assert.equal(await hint.isVisible(),false,'같은 밤에 다시 제안하지 않는다');
-      await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
-      assert.match(await page.locator('#shelfChoices').innerText(),/밤이에요/);
-      await page.goto(base+'/editor?space=dream&inventory=1');await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
-      assert.equal(await page.locator('#shelfAddTitle').innerText(),'드림룸 추천 루틴');
-      assert.equal(await page.getByRole('button',{name:'직접 만들기'}).count(),0);
-      temperature=29;
-      await page.goto(base+'/editor?space=my');
-      await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.myFixtureId='sample-home-v1'})});
-      await page.reload();await page.locator('#view[data-temperature="29"]').waitFor();
-      const recommendations=async()=>{
-        await page.locator('#routineBagButton').tap();await page.locator('[data-bag=routine]').tap();await page.locator('#bookRecommend').tap();
-        return page.locator('#shelfChoices').innerText();
-      };
-      assert.match(await recommendations(),/바깥 기온이 29°/);
-      temperature=14;raining=true;await page.reload();await page.locator('#view[data-weather=rain]').waitFor();
-      assert.match(await recommendations(),/비가 오는 날/);
-      observedAt='2026-11-29T10:00:00Z';await page.reload();await page.locator('body.personal-browse').waitFor();
-      assert.doesNotMatch(await recommendations(),/비가 오는 날|바깥 기온이/);
-      console.log('PASS 새 기온·비 관측 반영, 오래된 관측 제외');
-      console.log('PASS 밤에 조명 추천, 닫은 뒤 재접속 중복 방지, 마이룸·드림룸 추천 목록 분리');
+      await page.addInitScript(()=>{
+        if(!localStorage.getItem('lg-miniroom.state'))localStorage.setItem('lg-miniroom.state',JSON.stringify({
+          schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{'light-slot':'my-light-1'},
+          myFixtureId:'sample-light-v1',registeredTvIds:[],savedRoutines:[]
+        }));
+      });
+      for(const [space,temp,rain] of [['my',10,false],['my',29,true],['dream',29,true]]){
+        temperature=temp;raining=rain;
+        await page.goto(base+'/editor?space='+space);
+        await page.locator('#view[data-period=night][data-weather='+(rain?'rain':'dry')+']').waitFor();
+        assert.equal(await page.locator('#contextHint').count(),0);
+        await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();
+        for(const mode of ['mine','book']){
+          await page.locator('[data-mode='+mode+']').tap();
+          assert.equal(await page.locator('#routineBag').getByRole('button',{name:/추천/}).count(),0);
+        }
+        await page.locator('#bagRows [data-card-id="movie-night"]').waitFor();
+        assert.equal(await page.locator('#bagRows article').count(),1);
+      }
+      await page.goto(base+'/editor?space=my');await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap();
+      await page.getByRole('button',{name:'＋ 추가',exact:true}).tap();
+      const add=page.locator('#shelfAdd:modal');
+      assert.equal(await add.locator('h2').innerText(),'루틴 추가');
+      assert.equal(await add.getByRole('button',{name:/추천/}).count(),0);
+      await add.getByRole('button',{name:'직접 만들기'}).tap();
+      await page.locator('#customName').fill('내가 만든 취침');
+      await page.locator('#customDevices select').first().selectOption('light-off');
+      await page.locator('#customNext').tap();await page.locator('#reviewSave').tap();
+      await page.locator('#savedRoutineList').getByText('내가 만든 취침',{exact:true}).waitFor();
+      await page.reload();await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();
+      await page.locator('#savedRoutineList').getByText('내가 만든 취침',{exact:true}).waitFor();
+      console.log('PASS no room or inventory recommendations, movie catalog and manual routine creation after reload');
     }finally{await page.close()}
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

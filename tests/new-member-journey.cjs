@@ -70,7 +70,7 @@ withServer(async base=>{
     for(const name of ['디바이스','케어','메뉴','홈']){
       const tab=nav.getByRole('link',{name,exact:true});await tab.tap();assert.equal(await tab.getAttribute('aria-current'),'page');
     }
-    await miniroom();await p.getByRole('link',{name:'문 열고 들어가기'}).tap();await tap('건너뛰기');
+    await miniroom();await p.waitForURL('**/miniroom/home?space=dream');
     await p.locator('#enter').tap();await p.getByRole('button',{name:'＋ 가전 촬영'}).waitFor();
     const initial=await read('dotroom');
     await scan('dream',null,liveCamera);

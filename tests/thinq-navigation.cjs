@@ -42,7 +42,7 @@ async function check(base,browser, width, height) {
     await enterMiniHome();
     await checkNav('마이룸');
     await tab('홈').tap();await tab('마이룸').tap();
-    await enterMiniHome();await page.locator('#roomTab').tap();await page.locator('#myLink').tap();
+    await page.waitForURL('**/miniroom/home?space=dream');await page.locator('#roomTab').tap();await page.locator('#myLink').tap();
     await page.waitForURL('**/editor?space=my&app=thinq');
     await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();
     const button = name => page.getByRole('button',{name,exact:true});
@@ -76,7 +76,7 @@ async function check(base,browser, width, height) {
     await page.getByRole('button',{name:'＋ 추가',exact:true}).waitFor();
     assert.equal(await myState(), layout);
     await tab('메뉴').tap(); await checkNav('메뉴'); await tab('마이룸').tap();
-    await enterMiniHome();await checkNav('마이룸');await page.locator('#roomTab').tap();await page.locator('#myLink').tap();await page.waitForURL('**/editor?space=my&app=thinq');await button('＋ 추가').waitFor();
+    await page.waitForURL('**/miniroom/home?space=dream');await checkNav('마이룸');await page.locator('#roomTab').tap();await page.locator('#myLink').tap();await page.waitForURL('**/editor?space=my&app=thinq');await button('＋ 추가').waitFor();
     assert.equal(await myState(),layout);
     assert.deepEqual(errors,[]);
     console.log(width+'×'+height+' passed menus, room entry, movie save and restore');

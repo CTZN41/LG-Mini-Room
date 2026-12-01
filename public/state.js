@@ -160,6 +160,10 @@ export function registeredAppliances(){
   const base=homeSource==='demo'?sampleAppliances(state):accountDevices;
   return uniqueDevices(base.concat(cameraDevices(state)));
 }
+// The floor lamp uses the furniture drawer. Keep its device ID available to saved routines.
+export function inventoryAppliances(units=registeredAppliances()){
+  return units.filter(d=>d.k!=='floor_lamp');
+}
 function uniqueDevices(devices){
   const byId=new Map();
   for(const device of devices)if(device.id)byId.set(device.id,device);
@@ -336,15 +340,6 @@ export function customOptions(device){
   const kind=key==='floor_lamp'?'light':['tvset','standbyme'].includes(key)?'tv':
     Object.keys(applianceGroups).find(group=>applianceGroups[group].keys.includes(key));
   return customActions.filter(a=>a.kind===kind&&(!device.capability||device.capability===a.capability));
-}
-// Each suggestion uses the same virtual actions that the composer can save and replay.
-export const singleDeviceRules=[
-  {operation:'air-clean',name:'공기청정기 자동 청정',reason:'공기청정기 한 대로 자동 청정을 사용할 수 있어요.'},
-  {operation:'light-off',name:'잘 때 조명 끄기',reason:'조명 한 대로 취침 전 불을 끌 수 있어요.'}
-];
-export function singleDeviceSuggestion(device){
-  const options=customOptions(device);
-  return singleDeviceRules.find(rule=>options.some(a=>a.actionId===rule.operation))||null;
 }
 export function customRoutine(name,steps,recordId){
   name=name.trim();

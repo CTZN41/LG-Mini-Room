@@ -24,7 +24,7 @@ window.addEventListener('message',event=>{
   const my=space==='my';
   if(data.equipped){
     byId('badgeLabel').textContent='장착 중';
-    byId('roomRoutine').querySelector('span').textContent=data.equipped.name;
+    byId('badgeLabel').parentElement.setAttribute('aria-label','장착 중 · '+data.equipped.name);
   }
   byId('all').textContent=data.unavailable?'ALL ›':'ALL '+data.count+' ›';
   const powerLabels=new Map();
@@ -55,11 +55,14 @@ async function showRoom(){
   byId('full').href=editor(space,{homeAction:'overview'});
   byId('all').href=editor(space,{homeAction:my?'registered':'products'});
   byId('bookTab').href=editor(space,{inventory:'1'});
-  byId('shoot').hidden=my;
-  if(my)byId('shoot').removeAttribute('href');else byId('shoot').href=editor('dream',{homeAction:'scan'});
+  if(my)byId('shoot')?.remove();
+  else if(!byId('shoot')){
+    const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
+    link.href=editor('dream',{homeAction:'scan'});template.before(link);
+  }
   byId('listTitle').textContent=my?'등록 가전 상태':'수집한 가전';
   byId('badgeLabel').textContent='장착 루틴';
-  byId('roomRoutine').querySelector('span').textContent='루틴 고르기';
+  byId('badgeLabel').parentElement.removeAttribute('aria-label');
   byId('roomImage').hidden=true;byId('roomStatus').textContent='방을 불러오는 중…';
   byId('all').textContent='ALL ›';byId('rows').replaceChildren(textRow('가전을 불러오는 중…'));
   byId('notes').textContent='불러오는 중…';byId('noteTotal').textContent='›';

@@ -59,25 +59,24 @@
       <span class="placement-instruction">끌어서 이동 · 겹치면 빨간색</span>
       <span id="placementHint" role="status"></span>
     </div>
-    <span id="routinePreviewBadge" hidden></span><span id="roomContext" hidden></span><nav id="roomShortcuts" aria-label="방 도구" hidden></nav>
+    <span id="routinePreviewBadge" hidden></span><span id="roomContext" hidden></span>
     <button id="overview" aria-label="전체 보기" title="전체 보기" aria-pressed="false"><span aria-hidden="true"></span></button>
     <section id="overviewTools" hidden aria-label="전체 보기 도구">
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
-      <small>두 손가락으로 확대 · 드래그로 둘러보기</small>
+      <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
-      <div><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewAdd" aria-controls="drawer" aria-expanded="false" hidden>제품 놓기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
     </section>
-    <div class="map-zoom" hidden><button id="in" aria-label="확대">＋</button><button id="out" aria-label="축소">−</button><button id="roomTurn" hidden disabled aria-label="방 회전 준비 중">↻ <small>준비 중</small></button><button id="shareRoomTool" hidden aria-label="방 방문 링크 공유"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M5 12v8h14v-8"/></svg></button></div>
+    <div class="map-zoom" hidden><button id="in" aria-label="확대">＋</button><button id="out" aria-label="축소">−</button></div>
     </div>
     <section id="scanPlaced" aria-labelledby="scanPlacedTitle" hidden>
       <div class="placed-message"><canvas id="placedThumb" width="48" height="48" aria-hidden="true"></canvas><div><h2 id="scanPlacedTitle" tabindex="-1"></h2><p id="placedDetail"></p></div><button id="placedClose" aria-label="배치 완료 안내 닫기">×</button></div>
       <div class="placed-actions"><button id="placedEdit">배치 편집</button><button id="placedNext">루틴 보기</button></div>
     </section>
-    <div id="roomBelow"><section id="roomCards" aria-labelledby="roomCardsTitle" hidden><header><h2 id="roomCardsTitle"></h2><button id="roomCollectionAll" aria-label="수집한 가전 전체 보기" hidden>전체 보기</button></header><div id="roomCardList"></div></section>
-    <aside id="contextHint" hidden><span></span><button class="open">추천 보기</button><button class="close-hint" aria-label="시간대 추천 닫기">닫기</button></aside>
+    <div id="roomBelow">
     <div id="comboHint" role="status"></div>
     <section id="living" hidden aria-label="방 상호작용"><strong id="lifeTitle"></strong><div id="routineTools" role="group" aria-label="루틴 관리" hidden></div><span id="lifeDetail" role="status"></span><section id="previewChanges" hidden><h3>바뀔 값</h3><ul></ul></section><section id="runResults" aria-labelledby="runResultTitle" hidden><h3 id="runResultTitle">기기별 체험 실행 결과</h3><ul aria-live="polite"></ul></section><div id="lifeActions"></div></section></div>
-    <div class="camera"><button id="scanDream" hidden>＋ 가전 촬영</button></div>
+    <template id="dreamScanControl"><div class="camera"><button id="scanDream" hidden>＋ 가전 촬영</button></div></template>
     <div id="bagPlacement" hidden>
       <strong id="bagPlacementName"></strong><span id="bagPlacementHint">제품을 끌어 위치를 정하세요.</span>
       <div><button id="bagPlaceCancel">취소</button><button id="bagPlaceConfirm">여기에 놓기</button></div>
@@ -98,7 +97,7 @@
   </aside>
 </main>
 <nav id="placementFooter" aria-label="배치 편집 메뉴"><button id="placementShop">상점</button><button id="placementSave">저장</button></nav>
-<nav id="roomSide" aria-label="미니홈피 메뉴"><a id="roomHomeLink">홈</a><a href="#view" aria-current="page">미니룸</a><button id="sideInventory" aria-label="인벤토리 탭">인벤토리</button><a id="roomNotesLink">방명록</a><a href="/members#search">친구</a></nav>
+<nav id="roomSide" aria-label="미니홈피 메뉴"><a id="roomHomeLink">홈</a><a href="#view" aria-current="page">미니룸</a><button id="sideInventory" aria-label="인벤토리 탭">인벤토리</button><a id="roomNotesLink">방명록</a><a href="/members#search">친구</a><a href="/members#profile">설정</a></nav>
 <div data-bgm-slot></div>
 <dialog id="library" aria-labelledby="libraryTitle"><header><h2 id="libraryTitle"></h2><button class="close" aria-label="가전 목록 닫기">×</button></header>
   <div id="libraryBrowse">
@@ -176,7 +175,7 @@
   <div class="inventory-switch" id="routineScope" role="group" aria-label="루틴 보기">
     <button data-mode="mine">내 루틴</button><button data-mode="book">도감</button>
   </div>
-  <div class="book-progress"><span id="bookCount" role="status"></span><progress id="bookProgress" aria-labelledby="bookCount"></progress><button type="button" id="bookRecommend" hidden>추천 루틴</button><a href="/members#balance" id="bookRewards" hidden>레벨 보기</a></div>
+  <div class="book-progress"><span id="bookCount" role="status"></span><progress id="bookProgress" aria-labelledby="bookCount"></progress><a href="/members#balance" id="bookRewards" hidden>레벨 보기</a></div>
   <div id="bookLegend">분홍 · 내 기기로 모두 가능　 회색 · 기기 확인 필요</div>
   <div id="bagRows"></div>
   <ul id="savedRoutineList" hidden></ul>
@@ -215,7 +214,7 @@
 <dialog id="picture"><header><h2>방 이미지</h2><button class="close" aria-label="이미지 닫기">×</button></header><img id="exportImage" alt="편집 표시가 없는 방 전체 이미지"><a id="download" download>PNG 저장</a></dialog>
 <dialog id="shelfAdd" aria-labelledby="shelfAddTitle">
   <header><h2 id="shelfAddTitle">루틴 추가</h2><button class="close" aria-label="루틴 추가 닫기">×</button></header>
-  <p id="shelfEnvironment"></p><div id="shelfChoices"></div>
+  <div id="shelfChoices"></div>
 </dialog>
 <dialog id="conditionDialog" aria-labelledby="conditionTitle">
   <header><h2 id="conditionTitle">실행 조건</h2><button class="close" aria-label="조건 닫기">×</button></header>
@@ -284,7 +283,7 @@
 <dialog id="routineReview" aria-labelledby="reviewTitle">
   <header><h2 id="reviewTitle">실행 설정</h2><button class="close" aria-label="설정 닫기">×</button></header>
   <form id="reviewForm">
-    <p id="reviewStep" class="routine-step"></p><h3 id="reviewName"></h3>
+    <p id="reviewStep" class="routine-step">2 / 2 · 저장 전 확인</p><h3 id="reviewName"></h3>
     <ul id="reviewDevices"></ul>
     <label>실행 방식<select id="reviewMode"><option value="manual">직접 실행</option><option value="time">시간 조건 설정</option><option value="scheduled" hidden>예약 체험 실행</option></select></label>
     <div id="reviewSchedule" hidden><label>반복<select id="reviewDays"><option value="weekday">평일</option><option value="daily">매일</option><option value="weekend">주말</option></select></label><label>실행 시각 (한국)<input id="reviewTime" type="time"></label></div>

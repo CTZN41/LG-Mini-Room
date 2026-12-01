@@ -38,6 +38,9 @@ withServer(async base=>{
         await button.tap();assert.equal(await view.getAttribute('data-zoom'),'1');
         const rect=await view.boundingBox();assert.ok(rect.height>height*.6);
         const plus=await page.locator('#in').boundingBox(),minus=await page.locator('#out').boundingBox();
+        assert.deepEqual(await page.locator('.map-zoom button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))),['확대','축소']);
+        assert.equal(plus.width,44);assert.equal(plus.height,44);
+        assert.equal(await page.locator('#in').evaluate(b=>getComputedStyle(b,'::before').width),'32px');
         assert.ok(plus.x>=width*.7&&plus.x===minus.x&&plus.y+plus.height<=minus.y);
         assert.ok(await page.locator('#scanDream').isHidden());
         await page.getByRole('button',{name:'확대',exact:true}).tap();
@@ -61,13 +64,44 @@ withServer(async base=>{
         assert.equal(await view.getAttribute('data-zoom'),'1');
         await button.tap();await page.locator('#overviewTools').waitFor({state:'hidden'});assert.equal(await view.getAttribute('data-zoom'),'1');
         assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'C');
-        await button.tap();await page.locator('#overviewEdit').tap();
-        await page.locator('#editHeading').waitFor();
+        await button.tap();await page.locator('#in').tap();
+        const beforeEdit=await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft}));
+        await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
+        assert.deepEqual(await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft})),beforeEdit);
+        await page.locator('#overviewAdd').tap();await page.locator('#drawer.expanded').waitFor();
+        await page.locator('#categories [data-cat="가구"]').tap();
+        await page.locator('#products [data-key="sofa"]').tap();
+        await page.locator('#drawer').waitFor({state:'hidden'});
+        const position=()=>page.evaluate(()=>{
+          const state=JSON.parse(roomStorage.getItem('dotroom'));
+          const sofa=state.layouts.C.filter(o=>o.k==='sofa').at(-1);
+          return {id:sofa.id,x:sofa.x,y:sofa.y,turn:DotScene.heading(sofa)};
+        });
+        const initial=await position();
+        const hit=await page.evaluate(({id})=>{
+          const state=JSON.parse(roomStorage.getItem('dotroom')),items=DotScene.sorted('C',state.layouts.C);
+          const tone=state.theme,o=items.find(o=>o.id===id),box=DotScene.place('C',tone,o);
+          const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect(),k=rect.width/canvas.width;
+          for(let y=box.y+2;y<box.y+box.s.h-2;y++)for(let x=box.x+2;x<box.x+box.s.w-2;x++){
+            const px=rect.x+(x+.5)*k,py=rect.y+(y+.5)*k;
+            if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('C',tone,items,x,y)[0]?.id===id)return {px,py,k};
+          }
+          throw Error('전체 보기에서 소파를 터치할 수 없어요.');
+        },initial);
+        for(const [type,dx] of [['touchStart',0],['touchMove',10],['touchEnd',10]]){
+          await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:hit.px+dx*hit.k,y:hit.py+dx*hit.k/2,id:1}]});
+        }
+        const moved=await position();assert.notEqual(moved.x,initial.x);
+        await page.locator('#flip').tap();
+        const placed=await position();assert.notEqual(placed.turn,moved.turn);
         assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'C');
-        await page.locator('#editMode').tap();
-        await page.locator('body.personal-browse').waitFor();
+        await page.locator('#overviewEdit').tap();
+        await page.locator('body.room-overview.personal-browse').waitFor();
+        assert.equal(await view.getAttribute('data-zoom'),beforeEdit.zoom);
+        await button.tap();
+        await page.locator('body:not(.room-overview)').waitFor();
         await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.weatherPlace='jeju-si'})});
-        now='2026-11-27T13:00:00.000Z';rain=true;await page.clock.setSystemTime(new Date(now));await page.reload();await ready('night','rain');
+        now='2026-11-27T13:00:00.000Z';rain=true;await page.clock.setSystemTime(new Date(now));await page.reload();await ready('night','rain');assert.deepEqual(await position(),placed);
         assert.equal(requested,'jeju-si');assert.match(await page.locator('#environmentLabel').innerText(),/22:00:\d{2} · 비/);
         age=96*60*1000;await page.reload();await ready('night','unknown');
         assert.doesNotMatch(await page.locator('#environmentLabel').innerText(),/비|°/);

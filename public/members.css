@@ -37,7 +37,7 @@
 .social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:#ff85b7}.social #detailActions button:last-child{background:white}
 .social .card small{display:block;margin-top:4px;color:#655c68}
 
-.social .book:has([data-view]:not([hidden]):not([data-view=search])) .shoot{display:none}
+.social .book:not(:has([data-view=search]:not([hidden]))) .shoot{display:none}
 .social #sheet{padding-bottom:16px;border-color:#e5aec3}
 .social #sheet:has([data-view=search]:not([hidden])){padding-bottom:65px}
 .social #visit{grid-template-columns:minmax(0,1fr)}

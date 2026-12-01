@@ -223,7 +223,7 @@ const DOT_ASSETS = {
   {
    "k": "floor_lamp",
    "n": "스탠드 조명",
-   "c": "소품",
+   "c": "가구",
    "w": 6,
    "d": 6,
    "wall": 0,

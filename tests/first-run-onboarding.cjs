@@ -49,6 +49,8 @@ withServer(async base => {
       await screen('door',link('문 열고 들어가기'));
       await link('다음에 할게요').tap();
       await link('마이룸').tap();
+      await button('로그인').waitFor();
+      await link('미니룸 소개 다시 보기').tap();
       await link('문 열고 들어가기').tap();
       await page.locator('#loading').waitFor();
       for (const [name,action] of [['놓아 보기','다음'],['살아 보기','다음'],['가져와 쓰기','내 미니룸 만들기']]) {
@@ -79,6 +81,47 @@ withServer(async base => {
         await entry.tap();
         await page.waitForURL(base+'/miniroom/home?space=dream');
         await page.goto(base+'/?tab=devices');
+      }
+      if(width===320){
+        // A new browser has no intro storage. The member restores the decision from the server.
+        const fresh=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
+        try{
+          const loginPage=await fresh.newPage();
+          await loginPage.goto(base+'/login');
+          await loginPage.locator('#login [name=username]').fill('intro-'+width);
+          await loginPage.locator('#login [name=password]').fill('012345');
+          await loginPage.getByRole('button',{name:'로그인',exact:true}).tap();
+          await loginPage.waitForURL(base+'/');
+          await loginPage.goto(base+'/miniroom/start');
+          await loginPage.waitForURL(base+'/miniroom/home?space=dream');
+          const settings=loginPage.locator('.side a[href$="#profile"]');
+          const friendBox=await loginPage.locator('.side a[href$="#search"]').boundingBox();
+          const settingsBox=await settings.boundingBox();
+          assert.ok(settingsBox.y>=friendBox.y+friendBox.height);
+          for(const space of ['my','dream']){
+            await loginPage.goto(base+'/editor?space='+space+'&app=thinq');
+            await loginPage.locator('#roomSide a[href$="#profile"]').tap();
+            await loginPage.locator('#identity').waitFor();
+          }
+          await loginPage.goto(base+'/miniroom/home?space=dream');
+          await settings.tap();
+          await loginPage.locator('.side a[aria-current="page"][href$="#profile"]').waitFor();
+          await loginPage.getByRole('heading',{name:'내 프로필'}).waitFor();
+          await loginPage.locator('#settingsMusic').tap();
+          await loginPage.locator('#music:modal').waitFor();
+          await loginPage.goBack();
+          await loginPage.getByRole('link',{name:'미니룸 소개 다시 보기'}).tap();
+          await loginPage.locator('#door').waitFor();
+        }finally{await fresh.close()}
+        // The guest completion on this browser must not skip a different member's first visit.
+        const api=(path,data)=>context.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data});
+        const me=await (await context.request.get(base+'/api/members/me')).json();
+        assert.ok((await api('logout',{owner:me.user.id})).ok());
+        assert.ok((await api('join',{name:'테스트',nickname:'두번째',username:'second-intro',password:'012345'})).ok());
+        await page.goto(base+'/miniroom/start');
+        await link('문 열고 들어가기').tap();await button('건너뛰기').tap();
+        await page.waitForURL(base+'/miniroom/home?space=dream');
+        await page.goto(base+'/miniroom/start');await page.waitForURL(base+'/miniroom/home?space=dream');
       }
       assert.deepEqual(errors,[]);
       await context.close();

@@ -130,7 +130,7 @@ async function checkSharedDiscovery(browser){
   }
   await page.keyboard.press('Enter');await btn('미리보기').tap();await btn('재생 종료').waitFor();
   assert.deepEqual(await keys(),['lg-miniroom.discovered.movie-night']);
-  await page.goto(base+'/editor?space=dream');await page.locator('#routineBagButton').waitFor();
+  await page.goto(base+'/editor?space=dream');await page.locator('#sideInventory').waitFor();
   await collect(page,'TV','55LX1QKNA');await btn('배치 완료').tap();await btn('인벤토리').tap();
   await btn('영화 보기 상세').tap();await btn('다시 미리보기').tap();await btn('재생 종료').waitFor();await page.goBack();
   await btn('인벤토리 닫기').waitFor();

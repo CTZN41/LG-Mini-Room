@@ -23,16 +23,16 @@ async function check(browser,width,height){
   try{
     await go('dream');await collect('catalog:tv:55LX1QKNA');
     assert.match(await page.locator('#comboHint').innerText(),/영화 보기 가능 · TV 켜기/);
-    await tap('소품');await page.locator('#products [data-key=floor_lamp]').tap();
+    await tap('가구');await page.locator('#products [data-key=floor_lamp]').tap();
     assert.match(await page.locator('#comboHint').innerText(),/영화 보기에 추가 · 조명 밝기 30%/);
-    await page.locator('#remove').tap();await page.reload();await tap('배치 편집');await tap('소품');
+    await page.locator('#remove').tap();await page.reload();await tap('배치 편집');await tap('가구');
     await page.locator('#products [data-key=floor_lamp]').tap();
     assert.equal(await page.locator('#comboHint').innerText(),'');
     await page.evaluate(async()=>{
       const {update}=await import('/state.js');
       update(s=>{s.myFixtureId='sample-home-v1';s.myLayout['light-slot']='my-light-1';s.registeredTvIds=[]});
     });
-    await go('my');await tap('배치 편집');await tap('소품');await page.locator('[data-key=floor_lamp]').tap();
+    await go('my');await tap('배치 편집');await tap('가구');await page.locator('[data-key=floor_lamp]').tap();
     await tap('다른 제품 놓기');await tap('가구');await page.locator('[data-key=bed]').tap();await tap('배치 완료');
     const key='lg-miniroom.dot.my';
     const bed=await page.evaluate(key=>JSON.parse(localStorage[key]).layouts.B.find(o=>o.k==='bed'),key);

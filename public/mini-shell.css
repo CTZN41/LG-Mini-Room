@@ -20,11 +20,12 @@
 :is(.side,#roomSide)>:nth-child(3){--tab:#70c6b1}
 :is(.side,#roomSide)>:nth-child(4){--tab:#b996df}
 :is(.side,#roomSide)>:nth-child(5){--tab:#f5ad69}
+:is(.side,#roomSide)>:nth-child(6){--tab:#65758e}
 .hompy .side a,.personal-browse #roomSide>*{background:var(--tab)}
 .hompy .side [aria-current],.personal-browse:not(.room-overview) #roomSide>[aria-current]{background:white;color:color-mix(in srgb,var(--tab) 70%, #432844)}
 .personal-browse:not(.room-overview) #roomSide{gap:5px}
 .hompy .shoot i{width:24px;height:24px;background:currentColor;mask:var(--tool-icon) center/contain no-repeat}
-.personal-browse :is(#personalRoomName,#roomCardsTitle,#roomSide,#spaces a,#roomCardList strong),.personal-browse .top #rooms button{font-family:Jua,sans-serif;font-weight:400}
+.personal-browse :is(#personalRoomName,#roomSide,#spaces a),.personal-browse .top #rooms button{font-family:Jua,sans-serif;font-weight:400}
 .hompy .thinq-footer,.personal-browse .thinq-footer{height:max(80px,calc(67px + env(safe-area-inset-bottom)));padding:6px 12px max(13px,env(safe-area-inset-bottom));background:#101013}
 :is(.hompy,.personal-browse) .thinq-tabs{height:100%;padding:4px}
 :is(.hompy,.personal-browse) .thinq-tabs a{font:11px/1.15 Jua,sans-serif;min-height:0}
@@ -38,4 +39,10 @@
 @media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}.hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:6px;min-height:40px}}
 #scanDream,.hompy .shoot{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h5l2-3h4l2%203h5v13H3z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2213%22%20r%3D%224%22/%3E%3C/svg%3E")}
 
+@media(max-height:660px){
+  .hompy .side{top:6px;gap:2px}
+  .hompy.home-screen .side a,.hompy.home-screen .side a:nth-child(2),.hompy.home-screen .side a:nth-child(4){height:48px;min-height:44px}
+  .personal-browse:not(.room-overview) #roomSide{top:82px;gap:2px}
+  .hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:3px}
+}
 .hompy .side #bookTab,.hompy .side a[href*="inventory="],.personal-browse:not(.room-overview) #roomSide #sideInventory{height:auto;min-height:68px;padding:5px 0;white-space:nowrap}

@@ -101,10 +101,10 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 .shelf-row{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding:3px 0}
 .shelf-row .routine-card{flex:1;min-width:0;min-height:44px;text-align:left;border:0;box-shadow:none;background:transparent}
 #lifeActions .shelf-row button{white-space:normal;overflow-wrap:anywhere}
-.shelf-row small,.shelf-row #lifeDetail,#shelfChoices small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.shelf-row small,.shelf-row #lifeDetail{display:block;font-size:12px;font-weight:500;color:var(--muted)}
 .shelf-row .playing{background:var(--accent)}
 .shelf-row button+button{max-width:82px;min-height:40px;font-size:12px}
-#shelfChoices,#shelfChoices fieldset{display:grid;gap:8px}#shelfChoices fieldset{margin:0;padding:0 0 8px;border:0;min-width:0}#shelfChoices legend{font-weight:700;margin-bottom:6px}#shelfChoices button{text-align:left;min-height:42px}
+#shelfChoices{display:grid;gap:8px}#shelfChoices button{text-align:left;min-height:42px}
 
 .tv-picker{display:inline-flex;align-items:center;gap:7px;font-size:13px}.tv-picker select{min-height:38px;font:inherit;padding:4px 8px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 #living.appliance-panel{max-height:calc(var(--phone-h) * .38);overflow-y:auto;overscroll-behavior:contain}
@@ -225,7 +225,6 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #routineBag .book-families .in-room,#routineBag .in-room>.bag-unit{background:#f0edef}
 #bookFooter{margin-top:auto;padding-top:8px;display:flex;justify-content:flex-end;gap:6px}
 #bookConfirm{min-width:80px;background:#ff9ec6}
-#bookRecommend{margin-left:auto;min-height:36px;border-radius:10px}
 #bagFilters{display:flex;gap:6px;padding:4px 0 10px}
 #bagFilters button{flex:1;min-height:44px}
 #bagFilters button[aria-pressed=true]{background:var(--accent)}
@@ -402,8 +401,28 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 #overview[aria-pressed=true] span{transform:rotate(45deg);width:19px;height:19px;background:linear-gradient(currentColor,currentColor) center/100% 3px,linear-gradient(currentColor,currentColor) center/3px 100%;background-repeat:no-repeat}
 .map-zoom{right:8px;display:flex;gap:5px}
 .map-zoom button{min-width:44px;min-height:44px;font-size:19px}
-.room-overview>.thinq-footer,.room-overview>.top,.room-overview>#spaces,.room-overview main #drawer,.room-overview .studio>:not(.room-stage){display:none!important}
-.room-overview main{padding:0}
+.room-overview>.thinq-footer,.room-overview>.top,.room-overview>#spaces,.room-overview main #drawer,.room-overview .studio>:not(.room-stage,.selection){display:none!important}
+.room-overview:not(.personal-edit) .selection{display:none!important}
+.room-overview main{padding:0;position:relative}
+.room-overview.personal-edit .studio>.selection{
+  position:absolute;z-index:2;left:12px;right:12px;bottom:calc(58px + env(safe-area-inset-bottom,0px));
+  display:flex;align-items:center;flex-wrap:nowrap;overflow-x:auto;min-height:44px;
+  margin:0;padding:2px;gap:6px;border:0;background:transparent;color:#302735;scrollbar-width:thin
+}
+.room-overview.personal-edit .selection .selectedName{flex:1 0 auto;max-width:38%}
+.room-overview.personal-edit .selection .selectedName img,.room-overview.personal-edit .selection .selectedName canvas,
+.room-overview.personal-edit .selection #pickAnother{display:none}
+.room-overview.personal-edit .selection #actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;width:auto;padding:0}
+.room-overview.personal-edit .selection #undo{position:static;flex:none}
+.room-overview.personal-edit .selection #actions[hidden]{display:none}
+.room-overview.personal-edit main #drawer.expanded{
+  display:flex!important;position:absolute;z-index:3;left:10px;right:10px;
+  bottom:calc(59px + env(safe-area-inset-bottom,0px));height:min(40%,270px);
+  margin:0;padding:8px;border:1px solid #574857;border-radius:12px;background:#fff9fc
+}
+.room-overview.personal-edit #drawer.expanded #products{overflow:auto;min-height:0}
+.room-overview.personal-edit #overviewEdit{background:#ff9ec5}
+
 #editHeading{font-size:18px;line-height:1.4}
 .placing-from-bag #overview{display:none}
 #overviewTools{position:absolute;z-index:1;inset:auto 10px max(10px,env(safe-area-inset-bottom));padding:10px 12px;display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
@@ -413,7 +432,6 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 #scanReviewPhoto{object-fit:contain;background:white;display:block;margin:auto}
 #scanReview form{display:flex;gap:8px}#scanReview form button{min-height:44px;flex:1}
 #overviewTools small{color:var(--muted)}
-.map-zoom #roomTurn{font-size:12px;opacity:.8}.map-zoom #roomTurn small{display:block}
 #overviewTools button{min-height:44px;border-radius:7px;box-shadow:none;font-size:12px}
 #overviewEdit{flex:1;background:var(--accent)}
 #overviewTools button:disabled{border:1px solid var(--edge);opacity:.75}
@@ -441,8 +459,19 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 .room-overview #overviewRoom [aria-pressed=true]{background:#ff8db8}
 .room-overview #overviewTools button:disabled,.room-overview .map-zoom button:disabled{background:#ede6ec;color:#685e6a}
 .room-overview .room-stage:has(#overviewTools:not([hidden])) .map-zoom{
-  top:auto;right:20px;bottom:calc(var(--overview-foot) + 14px);flex-direction:column;gap:5px
+  top:auto;right:20px;bottom:calc(var(--overview-foot) + 14px);flex-direction:column;gap:0
 }
+.room-overview .map-zoom button{
+  box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;
+  display:grid;place-items:center;padding:0;border:0;box-shadow:none;
+  background:transparent;isolation:isolate;position:relative;font:700 16px/1 sans-serif;
+}
+.room-overview .map-zoom button::before{
+  content:"";box-sizing:border-box;position:absolute;inset:6px;z-index:-1;background:white;
+  border:1px solid #302735;border-radius:7px;box-shadow:0 1px #302735;
+}
+.room-overview .map-zoom button:disabled{background:transparent}
+.room-overview .map-zoom button:disabled::before{background:#ede6ec}
 .room-overview #overview{z-index:2;left:12px;top:8px;width:44px;height:44px}
 .camera{align-self:stretch;padding:8px 10px;background:var(--paper)}
 .camera:has(#scanDream[hidden]){display:none}
@@ -483,22 +512,11 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse:not(.room-overview) #view{background:linear-gradient(color-mix(in srgb,var(--sky) 13%,var(--room-tint)),var(--room-tint))}
 #roomContext{position:absolute;top:10px;left:9px;padding:4px 9px;max-width:calc(100% - 61px);background:#302535;border-radius:12px;color:#fff;font-size:10px;pointer-events:none}
 [data-space=dream] #roomContext{background:#795898}
-#roomShortcuts{position:absolute;right:9px;top:9px;align-items:stretch;flex-direction:column;gap:5px}
-#roomShortcuts button,.personal-browse:not(.room-overview) #overview{width:35px;min-width:35px;height:35px;min-height:35px;padding:0;background:white;border:1.5px solid #302735;border-radius:9px;box-shadow:0 1px #302735}
-#roomShortcuts button{font-size:0;display:grid;place-items:center}#roomShortcuts button:before,.personal-browse #scanDream:before{content:'';width:18px;height:18px;background:currentColor;mask:var(--tool-icon) center/contain no-repeat}
+.personal-browse:not(.room-overview) #overview{width:35px;min-width:35px;height:35px;min-height:35px;padding:0;background:white;border:1.5px solid #302735;border-radius:9px;box-shadow:0 1px #302735}
+.personal-browse #scanDream:before{content:'';width:18px;height:18px;background:currentColor;mask:var(--tool-icon) center/contain no-repeat}
 .personal-browse:not(.room-overview) #overview{left:auto;top:auto;right:9px;bottom:9px}
 .personal-browse #overview span{width:15px;height:15px}
-.room-overview #roomContext,.room-overview #roomShortcuts{display:none}
-#roomCards{flex:none;padding:7px 0 3px;color:#292232}
-#roomCards header{display:flex;align-items:center;justify-content:space-between;min-height:27px}
-#roomCards h2{font-size:13px}
-#roomCollectionAll{border:0;background:none;box-shadow:none;font-size:11px;color:#a23c74;min-height:30px}
-#roomCardList{display:flex;overflow-x:auto;gap:6px;align-items:stretch;overscroll-behavior-x:contain;font-size:12px}
-#roomCardList button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;flex:0 0 calc((100% - 12px)/3);padding:6px 7px;border:1px solid #ec87ae;border-radius:11px;background:#fff4f8;box-shadow:none;min-height:61px}
-#roomCardList canvas{width:25px;height:21px;object-fit:contain}
-#roomCardList strong{font-size:11px}#roomCardList small{font-size:9px;color:#655963}
-[data-space=dream] #roomCardList button{flex:0 0 calc((100% - 18px)/4);align-items:center;justify-content:space-between;background:#f6f1fa;border-color:#b9a1da;min-height:66px}
-[data-space=dream] #roomCardList canvas{width:31px;height:26px}
+.room-overview #roomContext{display:none}
 .personal-browse .camera{align-self:flex-end;padding:4px 0 3px;background:transparent}
 .personal-browse #scanDream{width:53px;height:53px;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:0;color:#fff;background:#ff79a9;border-radius:50%;border:2px solid #fff;box-shadow:none}
 .personal-browse #scanDream:before{width:24px;height:24px}
@@ -520,9 +538,6 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5;background:#101014}
 .personal-browse .thinq-tabs a[aria-current=page]{background:#ff79a9;color:#261d29}
 @media(max-height:660px){.personal-browse:not(.room-overview) #roomHud{height:57px;padding-block:3px}.room-status{height:20px}.room-wallet{height:30px}.personal-browse:not(.room-overview) #roomSide{top:97px}.personal-browse #living.browse-card{max-height:85px}.personal-browse #scanDream{width:45px;height:45px}}
-#routineBagButton{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m12%202%209%205v10l-9%205-9-5V7z%20M3%207l9%205%209-5%20M12%2012v10%22/%3E%3C/svg%3E")}
-#editMode{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m4%2016%2012-12%204%204-12%2012-5%201z%20M14%206l4%204%22/%3E%3C/svg%3E")}
-#libraryButton{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M8%203v5m8-5v5M6%208h12v4a6%206%200%200%201-12%200z%20M12%2018v4%22/%3E%3C/svg%3E")}
 
 /* Smart routines share the collection book's white sheets and pink action color. */
 #composer[open],#routineReview[open],#shelfAdd[open]{
@@ -531,7 +546,7 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
   padding:16px;width:min(368px,calc(var(--phone-w) - 20px));max-height:86dvh;
 }
 #composer header,#shelfAdd header,#routineReview header{background:white;color:#302730}
-.routine-step,#shelfEnvironment{margin:0 0 8px;color:#685962;font-size:13px}
+.routine-step{margin:0 0 8px;color:#685962;font-size:13px}
 #composer .composer-name{padding:10px;background:#fff0f7;border-radius:12px}
 #composer select,#routineReview select,#routineReview input{min-height:42px;font:inherit;color:#302730;background:#fff;border:1px solid #c9bdc4;border-radius:8px;padding:5px}
 #composer footer{flex-wrap:wrap;justify-content:flex-end}#customStatus{flex:1 0 100%}
@@ -569,14 +584,14 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse #living:has(#previewChanges:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:5px 1px;max-height:none;overflow:visible;background:white}
 .personal-browse #living:has(#previewChanges:not([hidden])) #lifeDetail{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .personal-browse .room-stage:has(~ #roomBelow #previewChanges:not([hidden])){height:clamp(130px,30dvh,255px);border:1.5px solid #332b37}
-.room-stage:has(~ #roomBelow #previewChanges:not([hidden])) :is(#roomContext,#overview,#roomShortcuts){display:none}
+.room-stage:has(~ #roomBelow #previewChanges:not([hidden])) :is(#roomContext,#overview){display:none}
 .room-stage:has(~ #roomBelow #previewChanges:not([hidden])) #routinePreviewBadge{top:8px;bottom:auto;left:8px}
 .personal-browse #roomBelow:has(#previewChanges:not([hidden])){padding-bottom:4px}
 #living:has(#previewChanges:not([hidden])) #lifeActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:4px 0 0}
 #living:has(#previewChanges:not([hidden])) #lifeActions button{white-space:normal;min-height:44px;border-radius:9px;background:white;border:1.5px solid #302735}
 #living:has(#previewChanges:not([hidden])) #lifeActions button.primary{background:#ff8db8}
 
-body.friend-matching.personal-browse :is(.room-stage,.camera,#roomCards,#spaces,.top #rooms,#more,#comboHint){display:none}
+body.friend-matching.personal-browse :is(.room-stage,.camera,#spaces,.top #rooms,#more,#comboHint){display:none}
 body.personal-browse.friend-matching .top{display:contents!important}
 body.personal-browse.friend-matching .top #rooms{display:none!important}
 body.friend-matching.personal-browse main{border:1.5px dashed #d7b9cb;border-radius:17px;padding:9px 12px}
@@ -621,7 +636,7 @@ body.friend-matching.personal-browse main{border:1.5px dashed #d7b9cb;border-rad
 body.personal-browse:is(.scan-placed,:has(#scanStored[open])):not(.room-overview) .top{display:contents!important}
 body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#more){display:none!important}
 .personal-browse.scan-placed:not(.room-overview) .room-stage{flex:1;min-height:100px;height:auto;max-height:none;border:1.5px solid #33293e}
-.personal-browse.scan-placed :is(#roomBelow,.camera,#roomShortcuts,#overview){display:none}
+.personal-browse.scan-placed :is(#roomBelow,.camera,#overview){display:none}
 .personal-browse.scan-placed #roomContext{background:#ff88b4;color:#2c2134;font:12px Jua,sans-serif}
 #placedMarker{position:absolute;padding:3px 6px;border:1.5px solid #342d3b;border-radius:7px;background:white;color:#332238;box-shadow:0 2px #342d3b;font:12px Jua,sans-serif;pointer-events:none}
 #placedMarker::after{content:"";position:absolute;left:calc(50% - 3px);bottom:-5px;width:5px;height:5px;background:white;border:solid #342d3b;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
@@ -859,8 +874,6 @@ body.personal-edit:not(.room-overview) #bgm{display:flex!important;height:36px;m
 #equipDialog p{font-size:14px;overflow-wrap:anywhere}
 #equipDialog footer{display:flex;gap:8px}#equipDialog button{flex:1;min-height:44px;border-radius:12px}#equipConfirm{background:#ff83b4}
 
-#contextHint:not([hidden]){display:flex;align-items:center;gap:6px;margin:8px 0;padding:8px;border:1px solid #d9cada;border-radius:12px;background:#fff6fa;color:#352a36;font-size:12px}
-#contextHint span{flex:1}#contextHint button{min-height:40px;flex:none}
 
 #equipDialog{max-height:85dvh;overflow:auto}#equipSteps{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;list-style:none;padding:0}
 #equipSteps li{background:#fff0f6;border-radius:8px;padding:4px 7px;font-size:12px}
@@ -912,9 +925,9 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #importBindings select{width:100%;min-height:42px;border:1px solid #c9bccf;background:#faf7fc;border-radius:8px;color:#35273b;padding:6px}
 #importRoutineForm>button{width:100%;min-height:44px;border-radius:10px}
 
-.personal-browse[data-space=my]:not(.room-overview) .room-stage:has(~ #roomBelow #living[hidden]){
+.personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #living[hidden]){
   flex:1;max-height:none;height:auto;
 }
-.personal-browse[data-space=my]:not(.room-overview) #roomBelow:has(#living[hidden]){
+.personal-browse:not(.room-overview) #roomBelow:has(#living[hidden]){
   flex:none;min-height:0;max-height:25%;padding:0;
 }

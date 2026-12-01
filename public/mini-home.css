@@ -18,13 +18,12 @@ h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important
 .message{display:block;background:#f6f4f5;border-radius:6px;padding:2px 8px;font:500 10px/1.5 "Status Noto","Malgun Gothic",sans-serif}
 .badge{flex:none;display:grid;justify-items:center;padding:0}.badge b{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:linear-gradient(#ffc1d9,#ff8db7);border:2px solid var(--edge);box-shadow:0 3px var(--edge);font:36px/1 monospace;color:#ffe177;text-shadow:1px 1px #282032,-1px -1px #282032}
 [data-space=dream] .badge b{background:linear-gradient(#d4b4ed,#9370bd);color:#fff;text-shadow:none}
-.badge span,.routine-tag{border-radius:8px;background:#252235;color:white;padding:3px 6px;font:10px/1 Jua,sans-serif}
-.badge span{margin-top:3px}[data-space=dream] :is(.badge span,.routine-tag){background:#705591}
+.badge span{border-radius:8px;background:#252235;color:white;padding:3px 6px;font:10px/1 Jua,sans-serif}
+.badge span{margin-top:3px}[data-space=dream] .badge span{background:#705591}
 .room{position:relative;border:1.5px solid var(--edge);border-radius:15px;overflow:hidden;background:var(--wash);height:clamp(145px,25.1dvh,215px);flex:none}
 .picture{display:grid;place-items:center;width:100%;height:100%;padding:10px 14px 7px}.picture img{width:100%;height:100%;object-fit:contain;min-height:0;image-rendering:pixelated}.picture span{position:absolute;font-size:12px}
 .switch{position:absolute;right:7px;top:6px;display:flex;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
 .switch button{min-height:20px;padding:2px 7px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}.switch button[aria-pressed=true]{color:var(--edge);background:var(--accent)}
-.routine-tag{position:absolute;top:8px;left:8px;min-height:19px;max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .full{position:absolute;right:7px;bottom:7px;background:white;border:1.5px solid var(--edge);border-radius:8px;width:30px;height:30px;display:grid;place-items:center}
 .full i{width:13px;height:13px;background:linear-gradient(currentColor,currentColor) left top,linear-gradient(currentColor,currentColor) right top,linear-gradient(currentColor,currentColor) left bottom,linear-gradient(currentColor,currentColor) right bottom;background-size:5px 2px;background-repeat:no-repeat;border-inline:2px solid currentColor;mask:linear-gradient(black 35%,transparent 35% 65%,black 65%)}
 .list{flex:none}.list header,.guest header{justify-content:space-between}.list header{min-height:29px;align-items:flex-start;padding-top:1px}
@@ -69,9 +68,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .room{border-radius:16px}
 .home-screen .switch{width:123px;height:29px;right:7px;top:7px;align-items:center;justify-content:center;padding:3px}
 .home-screen .switch button{display:flex;flex:1;align-items:center;justify-content:center;gap:2px;padding:0;height:20px}
-.home-screen .routine-tag{display:flex;align-items:center;gap:4px;max-width:calc(100% - 148px);top:9px;left:9px;border-radius:6px;background:#1a1c2c}
-.home-screen .routine-tag svg{flex:none}
-.home-screen[data-space=dream] .routine-tag{background:#7e5fb8}
 .home-screen .unit{height:44.4px;border-radius:12px}
 .home-screen .unit img{width:28px;height:28px;border-radius:8px;background:#fff1f6}
 .home-screen[data-space=dream] .unit{border-color:#b99af2}
@@ -110,10 +106,8 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 #statusDialog button{min-height:42px;padding:0 16px;border:1px solid;border-radius:9px}
 #statusDialog .primary{background:#ff85b4}
 
-.home-screen .routine-tag span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .home-screen .unit small[data-power=on]{background:#e1f4e8;color:#286143}
 
-.home-screen #shoot[hidden]{display:none}
 
 .room-owner{display:flex;align-items:baseline;gap:4px;max-width:100%}.room-owner small{flex:none}

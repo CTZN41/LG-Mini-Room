@@ -722,7 +722,7 @@ const catWatching=raster(23,27,c=>{
       for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
       ctx.restore();
     }
-    if(o.k==='floor_lamp'&&kind!=='light-off'&&(kind==='light-dim'||fx.lampLit)){
+    if(o.k==='floor_lamp'&&kind!=='light-off'&&(kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       const x=s.w/2,y=12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);
       glow.addColorStop(0,fx.dim?'rgba(255,209,108,.65)':'rgba(255,225,166,.95)');glow.addColorStop(1,'rgba(255,210,115,0)');
