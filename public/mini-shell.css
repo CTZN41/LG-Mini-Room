@@ -158,16 +158,22 @@ html[data-tone] :is(.hompy,.personal-browse) :is(#level,#roomLevel,.thinq-tabs a
 html[data-tone] :is(.hud,.room-wallet) progress::-webkit-progress-value {background:linear-gradient(90deg,white,var(--notebook-tone));}
 html[data-note-alert="off"] #noteTotal {display:none;}
 
-/* The binding belongs to the page, above its first row of content. */
-.notebook::before,.home-screen #sheet::before,
+/* Reserve the first 17px of each open page for its binding, including while scrolling. */
+.social #sheet:has(.notebook:not([hidden]))::before,.home-screen #sheet::before,
 .personal-browse:not(.room-overview) #spaces::before,
 html[data-inventory-entry] #routineBag::before {
-  content: ""; flex:0 0 17px; pointer-events:none; display: block; height: 17px; margin: 0 -5px;
+  content: ""; position:sticky; top:0; z-index:2;
+  display:block; flex:0 0 17px; height:17px; margin:0 -5px;
   background: radial-gradient(ellipse 2px 3px at 50% 12px,#8397ae 95%,transparent),
     radial-gradient(ellipse 4px 7px at 50% 6px,white 72%,#8095ad 80% 94%,transparent);
   background-size: 11.11% 17px;
+  background-color:white;
 }
 
+.social #sheet:has(.notebook:not([hidden]))::before{margin-bottom:10px}
+.home-screen #sheet,.social #sheet:has(.notebook:not([hidden])),html[data-inventory-entry] #routineBag{
+  scroll-padding-top:17px;
+}
 .hompy #sheet{border:var(--notebook-border);border-radius:var(--notebook-radius)}
 .home-screen #sheet{padding-top:0}
 .personal-browse:not(.room-overview) :is(#spaces,.top #rooms,main){border-inline:var(--notebook-border)}

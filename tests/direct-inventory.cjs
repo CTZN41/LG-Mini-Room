@@ -21,7 +21,7 @@ async function check(base,desktop=false){
     const bag=page.locator('html[data-inventory-entry="ready"] #routineBag[open]');
     for(const route of ['/miniroom/home?space=dream','/miniroom/home?space=my','/members#search','/members#profile','/members?visit='+owner+'&space=dream#guestbook','/editor?space=my&app=thinq']){
       await page.goto(base+route);
-      const binding=page.locator(route.startsWith('/editor')?'#spaces':route.startsWith('/members')?'.notebook:not([hidden])':'#sheet');
+      const binding=page.locator(route.startsWith('/editor')?'#spaces':'#sheet');
       await binding.waitFor();
       const rings=await binding.evaluate(n=>getComputedStyle(n,'::before').backgroundImage);
       assert.match(rings,/radial-gradient/,route);
