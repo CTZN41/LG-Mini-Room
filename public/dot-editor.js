@@ -37,7 +37,6 @@
   const myDrawerOrder=new Map(['catalog:fridge:M876GBC472','catalog:robot:R560BL1','catalog:stick:A727TA','catalog:fridge:B315DS11','catalog:fridge:S836MDS002'].map((key,i)=>[key,i]));
   const hist={A:[],B:[],C:[]};
   let room='B', tone='pink', layouts={}, next=1, cat='가전', selected=null, overlap=[];
-  let editorRoomBeforePreview=null;
   let woodRooms=new Set();
   let life=null,bagDraft=null,afterBagPlacement=null;
   const online=location.protocol!=="file:";
@@ -64,7 +63,9 @@
     }else $('name').textContent=message;
   }
   const personalRoom=online&&(space==='dream'||space==='my');
-  const activeRooms=Object.keys(M.names);
+  // A member's 마이룸 and 드림룸 are one room, A 롱 스튜디오 (it grows with coins instead of adding rooms).
+  // Items saved in the old B and C rooms are no longer placed, so they return to the inventory.
+  const activeRooms=personalRoom?['A']:Object.keys(M.names);
   let cDisplayVersion=0;
   const washerShelf=new URLSearchParams(location.search).get('shelf')==='2'?2:1;
   let storeKey=online&&space==="my"?"lg-miniroom.dot.my":"dotroom";
@@ -101,9 +102,12 @@
   function restore(raw){
     cDisplayVersion=raw?.cDisplayVersion||0;
     if(homePreview){
-      const featured=params.get('room');
-      room=activeRooms.includes(featured)?featured:'A';
-    }else room=raw?.room||(personalRoom||compareWashers?'A':'B');
+      const requested=params.get('room');
+      room=activeRooms.includes(requested)?requested:'A';
+    }else{
+      const wanted=raw?.room||(personalRoom||compareWashers?'A':'B');
+      room=activeRooms.includes(wanted)?wanted:activeRooms[0];
+    }
     tone=raw?.theme||'pink';
     const saved=raw?.layouts||{};
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
@@ -168,7 +172,7 @@
   const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{})});
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
-    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(editorRoomBeforePreview??room));return true}
+    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
       return false;
@@ -233,7 +237,7 @@
   }
   function updateTools(){
     $('overviewExpand').hidden=!life?.editing()||!!bagDraft||!expansionOffer();
-    if(expansionPlan&&(!life?.editing()||expansionPlan!==room))cancelExpansion();
+    if(expansionPlan&&(!life?.editing()||expansionPlan.room!==room))cancelExpansion();
     const myEditor=space==='my'&&life?.editing()&&!bagDraft;
     document.body.classList.toggle('my-placement-editor',!!myEditor);
     const showTools=!!(myEditor&&selected);
@@ -387,10 +391,6 @@
   }
   function changeRoom(destination){
     if(destination===room||!activeRooms.includes(destination))return;
-    if(editorRoomBeforePreview!==null){
-      editorRoomBeforePreview=null;
-      const url=new URL(location.href);url.searchParams.delete('featured');history.replaceState(history.state,'',url);
-    }
     room=destination;renderRoom();save();
   }
   function focusPlacement(destination,match){
@@ -481,24 +481,29 @@
     view.focus({preventScroll:true});
     return placed;
   }
-  // Room expansion (room-expansion.js): preview the added floor and wall, then buy once with quest coins.
-  // The server charges and records the larger room together; layouts keep their coordinates.
+  // Room expansion (room-expansion.js): in 방 넓히기 mode each half of the front edge offers its next block
+  // with a +. Tapping a block chooses it (tap again to drop it); both can be chosen and bought together.
+  // The server charges and records the larger floor together; layouts keep their coordinates.
   const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
-  const ownedExpansions=new Set(space==='dream'&&accountData?accountData.expansions||[]:[]);
+  const floorBlocks=space==='dream'&&accountData?{...(accountData.floors||{})}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
   const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
+  const ownedBlocks=r=>floorBlocks[r]||{left:0,right:0};
   function expansionOffer(){
     const plan=expansionFor(room);
-    return !!(plan&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK&&!ownedExpansions.has(room));
+    return !!(plan&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
   }
+  const chosenBlocks=()=>expansionPlan?Number(expansionPlan.left)+Number(expansionPlan.right):0;
   function showExpansionWallet(){
-    const plan=expansionFor(expansionPlan),line=$('expandWallet'),buy=$('expandBuy');
-    $('expandArea').textContent=plan.fromPyeong+'평 → '+plan.toPyeong+'평';
-    buy.textContent=plan.price+'코인으로 확장';
+    const plan=expansionFor(expansionPlan.room),line=$('expandWallet'),buy=$('expandBuy'),blocks=chosenBlocks();
+    const owned=ownedBlocks(expansionPlan.room),cost=blocks*plan.price;
+    $('expandArea').textContent='지금 '+(plan.basePyeong+plan.blockPyeong*(owned.left+owned.right))+'평';
+    buy.textContent=blocks?blocks*plan.blockPyeong+'평 확장 · '+cost+'코인':'+를 눌러 넓힐 곳을 고르세요';
+    $('expandCancel').textContent=blocks?'취소':'닫기';
     if(expansionPoints==null){line.textContent='보유 코인 확인 중…';line.classList.remove('short');buy.disabled=true;return}
-    const need=plan.price-expansionPoints;
+    const need=cost-expansionPoints;
     line.textContent='보유 코인 '+expansionPoints+(need>0?' · '+need+'코인이 더 필요해요':'');
-    line.classList.toggle('short',need>0);buy.disabled=expansionBusy||need>0;
+    line.classList.toggle('short',need>0);buy.disabled=expansionBusy||!blocks||need>0;
   }
   async function loadExpansionWallet(){
     try{
@@ -508,47 +513,61 @@
     }catch{expansionPoints=null;$('expandWallet').textContent='보유 코인을 불러오지 못했어요. 다시 열어 주세요.';return}
     if(expansionPlan)showExpansionWallet();
   }
-  function setExpansionView(mode){
-    M.setExpansion(room,mode);sizeSceneCanvas();select();home();refresh();
+  // Rebuild the room for the bought floor (and the choices while planning); refit only when the size changes.
+  function showFloor(refit){
+    const plan=expansionPlan&&expansionPlan.room===room?{left:expansionPlan.left,right:expansionPlan.right}:null;
+    M.setExpansion(room,ownedBlocks(room),plan);
+    if(refit){sizeSceneCanvas();select();home();refresh()}else paintFrame();
   }
   function openExpansion(){
     if(!expansionOffer()||expansionPlan||bagDraft)return;
-    expansionPlan=room;expansionPoints=null;expansionTicket=null;
-    setExpansionView('preview');
+    expansionPlan={room,left:false,right:false};expansionPoints=null;expansionTicket=null;
+    showFloor(true);
     document.body.classList.add('expanding-room');$('expandPanel').hidden=false;
     showExpansionWallet();void loadExpansionWallet();
-    $('expandBuy').focus({preventScroll:true});
+  }
+  function chooseBlock(side){
+    if(!expansionPlan||expansionBusy||!side)return;
+    expansionPlan[side]=!expansionPlan[side];expansionTicket=null;
+    showFloor(false);showExpansionWallet();
   }
   function closeExpansionPanel(){
     expansionPlan=null;document.body.classList.remove('expanding-room');$('expandPanel').hidden=true;
   }
   function cancelExpansion(){
     if(!expansionPlan||expansionBusy)return;
-    const target=expansionPlan;closeExpansionPanel();
-    if(target===room)setExpansionView(ownedExpansions.has(room)?'built':null);else M.setExpansion(target,null);
+    const target=expansionPlan.room;closeExpansionPanel();
+    if(target===room)showFloor(true);else M.setExpansion(target,ownedBlocks(target));
   }
   async function buyExpansion(){
-    if(!expansionPlan||expansionBusy)return;
-    const target=expansionPlan;
+    if(!expansionPlan||expansionBusy||!chosenBlocks())return;
+    const target=expansionPlan.room,from=ownedBlocks(target),choice={left:Number(expansionPlan.left),right:Number(expansionPlan.right)};
     expansionBusy=true;$('expandBuy').disabled=true;$('expandCancel').disabled=true;
     // The same ticket is resent after a failure, so a retry can never charge twice.
     expansionTicket??=crypto.randomUUID();
     let result=null,error='';
     try{
       const response=await fetch('/api/members/room-expand',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket}),signal:AbortSignal.timeout(10000)});
+        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket,...choice,from}),signal:AbortSignal.timeout(10000)});
       const body=await response.json().catch(()=>({}));
-      if(response.ok||body.code==='already-expanded')result=body;
-      else if(body.code==='not-enough'){expansionTicket=null;expansionPoints=expansionFor(target).price-body.need;error=body.error}
+      if(response.ok)result=body;
+      else if(body.code==='not-enough'){expansionTicket=null;expansionPoints=chosenBlocks()*expansionFor(target).price-body.need;error=body.error}
+      else if(body.code==='floor-changed'){expansionTicket=null;floorBlocks[target]=body.floor;error=body.error}
       else{expansionTicket=null;error=body.error||'방을 넓히지 못했어요. 다시 시도해 주세요.'}
     }catch{error='구매를 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}
     expansionBusy=false;$('expandCancel').disabled=false;
-    if(!result){if(expansionPlan){showExpansionWallet();notice(error)}return}
-    ownedExpansions.add(target);expansionTicket=null;closeExpansionPanel();
-    if(target===room)setExpansionView('built');else M.setExpansion(target,'built');
+    if(!result){
+      if(expansionPlan){if(floorBlocks[target]!==from){expansionPlan.left=expansionPlan.right=false;showFloor(true)}showExpansionWallet();notice(error)}
+      return;
+    }
+    floorBlocks[target]=result.floor;expansionTicket=null;expansionPoints=result.points;
+    // Stay in 방 넓히기 with both next blocks offered; 닫기 returns to 배치 편집.
+    expansionPlan={room:target,left:false,right:false};
+    if(target===room)showFloor(true);else M.setExpansion(target,result.floor);
+    showExpansionWallet();
     window.dispatchEvent(new Event('miniroom-wallet-changed'));
     const plan=expansionFor(target);
-    notice('방이 '+plan.toPyeong+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
+    notice('방이 '+(plan.basePyeong+plan.blockPyeong*(result.floor.left+result.floor.right))+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
   }
   bindTapButton($('overviewExpand'),openExpansion);
   bindTapButton($('expandCancel'),cancelExpansion);
@@ -855,6 +874,8 @@
         if(g.move.issue)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
       }else if(!cancelled&&!bagDraft)select(g.stack[0],g.stack);
+    }else if(g?.type==='pan'&&!g.moved&&!cancelled&&expansionPlan){
+      const n=native(local(e.clientX,e.clientY));chooseBlock(M.expansionChoiceAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&!bagDraft)select();
     if(!pointers.size)view.classList.remove('busy');
     refresh();
@@ -1072,7 +1093,7 @@
     }catch{
       entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
     }
-    for(const r of ownedExpansions)M.setExpansion(r,'built');
+    for(const [r,blocks] of Object.entries(floorBlocks))M.setExpansion(r,blocks);
     if(online){
       if(compareWashers){
         const link=$('washerShelf'),nextShelf=washerShelf===1?2:1,url=new URL(location.href);
@@ -1168,10 +1189,6 @@
       parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
-    if(personalRoom&&activeRooms.includes(params.get('featured'))&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
-      editorRoomBeforePreview=room;
-      room=params.get('featured');
-    }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
       const requested=params.get('room')||(params.get('display')==='retro'?'C':null);
       if(activeRooms.includes(requested))room=requested;
@@ -1179,7 +1196,8 @@
       history.replaceState(history.state,'',url);
     }
     if(online)fetch('/experience/qr',{method:'HEAD'}).then(r=>{$('visitorQR').hidden=!r.ok}).catch(()=>{});
-    for(const r of activeRooms){
+    $('rooms').hidden=$('overviewRoom').hidden=activeRooms.length<2;
+    for(const r of activeRooms.length>1?activeRooms:[]){
       const name=M.names[r];
       const option=document.createElement('button');option.dataset.room=r;option.textContent=r+' '+name;
       bindTapButton(option,()=>{
@@ -1239,21 +1257,6 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   const accountSnapshot=$('account-data')?JSON.parse($('account-data').textContent):null;
   const ownedDecor=accountSnapshot?.decor??[];
   // 대표 방: the room the mini home shows for each space, chosen here on the room page.
-  const featuredRooms={my:accountSnapshot?.featured?.my||'A',dream:accountSnapshot?.featured?.dream||'A'};
-  let featuredSaving=false;
-  $('featuredLayout').onchange=async()=>{
-    const picker=$('featuredLayout'),value=picker.value,target=space;
-    if(featuredSaving||value===featuredRooms[target])return;
-    featuredSaving=true;picker.disabled=true;
-    try{
-      const response=await fetch('/api/members/appearance',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-        body:JSON.stringify({owner:accountSnapshot.user.id,key:'featured_'+target,value})});
-      if(!response.ok)throw Error();
-      featuredRooms[target]=value;const name=M.names[value],last=name.charCodeAt(name.length-1)-0xac00,batchim=last>=0&&last<11172?last%28:0;
-      notice('대표 방을 '+value+' '+name+(batchim&&batchim!==8?'으로':'로')+' 바꿨어요. 홈에 이 방이 보여요.');
-    }catch{picker.value=featuredRooms[target];notice('대표 방을 저장하지 못했어요. 다시 선택해 주세요.')}
-    finally{featuredSaving=false;picker.disabled=false}
-  };
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
   const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
@@ -1530,6 +1533,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const {W,D}=M.roomData(room());
     for(let x=2;x<=W-2;x+=2)for(let y=2;y<=D-2;y+=2){
       if(room()==='B'&&x+2>52&&y+2>48)continue;
+      if(y>M.depthAt(room(),x)-2)continue; // an L-shaped room has no floor there
       yield [x,y];
     }
   }
@@ -4122,8 +4126,6 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     if(readOnly||params.get('homePreview')==='1')return;
     const browse=!editMode||!!(document.documentElement.dataset.inventoryEntry&&$('routineBag').open);
     document.body.classList.toggle('personal-browse',browse);
-    $('featuredRoom').hidden=!browse||!accountSnapshot;
-    if(!featuredSaving)$('featuredLayout').value=featuredRooms[space];
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
     const user=accountSnapshot?.user;
@@ -4182,7 +4184,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     $('overviewHint').textContent=editMode?'가구를 끌어 이동 · 빈 곳을 끌어 둘러보기':'두 손가락으로 확대 · 드래그로 둘러보기';
     $('overviewAdd').hidden=!editMode;
     $('shareRoom').hidden=editMode;
-    $('overviewRoom').hidden=editMode;
+    $('overviewRoom').hidden=editMode||$('overviewRoom').children.length<2;
     $('editHeading').hidden=!editMode||readOnly;
     $('logo').hidden=!$('editHeading').hidden;
     $('routineBagButton').hidden=readOnly||!editMode;$('routineBagButton').disabled=!!playback;

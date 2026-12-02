@@ -38,13 +38,14 @@ withServer(async base=>{
       // 미니룸에서도 BGM 바를 누르면 그 자리에서 시트가 올라오고, 뒤로 가기는 시트만 닫는다
       const roomUrl=page.url();
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
-      assert.equal(await page.locator('#music .track').count(),4);assert.equal(page.url(),roomUrl);
+      await page.waitForFunction(n=>document.querySelectorAll('#music .track').length===n,require('../data/bgm-tracks.json').length);assert.equal(page.url(),roomUrl);
       await page.goBack();await page.locator('#music').waitFor({state:'hidden'});assert.equal(page.url(),roomUrl);
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});
       await page.locator('body.personal-browse #roomList').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
-      await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
+      // One room per space: no room switch, the editor stays on A 롱 스튜디오.
+      assert.equal(await page.locator('#rooms button').count(),0);await page.evaluate(()=>roomStorage.whenSynced());
       await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
       await page.locator('#overviewAdd').tap();
       const bag=page.locator('#routineBag:modal');
@@ -55,14 +56,14 @@ withServer(async base=>{
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);
       await page.locator('#roomImage').waitFor();await page.locator('#roomTab').tap();
-      await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
-      console.log('PASS slow entry, menu return and saved room:',space);
+      await page.waitForFunction(()=>document.querySelector('#overviewLocation')?.textContent.startsWith('A '));
+      console.log('PASS slow entry, menu return and one room:',space);
     }
     await page.route('**/api/catalog/models*',route=>route.fulfill({status:503,body:'unavailable'}));
     await page.reload();await page.getByRole('button',{name:'다시 시도'}).waitFor();
     assert.equal(await page.locator('#drawer').isVisible(),false);
     await page.unroute('**/api/catalog/models*');await page.getByRole('button',{name:'다시 시도'}).tap();
-    await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#overviewLocation')?.textContent.startsWith('A '));
     console.log('PASS catalog error and retry');
     await page.goto(base+'/editor?space=dream&app=thinq&observe=1');
     await page.locator('body.personal-browse #view').waitFor();

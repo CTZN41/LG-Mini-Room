@@ -26,6 +26,7 @@ export function setupRewards(db){
   db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,PRIMARY KEY(owner,sku));
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
+    CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
@@ -83,7 +84,7 @@ export function setupDreamStock(db){
   db.exec(`CREATE TABLE dream_collections(owner TEXT NOT NULL REFERENCES members(id),model TEXT NOT NULL,day TEXT NOT NULL,ticket TEXT NOT NULL,
     PRIMARY KEY(owner,model,day),UNIQUE(owner,ticket))`);
   for(const {owner,value} of db.prepare('SELECT owner,value FROM saves WHERE key=?').all(dreamKey)){
-    const s=JSON.parse(value),counts=placedCounts(readSave(db,owner,'dotroom')?.layouts);
+    const s=JSON.parse(value),counts=placedCounts(readSave(db,owner,'dotroom')?.layouts,['A','B','C']);
     let changed=false;
     for(const k of s.collection){
       const key=stockKey(k),count=counts.get(key)||0;
@@ -152,8 +153,8 @@ export function claim(db,id){
   settleOldCollection(db,id);
   const keys=new Set(states(db,id).flatMap(h=>h.collection||[]));
   const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id);
-  const rooms=Object.values(layout?JSON.parse(layout.value).layouts:{});
-  const placed=rooms.some(items=>Array.isArray(items)&&items.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k)));
+  const activeItems=layout?JSON.parse(layout.value).layouts?.A:[];
+  const placed=Array.isArray(activeItems)&&activeItems.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k));
   const firstPlacement=placed && !!grant(db,id,'tutorial','first-placement',300,2);
   for(const copy of db.prepare('SELECT id,recipe FROM imports WHERE owner=?').all(id))
     rewardImport(db,id,copy.id,JSON.parse(copy.recipe));
@@ -261,31 +262,42 @@ export function trade(db,id,{ticket,kind,item}){
     return {kind,item,points};
   });
 }
-export function roomExpansions(db,id){
-  return db.prepare('SELECT room FROM room_expansions WHERE owner=? ORDER BY room').all(id).map(r=>r.room);
+// Blocks bought on each half of a room's front edge, e.g. {A:{left:2,right:0}}.
+// A room enlarged before blocks existed (the 8→12평 rectangle) counts as one block on each side.
+export function roomFloors(db,id){
+  const floors={};
+  for(const r of db.prepare('SELECT room FROM room_expansions WHERE owner=?').all(id))floors[r.room]={left:1,right:1};
+  for(const r of db.prepare('SELECT room,left_blocks,right_blocks FROM room_floors WHERE owner=?').all(id))floors[r.room]={left:r.left_blocks,right:r.right_blocks};
+  return floors;
 }
-// One purchase: the coins and the larger room are written in the same transaction, so a failure
-// leaves both untouched. Retrying with the same ticket returns the first result without charging again;
-// a second purchase of a room that is already larger is refused.
-export function expandRoom(db,id,{ticket,room}){
-  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room))
-    problem(400,'넓힐 방을 확인해 주세요.');
-  const {price}=expansions[room];
+// One purchase of the chosen blocks: coins and the larger floor are written in the same transaction,
+// so a failure leaves both untouched. The client sends the floor it saw (`from`); if the room changed
+// meanwhile nothing is charged. Retrying with the same ticket returns the first result without charging.
+export function expandRoom(db,id,{ticket,room,left,right,from}){
+  const count=v=>Number.isInteger(v)&&v>=0&&v<=50;
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room)||
+    ![0,1].includes(left)||![0,1].includes(right)||!(left+right)||!from||!count(from.left)||!count(from.right))
+    problem(400,'넓힐 곳을 확인해 주세요.');
+  const {price}=expansions[room],cost=price*(left+right);
   const result=atomic(db,()=>{
     const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    const item=room+':'+from.left+','+from.right+'+'+left+','+right;
     if(receipt){
-      if(receipt.kind!=='expand'||receipt.item!==room)problem(409,'이 요청은 다른 거래에 사용됐어요.');
-      return {room,charged:0};
+      if(receipt.kind!=='expand'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');
+      return {charged:0};
     }
-    if(db.prepare('SELECT 1 FROM room_expansions WHERE owner=? AND room=?').get(id,room))problem(409,'이미 넓힌 방이에요.','already-expanded');
+    const current=roomFloors(db,id)[room]||{left:0,right:0};
+    if(current.left!==from.left||current.right!==from.right)problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
     const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
-    if(balance<price)problem(409,(price-balance)+'코인이 더 필요해요.','not-enough',{need:price-balance});
-    grant(db,id,'expand',ticket,-price,0);
-    db.prepare('INSERT INTO room_expansions VALUES(?,?,?)').run(id,room,Date.now());
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'expand',room,-price);
-    return {room,charged:price};
+    if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
+    grant(db,id,'expand',ticket,-cost,0);
+    db.prepare('INSERT INTO room_floors VALUES(?,?,?,?) ON CONFLICT(owner,room) DO UPDATE SET left_blocks=excluded.left_blocks,right_blocks=excluded.right_blocks')
+      .run(id,room,current.left+left,current.right+right);
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'expand',item,-cost);
+    return {charged:cost};
   });
-  return {...result,points:wallet(db,id).points,expansions:roomExpansions(db,id)};
+  const floors=roomFloors(db,id);
+  return {...result,room,floor:floors[room],floors,points:wallet(db,id).points};
 }
 // Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
 export function dreamUsage(db,id,{session,weight},now=Date.now()){

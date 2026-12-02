@@ -361,11 +361,12 @@ $('visitFriend').onclick=async()=>{
 };
 async function loadRoom(view,request){
   const id=params.get('visit')||current.id,space=params.get('space')==='my'?'my':'dream';
-  const layout=['A','B','C'].includes(params.get('layout'))?params.get('layout'):null;
+  const layout=params.get('layout')==='A'?'A':null;
   const room=await api('room?'+new URLSearchParams({id,space,...(layout?{layout}:{})}));
   if(request!==version)return;
   visiting=room;
-  if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
+  // A friend's room plays the friend's playlist. Your own room, and moving between a friend's tabs, are handled by the player.
+  dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:id===current.id?null:{owner:room.owner.id,nickname:room.owner.nickname,bgm:room.bgm}}));
   const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
   const own=id===current.id,from=params.get('from');
   const origin=own && (from==='home'||from==='editor')?'&from='+from:'';
@@ -427,17 +428,18 @@ async function loadRoom(view,request){
   try{await Promise.all(art)}finally{if(request===version)canvas.removeAttribute('aria-busy')}
   if(request!==version)return;
   const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
-  DotScene.setExpansion(room.room,room.expanded?'built':null);
+  DotScene.setExpansion(room.room,room.floor);
   const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;
   DotScene.paint(canvas.getContext('2d'),room.room,room.theme,DotScene.sorted(room.room,items),null,null,false,true);
 }
 async function route(){
   if(!current||location.hash==='#bgm')return;
-  dispatchEvent(new CustomEvent('miniroom-visit-music'));
   const request=++version;visiting=null;$('status').textContent='';
   let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
   const allowed=Array.from(document.querySelectorAll('[data-view]'));
   if(!allowed.some(p=>p.dataset.view===view))view='search';
+  // Only the room views start music; any other tab ends the visit's music.
+  if(!['visit','guestbook'].includes(view))dispatchEvent(new CustomEvent('miniroom-visit-music'));
   allowed.forEach(p=>p.hidden=true);
   for(const tab of document.querySelectorAll('.side a')){
     const active=(view==='profile' && tab.hash==='#profile') || (view==='search' && tab.hash==='#search') || (view==='guestbook' && tab.id==='sideNotes');

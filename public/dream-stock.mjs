@@ -2,9 +2,9 @@
 export function stockKey(key){
   return typeof key==='string'&&/^washer_[a-z0-9]+$/.test(key)?'catalog:washer:'+key.slice(7).toUpperCase():key;
 }
-export function placedCounts(layouts){
+export function placedCounts(layouts,rooms=['A']){
   const counts=new Map();
-  for(const room of ['A','B','C']){
+  for(const room of rooms){
     if(!Array.isArray(layouts?.[room]))continue;
     for(const item of layouts[room]){
       if(!item||item.exhibit||item.bundleId!=null)continue;

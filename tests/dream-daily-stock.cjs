@@ -28,13 +28,16 @@ async function verifyLegacySale(){
     assert.equal(receiveDreamPhoto(db,id,{key,code:'27U411A',preview:true},captured).today,true);
     shop.listings.sell.push(key);
     const sell=(ticket=randomUUID())=>trade(db,id,{kind:'sell',item:key,ticket});
+    // Retired B/C rooms no longer consume stock, even before the next layout save.
+    assert.equal((await import('../public/dream-stock.mjs')).placedCounts(layout.layouts).get(key),1);
+    layout.layouts={A:[{k:key},{k:key},{k:key}]};put('dotroom',layout);
     assert.throws(()=>sell(),e=>e.code==='stock-in-use');
-    layout.layouts.B=[];put('dotroom',layout);
+    layout.layouts.A.pop();put('dotroom',layout);
     atomic(db,()=>setupDreamStock(db));assert.equal(read(state).stock[key],3);
     const ticket=randomUUID();sell(ticket);sell(ticket);
     assert.equal(read(state).stock[key],2);assert.deepEqual(read('dotroom'),layout);
     assert.equal(db.prepare("SELECT sum(points) AS points FROM rewards WHERE kind='sell'").get().points,shop.salePrice(key));
-    for(const room of ['A','C']){layout.layouts[room]=[];put('dotroom',layout);sell()}
+    while(layout.layouts.A.length){layout.layouts.A.pop();put('dotroom',layout);sell()}
     assert.deepEqual(read(state).collection,[]);
     const sameDay=receiveDreamPhoto(db,id,{key,code:'27U411A',ticket:randomUUID()},captured);
     assert.equal(sameDay.added,false);assert.equal(sameDay.count,0);
@@ -63,17 +66,22 @@ async function run(){
       const balance=()=>db.prepare("SELECT sum(points) points,sum(half_xp) xp FROM rewards WHERE owner=? AND kind='collection'").get(user.id);
       const post=(route,body)=>page.request.post(base+'/api/members/'+route,{headers:{'X-Miniroom':'1'},data:{owner:user.id,...body}});
       const photo=(ticket,code=modelCode,k=key)=>post('dream-photo',{ticket,code,key:k});
-      const go=async(room='A')=>{
+      const go=async()=>{
         await page.goto(base+'/editor?space=dream&app=thinq');
         await page.locator('body.personal-browse').waitFor();
-        await page.locator('#rooms [data-room='+room+']').tap();
+        assert.equal(await page.locator('#rooms [data-room]:visible').count(),0);
       };
       const row=page.locator('#bagItems [data-item="'+key+'"]');
       const open=()=>page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();
       const tap=id=>page.locator('#'+id).tap();
       const sync=()=>page.evaluate(()=>roomStorage.whenSynced());
-      const put=async room=>{
-        await go(room);await open();await row.locator('.bag-unit').tap();await tap('bagPlaceConfirm');
+      const put=async(another=false)=>{
+        await go();await open();
+        if(another){
+          await row.locator('.bag-info').tap();
+          await row.getByRole('button',{name:'하나 더 놓기'}).tap();
+        }else await row.locator('.bag-unit').tap();
+        await tap('bagPlaceConfirm');
         await tap('overviewEdit');await sync();
       };
       const counts=()=>['A','B','C'].map(r=>(saved('dotroom')?.layouts[r]||[]).filter(o=>o.k===key).length);
@@ -95,16 +103,16 @@ async function run(){
       const fridge='M876GBC472',responses=await Promise.all([photo(randomUUID(),fridge,'catalog:fridge:'+fridge),photo(randomUUID(),fridge,'catalog:fridge:'+fridge)]);
       const results=await Promise.all(responses.map(r=>r.json()));assert.equal(results.filter(r=>r.added).length,1);
       assert.deepEqual({...balance()},{points:2,xp:2});
-      await put('A');await put('C');assert.deepEqual(counts(),[1,0,1]);
-      await go('B');await open();
+      await put();await put(true);assert.deepEqual(counts(),[2,0,0]);
+      await go();await open();
       assert.match(await row.innerText(),/×2/);assert.match(await row.innerText(),/보유 2대 · 배치 2대 · 놓을 수 있는 수량 0대/);
       await row.locator('.bag-unit').tap();assert.ok(await page.locator('#bagPlaceConfirm').isHidden());
-      const layouts=saved('dotroom'),before=JSON.stringify(layouts);layouts.layouts.B.push({...layouts.layouts.A.find(o=>o.k===key),id:'overflow'});
+      const layouts=saved('dotroom'),before=JSON.stringify(layouts);layouts.layouts.A.push({...layouts.layouts.A.find(o=>o.k===key),id:'overflow'});
       assert.equal((await post('save',{key:'dotroom',before,value:JSON.stringify(layouts)})).status(),409);
-      await go('C');await open();await row.locator('.bag-unit').tap();await tap('remove');await tap('overviewEdit');await sync();
+      await row.getByRole('button',{name:'A룸에서 보기 2'}).tap();await tap('remove');await tap('overviewEdit');await sync();
       assert.deepEqual(counts(),[1,0,0]);
-      await put('B');await page.reload();await open();assert.deepEqual(counts(),[1,1,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
-      console.log('PASS home/dream camera, KST midnight, duplicate tickets, concurrent scans, first-only rewards, ABC capacity, store and reload');
+      await put(true);await page.reload();await open();assert.deepEqual(counts(),[2,0,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
+      console.log('PASS home/dream camera, KST midnight, duplicate tickets, concurrent scans, first-only rewards, A-room capacity, store and reload');
     }finally{db.close();await browser.close()}
   },{nodeArgs:['--require',loader]})}finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

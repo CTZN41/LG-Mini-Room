@@ -8,6 +8,8 @@ Thumbs.db
 /data/lg_appliances.db
 /data/products.sqlite
 /data/miniroom-members.sqlite*
+# BGM audio (about 200MB) is built by scripts/build-bgm.mjs and copied to each server; data/bgm-tracks.json is committed.
+/data/bgm/
 
 # Local databases, backups and SQLite sidecars; the reviewed team bundle is shared.
 *.db
