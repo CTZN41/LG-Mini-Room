@@ -50,7 +50,7 @@ const guestPages = new Map([
   ["/experience.css", ["experience.css", "text/css; charset=utf-8"]],
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
-const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
+const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
   ["/shop-catalog.js",["shop-catalog.js","text/javascript; charset=utf-8"]],
   ...guestPages,
@@ -74,7 +74,7 @@ const pages = new Map([
   ["/login", ["login.html","text/html; charset=utf-8"]],
   ["/login.js", ["login.js","text/javascript; charset=utf-8"]],
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
-  ...['routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
+  ...['routine-templates','routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
   ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
   ["/quest-toast.js", ["quest-toast.js", "text/javascript; charset=utf-8"]],

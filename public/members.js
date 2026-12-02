@@ -223,7 +223,7 @@ function showDetail(room,recipe,units){
   const matching=compatibility(recipe,units);
   $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
   $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
-  $('detailCount').textContent=units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
+  $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
   $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
     const unit=matching[i],li=element('li','');
     li.dataset.available=unit===null?'unknown':unit?'yes':'no';
@@ -232,10 +232,11 @@ function showDetail(room,recipe,units){
     }else li.append(routineSymbol(s));
     const info=element('div','');
     info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
-    li.append(info,element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
+    li.append(info);
+    if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
   }));
   $('detailActions').replaceChildren();
-  if(room.owner.id!==current.id){
+  if(recipe.share&&room.owner.id!==current.id){
     let busy=false;
     async function keep(apply){
       if(busy)return;busy=true;
@@ -283,18 +284,20 @@ function showDetail(room,recipe,units){
 }
 async function openBook(){
   const room=visiting;if(!room)return;
-  // A fresh read enforces the owner's current publication setting, including visits from Dream Room.
-  const [published,units]=await Promise.all([api('room?'+new URLSearchParams({id:room.owner.id,space:'my'})),myOperations()]);
+  const dream=room.space==='dream';
+  // Re-check publication when opening the book. Dream entries need no device lookup.
+  const [published,units]=await Promise.all([api('room?'+new URLSearchParams({id:room.owner.id,space:room.space})),dream?null:myOperations()]);
   if(visiting!==room)return;
   $('bookTitle').textContent=room.owner.nickname+'의 루틴 도감';
-  $('bookCount').textContent=published.recipes.length+'개';
-  $('recipeGrid').replaceChildren(...published.recipes.map(r=>{
+  const recipes=dream?published.discoveries:published.recipes;
+  $('bookCount').textContent=recipes.length+'개';
+  $('recipeGrid').replaceChildren(...recipes.map(r=>{
     const b=button(r.name,()=>showDetail(room,r,units));
-    const ready=compatibility(r,units).every(Boolean);
+    const ready=dream||compatibility(r,units).every(Boolean);
     b.prepend(routineSymbol(r.steps[0]));
-    b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(ready?'모두 가능':'기기 확인 필요'));return b;
+    b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
   }));
-  if(!published.recipes.length)$('recipeGrid').textContent='공개된 루틴이 없어요.';
+  if(!recipes.length)$('recipeGrid').textContent=dream?'아직 발견한 루틴이 없어요.':'공개된 루틴이 없어요.';
   $('friendBook').showModal();
 }
 $('openBook').onclick=()=>openBook().catch(report);
@@ -347,7 +350,6 @@ async function loadRoom(view,request){
     const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key)+(params.get('random')==='1'?'&random=1':''));
     if(key===space)tab.setAttribute('aria-current','page');$('roomTabs').append(tab);
   }
-  $('openBook').hidden=!room.owner.myPublic&&id!==current.id;
   $('shared').replaceChildren(...room.recipes.map(r=>button(r.name+' 보기',async()=>{
     const [latest,units]=await Promise.all([api('room?'+new URLSearchParams({id,space:'my'})),myOperations()]);
     if(visiting!==room)return;
