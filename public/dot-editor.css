@@ -250,6 +250,7 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #bagItems .bag-tap-hint{margin-left:auto;flex:none;font-size:12px}
 #bagItems :is(.bag-unit,.bag-info)[aria-expanded=true]{background:var(--selected)}
 #bagItems .bag-unit>span,#libraryItems>div>span{min-width:0}
+.bag-quantity{float:right;margin-inline-start:4px;white-space:nowrap}
 .list-title{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bagItems .bag-product-detail[hidden]{display:none}
 #bagItems .unit-summary{display:block;font-size:12px;line-height:1.4;margin:2px 0 6px;color:var(--ink)}

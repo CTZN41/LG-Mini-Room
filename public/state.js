@@ -1,5 +1,7 @@
 import {actions,movieTemplate,applianceTemplates} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates};
+export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
+export function reloadCollection(){readState()}
 import {demoModels} from './demo-models.mjs';
 const roomStorage=typeof globalThis.miniroomStorage==='undefined'?localStorage:globalThis.miniroomStorage;
 let key = 'lg-miniroom.state';

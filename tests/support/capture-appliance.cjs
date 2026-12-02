@@ -3,7 +3,7 @@ const camera='https://lg-camera-lab.pages.dev';
 const label=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
 // Only the external reader is simulated. The file input, iframe and catalog are real.
-module.exports=async function capture(page,item){
+module.exports=async function capture(page,item,button='#scanDream'){
   const endpoint=camera+'/scan?embed=1';
   const result=item?{status:'registered',item}:{status:'cancelled'};
   const html=`<script>
@@ -19,12 +19,12 @@ module.exports=async function capture(page,item){
   await page.route(endpoint,handler);
   try{
     const before=page.url();
-    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#scanDream').tap()]);
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator(button).tap()]);
     assert.equal(await picker.element().getAttribute('capture'),'environment');
     const frameLoaded=page.waitForResponse(endpoint);
     await picker.setFiles({name:'label.png',mimeType:'image/png',buffer:label});
     await frameLoaded;
     await page.locator('dialog.camera-frame').waitFor({state:'detached'});
-    assert.equal(page.url(),before);
+    if(button==='#scanDream')assert.equal(page.url(),before);
   }finally{await page.unroute(endpoint,handler)}
 };

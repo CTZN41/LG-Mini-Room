@@ -88,6 +88,23 @@ function scanLookup(db,code){
   return {status:'not_found'};
 }
 
+function openCatalog(){
+  db??=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||defaultDB,{readOnly:true});
+  const current=db.prepare('PRAGMA data_version').get().data_version;
+  if(current!==version){
+    version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
+    hasPhotoBlob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
+    const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
+    catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
+    hasCameraIndex=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='camera_held'").get();
+    blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
+  }
+}
+export function scanModel(code){
+  openCatalog();
+  return scanLookup(db,code);
+}
+
 export async function serveCatalog(url, response, request) {
   function json(status, body) {
     const reusable=status===200&&['/api/catalog/models','/api/catalog/bodies','/api/catalog/retired-sales'].includes(url.pathname);
@@ -96,16 +113,7 @@ export async function serveCatalog(url, response, request) {
   const q=url.searchParams;
   const category=q.get('category')||'';
   try {
-    db??=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||defaultDB,{readOnly:true});
-    const current=db.prepare('PRAGMA data_version').get().data_version;
-    if(current!==version){
-      version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
-      hasPhotoBlob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
-      const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
-      catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
-      hasCameraIndex=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='camera_held'").get();
-      blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
-    }
+    openCatalog();
     if(url.pathname==='/api/catalog/camera-products')return json(200,cameraFeed??=cameraProducts(db));
     if(url.pathname==='/api/catalog/scan'){
       const code=(q.get('code')||'').trim().toUpperCase();

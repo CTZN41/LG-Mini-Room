@@ -57,6 +57,11 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
   return {
     getItem:key=>Object.hasOwn(draft,key)?draft[key].value:entries[key]??null,
     setItem:(key,value)=>put(key,String(value)),removeItem:key=>put(key,null),
+    acceptSnapshot(key,before,value){
+      if(Object.hasOwn(draft,key)||(entries[key]??null)!==before)throw Error('다른 변경을 저장 중이에요. 새로고침해 수량을 확인해 주세요.');
+      entries[key]=value;
+      window.dispatchEvent(new Event('miniroom-collection-saved'));
+    },
     async whenSynced(){const error=await flush();if(error)throw error}
   };
 })();

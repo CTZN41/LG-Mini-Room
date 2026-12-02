@@ -1,3 +1,5 @@
+import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
+import {scanModel} from './catalog.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import shop from './public/shop-catalog.js';
@@ -66,6 +68,66 @@ export function rewardImport(db,owner,id,recipe){
     if(family&&!owned.has(family))put.run(owner,family,id,Date.now());
   }
 }
+const dreamKey='lg-miniroom.state';
+const readSave=(db,id,key)=>JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,key)?.value||'null');
+function writeDream(db,id,state){
+  const value=JSON.stringify(state);
+  db.prepare('INSERT INTO saves(owner,key,value) VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(id,dreamKey,value);
+  return value;
+}
+// Run once in the startup transaction, before any room can be edited or furniture put away.
+export function setupDreamStock(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS dream_photo_requests(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,model TEXT NOT NULL,
+    PRIMARY KEY(owner,ticket))`);
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='dream_collections'").get())return;
+  db.exec(`CREATE TABLE dream_collections(owner TEXT NOT NULL REFERENCES members(id),model TEXT NOT NULL,day TEXT NOT NULL,ticket TEXT NOT NULL,
+    PRIMARY KEY(owner,model,day),UNIQUE(owner,ticket))`);
+  for(const {owner,value} of db.prepare('SELECT owner,value FROM saves WHERE key=?').all(dreamKey)){
+    const s=JSON.parse(value),counts=placedCounts(readSave(db,owner,'dotroom')?.layouts);
+    let changed=false;
+    for(const k of s.collection){
+      const key=stockKey(k),count=counts.get(key)||0;
+      if(count>1){(s.stock??={})[key]=count;changed=true}
+      const at=s.collectedAt?.[k];
+      if(s.collectionSources?.[k]==='photo'&&Number.isFinite(at)&&at>0&&at<8640000000000000-86400000)
+        db.prepare('INSERT OR IGNORE INTO dream_collections VALUES(?,?,?,?)').run(owner,key,dayAt(at),'legacy:'+key);
+    }
+    if(changed){s.revision++;writeDream(db,owner,s)}
+  }
+}
+export function verifyDreamLayout(db,id,prior,next){
+  const after=placedCounts(next?.layouts),before=placedCounts(prior?.layouts),s=readSave(db,id,dreamKey);
+  for(const [key,count] of after){
+    if(typeof key!=='string'||!key.startsWith('catalog:')||count<=(before.get(key)||0))continue;
+    if(count>ownedCount(s,key))problem(409,'보유한 수량을 모두 배치했어요. 다른 방에서 수납해 주세요.','stock-limit');
+  }
+}
+export function receiveDreamPhoto(db,id,{key,code,ticket,preview,decision},now=Date.now()){
+  if(typeof code!=='string'||!code||code.length>200||typeof key!=='string'||key.length>150||
+     (!preview&&(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket))))problem(400,'촬영한 모델을 확인해 주세요.');
+  const row=scanModel(code.trim().toUpperCase());
+  const canonical=stockKey(key);
+  if(row.status!=='collectible'||identity(key)!==row.category+'/'+row.modelCode||canonical.split(':')[2]!==encodeURIComponent(row.modelCode))problem(400,'등록 가능한 단품 모델을 확인해 주세요.');
+  const day=dayAt(now);
+  return atomic(db,()=>{
+    const state=readSave(db,id,dreamKey)||{schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[]};
+    const seen=db.prepare('SELECT 1 FROM dream_collections WHERE owner=? AND model=? AND day=?').get(id,canonical,day);
+    const prior=!preview&&db.prepare('SELECT model FROM dream_photo_requests WHERE owner=? AND ticket=?').get(id,ticket);
+    if(prior&&prior.model!==canonical)problem(409,'다른 촬영에 사용한 요청이에요.');
+    const count=ownedCount(state,key);
+    if(!preview&&!prior)db.prepare('INSERT INTO dream_photo_requests VALUES(?,?,?)').run(id,ticket,canonical);
+    if(preview||seen||prior)return {added:false,today:!!seen,count,value:preview?undefined:JSON.stringify(state)};
+    db.prepare('INSERT INTO dream_collections VALUES(?,?,?,?)').run(id,canonical,day,ticket);
+    if(!count)state.collection.push(key);
+    (state.stock??={})[canonical]=count+1;
+    (state.collectedAt??={})[key]=now;(state.collectionSources??={})[key]='photo';
+    (state.photoSelections??={})[key]={provider:'lg-camera',decision:decision==='corrected'?'corrected':'confirmed'};
+    state.revision++;
+    creditCollection(db,id,[key]);
+    return {added:true,count:count+1,value:writeDream(db,id,state)};
+  });
+}
+
 export function setupCollectionBackfill(db){
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_collection_rewards'").get())return;
   db.exec(`CREATE TABLE pending_collection_rewards(owner TEXT PRIMARY KEY REFERENCES members(id));
@@ -178,21 +240,20 @@ export function trade(db,id,{ticket,kind,item}){
     }else{
       const model=identity(item);
       if(!model)problem(400,'판매할 수 있는 수집 모델을 확인해 주세요.');
-      const load=key=>JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,key)?.value||'null');
-      const save=(key,value)=>db.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(JSON.stringify(value),id,key);
-      const state=load('lg-miniroom.state');
-      if(!state?.collection.includes(item))problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
-      const keys=new Set([item]);
-      if(model.startsWith('세탁기/')){const code=model.slice(4);keys.add('washer_'+code.toLowerCase());keys.add('catalog:washer:'+encodeURIComponent(code))}
-      state.collection=state.collection.filter(k=>!keys.has(k));state.revision=(state.revision||0)+1;
-      for(const [slot,k] of Object.entries(state.dreamLayout||{}))if(keys.has(k))delete state.dreamLayout[slot];
-      for(const k of keys)for(const field of ['collectionSources','photoSelections','collectedAt'])if(state[field])delete state[field][k];
-      save('lg-miniroom.state',state);
-      const layout=load('dotroom');
-      if(layout){
-        for(const [r,items] of Object.entries(layout.layouts))layout.layouts[r]=items.filter(o=>!keys.has(o.k));
-        save('dotroom',layout);
+      const state=readSave(db,id,dreamKey),key=stockKey(item),quantity=ownedCount(state,key);
+      if(!quantity)problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
+      const placed=placedCounts(readSave(db,id,'dotroom')?.layouts).get(key)||0;
+      if(quantity<=placed)problem(409,'배치된 제품을 먼저 수납해 주세요.','stock-in-use');
+      if(quantity>1)(state.stock??={})[key]=quantity-1;
+      else{
+        if(state.stock)delete state.stock[key];
+        for(const k of state.collection.filter(k=>stockKey(k)===key)){
+          for(const field of ['collectionSources','photoSelections','collectedAt'])if(state[field])delete state[field][k];
+          for(const [slot,obj] of Object.entries(state.dreamLayout||{}))if(obj===k)delete state.dreamLayout[slot];
+        }
+        state.collection=state.collection.filter(k=>stockKey(k)!==key);
       }
+      state.revision++;writeDream(db,id,state);
       points=shop.salePrice(item);
     }
     grant(db,id,kind,ticket,points,0);
