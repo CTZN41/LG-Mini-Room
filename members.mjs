@@ -134,6 +134,10 @@ function validateEntry(key,value){
   if(key.includes('.state')&&(!Array.isArray(raw.collection)||!Array.isArray(raw.savedRoutines)||raw.schemaVersion!==1))fail(400,'인벤토리 저장 형식을 확인하세요.');
   if(!key.includes('.state')&&(!raw.layouts||!['A','B','C'].includes(raw.room)))fail(400,'배치 저장 형식을 확인하세요.');
 }
+// Keep old links, retries and read markers from targeting a newer post after a deletion.
+function nextGuestbookId(conn,kind){
+  return conn.prepare('UPDATE guestbook_ids SET last_id=last_id+1 WHERE kind=? RETURNING last_id').get(kind).last_id;
+}
 function roomPreview(id,space,viewer,room='A'){
   if(!['A','B','C'].includes(room))fail(400,'방 구조를 확인해 주세요.');
   const row=database().prepare('SELECT * FROM members WHERE id=?').get(id);
@@ -203,7 +207,16 @@ export async function serveMembers(request,response,url){
       if(path==='music')return send(200,{owner:user.id,bgm:user.bgm});
       if(path==='wallet')return send(200,wallet(conn,user.id));
       if(path==='imports')return send(200,{imports:listImports(conn,user.id)});
-      if(path==='room')return send(200,roomPreview(url.searchParams.get('id'),url.searchParams.get('space'),user.id,url.searchParams.get('layout')??'A'));
+      if(path==='room'){
+        const peer=url.searchParams.get('id');
+        const room=roomPreview(peer,url.searchParams.get('space'),user.id,url.searchParams.get('layout')??'A');
+        const relationship=peer===user.id?'self':conn.prepare(`SELECT CASE
+          WHEN EXISTS(SELECT 1 FROM member_friends WHERE owner=:viewer AND friend=:owner) THEN 'friends'
+          WHEN EXISTS(SELECT 1 FROM friend_requests WHERE sender=:viewer AND recipient=:owner) THEN 'outgoing'
+          WHEN EXISTS(SELECT 1 FROM friend_requests WHERE sender=:owner AND recipient=:viewer) THEN 'incoming'
+          ELSE 'none' END AS state`).get({viewer:user.id,owner:peer}).state;
+        return send(200,{...room,relationship});
+      }
       fail(404,'경로를 찾을 수 없어요.');
     }
     if(method!=='POST')fail(405,'지원하지 않는 방식입니다.');
@@ -238,7 +251,7 @@ export async function serveMembers(request,response,url){
         return send(200,{user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(row.owner))});
     }
     if(!user)fail(401,'다시 로그인하세요.');
-    if(data.owner!==user.id)fail(409,'로그인한 계정이 변경됐어요.');
+    if(data.owner!==user.id && !(path==='note-delete' && data.owner===undefined))fail(409,'로그인한 계정이 변경됐어요.');
     if(path==='intro-complete'){markIntroSeen(conn,user.id);return send(200,{ok:true})}
     if(path==='demo-routine-step'){
       const result=atomic(conn,()=>runDemoStep(conn,user.id,data));
@@ -325,14 +338,26 @@ export async function serveMembers(request,response,url){
       conn.prepare('UPDATE members SET bgm=? WHERE id=?').run(data.bgm,user.id);
       return send(200,{bgm:data.bgm});
     }
+    if(path==='note-delete'){
+      if(!Number.isSafeInteger(data.noteId)||data.noteId<1)fail(400,'방명록 글을 확인해 주세요.');
+      atomic(conn,()=>{
+        const note=conn.prepare('SELECT room_owner FROM guest_notes WHERE id=?').get(data.noteId);
+        if(!note)fail(404,'방명록 글을 찾을 수 없어요.');
+        if(note.room_owner!==user.id)fail(403,'방 주인만 글을 삭제할 수 있어요.');
+        conn.prepare('DELETE FROM note_comments WHERE note_id=?').run(data.noteId);
+        conn.prepare('DELETE FROM guest_notes WHERE id=?').run(data.noteId);
+      });
+      return send(200,{ok:true});
+    }
     if(path==='note'){
       roomPreview(data.source,data.space,user.id);
       const message=typeof data.message==='string'?data.message.trim():'';
       if(!message||message.length>200)fail(400,'방명록은 1~200자로 입력하세요.');
       let quest=null;
       atomic(conn,()=>{
-        conn.prepare('INSERT INTO guest_notes(room_owner,space,writer,message,created) VALUES(?,?,?,?,?)')
-        .run(data.source,data.space,user.id,message,Date.now());
+        const id=nextGuestbookId(conn,'note');
+        conn.prepare('INSERT INTO guest_notes(id,room_owner,space,writer,message,created) VALUES(?,?,?,?,?,?)')
+        .run(id,data.source,data.space,user.id,message,Date.now());
         if(conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))quest=markDaily(conn,user.id,'note');
       });
       return send(201,{quest,notes:notes(conn,data.source,data.space),
@@ -356,8 +381,11 @@ export async function serveMembers(request,response,url){
         if(user.id!==owner.id&&user.id!==note.writer)fail(403,'방명록 작성자와 방 주인만 댓글을 달 수 있어요.');
         const message=typeof data.message==='string'?data.message.trim():'';
         if(!message||message.length>200)fail(400,'댓글은 1~200자로 입력하세요.');
-        conn.prepare('INSERT INTO note_comments(note_id,writer,message,private,created) VALUES(?,?,?,?,?)')
-          .run(note.id,user.id,message,data.private===true?1:0,Date.now());
+        atomic(conn,()=>{
+          const id=nextGuestbookId(conn,'comment');
+          conn.prepare('INSERT INTO note_comments(id,note_id,writer,message,private,created) VALUES(?,?,?,?,?,?)')
+            .run(id,note.id,user.id,message,data.private===true?1:0,Date.now());
+        });
         return send(201,{guestbook:guestbook(conn,owner,user.id)});
       }
       if(!Number.isSafeInteger(data.commentId))fail(400,'댓글을 확인해 주세요.');
