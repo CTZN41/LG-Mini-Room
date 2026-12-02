@@ -44,7 +44,7 @@ async function check(base,browser, width, height) {
     await tab('홈').tap();await tab('마이룸').tap();
     await page.waitForURL('**/miniroom/home?space=dream');await page.locator('#roomTab').tap();await page.locator('#myLink').tap();
     await page.waitForURL('**/editor?space=my&app=thinq');
-    await page.locator('#more').tap();await page.locator('#libraryButton').tap();
+    await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');
     await page.locator('#libraryDemo').tap();await page.locator('#library .close').tap();
     await page.locator('#rooms [data-room=B]').tap();
     const before=JSON.parse(await myState()).layouts.B.length;
@@ -119,11 +119,11 @@ async function checkImportedEntry(base,browser,width,height){
     let devices=[];
     await p.route('**/api/my-appliances',route=>route.fulfill({json:{mode:'thinq',devices}}));
     await p.goto(base+'/editor?space=my&app=thinq');await p.locator('body.personal-browse #sideInventory').waitFor();
-    await p.locator('#more').tap();await p.locator('#libraryButton').tap();await p.locator('#library:modal').waitFor();
+    await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await p.locator('#library:modal').waitFor();
     assert.equal(await button('체험용 기기 사용').count(),0);
     devices=[{id:'registered-tv',name:'내 TV',category:'TV',modelCode:'55LX1QKNA'}];
     await p.reload();await p.locator('body.personal-browse #sideInventory').waitFor();
-    await p.locator('#more').tap();await p.locator('#libraryButton').tap();await p.locator('#libraryItems [data-product]').first().waitFor();
+    await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await p.locator('#libraryItems [data-product]').first().waitFor();
     await p.goto(base+'/editor?space=my&app=thinq&connect=1');await p.getByLabel('재생할 TV').waitFor();
     await p.getByLabel('재생할 TV').selectOption('registered-tv');await tap('방 둘러보기');
     await p.reload();await p.locator('body.personal-browse #sideInventory').waitFor();

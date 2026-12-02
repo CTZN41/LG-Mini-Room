@@ -120,7 +120,13 @@ withServer(async base=>{
         assert.ok(Math.abs(bounds[dim]-homeHeader[i][dim])<=1,'header '+i+' '+dim+': '+bounds[dim]+' vs home '+homeHeader[i][dim]);
       }
       assert.match(await p.locator('#environmentLabel').innerText(),/^\d{2}:\d{2}$/);
-      await p.locator('#more').tap();await p.locator('#menu[open]').waitFor();await p.keyboard.press('Escape');
+      assert.ok(await p.locator('#more').isHidden());
+      assert.equal(await p.locator('#roomTools').count(),0);
+      const toggle=p.locator('#spaces .space-switch');
+      assert.equal((await toggle.boundingBox()).width,123);
+      assert.equal(await toggle.locator('#myLink use').getAttribute('href'),'/home-icons.svg#home');
+      assert.equal(await toggle.locator('#dreamLink use').getAttribute('href'),'/home-icons.svg#sparkles');
+      assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(255, 131, 177)');
       const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){
@@ -147,6 +153,8 @@ withServer(async base=>{
       await p.locator('#bookTab').tap();await p.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
+      assert.ok(await p.locator('#more').isHidden());
+      assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(189, 153, 230)');
       assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
       for(const r of ['A','B','C']){
         await roomButton(r).tap();await current(r);
