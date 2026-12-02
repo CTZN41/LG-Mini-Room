@@ -56,7 +56,9 @@ withServer(async base=>{
     await bp.getByText('필수 기기를 연결하면 실행할 수 있어요. 루틴은 계정에 보관돼요.',{exact:true}).waitFor();
     assert.ok(await bp.getByRole('button',{name:'미리보기',exact:true}).isDisabled());
     assert.ok(await bp.getByRole('button',{name:'저장 · 퀘스트 확인'}).isDisabled());
-    await page.locator('#noteBack').tap();await page.getByRole('button',{name:'루틴 도감 보기'}).tap();
+    await page.locator('#noteBack').tap();await page.getByRole('button',{name:'설정한 루틴 보기',exact:true}).tap();
+    await page.getByRole('heading',{name:'주인의 설정한 루틴',exact:true}).waitFor();
+    assert.ok(await page.locator('#bookLegend').isVisible());
     const orb=page.getByRole('button',{name:/저녁 휴식 ·/});
     await orb.waitFor();assert.equal(await orb.locator('.routine-symbol').textContent(),'📺');
     assert.equal(await page.locator('#bookCount').textContent(),'1개');
@@ -152,8 +154,10 @@ withServer(async base=>{
     await page.goto(base+'/members#search');
     await page.locator('#friends article[data-uid="'+source+'"] button').first().tap();
     await page.locator('#friendDetail').getByRole('link',{name:'드림룸 방문'}).tap();
-    await page.locator('#openBook').tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
-    await page.getByRole('button',{name:'도감 닫기'}).tap();
+    await page.getByRole('button',{name:'루틴 도감 보기',exact:true}).tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
+    await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
+    assert.ok(await page.locator('#bookLegend').isHidden());
+    await page.getByRole('button',{name:'루틴 도감 닫기'}).tap();
     assert.ok((await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
     const dreamBook=async()=>await (await guest.request.get(base+'/api/members/room?id='+source+'&space=dream')).json();
     const dream=await dreamBook();assert.deepEqual(dream.recipes,[]);
