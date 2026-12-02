@@ -1,8 +1,8 @@
 (()=>{
   const slot=document.querySelector('[data-bgm-slot]');if(!slot)return;
   slot.insertAdjacentHTML('afterend',`<div id="bgm" class="bgm"><button type="button" class="pick"><b class="music-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></b><span><small>BGM · 미니룸</small><strong>탭해서 곡 고르기</strong></span></button><button class="transport" aria-label="배경음악 재생"><svg width="40" height="16" aria-hidden="true"><use href="/home-icons.svg#transport"></use></svg></button></div>
-<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 미니홈피 BGM</h2><button class="close" aria-label="BGM 닫기">×</button></header>
-<p role="status">곡을 눌러 미리 들어 보세요.</p><div class="tracks"></div><button class="apply" disabled>이 곡으로 설정</button></dialog>`);
+<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 미니홈피 BGM</h2><small class="free">FREE DB</small><button class="close" aria-label="BGM 닫기">×</button></header>
+<p role="status">무료 음원 DB에 있는 곡 중에서 골라요 · 방문자에게도 들려요</p><div class="tracks"></div><button class="apply" disabled>이 곡으로 설정</button></dialog>`);
   slot.remove();
   const music=document.querySelector('#music'),bar=document.querySelector('#bgm');
   const apply=music.querySelector('.apply'),transport=bar.querySelector('.transport'),hint=music.querySelector('p');
@@ -22,7 +22,10 @@
     transport.classList.toggle('running',!!playing);
     for(const row of music.querySelectorAll('.track')){
       row.setAttribute('aria-pressed',String(row.dataset.id===chosen));
-      row.querySelector('em').textContent=row.dataset.id===playing?'정지':row.dataset.id===saved?'내 BGM':'듣기';
+      const t=tracks.find(t=>t.id===row.dataset.id),em=row.querySelector('em');
+      em.textContent=row.dataset.id===playing?'정지':row.dataset.id===saved?'선택됨':'듣기';
+      em.classList.toggle('chosen',row.dataset.id===saved&&row.dataset.id!==playing);
+      row.querySelector('small').textContent=t.style+(row.dataset.id===playing?' · 지금 재생 중':' · 반복 재생');
     }
     apply.disabled=!owner||!chosen||saving;
   }
@@ -63,9 +66,12 @@
       owner=prefs.owner;saved=prefs.bgm;if(!music.open||!chosen)chosen=saved;render();
     }catch{if(seq===readVersion){owner=null;hint.textContent='회원 음악 설정을 불러오지 못했어요.';render()}}
   }
+  // The sheet slides up over whatever screen is open. A history entry without a hash change lets
+  // the back button close it without moving the page underneath; #bgm still opens it directly.
+  const sheetWanted=()=>location.hash==='#bgm'||!!history.state?.music;
   function syncSheet(){
-    if(location.hash==='#bgm'&&!music.open){stop();chosen=saved;music.showModal();render();void load()}
-    else if(location.hash!=='#bgm'&&music.open){stop();music.close()}
+    if(sheetWanted()&&!music.open){stop();chosen=saved;music.showModal();render();void load()}
+    else if(!sheetWanted()&&music.open){stop();music.close()}
   }
   function closeMusic(){
     if(history.state?.music)history.back();
@@ -73,9 +79,7 @@
   }
   bar.querySelector('.pick').onclick=()=>{
     if(guestRoom){const t=tracks.find(t=>t.id===guestRoom.bgm);if(t)void play(t);return}
-    if(document.getElementById('settingsMusic')&&location.hash==='#profile'){
-      history.pushState({music:true},'','#bgm');syncSheet();
-    }else location.assign('/members#profile');
+    if(!music.open){history.pushState({...(history.state||{}),music:true},'');syncSheet()}
   };
   transport.onclick=()=>{const t=tracks.find(t=>t.id===(guestRoom?guestRoom.bgm:saved));if(t)void play(t);else bar.querySelector('.pick').click()};
   apply.onclick=async()=>{

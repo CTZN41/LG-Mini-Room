@@ -35,8 +35,12 @@ withServer(async base=>{
       await page.screenshot({path:require('node:path').join(require('node:os').tmpdir(),'miniroom-room-'+space+'.png')});
       assert.equal(await page.locator('#roomSide [aria-current=page]').innerText(),'미니룸');
       await page.locator('#sideInventory').tap();await page.locator('#routineBag[open] .close').tap();
-      await page.locator('#bgm .pick').tap();await page.locator('#settingsMusic').tap();await page.locator('#music[open]').waitFor();
-      assert.equal(await page.locator('#music .track').count(),4);
+      // 미니룸에서도 BGM 바를 누르면 그 자리에서 시트가 올라오고, 뒤로 가기는 시트만 닫는다
+      const roomUrl=page.url();
+      await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
+      assert.equal(await page.locator('#music .track').count(),4);assert.equal(page.url(),roomUrl);
+      await page.goBack();await page.locator('#music').waitFor({state:'hidden'});assert.equal(page.url(),roomUrl);
+      await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});
       await page.goBack();await page.locator('body.personal-browse').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
