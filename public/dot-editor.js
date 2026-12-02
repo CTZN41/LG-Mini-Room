@@ -686,7 +686,7 @@
       const p=local(e.clientX,e.clientY);previewMove(g,p.x-g.p.x,p.y-g.p.y);
     }
     gesture=null;$('placementHint').textContent='';
-    if(g?.type==='overview'&&!cancelled&&!g.moved&&life&&!life.editing()){
+    if(g?.type==='overview'&&!cancelled&&!g.moved&&performance.now()-g.started<=450&&life&&!life.editing()){
       const end=local(e.clientX,e.clientY);
       if(Math.hypot(end.x-g.p.x,end.y-g.p.y)<g.slop){
         if(g.o)life.tap(g.o);
