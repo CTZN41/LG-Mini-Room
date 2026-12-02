@@ -3357,6 +3357,20 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   }
   let stopDevicePower=()=>{};
   $('registeredDetail').addEventListener('close',()=>{if(!$('registeredDetail').open)stopDevicePower()});
+  function showProductPhoto(photoId, fallback, key){
+    // Replace pending requests so a slower previous model cannot change this card.
+    const previous=$(photoId), photo=previous.cloneNode(false);
+    photo.hidden=true;
+    photo.removeAttribute('src');
+    previous.replaceWith(photo);
+    const item=M.products[key];
+    fallback.hidden=!item;
+    if(!item || !ProductCatalog.hasModel(key))return;
+    const url=item.photoUrl;
+    if(!url?.startsWith('/api/catalog/photo?'))return;
+    photo.onload=()=>{photo.hidden=false;fallback.hidden=true};
+    photo.src=url;
+  }
   function showRegistered(deviceId){
     const d=model.registeredAppliances().find(unit=>unit.id===deviceId);
     if(!d){
@@ -3370,6 +3384,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('registeredModel').textContent=d.modelCode||item?.modelCode||'';
     const pic=$('registeredPicture');pic.hidden=!item;
     if(item)M.thumbnail(pic,d.k,tone());
+    showProductPhoto('registeredPhoto',pic,d.k);
     $('registeredPlacement').textContent=destination?destination+'룸에 배치됨':'미배치';
     const button=$('registeredPlace');
     button.textContent=placementLabel(d);button.disabled=!item||(!destination&&!canAdd(d.k,d.id));
@@ -3404,6 +3419,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('libraryTitle').textContent='수집 완료';$('collectedName').textContent=ProductCatalog.productTitle(product.k,product.n);
     $('collectedUse').textContent=productUse(product.k);
     M.thumbnail($('collectedPic'),product.k,tone());
+    showProductPhoto('collectedPhoto',$('collectedPic'),product.k);
     $('placeCollected').textContent='방에 놓기';
     $('keepScanned').hidden=true;$('correctScan').hidden=true;$('continueCollecting').hidden=false;
     $('placeCollected').onclick=()=>{
@@ -3646,6 +3662,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('scanFamily').textContent=item.catalogFamily||record.category;
     $('scanChoiceError').textContent='';
     M.thumbnail($('collectedPic'),exact,tone());
+    showProductPhoto('collectedPhoto',$('collectedPic'),exact);
     $('placeCollected').textContent='드림룸에 놓기';$('keepScanned').hidden=false;$('continueCollecting').hidden=true;
     function accept(place){
       try{if(original)model.collect(exact,'photo',{provider:'lg-camera',decision:original.modelCode===record.modelCode?'confirmed':'corrected'});

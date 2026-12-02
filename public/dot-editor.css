@@ -935,3 +935,9 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 .personal-browse:not(.room-overview) #roomBelow:has(#living[hidden]){
   flex:none;min-height:0;max-height:25%;padding:0;
 }
+
+.catalog-product-photo{object-fit:contain;max-width:100%}
+#registeredPhoto{width:64px;height:54px;flex:none}
+#collectedPhoto{width:96px;height:81px}
+#collectionResult.scan-choice #collectedPhoto{width:80%;height:76%}
+#collectedPic[hidden],#registeredPicture[hidden],.catalog-product-photo[hidden]{display:none}

@@ -6,13 +6,7 @@
   slot.remove();
   const music=document.querySelector('#music'),bar=document.querySelector('#bgm');
   const apply=music.querySelector('.apply'),transport=bar.querySelector('.transport'),hint=music.querySelector('p');
-  // Short original loops. Pitches are MIDI notes, and zero denotes a rest.
-  const tracks=[
-    {id:'retro',icon:'▷',name:'레트로 도트 01',style:'레트로',beat:.29,notes:[60,67,72,0,67,64,62,67,60,64,69,72,67,64,62,0]},
-    {id:'cafe',icon:'☕',name:'도트 카페',style:'잔잔한',beat:.46,notes:[62,65,69,72,0,69,67,65,60,64,67,71,0,67,64,60]},
-    {id:'rain',icon:'🌧',name:'비 오는 방',style:'로파이',beat:.52,notes:[69,0,67,64,62,0,65,62,67,64,60,0,62,65,64,0]},
-    {id:'walk',icon:'🕹',name:'8bit 산책',style:'경쾌한',beat:.22,notes:[60,64,67,72,74,72,67,0,65,69,72,77,76,72,67,0]}
-  ];
+  const {tracks,rate,renderSamples}=MiniMusicLoops;
   let guestRoom=null,owner,saved='',chosen='',playing='',source,audio,generation=0,saving=false,readVersion=0;
   const buffers=new Map();
   function render(){
@@ -38,17 +32,9 @@
   }
   function buffer(track){
     if(buffers.has(track.id))return buffers.get(track.id);
-    const rate=22050,step=Math.round(rate*track.beat);
-    const result=audio.createBuffer(1,step*track.notes.length,rate),samples=result.getChannelData(0);
-    track.notes.forEach((note,index)=>{
-      if(!note)return;
-      const freq=440*2**((note-69)/12);
-      for(let i=0;i<step;i++){
-        const time=i/rate,phase=2*Math.PI*freq*time;
-        const env=Math.min(1,time/.012)*Math.exp(-4*i/step)*Math.min(1,(step-i)/150);
-        samples[index*step+i]=env*(.13*Math.sin(phase)+.035*Math.sin(phase*3));
-      }
-    });
+    const samples=renderSamples(track);
+    const result=audio.createBuffer(1,samples.length,rate);
+    result.copyToChannel(samples,0);
     buffers.set(track.id,result);return result;
   }
   async function play(track){

@@ -62,7 +62,7 @@
   <script defer src="shop-catalog.js"></script><script defer src="dot-scene.js"></script>
   <script defer src="account-storage.js"></script>
   <script defer src="/device-status.js"></script><script defer src="dot-editor.js"></script>
-  <script defer src="mini-music.js"></script>
+  <script defer src="mini-music-loops.js"></script><script defer src="mini-music.js"></script>
   <link rel="stylesheet" href="thinq/shell.css">
   <script defer src="thinq/shell.js"></script>
 <link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"></head>
@@ -148,7 +148,7 @@
     <footer><button id="catalogBack">수집 목록</button><button id="catalogPrev">이전</button><button id="catalogNext">다음</button></footer>
   </section>
   <section id="collectionResult" hidden>
-    <span class="scan-art"><span id="scanBadge" class="scan-only"></span><canvas id="collectedPic" width="64" height="54" aria-hidden="true"></canvas></span>
+    <span class="scan-art"><span id="scanBadge" class="scan-only"></span><img id="collectedPhoto" class="catalog-product-photo" alt="제품 사진" hidden><canvas id="collectedPic" width="64" height="54" aria-hidden="true"></canvas></span>
     <strong id="collectedName" tabindex="-1"></strong><p id="collectedUse"></p>
     <span class="scan-tags scan-only"><span id="scanFamily"></span><span>2D 도트 아이템</span></span>
     <strong class="scan-prompt scan-only">어디에 둘까요?</strong>
@@ -188,7 +188,7 @@
 </dialog>
 <dialog id="registeredDetail" aria-labelledby="registeredTitle">
   <header><h2 id="registeredTitle">등록 가전</h2><button class="close" aria-label="가전 상세 닫기">×</button></header>
-  <div class="device-summary"><canvas id="registeredPicture" width="64" height="54" aria-hidden="true"></canvas>
+  <div class="device-summary"><img id="registeredPhoto" class="catalog-product-photo" alt="제품 사진" hidden><canvas id="registeredPicture" width="64" height="54" aria-hidden="true"></canvas>
     <div><strong id="registeredProduct"></strong><small id="registeredModel"></small></div></div>
   <p id="registeredPlacement"></p><p>가동 상태 · <strong id="registeredPower" role="status">확인할 수 없음</strong></p>
   <label id="registeredRoomChoice">배치할 방 <select id="registeredRoom"></select></label>

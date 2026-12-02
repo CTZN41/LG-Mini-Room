@@ -1,0 +1,38 @@
+[
+  {
+    "id": "retro",
+    "name": "레트로 도트 01",
+    "key": "bgm/retro/8601d8083d28ecf82d95719d455d0601cb206a2cda6196e11641c73d465bc444.mp3",
+    "sha256": "8601d8083d28ecf82d95719d455d0601cb206a2cda6196e11641c73d465bc444",
+    "bytes": 37660,
+    "loopSamples": 102320,
+    "sampleRate": 22050
+  },
+  {
+    "id": "cafe",
+    "name": "도트 카페",
+    "key": "bgm/cafe/cdec73aefd13357fb4ecb05559dbc05457d7040f97a8c9d0686db3b504919da9.mp3",
+    "sha256": "cdec73aefd13357fb4ecb05559dbc05457d7040f97a8c9d0686db3b504919da9",
+    "bytes": 59394,
+    "loopSamples": 162288,
+    "sampleRate": 22050
+  },
+  {
+    "id": "rain",
+    "name": "비 오는 방",
+    "key": "bgm/rain/bcb1f731b04bd062af6cc52e1aaba3f8b7da49638a1640d88f5ce3945e200e18.mp3",
+    "sha256": "bcb1f731b04bd062af6cc52e1aaba3f8b7da49638a1640d88f5ce3945e200e18",
+    "bytes": 67126,
+    "loopSamples": 183456,
+    "sampleRate": 22050
+  },
+  {
+    "id": "walk",
+    "name": "8bit 산책",
+    "key": "bgm/walk/96bbeee78b5d51ffb90892adfe6fefc8c35a7b09a5f230e878923f2801472ba9.mp3",
+    "sha256": "96bbeee78b5d51ffb90892adfe6fefc8c35a7b09a5f230e878923f2801472ba9",
+    "bytes": 28674,
+    "loopSamples": 77616,
+    "sampleRate": 22050
+  }
+]

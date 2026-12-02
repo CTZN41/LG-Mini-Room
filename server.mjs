@@ -60,6 +60,7 @@ const pages = new Map([
   ...["jua","silkscreen"].map(name=>[`/fonts/${name}.woff`,[`fonts/${name}.woff`,"font/woff"]]),
   ["/fonts/status.ttf", ["fonts/status.ttf","font/ttf"]],
   ["/mini-music.css", ["mini-music.css","text/css; charset=utf-8"]],
+  ["/mini-music-loops.js", ["mini-music-loops.js","text/javascript; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
   ["/inventory-overlay.js", ["inventory-overlay.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
