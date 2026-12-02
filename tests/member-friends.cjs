@@ -30,7 +30,8 @@ withServer(async base=>{
     await page.locator('#wallClock').filter({hasText:/^\d{2}:\d{2}$/}).waitFor();
     assert.equal(await page.getByRole('link',{name:'가전 촬영'}).count(),0);
     await page.getByLabel('닉네임 또는 회원 ID').fill('주인');await page.getByRole('button',{name:'검색',exact:true}).tap();
-    await page.locator('#results').getByText('#'+source,{exact:true}).waitFor();
+    await page.locator('#results article[data-uid="'+source+'"]').waitFor();
+    assert.ok(!(await page.locator('#results').innerText()).includes(source),'search results do not print the UID');
     await page.getByLabel('닉네임 또는 회원 ID').fill(source);await page.getByRole('button',{name:'검색',exact:true}).tap();
     await page.getByRole('link',{name:'드림룸 방문'}).tap();await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).waitFor();
     const dreamPreview=await page.locator('#preview').boundingBox();

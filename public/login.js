@@ -27,7 +27,7 @@ for(const form of forms) form.onsubmit=async event=>{
     const result=await response.json();
     if(!response.ok)throw Error(result.error||'다시 시도해 주세요.');
     sessionStorage.removeItem('miniroom.intro.finished.v1');
-    if(joining)sessionStorage.setItem('miniroom.welcomeUid',result.id);
+    if(joining)sessionStorage.setItem('miniroom.welcomed','1');
     location.replace(destination);
   }catch(error){statusText.textContent=error.message;}finally{button.disabled=false;}
 };
