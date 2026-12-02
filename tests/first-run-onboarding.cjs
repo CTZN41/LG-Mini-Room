@@ -53,9 +53,20 @@ withServer(async base => {
       await link('미니룸 소개 다시 보기').tap();
       await link('문 열고 들어가기').tap();
       await page.locator('#loading').waitFor();
-      for (const [name,action] of [['놓아 보기','다음'],['살아 보기','다음'],['가져와 쓰기','내 미니룸 만들기']]) {
+      const intro = [['놓아 보기','다음'],['살아 보기','다음'],['가져와 쓰기','내 미니룸 만들기']];
+      for (const [index,[name,action]] of intro.entries()) {
         await page.getByRole('heading',{name,exact:true}).waitFor();
         await screen(name,button(action));
+        // 이전 appears from the second slide on and steps back exactly one slide.
+        assert.equal(await button('이전').isVisible(),index>0,name+' 이전 button');
+        if (index>0) {
+          await button('이전').tap();
+          await page.getByRole('heading',{name:intro[index-1][0],exact:true}).waitFor();
+          assert.equal(await page.locator('#progress').innerText(),index+' / 3');
+          assert.equal(await button('이전').isVisible(),index>1,'이전 on '+intro[index-1][0]);
+          await button(intro[index-1][1]).tap();
+          await page.getByRole('heading',{name,exact:true}).waitFor();
+        }
         await button(action).tap();
       }
       await screen('login',button('로그인'));
