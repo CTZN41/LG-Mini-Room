@@ -271,6 +271,34 @@ withServer(async base=>{
         assert.equal(restored.layouts.A.filter(o=>o.deviceId==='my-tv-1').length,1);
         assert.ok(!restored.layouts.C.some(o=>o.deviceId==='my-tv-1'));
       }
+      await p.goto(base+'/miniroom/home?space=dream');
+      const picker=p.getByRole('combobox',{name:'홈에 표시할 대표 방'});
+      const image=(page,space,layout)=>page.getByRole('img',{name:space+' '+layout+'룸의 현재 배치'}).waitFor();
+      await image(p,'드림룸','A');
+      const initial=await shot.getAttribute('src');
+      if(width===320){
+        await p.route('**/api/members/appearance',r=>r.fulfill({status:503}),{times:1});
+        await picker.selectOption('C');
+        await p.getByText('대표 방을 저장하지 못했어요. 다시 선택해 주세요.').waitFor();
+        assert.equal(await picker.inputValue(),'A');assert.equal(await shot.getAttribute('src'),initial);
+      }
+      await picker.selectOption('C');await image(p,'드림룸','C');
+      assert.notEqual(await shot.getAttribute('src'),initial);
+      await p.getByRole('button',{name:'마이룸'}).tap();await image(p,'마이룸','A');
+      await picker.selectOption('B');await image(p,'마이룸','B');
+      await p.reload();await image(p,'마이룸','B');
+      await p.locator('#enter').tap();await p.locator('body.room-overview').waitFor();
+      assert.equal(await p.locator('#rooms [data-room=B]').getAttribute('aria-pressed'),'true');
+      await p.locator('#overview').tap();await image(p,'마이룸','B');
+      const fresh=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
+      const login=await fresh.request.post(base+'/api/members/login',{headers:{'X-Miniroom':'1'},
+        data:{username:'home-'+width,password:'123456'}});
+      assert.equal(login.status(),200);
+      const again=await fresh.newPage();await again.goto(base+'/miniroom/home?space=dream');
+      await image(again,'드림룸','C');await again.locator('#full').tap();
+      await again.locator('body.room-overview').waitFor();
+      assert.equal(await again.locator('#rooms [data-room=C]').getAttribute('aria-pressed'),'true');
+      await fresh.close();
       assert.deepEqual(errors,[]);await ctx.close();console.log('PASS H01/H03 studio preview, B01/B02 three layouts, cards and navigation',width,height);
     }
   }finally{await browser.close()}
