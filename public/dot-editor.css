@@ -936,6 +936,37 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
   flex:none;min-height:0;max-height:25%;padding:0;
 }
 
+/* Keep the first row on the notebook page while the room uses the remaining height. */
+.personal-browse:not(.room-overview) #roomBelow:has(#roomList:not([hidden])){
+  flex:none;max-height:none;min-width:0;overflow:visible
+}
+#roomList{margin-top:4px;min-width:0;color:#352b41}
+#roomList header{display:flex;align-items:center;gap:6px;height:32px;background:transparent}
+#roomList h2{margin:0;color:#304c75;font:15px Jua,sans-serif}
+#roomListSubtitle{font:9px Silkscreen,monospace;color:#8498b2}
+#roomList button{border:0;box-shadow:none;background:transparent;color:inherit;border-radius:8px}
+#roomList #roomListAll{margin-left:auto;min-height:32px;padding:0 2px;color:#bd3975;font:11px Silkscreen,sans-serif}
+#roomListItems{display:flex;align-items:center;gap:4px;height:73px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+#roomListItems button{flex:0 0 clamp(57px,calc((100% - 12px)/4),67px);min-width:0;min-height:55px;padding:1px 0;display:grid;justify-items:center;gap:4px;font-size:12px}
+#roomListItems button>span:last-child{font-size:11px;letter-spacing:-.25px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-list-icon{display:grid;place-items:center;width:clamp(38px,12vw,52px);aspect-ratio:1;background:#ffd6e9;border:1px solid #dcb9cf;border-radius:50%;color:#725482;font-size:19px}
+[data-space=dream] .room-list-icon{background:#ece5ff;border-color:#cec1e7}
+.room-list-icon canvas{width:70%;height:70%;image-rendering:pixelated}
+.add-routine .room-list-icon{border:1px dashed #c3bdc6;background:white;color:#706579}
+#roomListItems p{margin:0;color:#756a7b;font-size:12px;line-height:1.4}
+.personal-browse:not(.room-overview) .studio:has(#roomList:not([hidden])) .room-actions{
+  position:absolute;bottom:4px;right:0;height:auto;padding:0
+}
+.personal-browse[data-space=dream] #roomListItems{margin-right:calc(var(--capture-size) + 8px)}
+@media(max-height:660px){
+  #roomListItems{height:60px}
+  .room-list-icon{width:36px}
+  .personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #roomList:not([hidden])){
+    padding-top:43px;background:var(--room-tint)
+  }
+  .personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #roomList:not([hidden])) #overview{top:4px;bottom:auto}
+}
+
 .catalog-product-photo{object-fit:contain;max-width:100%}
 #registeredPhoto{width:64px;height:54px;flex:none}
 #collectedPhoto{width:96px;height:81px}
