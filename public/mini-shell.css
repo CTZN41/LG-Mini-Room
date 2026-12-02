@@ -11,8 +11,7 @@
 .hompy #level,.personal-browse #roomLevel{font:12px Silkscreen,monospace;letter-spacing:.5px;background:#ff9ec5;color:#241b2c;padding:4px 8px;border-radius:6px;box-shadow:0 2px #302534}
 .hompy #level,.personal-browse #roomLevel{min-width:58px;text-align:center}
 :is(.hud,.room-wallet) small{min-width:35px}
-.hompy #coins,.personal-browse #roomPoints{min-width:54px;display:inline-flex;gap:6px;align-items:center;font:13px Silkscreen,monospace;color:#231d30}
-:is(#coins,#roomPoints)::before{content:"";width:12px;height:14px;box-sizing:border-box;background:#f6b642;border:2px solid #60402a;box-shadow:inset 2px 0 #ffe182;clip-path:polygon(20% 0,80% 0,80% 12%,100% 12%,100% 88%,80% 88%,80% 100%,20% 100%,20% 88%,0 88%,0 12%,20% 12%)}
+.hompy #coins,.room-wallet #roomPoints{min-width:56px;display:inline-flex;gap:8px;align-items:center;font:13px Silkscreen,monospace;color:#231d30}
 :is(.hud,.room-wallet) .quest{display:grid;place-items:center;background:white;color:#ed699e;border:1.5px solid #282232;width:30px;height:30px;flex:none;border-radius:50%;font:21px/1 sans-serif}
 :is(.hud,.room-wallet) .quest svg{display:block}
 .hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;text-orientation:upright;padding:11px 0;min-height:44px;width:34px;font:13px/1 Jua,sans-serif;letter-spacing:1px;border:1.5px solid #4c4155;border-radius:0 9px 9px 0;box-shadow:0 2px #403748;text-decoration:none;color:white}
@@ -49,7 +48,6 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 @media(min-width:501px){
   body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
 }
-body:not(.personal-browse) #roomPoints svg{display:none}
 /* Home and room browsing share the same two header rows at every viewport size. */
 :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:78px;padding:7px 14px 0}
 :is(.hompy .status,.personal-browse .room-status){display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;font:750 14px/1.35 "Malgun Gothic",system-ui,sans-serif;color:#1a1c2c}
@@ -59,8 +57,6 @@ body:not(.personal-browse) #roomPoints svg{display:none}
 :is(.hompy.home-screen #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
 :is(.home-screen .hud,.personal-browse .room-wallet) progress{height:12px}
 :is(.home-screen .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
-:is(.hompy.home-screen #coins,.personal-browse #roomPoints){min-width:56px;gap:8px}
-:is(.home-screen #coins,.personal-browse #roomPoints)::before{content:none}
 .personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
 @media(max-height:660px){
   :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:60px;padding-top:2px}
