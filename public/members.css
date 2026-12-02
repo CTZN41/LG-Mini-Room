@@ -248,13 +248,13 @@
 .social #sheet .level-page .primary{min-height:48px;margin-top:4px;border:0;border-radius:6px;box-shadow:none;background:#ff77a8;justify-content:center;font:16px Jua,sans-serif;color:#1a1c2c}
 .social .level-page h1,.social #sheet .level-page .settings-heading a{color:#6f45d6}
 /* F03 quests page: same notebook card as the level page, checkbox quest rows, two bottom actions. */
-.quest-points{margin-left:auto;font:13px Silkscreen,monospace;color:#d6457f}
-.quest-points::before{content:'';display:inline-block;width:11px;height:11px;margin-right:4px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#b9bec8,#3e4350);vertical-align:-1px}
+.quest-points{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font:13px Silkscreen,monospace;color:#d6457f}
 .social .quest-page .level-card strong{font:30px Silkscreen,monospace;color:#1a1c2c}
 .quest-page progress{appearance:none;display:block;width:100%;height:10px;margin:10px 0 8px;border:1px solid #cdbac5;border-radius:2px;background:#fff;overflow:hidden}
 .quest-page progress::-webkit-progress-bar{background:#fff}
 .quest-page progress::-webkit-progress-value{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
 .quest-page progress::-moz-progress-bar{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
+#dailyBonus svg,#tutorialReward strong svg{vertical-align:middle}
 .social .quest-page #dailyBonus{margin:0;color:#8a8f9c;font-size:12px}
 .social .quest-page .level-card{padding:14px 14px 12px;background:#fff1f6;border:1px solid #f2c4d6;border-radius:8px;box-shadow:none}
 #dailyTasks{display:grid;gap:8px}
@@ -273,11 +273,8 @@
 .quest-notice{display:grid;gap:8px;padding:12px;border:1px dashed #f2a9c6;border-radius:6px;background:#fff}
 .social .quest-notice p{margin:0;font-size:12px;color:#6c7888}
 .social .quest-page h2{margin-top:6px;font-size:14px;color:#3b5fc0}
-.quest-links{display:flex;gap:12px;flex-wrap:wrap;margin:0}
-.social #sheet .quest-links a{min-height:30px;padding:0;border:0;background:none;color:#7244b2;font-size:12px;text-decoration:underline}
 .social .quest-page h1,.social #sheet .quest-page .settings-heading a{color:#6f45d6}
 .social #sheet .quest-page #dailyTasks li{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 .social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
 .social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
 #dailyTasks b{flex:none;white-space:nowrap}
-.social #sheet .quest-page .quest-links a{min-height:30px;padding:0;border:0;border-radius:0;box-shadow:none;background:none;color:#7244b2;font-size:12px;text-decoration:underline}

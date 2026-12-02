@@ -34,7 +34,8 @@ function form(id,handler){
 let dailyRefresh;
 function showWallet(data){
   wallet=data;
-  $('level').textContent='LV.'+data.level;$('coins').textContent=data.points;
+  $('level').textContent='LV.'+data.level;$('coinsValue').textContent=data.points;
+  $('coins').setAttribute('aria-label',data.points+' 포인트');
   const max=data.level>=99,xp=max?10:data.xp%10;
   $('xp').value=$('levelProgress').value=xp;$('xpText').textContent=max?'MAX':xp+'/10';
   $('levelBig').textContent='LV.'+data.level;$('nextLevel').textContent=max?'최고 레벨이에요.':'다음 레벨까지 '+(10-xp)+' EXP';
@@ -57,8 +58,10 @@ function showWallet(data){
   }));
   const completed=daily.tasks.filter(t=>t.done).length,claimable=daily.tasks.some(t=>t.done&&!t.paid);
   $('questDone').textContent=completed+'/'+daily.tasks.length;$('questProgress').max=daily.tasks.length;$('questProgress').value=completed;
-  $('questPoints').textContent=data.points;
-  $('dailyBonus').textContent='다 깨면 보너스 🪙 '+daily.bonus+(daily.bonusPaid?' · 받음':'');
+  $('questPointsValue').textContent=data.points;
+  $('dailyBonusValue').textContent=daily.bonus;
+  $('dailyBonusPaid').hidden=!daily.bonusPaid;
+  $('dailyBonus').hidden=false;
   $('claimDaily').disabled=$('claimDaily').hidden=!claimable;
   $('tutorialClaim').hidden=!!data.counts.tutorial;
   $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
@@ -290,7 +293,7 @@ async function route(){
     if(active)tab.setAttribute('aria-current','page');
     else tab.removeAttribute('aria-current');
   }
-  $('questNotes').href=$('sideNotes').href=roomURL(current.id,'dream')+'#guestbook';
+  $('sideNotes').href=roomURL(current.id,'dream')+'#guestbook';
   try{
     if(['visit','guestbook'].includes(view))await loadRoom(view,request);
     if(view==='copies')await loadCopies();

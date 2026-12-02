@@ -6,19 +6,39 @@ withServer(async base=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const origin=base+'/api/members/';
-    const context=()=>browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const context=()=>browser.newContext({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
     const host=await context(),guest=await context();
     const post=async(ctx,path,data)=>{
       const res=await ctx.request.post(origin+path,{headers:{'X-Miniroom':'1'},data});
       const body=await res.json();assert.ok(res.ok(),path+' '+JSON.stringify(body));return body;
     };
     const wallet=async ctx=>(await ctx.request.get(origin+'wallet')).json();
+    async function checkCoin(container){
+      const icon=container.locator('svg');
+      assert.equal(await icon.count(),1);
+      assert.equal(await icon.locator('use').getAttribute('href'),'/home-icons.svg#coin');
+      await icon.waitFor({state:'visible'});
+      const box=await icon.boundingBox();
+      assert.deepEqual([box.width,box.height],[16,16]);
+    }
+    async function checkHeader(page,selector,points){
+      const coin=page.locator(selector);
+      await coin.locator('span').filter({hasText:new RegExp('^'+points+'$')}).waitFor();
+      await checkCoin(coin);
+      assert.equal(await coin.evaluate(el=>getComputedStyle(el,'::before').content),'none');
+      const icon=await coin.locator('svg').boundingBox(),value=await coin.locator('span').boundingBox();
+      assert.equal(value.x-icon.x-icon.width,8);
+    }
     async function checkQuestPage(page,points){
       await page.waitForFunction(n=>document.getElementById('questPoints').textContent===String(n),points);
       const quests=page.locator('[data-view=quests]:visible');
       assert.equal(await quests.locator('#ledger').count(),0);
       assert.doesNotMatch(await quests.innerText(),/포인트 내역|아직 받은 포인트가 없어요/);
-      assert.deepEqual(await quests.locator('.quest-actions + .quest-links a').allTextContents(),['가져온 루틴','체험용 쿠폰','내 방명록']);
+      assert.deepEqual(await quests.locator('.quest-actions a').allTextContents(),['내 레벨','상점']);
+      assert.equal(await quests.getByRole('link',{name:/^(가져온 루틴|체험용 쿠폰|내 방명록)$/}).count(),0);
+      await checkHeader(page,'#coins',points);
+      await checkCoin(quests.locator('#questPoints'));
+      await checkCoin(quests.locator('#dailyBonus'));
       assert.equal(await quests.locator('#dailyTasks b').count(),4);
     }
     const state={schemaVersion:1,revision:0,collection:[],savedRoutines:[],myLayout:{},dreamLayout:{}};
@@ -55,11 +75,14 @@ withServer(async base=>{
     const personal={...layout,layouts:{B:[{k:tv,x:22,y:32}]}};
     await page.evaluate(value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));document.getElementById('claim').click()},personal);
     await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
-    await page.locator('#tutorialReward[open]').waitFor();await page.locator('#tutorialReward [data-close]').click();
+    await page.locator('#tutorialReward[open]').waitFor();
+    const payout=page.locator('#tutorialReward strong');
+    await checkCoin(payout);assert.equal((await payout.innerText()).trim(),'+300');
+    await page.locator('#tutorialReward [data-close]').click();
     const repeated=await Promise.all(Array.from({length:5},()=>post(guest,'claim',{owner})));
     for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,312);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
     await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
-    await page.getByRole('link',{name:'체험용 쿠폰',exact:true}).tap();await page.locator('[data-view=coupons]:visible').waitFor();
+    await page.goto(base+'/members#coupons');await page.locator('[data-view=coupons]:visible').waitFor();
     assert.equal(await page.locator('#coupons li').count(),2);
     const coupon=(await wallet(guest)).coupons.find(c=>c.family==='공기청정기');
     assert.ok(coupon.product?.model);
@@ -75,12 +98,24 @@ withServer(async base=>{
     await page.locator('#status').filter({hasText:'체험 적용을 기록'}).waitFor();
     assert.equal((await wallet(guest)).coupons.find(c=>c.family===coupon.family).applied,coupon.product.model);
     await page.goto(base+'/members#quests');await page.getByRole('button',{name:'오늘의 보상 받기'}).tap();
-    await page.locator('#questDone').filter({hasText:'4/4'}).waitFor();await page.locator('#dailyBonus').filter({hasText:'보너스 🪙 50 · 받음'}).waitFor();
+    await page.locator('#questDone').filter({hasText:'4/4'}).waitFor();await page.locator('#dailyBonusPaid').waitFor();
+    assert.equal(await page.locator('#dailyBonusValue').innerText(),String((await wallet(guest)).daily.bonus));
+    assert.equal((await page.locator('#dailyBonusPaid').innerText()).trim(),'· 받음');
     assert.ok(await page.locator('#claimDaily').isHidden(),'받을 보상이 없으면 버튼 숨김');
     assert.equal((await wallet(guest)).points,492);
-    await page.setViewportSize({width:360,height:780});
+
     await checkQuestPage(page,492);
     await page.reload();await checkQuestPage(page,492);
+    await page.goto(base+'/miniroom/home');
+    await checkHeader(page,'#coins',492);
+    await page.locator('#roomTab').tap();await checkHeader(page,'#roomPoints',492);
+    await page.locator('#sideInventory').tap();
+    await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();
+    await checkHeader(page,'#roomPoints',492);
+    await page.locator('#roomNotesLink').tap();await page.locator('#guestbook').waitFor();await checkHeader(page,'#coins',492);
+    await page.locator('.side a[href="/members#search"]').tap();await page.locator('[data-view=search]:visible').waitFor();await checkHeader(page,'#coins',492);
+    await page.locator('.side .settings-tab').tap();await page.locator('[data-view=profile]:visible').waitFor();await checkHeader(page,'#coins',492);
+    await page.locator('#coins').tap();await checkQuestPage(page,492);
     const quests=page.locator('[data-view=quests]');
     await quests.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('[data-view=balance]:visible').waitFor();
     await page.getByRole('link',{name:'오늘의 퀘스트'}).tap();
@@ -91,6 +126,7 @@ withServer(async base=>{
     const {id:fresh}=await post(newcomer,'join',{name:'첫 배치',username:'fresh',password:'012345',nickname:'첫 배치'});
     const freshPage=await newcomer.newPage();await freshPage.setViewportSize({width:360,height:780});
     await freshPage.goto(base+'/members#quests');await checkQuestPage(freshPage,0);
+    assert.equal(await freshPage.locator('#dailyBonusPaid').isVisible(),false);
     await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.state',value:JSON.stringify({...state,collection:[tv]}),before:null});
     await post(newcomer,'save',{owner:fresh,key:'dotroom',value:JSON.stringify(personal),before:null});
     const receipts=await Promise.all(Array.from({length:4},()=>post(newcomer,'claim',{owner:fresh})));
