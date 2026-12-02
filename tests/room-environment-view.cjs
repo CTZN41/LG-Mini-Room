@@ -72,8 +72,9 @@ withServer(async base=>{
         const beforeEdit=await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft}));
         await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
         assert.deepEqual(await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft})),beforeEdit);
-        await page.locator('#overviewAdd').tap();await page.locator('#drawer.expanded').waitFor();
-        await page.locator('#overviewAdd').tap();
+        await page.locator('#overviewAdd').tap();await page.locator('#routineBag:modal').waitFor();
+        assert.ok(await page.locator('#drawer').isHidden());
+        await page.locator('#bookConfirm').tap();
         const position=()=>page.evaluate(()=>{
           const state=JSON.parse(roomStorage.getItem('dotroom'));
           const sofa=state.layouts.C.filter(o=>o.k==='sofa').at(-1);
@@ -98,9 +99,7 @@ withServer(async base=>{
         const placed=await position();assert.notEqual(placed.turn,moved.turn);
         assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'C');
         await page.locator('#overviewEdit').tap();
-        await page.locator('body.room-overview.personal-browse').waitFor();
-        assert.equal(await view.getAttribute('data-zoom'),beforeEdit.zoom);
-        await button.tap();
+        await page.locator('body.personal-browse').waitFor();
         await page.locator('body:not(.room-overview)').waitFor();
         await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.weatherPlace='jeju-si'})});
         now='2026-11-27T13:00:00.000Z';rain=true;await page.clock.setSystemTime(new Date(now));await page.reload();await ready('night','rain');assert.deepEqual(await position(),placed);

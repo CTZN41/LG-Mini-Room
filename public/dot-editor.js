@@ -343,7 +343,6 @@
     updateDrawerCards();$('products').scrollTo(0,0);
   }
   function drawerOpen(open){
-    $('overviewAdd').setAttribute('aria-expanded',String(open));
     drawer.classList.toggle('expanded',open);$('expand').setAttribute('aria-expanded',String(open));
     $('expand').textContent=open?'접기 ⌄':'펼치기 ⌃';updateDrawerHeading();
   }
@@ -429,10 +428,10 @@
     if(!item){notice('이 방에 놓을 자리가 없어요. 다른 가구를 옮기거나 수납해 주세요.');return}
     life.bindUnit(item,unit.id);
     enterEditor();
+    if(!life.editing())return;
     bagDraft=item;afterBagPlacement=onFinish;select(item);
     setDrawerCategory(life.isAppliance(item.k)?'가전':M.products[item.k].c);drawerOpen(false);
     document.body.classList.add('placing-from-bag');$('bagPlacement').hidden=false;
-    for(const el of [document.querySelector('.top'),$('spaces'),$('roomSide'),$('placementFooter')])el.inert=true;
     $('bagPlacementName').textContent=ProductCatalog.unitTitle(unit,M.products[item.k]);
     $('bagPlacementHint').textContent='제품을 끌어 위치를 정하세요.';
     sync();inventory();refresh();fit();reveal();view.focus({preventScroll:true});
@@ -451,7 +450,7 @@
     }
     bagDraft=null;select(commit?item:null);
     document.body.classList.remove('placing-from-bag');$('bagPlacement').hidden=true;
-    for(const el of [document.querySelector('.top'),$('spaces'),$('roomSide'),$('placementFooter')])el.inert=false;
+
     inventory();refresh();view.focus({preventScroll:true});
     const done=afterBagPlacement;afterBagPlacement=null;
     if(done)done(commit,item);else if(commit)life.placementClue(item);
@@ -714,7 +713,6 @@
   function overview(open){
     if(!ready||(open&&(bagDraft||gesture||$('overview').disabled)))return;
     if(open){
-      wasEditingBeforeOverview=!!life?.editing();
       overviewCamera={room,x:camera.x,y:camera.y,zoom:camera.zoom};
     }
     document.body.classList.toggle('room-overview',open);
@@ -731,16 +729,35 @@
     if(!open){overviewCamera=null;overviewFromHome=false}
     button.focus({preventScroll:true});
   }
-  let wasEditingBeforeOverview=false;
+  function enterEditOverview(){
+    window.restoreInventoryRoom();
+    if(personalRoom&&!document.body.classList.contains('room-overview'))openOverview();
+    return !personalRoom||document.body.classList.contains('room-overview');
+  }
+  function leaveEditOverview(){
+    if(!document.body.classList.contains('room-overview'))return;
+    const fromHome=overviewFromHome;
+    overview(false);
+    if(fromHome&&history.length===1)location.replace(fromHome);
+    else if(history.state?.dotOverview||fromHome)history.back();
+  }
   function finishOverview(){
-    if(life?.editing()&&!wasEditingBeforeOverview)$('editMode').click();
+    for(const pointerId of pointers.keys())finish({pointerId},true);
+    if($('routineBag').open)$('routineBag').close();
+    if(bagDraft)finishBagPlacement(false);
+    if(life?.editing()){
+      $('editMode').click();
+      if(life.editing())history.pushState({...history.state,dotOverview:true},'');
+      return;
+    }
     drawerOpen(false);overview(false);
   }
   function closeOverview(){
-    if(gesture||bagDraft)return;
-    if(life?.editing()&&!wasEditingBeforeOverview){
+    if(gesture)return;
+    if(bagDraft){finishBagPlacement(false);return}
+    if(life?.editing()){
       $('editMode').click();
-      if(life.editing())return;
+      return;
     }
     if(overviewFromHome&&history.length===1){location.replace(overviewFromHome);return}
     if(history.state?.dotOverview||overviewFromHome){history.back();return}
@@ -753,7 +770,7 @@
   }
   bindTapButton($('overview'),()=>document.body.classList.contains('room-overview')?closeOverview():openOverview());
   window.addEventListener('popstate',()=>{
-    if(history.state?.dotOverview)overview(true);
+    if(history.state?.dotOverview){if(!document.body.classList.contains('room-overview'))overview(true)}
     else if(document.body.classList.contains('room-overview'))finishOverview();
   });
   $('shareRoom').onclick=async()=>{
@@ -789,7 +806,7 @@
     }catch(e){if(dialog.open&&request===shareRequest)status.textContent=e.message}
   };
   let shareRequest=0;
-  bindTapButton($('overviewAdd'),()=>drawerOpen(!drawer.classList.contains('expanded')));
+  bindTapButton($('overviewAdd'),()=>life.openPlacementInventory());
   bindTapButton($('overviewEdit'),()=>{
     if(!gesture&&!bagDraft&&!$('editMode').disabled){
       $('editMode').click();view.focus({preventScroll:true});
@@ -798,8 +815,7 @@
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&document.body.classList.contains('room-overview')&&!document.querySelector('dialog[open]')){
       e.preventDefault();e.stopImmediatePropagation();
-      if(drawer.classList.contains('expanded')){drawerOpen(false);$('overviewAdd').focus()}
-      else closeOverview();
+      closeOverview();
     }
   },true);
   $('expand').onclick=()=>drawerOpen(!drawer.classList.contains('expanded'));
@@ -923,7 +939,7 @@
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
       }
       const conditions=space==='my'?await import('./routine-condition-editor.mjs'):null;
-      life=createLivingRoom({model,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
+      life=createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
@@ -1025,14 +1041,14 @@
     window.releaseRoomSwitch?.();
     home();await life?.enter();
 
-    if(params.get('homeAction')==='overview'||history.state?.homeOverview){
+    if(!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
       const ref=document.referrer&&new URL(document.referrer);
       if((ref?.origin===location.origin&&ref.pathname==='/miniroom/home')||history.state?.homeOverview){
         overviewFromHome='/miniroom/home?space='+space;
         history.replaceState({...history.state,homeOverview:true},'');
       }
       overview(true);
-    }else if(personalRoom&&history.state?.dotOverview)overview(true);
+    }else if(personalRoom&&history.state?.dotOverview&&!document.body.classList.contains('room-overview'))overview(true);
     if(location.pathname!=='/inventory')save();
     new ResizeObserver(fit).observe(view);
   }
@@ -1056,7 +1072,7 @@ function pageNavigation(page,select){
   }
   nav.append(button('이전',page.index-1),status,button('다음',page.index+1));return nav;
 }
-function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
+function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
@@ -1575,9 +1591,12 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   function toggleEdit(){
     if(readOnly||gestureActive())return;
     if(panel==='routineSetup')clearConnectLink();
+    if(!editMode&&!enterEditOverview())return;
     clearScene();panel='idle';editMode=!editMode;select();drawerOpen(false);
     if(my&&editMode)showApplianceDrawer();
-    render();refresh();if(!document.body.classList.contains('room-overview'))home();
+    render();refresh();
+    if(!editMode)leaveEditOverview();
+    if(!document.body.classList.contains('room-overview'))home();
   }
   function prepare(){
     if(!sample)return;
@@ -3027,6 +3046,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   function chooseRoutineMode(mode){
     routineMode=mode;showBagItems('routine');
   }
+  function openPlacementInventory(){openBag('appliance')}
   function openBag(filter='routine',group='',focusKey){
     const dialog=$('routineBag');
     dismissRoutineSheet?.();routineProgress=null;homeLookupFailed=false;inventorySnapshot=null;
@@ -3035,7 +3055,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('bookRewards').hidden=!document.getElementById('account-data');
     bagPositions.clear();bagGroups.clear();bagPages.clear();showBagItems(filter,group,focusKey);
     $('bagItems').scrollTop=0;
-    if(!readOnly&&['/editor','/inventory'].includes(location.pathname)){
+    if(!editMode&&!readOnly&&['/editor','/inventory'].includes(location.pathname)){
       window.showInventoryPage(inventoryRedirect);inventoryRedirect=false;
     }
     else if(!dialog.open)dialog.showModal();
@@ -3903,7 +3923,6 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       }
     }else if($('editMode').parentElement!==document.querySelector('.top')){
       $('editHeading').closest('h1').after($('editMode'));
-      $('placementShop').after($('routineBagButton'));
       $('spaces').append($('libraryButton'));
     }
     const context=$('roomContext');context.hidden=!browse;
@@ -4171,7 +4190,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       if(playback||reaction||poweredTV){render();draw();if(!still())animate()}
     });
     document.addEventListener('inventory-return',renderRoomChrome);
-    $('routineBagButton').onclick=()=>openBag('appliance');
+    $('routineBagButton').onclick=openPlacementInventory;
     $('routineBag').addEventListener('close',()=>{if(!$('routineBag').open)dismissRoutineSheet?.()});
     const shop=$('decorShop'),status=$('shopNotice'),submit=$('shopSubmit');
     let shopTab='decor',balance=null,shopVersion=0,processing=false;
@@ -4285,14 +4304,11 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       }
     }
     function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.showModal()}
-    $('placementShop').onclick=()=>openShop();
-    $('editBack').onclick=toggleEdit;
     const finishEditing=()=>{
       if(!editMode||gestureActive())return;
       if(!save({retryable:true})){notice('배치를 저장하지 못했어요. 방 메뉴에서 배치 파일을 저장할 수 있어요.');return}
       toggleEdit();notice('배치를 저장했어요.');
     };
-    $('placementSave').onclick=finishEditing;
     for(const button of $('decorShop').querySelectorAll('[data-shop]'))button.onclick=()=>showShop(button.dataset.shop);
     $('bookConfirm').onclick=()=>$('routineBag').close();
     $('scanDream')?.addEventListener('click',openScanner);
@@ -4388,7 +4404,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o)));
-  return {enter,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,reset};
+  return {enter,openPlacementInventory,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,reset};
 }
 
 function createPhotoPicker({$,showProducts,isCollectible,recognizePhoto,provider}){
