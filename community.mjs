@@ -15,6 +15,11 @@ export function setupCommunity(db){
     CREATE TABLE IF NOT EXISTS comment_reads(
       viewer TEXT NOT NULL REFERENCES members(id), owner TEXT NOT NULL REFERENCES members(id),
       last_comment INTEGER NOT NULL, PRIMARY KEY(viewer,owner));
+    CREATE TABLE IF NOT EXISTS guestbook_ids(kind TEXT PRIMARY KEY,last_id INTEGER NOT NULL);
+    INSERT INTO guestbook_ids VALUES
+      ('note',max(coalesce((SELECT max(id) FROM guest_notes),0),coalesce((SELECT max(last_note) FROM note_reads),0))),
+      ('comment',max(coalesce((SELECT max(id) FROM note_comments),0),coalesce((SELECT max(last_comment) FROM comment_reads),0)))
+      ON CONFLICT(kind) DO UPDATE SET last_id=max(last_id,excluded.last_id);
     CREATE TABLE IF NOT EXISTS news_reads(owner TEXT PRIMARY KEY REFERENCES members(id),cleared INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS member_friends(
       owner TEXT NOT NULL REFERENCES members(id), friend TEXT NOT NULL REFERENCES members(id),
