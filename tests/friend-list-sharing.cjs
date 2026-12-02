@@ -127,34 +127,34 @@ const headers={'X-Miniroom':'1'};
       await p.goto(base+'/members#search');await p.locator('#randomRoom').tap();
       await p.getByText('지금 구경할 새로운 드림룸이 없어요.').waitFor();
       assert.equal((await post(guest,'friend',{owner:visitor,friend:visitor,add:true})).status(),400);
-      const dreamLayout={layoutVersion:1,room:'C',theme:'pink',layouts:{
-        A:[],B:[],C:[{id:1,k:'sofa',x:28,y:20,e:0,f:0,turn:0}]
+      const dreamLayout={layoutVersion:1,room:'A',theme:'pink',layouts:{
+        A:[{id:1,k:'sofa',x:28,y:20,e:0,f:0,turn:0}]
       }};
       assert.ok((await post(host,'save',{owner,key:'dotroom',before:JSON.stringify(layout),value:JSON.stringify(dreamLayout)})).ok());
-      await h.goto(base+'/editor?space=dream&app=thinq&homeAction=overview&room=C');
+      await h.goto(base+'/editor?space=dream&app=thinq&homeAction=overview');
       await h.locator('#shareRoom').tap();await h.locator('#shareLink:visible').waitFor();
       const dreamUrl=await h.locator('#shareLink').inputValue();await p.goto(dreamUrl);
-      await p.getByText('#'+owner+' · C 현관 투존').waitFor();
-      const shared=await (await guest.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'C'}))).json();
+      await p.getByText('#'+owner+' · A 롱 스튜디오').waitFor();
+      const shared=await (await guest.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'A'}))).json();
       assert.deepEqual(shared.items.map(o=>[o.k,o.x,o.y]),[['sofa',28,20]]);
       const openShare=async()=>{
-        await h.goto(base+'/editor?space=my&app=thinq&homeAction=overview&room=B');
+        await h.goto(base+'/editor?space=my&app=thinq&homeAction=overview');
         await h.locator('#shareRoom').tap();await h.locator('#shareDialog:modal').waitFor();
       };
       await openShare();await h.locator('#shareSettings:visible').waitFor();assert.ok(await h.locator('#shareLink').isHidden());
       await post(host,'profile',{owner,nickname:'구름'+width,myPublic:true});
       await openShare();await h.locator('#shareLink:visible').waitFor();
       const url=await h.locator('#shareLink').inputValue();
-      assert.equal(new URL(url).searchParams.get('layout'),'B');
+      assert.equal(new URL(url).searchParams.get('layout'),'A');
       if(width===390){
         await host.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
         await h.locator('#copyRoomLink').tap();
         assert.equal(await h.evaluate(()=>navigator.clipboard.readText()),url);
       }
-      await p.goto(url);await p.getByText('#'+owner+' · B L자 거실').waitFor();
+      await p.goto(url);await p.getByText('#'+owner+' · A 롱 스튜디오').waitFor();
       await p.locator('#visitNotes').tap();await p.locator('#guestbook:visible').waitFor();
       await p.locator('#noteBack').tap();
-      await p.getByText('#'+owner+' · B L자 거실').waitFor();
+      await p.getByText('#'+owner+' · A 롱 스튜디오').waitFor();
       assert.equal(p.url(),url);
       await p.locator('#visitNotes').tap();await p.locator('#guestbook:visible').waitFor();
       await post(host,'profile',{owner,nickname:'구름'+width,myPublic:false});
@@ -167,7 +167,7 @@ const headers={'X-Miniroom':'1'};
       await p.locator('#login input[name=username]').fill('guest'+width);
       await p.locator('#login input[name=password]').fill('123456');
       await p.locator('#login button[type=submit],#login button:not([type])').first().tap();
-      await p.waitForURL(url);await p.getByText('#'+owner+' · B L자 거실').waitFor();
+      await p.waitForURL(url);await p.getByText('#'+owner+' · A 롱 스튜디오').waitFor();
       assert.deepEqual(errors,[]);
       for(const ctx of [host,guest,other])await ctx.close();
       console.log('PASS',width,'동명 회원, 신청·거절·취소·상호 수락·삭제·복원, 무작위 방문과 빈 목록, 현재 방 공유·로그인 복귀·공개 철회');

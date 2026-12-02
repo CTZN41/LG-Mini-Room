@@ -38,7 +38,8 @@ withServer(async base => {
     await page.locator('#roomTab').tap();
     const room = space => page.locator('body.personal-browse[data-space="'+space+'"] #view').waitFor();
     await room('dream');
-    await page.locator('#rooms [data-room="C"]').tap();
+    // Each space has one room, A 롱 스튜디오, and no room switch.
+    assert.equal(await page.locator('#rooms button').count(),0);
     await page.evaluate(()=>roomStorage.whenSynced());
     const warm=[];
     for (const space of ['my','dream','my']) {
@@ -47,8 +48,7 @@ withServer(async base => {
       const title=page.locator('#roomListTitle');
       await title.waitFor();assert.equal(await title.innerText(),space==='my'?'루틴 목록':'수집한 가전 목록');
       warm.push(await page.evaluate(()=>!window.sawEntryCard));
-      const layout=await page.locator('#rooms [aria-pressed="true"]').getAttribute('data-room');
-      assert.equal(layout,space==='my'?'A':'C');
+      assert.match(await page.locator('#overviewLocation').textContent(),/^A 롱 스튜디오/);
     }
     assert.ok(warm.includes(true),'Every warm switch showed the entry card');
     let release;

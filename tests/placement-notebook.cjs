@@ -10,7 +10,7 @@ async function check(browser,base,width,height){
   const tap=selector=>page.locator(selector).tap();
   const browse=()=>page.locator('body.personal-browse:not(.room-overview)').waitFor();
   const edit=()=>page.locator('body.room-overview.personal-edit').waitFor();
-  const items=(key='dotroom')=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k)).layouts.C,key);
+  const items=(key='dotroom')=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k)).layouts.A,key);
   const monitors=async()=>(await items()).filter(o=>o.k===monitor);
   const monitorRow='#bagItems [data-item="'+monitor+'"]';
   const errors=[];
@@ -23,11 +23,12 @@ async function check(browser,base,width,height){
     }});
     assert.ok(response.ok());
     await page.goto(base+'/editor?space=dream&app=thinq');
-    await tap('#rooms [data-room=C]');
+    // A member has one room, A 롱 스튜디오, so there is no room switch to tap.
+    assert.equal(await page.locator('#rooms button').count(),0);
     await page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();
     await tap(monitorRow+' .bag-unit');
     await edit();await page.locator('#bagPlaceConfirm').waitFor();
-    assert.match(await page.locator('#overviewLocation').innerText(),/C 현관 투존/);
+    assert.match(await page.locator('#overviewLocation').innerText(),/A 롱 스튜디오/);
     assert.ok(await page.locator('#drawer').isHidden());
     assert.equal(await page.locator('#placementFooter').count(),0);
     assert.deepEqual(await monitors(),[]);
@@ -46,10 +47,10 @@ async function check(browser,base,width,height){
     await page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();await tap(monitorRow+' .bag-unit');await edit();
     const hit=await page.evaluate(o=>{
       const cvs=document.querySelector('#scene'),rect=cvs.getBoundingClientRect(),k=rect.width/cvs.width;
-      const tone=JSON.parse(roomStorage.getItem('dotroom')).theme,box=DotScene.place('C',tone,o);
+      const tone=JSON.parse(roomStorage.getItem('dotroom')).theme,box=DotScene.place('A',tone,o);
       for(let y=box.y+2;y<box.y+box.s.h-2;y++)for(let x=box.x+2;x<box.x+box.s.w-2;x++){
         const px=rect.x+(x+.5)*k,py=rect.y+(y+.5)*k;
-        if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('C',tone,[o],x,y).length)return {px,py,k};
+        if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('A',tone,[o],x,y).length)return {px,py,k};
       }
       throw Error('선택된 모니터를 터치할 수 없어요.');
     },initial);
@@ -68,13 +69,13 @@ async function check(browser,base,width,height){
     assert.deepEqual(await monitors(),placed);
     await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:['거실 TV','침실 TV'].map((name,i)=>({id:'tv-'+i,name,category:'TV',modelCode:'55LX1QKNA'}))}}));
     await page.goto(base+'/editor?space=my&app=thinq');
-    await tap('#rooms [data-room=C]');await tap('#overview');await tap('#overviewEdit');await edit();
+    await tap('#overview');await tap('#overviewEdit');await edit();
     await tap('#overviewAdd');await tap('#bagItems [data-family="TV"]');
     await tap('#bagItems [data-unit="tv-1"] .bag-unit');await tap('#bagPlaceConfirm');
     await tap('#overviewEdit');await browse();await page.evaluate(()=>roomStorage.whenSynced());
     await page.reload();await browse();
     assert.deepEqual((await items('lg-miniroom.dot.my.thinq')).filter(o=>o.deviceId).map(o=>o.deviceId),['tv-1']);
-    assert.deepEqual(errors,[]);console.log('PASS',width,height,'드림룸 C 모니터 터치 이동·확정·취소·뒤로·되돌리기·복원, 침실 TV 선택');
+    assert.deepEqual(errors,[]);console.log('PASS',width,height,'드림룸 A 모니터 터치 이동·확정·취소·뒤로·되돌리기·복원, 침실 TV 선택');
   }finally{await page.close()}
 }
 withServer(async base=>{

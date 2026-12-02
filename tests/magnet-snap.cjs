@@ -20,12 +20,12 @@ withServer(async base=>{
       {id:3,k:'sofa',x:10,y:40,f:0,e:0},{id:4,k:'nightstand',x:40,y:42,f:0,e:0},
       {id:5,k:fridge,x:2,y:18,f:0,e:0},{id:6,k:'dresser',x:45,y:18,f:0,e:0}
     ];
-    assert.ok((await save('dotroom',{layoutVersion:1,room:'B',theme:'pink',woodRooms:[],layouts:{B:start}})).ok());
+    assert.ok((await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',woodRooms:[],layouts:{A:start}})).ok());
     await page.goto(base+'/editor?space=dream&app=thinq');
     await page.locator('body.personal-browse').waitFor();
     await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
     await page.locator('body.room-overview.personal-edit').waitFor();
-    const items=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.B);
+    const items=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A);
     const at=async id=>{const o=(await items()).find(o=>o.id===id);return [o.x,o.y]};
     const touch=await page.context().newCDPSession(page);
     // Press a visible pixel of the item, then slide by whole floor cells.
@@ -33,11 +33,11 @@ withServer(async base=>{
       const o=typeof id==='object'?id:(await items()).find(o=>o.id===id);
       const hit=await page.evaluate(o=>{
         const cvs=document.querySelector('#scene'),rect=cvs.getBoundingClientRect(),k=rect.width/cvs.width;
-        const box=DotScene.place('B','pink',o);
+        const box=DotScene.place('A','pink',o);
         for(let y=box.y+box.s.h-4;y>box.y+2;y--)for(let x=box.x+2;x<box.x+box.s.w-2;x++){
           const px=rect.x+(x+.5)*k,py=rect.y+(y+.5)*k;
           // Stay a few pixels inside the outline so a border around the view cannot shift the press off the item.
-          const inside=[[0,0],[-4,0],[4,0],[0,-4],[0,4]].every(([i,j])=>DotScene.hits('B','pink',[o],x+i,y+j)[0]?.id===o.id);
+          const inside=[[0,0],[-4,0],[4,0],[0,-4],[0,4]].every(([i,j])=>DotScene.hits('A','pink',[o],x+i,y+j)[0]?.id===o.id);
           if(inside&&document.elementFromPoint(px,py)?.id==='view')return {px,py,k};
         }
         throw Error('누를 수 없는 제품');
@@ -104,7 +104,7 @@ withServer(async base=>{
     const fresh=await other.newPage();await fresh.goto(base+'/editor?space=dream&app=thinq');
     await fresh.locator('body.personal-browse').waitFor();
     const where=list=>list.map(o=>[o.id,o.x,o.y]).sort((a,b)=>a[0]-b[0]);
-    assert.deepEqual(where(await fresh.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.B)),where(saved),'다른 기기에서도 같은 위치');
+    assert.deepEqual(where(await fresh.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A)),where(saved),'다른 기기에서도 같은 위치');
     await other.close();
     assert.deepEqual(errors,[]);
     console.log('PASS magnet snap: desks, sofa side table, fridge and dresser, deliberate gap, reload');

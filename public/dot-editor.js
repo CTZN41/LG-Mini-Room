@@ -37,7 +37,6 @@
   const myDrawerOrder=new Map(['catalog:fridge:M876GBC472','catalog:robot:R560BL1','catalog:stick:A727TA','catalog:fridge:B315DS11','catalog:fridge:S836MDS002'].map((key,i)=>[key,i]));
   const hist={A:[],B:[],C:[]};
   let room='B', tone='pink', layouts={}, next=1, cat='가전', selected=null, overlap=[];
-  let editorRoomBeforePreview=null;
   let woodRooms=new Set();
   let life=null,bagDraft=null,afterBagPlacement=null;
   const online=location.protocol!=="file:";
@@ -64,7 +63,9 @@
     }else $('name').textContent=message;
   }
   const personalRoom=online&&(space==='dream'||space==='my');
-  const activeRooms=Object.keys(M.names);
+  // A member's 마이룸 and 드림룸 are one room, A 롱 스튜디오 (it grows with coins instead of adding rooms).
+  // Items saved in the old B and C rooms are no longer placed, so they return to the inventory.
+  const activeRooms=personalRoom?['A']:Object.keys(M.names);
   let cDisplayVersion=0;
   const washerShelf=new URLSearchParams(location.search).get('shelf')==='2'?2:1;
   let storeKey=online&&space==="my"?"lg-miniroom.dot.my":"dotroom";
@@ -101,9 +102,12 @@
   function restore(raw){
     cDisplayVersion=raw?.cDisplayVersion||0;
     if(homePreview){
-      const featured=params.get('room');
-      room=activeRooms.includes(featured)?featured:'A';
-    }else room=raw?.room||(personalRoom||compareWashers?'A':'B');
+      const requested=params.get('room');
+      room=activeRooms.includes(requested)?requested:'A';
+    }else{
+      const wanted=raw?.room||(personalRoom||compareWashers?'A':'B');
+      room=activeRooms.includes(wanted)?wanted:activeRooms[0];
+    }
     tone=raw?.theme||'pink';
     const saved=raw?.layouts||{};
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
@@ -168,7 +172,7 @@
   const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{})});
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
-    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(editorRoomBeforePreview??room));return true}
+    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
       return false;
@@ -387,10 +391,6 @@
   }
   function changeRoom(destination){
     if(destination===room||!activeRooms.includes(destination))return;
-    if(editorRoomBeforePreview!==null){
-      editorRoomBeforePreview=null;
-      const url=new URL(location.href);url.searchParams.delete('featured');history.replaceState(history.state,'',url);
-    }
     room=destination;renderRoom();save();
   }
   function focusPlacement(destination,match){
@@ -1186,10 +1186,6 @@
       parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
-    if(personalRoom&&activeRooms.includes(params.get('featured'))&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
-      editorRoomBeforePreview=room;
-      room=params.get('featured');
-    }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
       const requested=params.get('room')||(params.get('display')==='retro'?'C':null);
       if(activeRooms.includes(requested))room=requested;
@@ -1197,7 +1193,8 @@
       history.replaceState(history.state,'',url);
     }
     if(online)fetch('/experience/qr',{method:'HEAD'}).then(r=>{$('visitorQR').hidden=!r.ok}).catch(()=>{});
-    for(const r of activeRooms){
+    $('rooms').hidden=$('overviewRoom').hidden=activeRooms.length<2;
+    for(const r of activeRooms.length>1?activeRooms:[]){
       const name=M.names[r];
       const option=document.createElement('button');option.dataset.room=r;option.textContent=r+' '+name;
       bindTapButton(option,()=>{
@@ -1257,21 +1254,6 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
   const accountSnapshot=$('account-data')?JSON.parse($('account-data').textContent):null;
   const ownedDecor=accountSnapshot?.decor??[];
   // 대표 방: the room the mini home shows for each space, chosen here on the room page.
-  const featuredRooms={my:accountSnapshot?.featured?.my||'A',dream:accountSnapshot?.featured?.dream||'A'};
-  let featuredSaving=false;
-  $('featuredLayout').onchange=async()=>{
-    const picker=$('featuredLayout'),value=picker.value,target=space;
-    if(featuredSaving||value===featuredRooms[target])return;
-    featuredSaving=true;picker.disabled=true;
-    try{
-      const response=await fetch('/api/members/appearance',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-        body:JSON.stringify({owner:accountSnapshot.user.id,key:'featured_'+target,value})});
-      if(!response.ok)throw Error();
-      featuredRooms[target]=value;const name=M.names[value],last=name.charCodeAt(name.length-1)-0xac00,batchim=last>=0&&last<11172?last%28:0;
-      notice('대표 방을 '+value+' '+name+(batchim&&batchim!==8?'으로':'로')+' 바꿨어요. 홈에 이 방이 보여요.');
-    }catch{picker.value=featuredRooms[target];notice('대표 방을 저장하지 못했어요. 다시 선택해 주세요.')}
-    finally{featuredSaving=false;picker.disabled=false}
-  };
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
   const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
@@ -4092,8 +4074,6 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
     if(readOnly||params.get('homePreview')==='1')return;
     const browse=!editMode||!!(document.documentElement.dataset.inventoryEntry&&$('routineBag').open);
     document.body.classList.toggle('personal-browse',browse);
-    $('featuredRoom').hidden=!browse||!accountSnapshot;
-    if(!featuredSaving)$('featuredLayout').value=featuredRooms[space];
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
     const user=accountSnapshot?.user;
@@ -4152,7 +4132,7 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
     $('overviewHint').textContent=editMode?'가구를 끌어 이동 · 빈 곳을 끌어 둘러보기':'두 손가락으로 확대 · 드래그로 둘러보기';
     $('overviewAdd').hidden=!editMode;
     $('shareRoom').hidden=editMode;
-    $('overviewRoom').hidden=editMode;
+    $('overviewRoom').hidden=editMode||$('overviewRoom').children.length<2;
     $('editHeading').hidden=!editMode||readOnly;
     $('logo').hidden=!$('editHeading').hidden;
     $('routineBagButton').hidden=readOnly||!editMode;$('routineBagButton').disabled=!!playback;
