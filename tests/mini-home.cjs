@@ -111,7 +111,7 @@ withServer(async base=>{
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H02.png')});
       // 뒤로 가기는 시트만 닫고 홈에 머문다
       await p.goBack();await p.locator('#music').waitFor({state:'hidden'});assert.equal(p.url(),homeUrl);
-      await p.getByRole('button',{name:'마이룸'}).tap();await shot.waitFor();
+      await p.getByRole('button',{name:'마이룸'}).tap();await p.locator('#roomImage[alt^="마이룸"]').waitFor();
       await checkHomeLayout('my');
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
       await p.locator('.unit small').filter({hasText:'체험 · 켜짐'}).first().waitFor();
