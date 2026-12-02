@@ -267,7 +267,8 @@
   }
   function updateDrawerHeading(){
     const units=space==='my'&&cat==='가전'&&life;
-    $('drawerTitle').textContent=units?(drawer.classList.contains('expanded')?'가전':'가전 · '+life.unitSummary(undefined,true)):'제품 서랍';
+    $('drawerTitle').textContent=units&&!drawer.classList.contains('expanded')?
+      '가전 · '+life.unitSummary(undefined,true):'제품 서랍';
     if(units)$('count').textContent=life.unitSummary();
   }
   function updateDrawerCards(){
@@ -295,7 +296,9 @@
     cat=drawerCategories.includes(category)?category:drawerCategories[0];
   }
   function inventory(){
-    const items=Object.values(M.products).filter(i=>
+    const products=space==='my'&&cat==='가구'?
+      (life?.grantedFurniture??[]).map(k=>M.products[k]):Object.values(M.products);
+    const items=products.filter(i=>
       i.c===cat&&
       !ProductCatalog.componentOnly(i.k)&&(life?life.allowed(i.k):i.c!=='가전'));
     if(space==='my'&&cat==='가전'){
@@ -317,7 +320,7 @@
       if(unit){name.classList.add('list-title');name.textContent=ProductCatalog.unitTitle(unit,item)}
       else ProductCatalog.labelItem(name,item,null,hints);
       b.append(pic,name);
-      if(life?.isAppliance(item.k)){
+      if(life&&(life.isAppliance(item.k)||cat==='가구')){
         const status=document.createElement('small');status.id='placement-'+index;status.className='placement-status';
         b.setAttribute('aria-label',Array.from(name.childNodes,n=>n.textContent).join(' · '));b.setAttribute('aria-describedby',status.id);
         status.textContent=placementStatus(item.k,unit?.id);
@@ -1042,6 +1045,7 @@
         if(!bagDraft&&!gesture)changeRoom(r);
       });$('rooms').append(b);
     }
+    if(space==='my'&&life?.grantedFurniture.length)drawerCategories.push('가구');
     for(const c of drawerCategories){const b=document.createElement('button');b.dataset.cat=c;b.textContent=c;
       b.onclick=()=>{cat=c;sync();inventory()};$('categories').append(b)}
     if(location.protocol==='file:')$('mini').hidden=true;
@@ -1083,7 +1087,9 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
   const accountSnapshot=$('account-data')?JSON.parse($('account-data').textContent):null;
-  const purchasedDecor=new Set(accountSnapshot?.decor||[]);
+  const ownedDecor=accountSnapshot?.decor??[];
+  const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
+  const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
   const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
   const samplePreview=friend&&params.has('previewTemplate');
   const source=(friend&&!samplePreview)||params.get('source')==='example_room'?'example_room':'collection';
@@ -2664,8 +2670,9 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   let inventorySnapshot=null,homeLookupFailed=false;
   function stored(key){return JSON.parse(roomStorage.getItem(key)||'null')}
   function furnitureEntries(){
-    if(!RoomShop.inventoryFurniture.length)return [];
-    const keys=new Set(['sofa','floor_lamp',...purchasedDecor]);
+    const offers=RoomShop.inventoryFurniture;
+    if(!offers.length)return grantedFurniture.map(k=>({k}));
+    const keys=new Set(['sofa','floor_lamp',...purchasedDecor,...grantedFurniture]);
     for(const key of ['dotroom','lg-miniroom.dot.my','lg-miniroom.dot.my.thinq']){
       const layout=stored(key);
       for(const k of layout?.ownedFurniture||[])keys.add(k);
@@ -2674,7 +2681,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       }
     }
     for(const o of list())if(!o.exhibit&&M.products[o.k]?.c==='가구')keys.add(o.k);
-    return RoomShop.inventoryFurniture.filter(k=>keys.has(k)&&M.products[k]&&allowed(k)).map(k=>({k}));
+    const inventory=new Set([...grantedFurniture,...offers.filter(k=>keys.has(k))]);
+    return [...inventory].filter(k=>M.products[k]&&allowed(k)).map(k=>({k}));
   }
   const bagPositions=new Map(),bagGroups=new Map(),bagPages=new Map();
   function navigateBag(filter,group){
@@ -4379,7 +4387,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o)));
-  return {enter,registeredReplacement,visible,allowed,owned,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,canAdd,reset};
+  return {enter,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,canAdd,reset};
 }
 
 function createPhotoPicker({$,showProducts,isCollectible,recognizePhoto,provider}){

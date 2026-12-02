@@ -25,3 +25,21 @@
 #bgm .pick,#bgm .transport{display:flex;align-items:center;gap:10px;align-self:stretch;min-height:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;box-shadow:none;cursor:pointer}
 #bgm .pick{flex:1}#bgm .transport{justify-content:center;min-width:42px}
 #bgm .running::after{content:"Ⅱ";font-size:18px}#bgm strong{font:inherit}
+/* Figma BGM sheet: purple title with FREE DB tag, light rows, pill badges. Strong selectors keep the
+   friends/settings page button styles from leaking into the sheet. */
+html body #music{border:0;box-shadow:0 -6px 24px rgba(30,20,40,.18)}
+html body #music header{gap:8px}
+html body #music h2{color:#6f45d6;font:19px Jua,sans-serif}
+html body #music .free{font:10px Silkscreen,monospace;color:#d6457f;letter-spacing:.5px}
+html body #music .close{display:grid;place-items:center;min-width:28px;min-height:28px;padding:0;border:0;background:transparent;color:#8a8392;font-size:20px}
+html body #music>p{margin:8px 0 12px;font-size:12px;color:#8a8392}
+html body #music .track{display:flex;align-items:center;gap:12px;width:100%;min-height:62px;padding:10px 12px;border:1.5px solid #e3dbe3;border-radius:10px;background:#fff;text-align:left;font:inherit}
+html body #music .track[aria-pressed=true]{border-color:#ff8fb7;background:#fff0f5}
+html body #music .track>span{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:8px;background:#fff1f6;font-size:18px}
+html body #music .track div{display:grid;gap:2px;flex:1;min-width:0}
+html body #music .track strong{font:15px Jua,sans-serif;color:#262231}
+html body #music .track small{font-size:11px;color:#8a8392}
+html body #music .track em{flex:none;padding:3px 10px;border-radius:11px;background:#f0edf1;color:#4a4452;font-style:normal;font-size:11px;font-weight:700}
+html body #music .track em.chosen{background:#ff77a8;color:#fff}
+html body #music .apply{display:grid;place-items:center;width:100%;height:50px;margin-top:12px;border:0;border-radius:10px;background:#ff77a8;color:#1a1c2c;font:16px Jua,sans-serif;box-shadow:none}
+html body #music .apply:disabled{opacity:.55}

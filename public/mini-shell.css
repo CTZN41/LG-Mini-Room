@@ -2,6 +2,29 @@
 @font-face{font-family:Silkscreen;src:url('/fonts/silkscreen.woff') format('woff');font-display:swap}
 @font-face{font-family:"Status Noto";src:url('/fonts/status.ttf') format('truetype');font-weight:500;font-display:swap}
 
+:root {
+  --notebook-border: 1px solid #adc4d5;
+  --notebook-radius: 13px;
+  --notebook-bottom-gap: 10px;
+  --notebook-tone: #ff79ab;
+  --notebook-header-height: 78px;
+  --notebook-tab-offset: 40px;
+  --notebook-tab-gap: 5px;
+  --notebook-tab-height: 52px;
+  --notebook-tall-tab-height: 68px;
+}
+
+@media (max-height: 660px) {
+  :root {
+    --notebook-header-height: 60px;
+    --notebook-bottom-gap: 5px;
+    --notebook-tab-offset: 6px;
+    --notebook-tab-gap: 2px;
+    --notebook-tab-height: 48px;
+    --notebook-tall-tab-height: 60px;
+  }
+}
+
 :is(.hompy,.personal-browse) :is(.hud,.room-wallet){font:12px/1.2 Silkscreen,monospace;gap:8px}
 :is(.hud,.room-wallet) a{white-space:nowrap}
 :is(.hud,.room-wallet) progress{appearance:none;flex:1;min-width:20px;height:11px;border:1.5px solid #1a1c2c;border-radius:8px;overflow:hidden}
@@ -14,16 +37,63 @@
 .hompy #coins,.room-wallet #roomPoints{min-width:56px;display:inline-flex;gap:8px;align-items:center;font:13px Silkscreen,monospace;color:#231d30}
 :is(.hud,.room-wallet) .quest{display:grid;place-items:center;background:white;color:#ed699e;border:1.5px solid #282232;width:30px;height:30px;flex:none;border-radius:50%;font:21px/1 sans-serif}
 :is(.hud,.room-wallet) .quest svg{display:block}
-.hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;text-orientation:upright;padding:11px 0;min-height:44px;width:34px;font:13px/1 Jua,sans-serif;letter-spacing:1px;border:1.5px solid #4c4155;border-radius:0 9px 9px 0;box-shadow:0 2px #403748;text-decoration:none;color:white}
-:is(.side,#roomSide)>:nth-child(1){--tab:#89c1f2}.personal-browse #roomSide>:nth-child(1){background:var(--tab)}
-:is(.side,#roomSide)>:nth-child(2){--tab:#f988b5}
-:is(.side,#roomSide)>:nth-child(3){--tab:#70c6b1}
-:is(.side,#roomSide)>:nth-child(4){--tab:#b996df}
-:is(.side,#roomSide)>:nth-child(5){--tab:#f5ad69}
-:is(.side,#roomSide)>:nth-child(6){--tab:#65758e}
-.hompy .side a,.personal-browse #roomSide>*{background:var(--tab)}
-.hompy .side [aria-current],.personal-browse:not(.room-overview) #roomSide>[aria-current]{background:white;color:color-mix(in srgb,var(--tab) 70%, #432844)}
-.personal-browse:not(.room-overview) #roomSide{gap:5px}
+/* Both versions of the right navigation use the same notebook tabs. */
+:is(.hompy .side, #roomSide) {
+  width: 34px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--notebook-tab-gap);
+}
+.hompy .side {
+  position: absolute;
+  right: 0;
+  top: var(--notebook-tab-offset);
+  display: flex;
+}
+.personal-browse:not(.room-overview) #roomSide {
+  display: flex !important;
+  position: absolute;
+  z-index: 2;
+  right: 4px;
+  top: calc(var(--notebook-header-height) + var(--notebook-tab-offset));
+}
+:is(.hompy .side, #roomSide) > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  height: var(--notebook-tab-height);
+  min-height: 44px;
+  border: var(--notebook-border);
+  border-radius: 0 8px 8px 0;
+  background: var(--notebook-tone);
+  color: #302535;
+  font: 13px/1 Jua,sans-serif;
+  letter-spacing: 1px;
+  text-decoration: none;
+}
+:is(.hompy .side, #roomSide) > :nth-child(n+2):nth-child(-n+4) {
+  height: var(--notebook-tall-tab-height);
+}
+:is(.hompy .side, #roomSide) > a[aria-current="page"] {
+  background: white;
+  color: color-mix(in srgb, var(--notebook-tone) 42%, #251d2c);
+}
+:is(.hompy .side, #roomSide) > :is(a:first-child, .settings-tab) { height: 44px; }
+:is(.hompy .side, #roomSide) > .settings-tab {
+  writing-mode: horizontal-tb;
+  background: #f7f6fa;
+  color: #514c63;
+}
+:is(.hompy .side, #roomSide) > .settings-tab[aria-current="page"] {
+  background: white;
+  border-color: #8397ae;
+  color: #514c63;
+}
+.settings-tab svg { display: block; }
+
 .personal-browse :is(#personalRoomName,#roomSide,#spaces a),.personal-browse .top #rooms button{font-family:Jua,sans-serif;font-weight:400}
 .hompy .thinq-footer,.personal-browse .thinq-footer{height:max(80px,calc(67px + env(safe-area-inset-bottom)));padding:6px 12px max(13px,env(safe-area-inset-bottom));background:#101013}
 :is(.hompy,.personal-browse) .thinq-tabs{height:100%;padding:4px}
@@ -35,7 +105,7 @@
 .music-meter i:nth-child(even){background:#ffc5df}
 .music-meter i:nth-child(2){height:13px}.music-meter i:nth-child(3){height:10px}.music-meter i:nth-child(4){height:15px}
 #bgm span{font:12px/1.2 Jua,sans-serif}#bgm small{font:9px/1.2 system-ui,sans-serif}
-@media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}.hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:6px;min-height:40px}}
+@media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}}
 /* Clip the whole phone, including the bottom navigation and full-room canvas. */
 html > body{
   --phone-corner:28px;
@@ -49,7 +119,7 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
   body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
 }
 /* Home and room browsing share the same two header rows at every viewport size. */
-:is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:78px;padding:7px 14px 0}
+:is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:7px 14px 0}
 :is(.hompy .status,.personal-browse .room-status){display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;font:750 14px/1.35 "Malgun Gothic",system-ui,sans-serif;color:#1a1c2c}
 :is(.hompy .status,.personal-browse .room-status) img{width:62px;height:12px}
 .personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}
@@ -59,7 +129,7 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 :is(.home-screen .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
 .personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
 @media(max-height:660px){
-  :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:60px;padding-top:2px}
+  :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){padding-top:2px}
   :is(.hompy .hud,.personal-browse .room-wallet){height:36px}
 }
 
@@ -75,33 +145,11 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 }
 #scanDream,.hompy .shoot{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h5l2-3h4l2%203h5v13H3z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2213%22%20r%3D%224%22/%3E%3C/svg%3E")}
 
-@media(max-height:660px){
-  .hompy .side{top:6px;gap:2px}
-  .hompy.home-screen .side a,.hompy.home-screen .side a:nth-child(2),.hompy.home-screen .side a:nth-child(4){height:48px;min-height:44px}
-  .personal-browse:not(.room-overview) #roomSide{top:82px;gap:2px}
-  .hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:3px}
-}
-.hompy .side #bookTab,.hompy .side a[href^="/inventory"],.personal-browse:not(.room-overview) #roomSide #sideInventory{height:auto;min-height:68px;padding:5px 0;white-space:nowrap}
-
-/* The settings shortcut uses the same tab in each notebook. */
-.hompy .side .settings-tab,
-.personal-browse:not(.room-overview) #roomSide > .settings-tab {
-  background: #f7f6fa;
-  writing-mode: horizontal-tb;
-}
-.settings-tab svg { display: block; }
-.hompy .side .settings-tab[aria-current="page"] {
-  background: #ede5fa;
-  border-color: #79589d;
-}
-
-
 html[data-skin="sunset"] {--notebook-sky:linear-gradient(#ffa98e,#ffdfb5 60%,#fff1df);}
 html[data-skin="night"] {--notebook-sky:radial-gradient(circle at 20% 10%,#fff8cc 0 1px,transparent 2px) 0 0/63px 91px,linear-gradient(#505589,#888db8);}
 html[data-skin="blossom"] {--notebook-sky:linear-gradient(#f5accd,#ffecf1);}
 html[data-skin]:not([data-skin="sky"]) :is(body.hompy,body.personal-browse:not(.room-overview)) {background:var(--notebook-sky);}
 html[data-skin="night"] :is(.sky-top,#roomHud) :is(.status,.room-status,#coins,#roomPoints,#xpText) {color:white;}
-html[data-tone="pink"] {--notebook-tone:#ff79ab;}
 html[data-tone="blue"] {--notebook-tone:#76b2ed;}
 html[data-tone="purple"] {--notebook-tone:#b299e2;}
 html[data-tone="gold"] {--notebook-tone:#ffcf78;}
@@ -120,17 +168,18 @@ html[data-inventory-entry] #routineBag::before {
   background-size: 11.11% 17px;
 }
 
-.home-screen #sheet{border:1px solid #adc4d5;border-radius:13px;padding-top:0}
-.personal-browse:not(.room-overview) :is(#spaces,.top #rooms,main){border-inline:1px solid #adc4d5}
+.hompy #sheet{border:var(--notebook-border);border-radius:var(--notebook-radius)}
+.home-screen #sheet{padding-top:0}
+.personal-browse:not(.room-overview) :is(#spaces,.top #rooms,main){border-inline:var(--notebook-border)}
 .personal-browse:not(.room-overview) #spaces{
-  position:relative;border-top:1px solid #adc4d5;border-radius:13px 13px 0 0;padding-top:22px
+  position:relative;border-top:var(--notebook-border);border-bottom:0;border-radius:var(--notebook-radius) var(--notebook-radius) 0 0;padding-top:22px
 }
 .personal-browse:not(.room-overview) #spaces::before{position:absolute;top:0;left:12px;right:12px}
-.personal-browse:not(.room-overview) main{border-bottom:1px solid #adc4d5;border-radius:0 0 13px 13px}
+.personal-browse:not(.room-overview) main{border-bottom:var(--notebook-border);border-radius:0 0 var(--notebook-radius) var(--notebook-radius)}
 html[data-inventory-entry] body>:is(.top,#spaces,main,#drawer,.bottom){display:none!important}
 html[data-inventory-entry] #routineBag[open]{
   position:relative;inset:auto;order:3;flex:1 1 0;min-height:0;min-width:0;align-self:stretch;
-  width:auto;height:auto;max-height:none;max-width:none;margin:0 var(--book-right,44px) 8px 10px;
-  padding:0 12px 12px;border:1px solid #adc4d5;border-radius:13px;background:white;box-shadow:none;overflow:auto
+  width:auto;height:auto;max-height:none;max-width:none;margin:0 var(--book-right,44px) var(--notebook-bottom-gap) 10px;
+  padding:0 12px 12px;border:var(--notebook-border);border-radius:var(--notebook-radius);background:white;box-shadow:none;overflow:auto
 }
 html[data-inventory-entry] #routineBag>header .close,html[data-inventory-entry] #bookFooter{display:none}
