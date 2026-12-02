@@ -1,4 +1,4 @@
-.social #sheet{display:block;padding:14px 12px 65px;scrollbar-width:thin}
+.social #sheet{display:block;padding:14px 12px 16px;scrollbar-width:thin}
 .social [data-view],.social form,.social #shared,.social #copies{display:grid;gap:11px}
 .social h1,.social h2{font-family:Jua,sans-serif;font-weight:400}.social h1{font-size:22px}.social h2{font-size:17px}
 .social #sheet input:not([type=checkbox]){width:100%;min-width:0;border:1px solid #b5a7b0;border-radius:8px;min-height:42px;padding:6px 9px;font:inherit}
@@ -37,11 +37,10 @@
 .social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:#ff85b7}.social #detailActions button:last-child{background:white}
 .social .card small{display:block;margin-top:4px;color:#655c68}
 
-.social #sheet{padding-bottom:16px;border-color:#e5aec3}
 .social #sheet:has([data-view=search]:not([hidden])){padding-bottom:65px}
 .social #visit{grid-template-columns:minmax(0,1fr)}
 .social #visit>a:first-child{justify-self:start;min-height:32px;padding:4px 8px}
-.social .visit-room{position:relative;display:grid;place-items:center;overflow:hidden;background:#e6f2ff;border:1.5px solid #292436;border-radius:14px}
+.social .visit-room{position:relative;display:grid;place-items:center;overflow:hidden;background:#e6f2ff;border:var(--notebook-border);border-radius:14px}
 .social #visit[data-space=dream] .visit-room{height:clamp(210px,49dvh,412px)}
 .social #visit[data-space=my] .visit-room{height:clamp(150px,25dvh,222px);background:#e2f1e9}
 .social #preview{display:block;width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;background:none}
@@ -160,7 +159,7 @@
 
 /* Two open notebook pages share stationery, while the outer tabs stay in place. */
 .social #sheet:has(.notebook:not([hidden])) {
-  padding: 0 12px 18px; border: 1px solid #adc4d5; border-radius: 13px;
+  padding: 0 12px 18px;
 }
 .social #sheet .notebook { gap: 10px; font-size: 13px; }
 .social .notebook h1 { font-size: 20px; }
