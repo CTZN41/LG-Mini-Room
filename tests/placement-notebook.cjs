@@ -1,59 +1,84 @@
 const assert=require('node:assert/strict');
-const path=require('node:path');
-const { chromium }=require('playwright');
+const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
+const monitor='catalog:monitor:27U411A';
 
-async function check(browser,base,width,height,space){
-  const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
-  const tap=name=>page.getByRole('button',{name,exact:true}).tap();
+async function check(browser,base,width,height){
+  const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(8500);
+  const tap=selector=>page.locator(selector).tap();
+  const browse=()=>page.locator('body.personal-browse:not(.room-overview)').waitFor();
+  const edit=()=>page.locator('body.room-overview.personal-edit').waitFor();
+  const items=(key='dotroom')=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k)).layouts.C,key);
+  const monitors=async()=>(await items()).filter(o=>o.k===monitor);
+  const monitorRow='#bagItems [data-item="'+monitor+'"]';
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
   try{
-    await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:[
-      {id:'living-tv',name:'거실 TV',category:'TV',modelCode:'55LX1QKNA'}
-    ]}}));
-    await join(page,base,'edit-'+space+'-'+width);
-    await page.goto(base+'/editor?app=thinq&space='+space);
-    await tap('배치 편집');
-    await page.locator('#rooms [data-room=B]').tap();
-    if(space==='my')await page.locator('[data-unit="living-tv"]').tap();
-    else{
-      await page.locator('#categories [data-cat="가구"]').tap();
-      await page.locator('#products [data-key=bed]').tap();
+    await join(page,base,'placement-'+width);
+    const me=await (await page.request.get(base+'/api/members/me')).json();
+    const response=await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{
+      owner:me.user.id,key:'lg-miniroom.state',before:null,value:JSON.stringify({schemaVersion:1,revision:1,collection:[monitor],dreamLayout:{},myLayout:{},savedRoutines:[]})
+    }});
+    assert.ok(response.ok());
+    await page.goto(base+'/editor?space=dream&app=thinq');
+    await tap('#rooms [data-room=C]');
+    await page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();
+    await tap(monitorRow+' .bag-unit');
+    await edit();await page.locator('#bagPlaceConfirm').waitFor();
+    assert.match(await page.locator('#overviewLocation').innerText(),/C 현관 투존/);
+    assert.ok(await page.locator('#drawer').isHidden());
+    assert.equal(await page.locator('#placementFooter').count(),0);
+    assert.deepEqual(await monitors(),[]);
+    // Confirm once and undo to obtain the actual initial grid point for a touch drag.
+    await tap('#bagPlaceConfirm');await edit();
+    const [initial]=await monitors();assert.ok(initial);
+    await tap('#undo');assert.deepEqual(await monitors(),[]);
+    const pickMonitor=async()=>{
+      await tap('#overviewAdd');
+      await tap('#bagItems [data-family="모니터"]');
+      await tap(monitorRow+' .bag-unit');
+      await page.locator('#bagPlaceConfirm').waitFor();await edit();
+    };
+    await pickMonitor();await tap('#bagPlaceCancel');assert.deepEqual(await monitors(),[]);
+    await pickMonitor();await page.goBack();await browse();assert.deepEqual(await monitors(),[]);
+    await page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();await tap(monitorRow+' .bag-unit');await edit();
+    const hit=await page.evaluate(o=>{
+      const cvs=document.querySelector('#scene'),rect=cvs.getBoundingClientRect(),k=rect.width/cvs.width;
+      const tone=JSON.parse(roomStorage.getItem('dotroom')).theme,box=DotScene.place('C',tone,o);
+      for(let y=box.y+2;y<box.y+box.s.h-2;y++)for(let x=box.x+2;x<box.x+box.s.w-2;x++){
+        const px=rect.x+(x+.5)*k,py=rect.y+(y+.5)*k;
+        if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('C',tone,[o],x,y).length)return {px,py,k};
+      }
+      throw Error('선택된 모니터를 터치할 수 없어요.');
+    },initial);
+    const touch=await page.context().newCDPSession(page);
+    for(const [type,dx] of [['touchStart',0],['touchMove',12],['touchMove',20],['touchEnd',20]]){
+      await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:hit.px+dx*hit.k,y:hit.py+dx*hit.k/2,id:1}]});
     }
-    await tap('오른쪽 90도 회전');
-    await page.locator('#placementShop').tap();
-    await page.locator('#decorShop:modal [data-shop=finish]').tap();
-    assert.ok(await page.locator('#shopGallery li').count()>0);
-    await tap('상점 닫기');
-    assert.ok(await page.locator('#flip').isVisible());
-    await tap('인벤토리');
-    assert.equal(await page.locator('#bagFilters [data-bag=appliance]').getAttribute('aria-pressed'),'true');
-    await tap('인벤토리 닫기');
-    const box=id=>page.locator(id).boundingBox();
-    const view=await box('#view'),rotate=await box('#flip'),undo=await box('#undo'),footer=await box('#placementFooter');
-    const heading=page.locator('#editHeading');
-    assert.ok(await heading.evaluate(el=>el.offsetWidth<=el.parentElement.clientWidth));
-    assert.ok(view.width>=width*.74 && view.height>=145);
-    assert.ok(rotate.y>=view.y+view.height && Math.abs(rotate.y-undo.y)<3);
-    const tabs=await box('.thinq-footer');
-    assert.ok(footer.y>=view.y+view.height && footer.y+footer.height<=tabs.y);
-    assert.ok(footer.x+footer.width<=(await box('#roomSide')).x+2);
-    if(process.env.PLACEMENT_SHOTS)await page.screenshot({path:path.join(process.env.PLACEMENT_SHOTS,'B03-'+space+'-'+width+'.png')});
-    const key=space==='my'?'lg-miniroom.dot.my.thinq':'dotroom';
-    const state=()=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k)).layouts.B,key);
-    const arranged=await state();
-    await page.locator('#placementSave').tap();
-    await page.locator('.personal-browse').waitFor();
-    await page.evaluate(()=>roomStorage.whenSynced());
-    await page.reload();await tap('배치 편집');
-    assert.deepEqual(await state(),arranged);
-    await tap('방으로 돌아가기');
-    assert.ok(await page.locator('#placementFooter').isHidden());
-    console.log('PASS B03',space,width,height);
+    assert.deepEqual(await monitors(),[]);
+    await tap('#bagPlaceConfirm');await edit();
+    const placed=await monitors();assert.equal(placed.length,1);
+    assert.notDeepEqual([placed[0].x,placed[0].y],[initial.x,initial.y]);
+    await tap('#overviewAdd');await tap('#bagItems [data-family="모니터"]');await tap(monitorRow+' .bag-info');
+    await page.getByRole('button',{name:'하나 더 놓기',exact:true}).tap();await tap('#bagPlaceCancel');
+    await tap('#overviewEdit');await browse();
+    await page.evaluate(()=>roomStorage.whenSynced());await page.reload();await browse();
+    assert.deepEqual(await monitors(),placed);
+    await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:['거실 TV','침실 TV'].map((name,i)=>({id:'tv-'+i,name,category:'TV',modelCode:'55LX1QKNA'}))}}));
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await tap('#rooms [data-room=C]');await tap('#overview');await tap('#overviewEdit');await edit();
+    await tap('#overviewAdd');await tap('#bagItems [data-family="TV"]');
+    await tap('#bagItems [data-unit="tv-1"] .bag-unit');await tap('#bagPlaceConfirm');
+    await tap('#overviewEdit');await browse();await page.evaluate(()=>roomStorage.whenSynced());
+    await page.reload();await browse();
+    assert.deepEqual((await items('lg-miniroom.dot.my.thinq')).filter(o=>o.deviceId).map(o=>o.deviceId),['tv-1']);
+    assert.deepEqual(errors,[]);console.log('PASS',width,height,'드림룸 C 모니터 터치 이동·확정·취소·뒤로·되돌리기·복원, 침실 TV 선택');
   }finally{await page.close()}
 }
 withServer(async base=>{
   const browser=await chromium.launch({channel:'chrome'});
-  try{for(const [width,height] of [[320,568],[360,780],[390,844]])for(const space of ['my','dream'])await check(browser,base,width,height,space)}
+  try{for(const [w,h] of [[320,568],[360,780],[390,844]])await check(browser,base,w,h)}
   finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

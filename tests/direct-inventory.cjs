@@ -44,6 +44,8 @@ async function check(base,desktop=false){
     await page.goto(base+'/inventory?space=dream&app=thinq');await bag.waitFor();
     await bag.locator('[data-family="TV"]').tap();await bag.locator('.bag-unit').first().tap();
     await page.waitForURL(base+'/editor?space=dream&app=thinq');await page.locator('#bagPlaceConfirm').waitFor();
+    await page.goBack();await page.locator('body.personal-browse:not(.room-overview)').waitFor();
+    assert.ok(await page.locator('#bagPlaceConfirm').isHidden());
     await page.goBack();await bag.waitFor();
     await page.locator('#sideMiniroom').tap();await page.waitForURL(base+'/editor?space=dream&app=thinq');
     const catalog='**/api/catalog/models?labels=1';
