@@ -12,22 +12,27 @@ function editor(target,extras={}){
 }
 // The browser opens the phone camera only during the tap, so the home camera button
 // takes the photo here and hands it to the Dream Room through IndexedDB.
-function cameraHandoff(file){
+// Safari private browsing cannot store a File or Blob in IndexedDB (the add throws), so the
+// photo goes in as raw bytes with its type and the Dream Room rebuilds the file.
+async function cameraHandoff(file){
   const capturedAt=Date.now();
   const ticket=capturedAt+'-'+crypto.randomUUID();
+  const data=await file.arrayBuffer();
   return new Promise((resolve,reject)=>{
     const open=indexedDB.open('miniroom-camera',1);
     open.onupgradeneeded=()=>open.result.createObjectStore('photo');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result;
-      const tx=db.transaction('photo','readwrite');
-      const photos=tx.objectStore('photo');
-      // Timestamp-prefixed keys let us discard abandoned captures without loading their images.
-      photos.delete(IDBKeyRange.upperBound(String(capturedAt-600000)+'~'));
-      photos.add({file,at:capturedAt},ticket);
-      tx.oncomplete=()=>{db.close();resolve(ticket)};
-      tx.onabort=()=>{db.close();reject(tx.error)};
+      try{
+        const tx=db.transaction('photo','readwrite');
+        const photos=tx.objectStore('photo');
+        // Timestamp-prefixed keys let us discard abandoned captures without loading their images.
+        photos.delete(IDBKeyRange.upperBound(String(capturedAt-600000)+'~'));
+        photos.add({data,type:file.type,name:file.name,at:capturedAt},ticket);
+        tx.oncomplete=()=>{db.close();resolve(ticket)};
+        tx.onabort=()=>{db.close();reject(tx.error)};
+      }catch(error){db.close();reject(error)}
     };
   });
 }
