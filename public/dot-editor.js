@@ -514,13 +514,19 @@
     }
     Object.assign(o,best);return true;
   }
+  // Monitors and decor stay on the furniture under them, or drop to the floor when it is gone.
+  function resettle(){
+    const items=list();
+    for(const o of items)if(M.restsOnFurniture(M.products[o.k]))M.settleOnFurniture(room,o,items);
+  }
   function edit(change){
     if(!selected)return;
     const candidate={...selected};change(candidate);M.clamp(room,candidate);
+    M.settleOnFurniture(room,candidate,ordered);
     const issue=placementIssue(candidate,ordered);
     if(issue){notice(issue);return}
     if(JSON.stringify(selected)===JSON.stringify(candidate))return;
-    if(!bagDraft)checkpoint();delete selected.rotationOrigin;Object.assign(selected,candidate);
+    if(!bagDraft)checkpoint();delete selected.rotationOrigin;Object.assign(selected,candidate);resettle();
     overlap=[];if(!bagDraft)save();refresh();reveal();
   }
   const rotate=step=>edit(o=>M.turnTo(room,o,M.products[o.k].wall?(o.f?0:3):M.heading(o)+step));
@@ -534,11 +540,13 @@
     if(!selected||bagDraft||readOnly)return;
     const previous=list();
     if(!previous.includes(selected))return;
-    layouts[room]=previous.filter(o=>o!==selected);
+    const heights=new Map(previous.map(o=>[o,o.e])),before=JSON.stringify(previous);
+    layouts[room]=previous.filter(o=>o!==selected);resettle();
     if(!save({retryable:true})){
+      for(const [o,e] of heights)o.e=e;
       layouts[room]=previous;notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');return;
     }
-    checkpoint(JSON.stringify(previous));
+    checkpoint(before);
     if(life&&!selected.exhibit)notice('수납했어요. 되돌리기로 원래 위치에 놓을 수 있어요.');
     select();refresh();
   }
@@ -609,6 +617,7 @@
       if(o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
     }
     o.x=g.ox+Math.round(wx);o.y=g.oy+Math.round(wy);M.clamp(room,o);
+    M.settleOnFurniture(room,o,ordered);
     g.candidate=o;const message=placementIssue(o,ordered);
     g.blocker=message;
     if(!message)g.lastValid=o;
@@ -633,7 +642,11 @@
         const end=g.lastValid;
         if(end&&(end.x!==g.ox||end.y!==g.oy)){
           if(!bagDraft)checkpoint(g.before);
-          g.o.x=end.x;g.o.y=end.y;delete g.o.rotationOrigin;if(!bagDraft)save();
+          // Things standing on moved furniture travel with it.
+          const riders=M.restingOn(room,g.o,list()),dx=end.x-g.o.x,dy=end.y-g.o.y;
+          g.o.x=end.x;g.o.y=end.y;if('e' in end)g.o.e=end.e;delete g.o.rotationOrigin;
+          for(const r of riders){r.x+=dx;r.y+=dy;M.clamp(room,r)}
+          resettle();if(!bagDraft)save();
         }
         if(g.blocker)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
