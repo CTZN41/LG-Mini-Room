@@ -14,7 +14,7 @@ withServer(async base=>{
       const response=await context.request.get(base+'/editor?'+query,{maxRedirects:0});
       assert.equal(response.status(),302);assert.equal(response.headers().location,'/miniroom/home?space=dream');
     }
-    for(const [space,link] of [['dream','#roomTab'],['my','#enter']]){
+    for(const space of ['dream','my']){
       await page.goto(base+'/miniroom/home?space='+space);
       await page.locator('#roomImage').waitFor();
       let release;
@@ -22,7 +22,7 @@ withServer(async base=>{
       const match='**/api/catalog/models*';
       await page.route(match,async route=>{await response;await route.continue()});
       try{
-        await page.locator(link).tap();
+        await page.locator('#roomTab').tap();
         await page.waitForURL('**/editor?**');
         const legacy=await page.locator('.top h1, #drawer, .selection').evaluateAll(nodes=>
           nodes.filter(node=>node.checkVisibility()&&node.getClientRects().length).map(node=>node.id||node.className||node.tagName));
@@ -34,7 +34,7 @@ withServer(async base=>{
       await page.locator('#roomHud').waitFor();
       await page.screenshot({path:require('node:path').join(require('node:os').tmpdir(),'miniroom-room-'+space+'.png')});
       assert.equal(await page.locator('#roomSide [aria-current=page]').innerText(),'미니룸');
-      await page.locator('#sideInventory').tap();await page.locator('#routineBag[open] .close').tap();
+      await page.locator('#sideInventory').tap();await page.locator('#routineBag[open]').waitFor();await page.locator('#sideMiniroom').tap();await page.locator('body.personal-browse #roomList').waitFor();
       // 미니룸에서도 BGM 바를 누르면 그 자리에서 시트가 올라오고, 뒤로 가기는 시트만 닫는다
       const roomUrl=page.url();
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
@@ -42,18 +42,18 @@ withServer(async base=>{
       await page.goBack();await page.locator('#music').waitFor({state:'hidden'});assert.equal(page.url(),roomUrl);
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});
-      await page.goBack();await page.locator('body.personal-browse').waitFor();
+      await page.locator('body.personal-browse #roomList').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
       await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
-      await page.locator('#more').tap();
-      await page.locator('#editMode').tap();
+      await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
+      await page.locator('#overviewAdd').tap();
       assert.deepEqual(await page.locator('#categories [data-cat]').allTextContents(),
         space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조']);
-      await page.getByRole('button',{name:'배치 완료'}).tap();
-      await page.locator('#more').tap();await page.locator('#mini').tap();
+      await page.locator('#overviewAdd').tap();await page.locator('#overviewEdit').tap();
+      await page.locator('#overview').tap();await page.locator('#roomHomeLink').tap();
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);
-      await page.locator('#roomImage').waitFor();await page.locator(link).tap();
+      await page.locator('#roomImage').waitFor();await page.locator('#roomTab').tap();
       await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
       console.log('PASS slow entry, menu return and saved room:',space);
     }
@@ -64,7 +64,8 @@ withServer(async base=>{
     await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
     console.log('PASS catalog error and retry');
     await page.goto(base+'/editor?space=dream&app=thinq&observe=1');
-    await page.locator('#more').tap();await page.locator('#mini').tap();
+    await page.locator('body.personal-browse #view').waitFor();
+    await page.goto(new URL(await page.locator('#mini').getAttribute('href'),base).href);
     await page.getByRole('button',{name:'드림룸 들어가기'}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('observe'),'1');
   }finally{await browser.close()}

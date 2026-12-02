@@ -77,7 +77,7 @@ withServer(async base=>{
         await open('my');await tab('routine');await bag.locator('#savedRoutineList [data-routine-id="movie-night"]').waitFor();
         await page.goBack();
         await page.waitForURL(base+'/miniroom/home?space=my');
-        await page.locator('#enter').tap();
+        await page.locator('#roomTab').tap();
         await page.locator('body.personal-browse').waitFor();
         assert.ok(await page.locator('#living').isHidden());
         await page.locator('#roomListAll').tap();
