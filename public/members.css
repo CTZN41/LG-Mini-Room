@@ -107,9 +107,9 @@
 
 .social .visit-status-row{display:flex;align-items:center;gap:8px;min-width:0}
 .social .visit-status-row p{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.social #visitFriend{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;min-height:34px;padding:4px 9px;border:1px solid #adc4d5;border-radius:9px;background:white;color:#382f48;font-size:13px}
+.social #sheet #visitFriend{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;min-height:34px;padding:4px 9px;border:1px solid #adc4d5;border-radius:9px;background:white;color:#382f48;font-size:13px}
 .social #visitFriend:disabled{opacity:1;background:#f2eff5;color:#51465d}
-.social #visitFriend[hidden],.social #visitFriend:not([data-state="none"]) svg{display:none}
+.social #sheet #visitFriend[hidden],.social #visitFriend:not([data-state="none"]) svg{display:none}
 .social .visit-heading{display:flex;align-items:center;gap:6px;min-width:0}
 .social #sheet .visit-heading a{width:32px;min-height:38px;padding:0;place-items:center;border:0;font-size:24px}
 .social #visitTitle{min-width:0;overflow-wrap:anywhere;flex:1;font-size:18px}
@@ -310,3 +310,10 @@
 .social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
 .social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
 #dailyTasks b{flex:none;white-space:nowrap}
+#removeFriendDialog{position:fixed;inset:0;margin:auto;width:min(86%,300px);height:fit-content;padding:20px 18px 16px;background:white;text-align:center;border:2px solid #292436;border-radius:18px;box-shadow:0 4px #292436}
+#removeFriendDialog::backdrop{background:#24223666}
+#removeFriendDialog h2{margin:0 0 8px;font-size:17px}
+#removeFriendDialog p{margin:0 0 14px;color:#5f5566;font-size:13px}
+#removeFriendDialog div{display:flex;gap:8px}
+html body #removeFriendDialog button{flex:1;min-height:40px;border:1.5px solid #292436;border-radius:12px;background:white;box-shadow:0 2px #292436;font-weight:700}
+html body #removeFriendDialog button.danger{background:#ff85b4}
