@@ -366,7 +366,11 @@ function renderPeople(){
   const visible=$('allFriends').getAttribute('aria-expanded')==='true'?friends:friends.slice(0,4);
   $('friends').replaceChildren(...(friends.length?visible.map(friendTile):[element('p','아직 추가한 친구가 없어요.')]));
 }
-let friendsRequest=0,lastFriends='',refreshingFriends=false;
+let friendsRequest=0,lastFriends='',refreshingFriends=false,newestNews=0;
+$('clearNews').onclick=async()=>{
+  try{await api('news-clear',{before:newestNews});lastFriends='';await loadFriends();toast('친구 소식을 지웠어요.')}
+  catch(error){toast(error.message)}
+};
 async function loadFriends(){
   const request=++friendsRequest;
   const result=await api('friends');if(request!==friendsRequest)return;
@@ -375,7 +379,7 @@ async function loadFriends(){
   const {visits,news}=result;
   $('socialVisits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
   $('visitorFaces').replaceChildren(...visits.visitors.map(m=>{const face=portraitFor(m);face.title=m.nickname;face.removeAttribute('aria-hidden');face.setAttribute('aria-label',m.nickname);return face}));
-  $('newsCount').textContent='최근 '+news.length;
+  $('clearNews').hidden=!news.length;newestNews=news[0]?.created??0;
   $('friendNews').replaceChildren(...(news.length?news.map(m=>{
     const row=link('',roomURL(m.id,'dream')),body=element('span','');
     const message=m.kind==='friend'?'친구 루틴을 가져왔어요.':(m.family?'드림룸 가전 수집 · '+m.family:'드림룸 가전을 수집했어요.');

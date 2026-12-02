@@ -166,12 +166,12 @@
   padding:10px 12px; border:1px solid #b3c5dd; border-radius:6px; background:white;
 }
 .visitor-strip { justify-content:space-between; background:#fff6db; }
-.visitor-strip small,#newsCount,.social #sheet #allFriends {
+.visitor-strip small,.social #sheet #clearNews,.social #sheet #allFriends {
   font:10px Silkscreen,sans-serif; color:#ad316b;
 }
 .visitor-strip small { display:block; margin-top:3px; }
-#newsCount,.social #sheet #allFriends { margin-left:auto; }
-.social #sheet #allFriends { min-height:30px; padding:2px 3px; border:0; }
+.social #sheet #clearNews,.social #sheet #allFriends { margin-left:auto; }
+.social #sheet #clearNews,.social #sheet #allFriends { min-height:30px; padding:2px 3px; border:0; }
 #visitorFaces {display:flex;padding-left:7px;}
 #visitorFaces .result-avatar {width:25px;height:25px;margin-left:-7px;border:1px solid white;border-radius:6px}
 .result-avatar {background:var(--avatar-tone,#ace1d3);width:38px;height:38px;border-radius:10px;}

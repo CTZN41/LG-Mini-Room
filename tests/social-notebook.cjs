@@ -27,6 +27,20 @@ withServer(async (base, file) => {
       await p.goto(base+'/members#search');
       await p.getByText('TODAY 5 · TOTAL 5').waitFor();
       assert.equal(await p.locator('#friendNews a').count(),3);
+      if(process.env.NOTEBOOK_SHOTS)await p.screenshot({path:require('path').join(process.env.NOTEBOOK_SHOTS,'social-news-before-'+width+'.png')});
+      // Clearing hides the current news for this account, even after a reload, but later news still shows.
+      await p.getByRole('button',{name:'지우기',exact:true}).tap();
+      await p.locator('#toast').getByText('친구 소식을 지웠어요.').waitFor();
+      await p.locator('#friendNews').getByText('아직 친구의 새 소식이 없어요.').waitFor();
+      assert.ok(await p.locator('#clearNews').isHidden());
+      if(process.env.NOTEBOOK_SHOTS)await p.screenshot({path:require('path').join(process.env.NOTEBOOK_SHOTS,'social-news-after-'+width+'.png')});
+      await p.reload();await p.getByText('TODAY 5 · TOTAL 5').waitFor();
+      assert.equal(await p.locator('#friendNews a').count(),0);
+      const later = new DatabaseSync(file);
+      try { later.prepare("INSERT INTO rewards VALUES(?, 'collection','later',1,1,?)").run(String(width*100).padStart(8,'0'),Date.now()+1000); }
+      finally { later.close(); }
+      await p.reload();await p.locator('#friendNews a').first().waitFor();
+      assert.equal(await p.locator('#friendNews a').count(),1);
       assert.equal(await p.locator('#friends article').count(),4);
       assert.equal(await p.locator('[data-view=search] a[href="#copies"]').count(),0);
       await p.locator('#allFriends').tap();

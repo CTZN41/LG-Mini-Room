@@ -173,7 +173,9 @@ export async function serveMembers(request,response,url){
           CASE WHEN r.kind='collection' AND instr(r.event,'/')>1 THEN substr(r.event,1,instr(r.event,'/')-1) END AS family
           FROM member_friends f
           JOIN members m ON m.id=f.friend JOIN rewards r ON r.owner=f.friend
-          WHERE f.owner=? AND r.kind IN ('collection','friend') ORDER BY r.created DESC,r.rowid DESC LIMIT 3`).all(user.id);
+          WHERE f.owner=? AND r.kind IN ('collection','friend')
+            AND r.created>COALESCE((SELECT cleared FROM news_reads WHERE owner=f.owner),0)
+          ORDER BY r.created DESC,r.rowid DESC LIMIT 3`).all(user.id);
         return send(200,{visits:{...counts,visitors},news,members:rows.map(profile),incoming:incoming.map(profile),outgoing:outgoing.map(profile)});
       }
       if(path==='random-room'){
@@ -251,6 +253,12 @@ export async function serveMembers(request,response,url){
       if(memberFor(request)?.id!==user.id)fail(401,'다시 로그인하세요.');
       if(conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id))fail(409,'이미 로그인 정보가 설정됐어요.');
       setCredentials(conn,user.id,fields);return send(200,{ok:true});
+    }
+    if(path==='news-clear'){
+      // Hide friend news up to the newest item the member saw; later news still appears.
+      if(!Number.isSafeInteger(data.before)||data.before<0||data.before>Date.now()+60000)fail(400,'지울 소식을 확인해 주세요.');
+      conn.prepare('INSERT INTO news_reads VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET cleared=max(cleared,excluded.cleared)').run(user.id,data.before);
+      return send(200,{ok:true});
     }
     if(path==='appearance'){
       const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off']};
