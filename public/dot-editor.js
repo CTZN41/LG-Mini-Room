@@ -200,10 +200,10 @@
   }
   function paintFrame(){
     const frame=life?.frame();
-    if(gesture?.candidate){
-      const preview=gesture.candidate;
-      displayed=M.sorted(room,ordered.map(item=>item===gesture.o?preview:item));
-      M.paint(ctx,room,tone,displayed,preview,frame,!!gesture.blocker,woodRooms.has(room),true);
+    if(gesture?.move){
+      const {positions,issue}=gesture.move;
+      displayed=M.sorted(room,ordered.map(item=>positions.get(item)??item));
+      M.paint(ctx,room,tone,displayed,positions.get(gesture.o),frame,!!issue,woodRooms.has(room),true);
       return;
     }
     const moving=frame?.movingRobot;
@@ -519,6 +519,43 @@
     const items=list();
     for(const o of items)if(M.restsOnFurniture(M.products[o.k]))M.settleOnFurniture(room,o,items);
   }
+  // Build the entire destination before changing any saved item.
+  function planMove(item,dx,dy){
+    const next={...item,x:item.x+dx,y:item.y+dy};
+    M.clamp(room,next);
+    M.settleOnFurniture(room,next,ordered);
+    const positions=new Map([[item,next]]);
+    const riders=bagDraft?[]:M.restingOn(room,item,ordered);
+    let issue='';
+    for(const rider of riders){
+      const x=rider.x+(next.x-item.x),y=rider.y+(next.y-item.y);
+      const moved={...rider,x,y};
+      M.clamp(room,moved);
+      if(moved.x!==x||moved.y!==y)issue='위에 올린 물건이 방 밖으로 나가요.';
+      M.settleOnFurniture(room,moved,[next]);
+      positions.set(rider,moved);
+    }
+    const destination=ordered.map(o=>positions.get(o)??o);
+    for(const moved of positions.values()){
+      issue=issue||placementIssue(moved,destination);
+    }
+    return {positions,issue};
+  }
+  function commitMove(move){
+    const before=bagDraft?null:JSON.stringify(list());
+    const originals=new Map();
+    for(const [item,next] of move.positions){
+      originals.set(item,{...item});
+      Object.assign(item,next);delete item.rotationOrigin;
+    }
+    if(bagDraft)return;
+    if(save({retryable:true})){checkpoint(before);return}
+    for(const [item,original] of originals){
+      if(!('e' in original))delete item.e;
+      Object.assign(item,original);
+    }
+    notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
   function edit(change){
     if(!selected)return;
     const candidate={...selected};change(candidate);M.clamp(room,candidate);
@@ -594,7 +631,7 @@
     if(displayed!==ordered)for(let i=0;i<stack.length;i++)stack[i]=ordered.find(o=>o.id===stack[i].id);
     // After explicitly picking a covered object, dragging that same overlap moves it.
     const o=bagDraft?(stack.includes(bagDraft)?bagDraft:null):overlap.length>1&&stack.includes(selected)?selected:stack[0];
-    gesture=visiting?{type:'visit',p,o,slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k}:o?{type:'move',o,stack,p,ox:o.x,oy:o.y,k:camera.k,before:JSON.stringify(list())}:
+    gesture=visiting?{type:'visit',p,o,slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k}:o?{type:'move',o,stack,p,k:camera.k}:
       {type:'pan',p,x:camera.x,y:camera.y,k:camera.k};
   };
   view.onpointermove=e=>{
@@ -611,16 +648,14 @@
     previewMove(g,dx,dy);
   };
   function previewMove(g,dx,dy){
-    const o={...g.o},mx=dx/g.k,my=dy/g.k;
+    const mx=dx/g.k,my=dy/g.k;
     let wx=(mx/2+my)/2,wy=(my-mx/2)/2;
-    if(M.products[o.k].wall){
-      if(o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
+    if(M.products[g.o.k].wall){
+      if(g.o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
     }
-    o.x=g.ox+Math.round(wx);o.y=g.oy+Math.round(wy);M.clamp(room,o);
-    M.settleOnFurniture(room,o,ordered);
-    g.candidate=o;const message=placementIssue(o,ordered);
-    g.blocker=message;
-    if(!message)g.lastValid=o;
+    g.move=planMove(g.o,Math.round(wx),Math.round(wy));
+    const message=g.move.issue;
+    if(!message)g.lastValid=g.move;
     if($('placementHint').textContent!==message)$('placementHint').textContent=message;
     select(g.o);paintFrame();
   }
@@ -639,16 +674,9 @@
     }
     else if(g?.type==='move'){
       if(!cancelled&&g.moved){
-        const end=g.lastValid;
-        if(end&&(end.x!==g.ox||end.y!==g.oy)){
-          if(!bagDraft)checkpoint(g.before);
-          // Things standing on moved furniture travel with it.
-          const riders=M.restingOn(room,g.o,list()),dx=end.x-g.o.x,dy=end.y-g.o.y;
-          g.o.x=end.x;g.o.y=end.y;if('e' in end)g.o.e=end.e;delete g.o.rotationOrigin;
-          for(const r of riders){r.x+=dx;r.y+=dy;M.clamp(room,r)}
-          resettle();if(!bagDraft)save();
-        }
-        if(g.blocker)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
+        const end=g.lastValid?.positions.get(g.o);
+        if(end&&(end.x!==g.o.x||end.y!==g.o.y))commitMove(g.lastValid);
+        if(g.move.issue)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
       }else if(!cancelled&&!bagDraft)select(g.stack[0],g.stack);
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&!bagDraft)select();
@@ -809,10 +837,17 @@
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();return}
     if(!selected)return;
     const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-    if(mv){e.preventDefault();edit(o=>{
-      if(M.products[o.k].wall){if(o.f)o.y+=mv[0]+mv[1];else o.x+=mv[0]+mv[1]}
-      else{o.x+=mv[0];o.y+=mv[1]}
-    });return}
+    if(mv){
+      e.preventDefault();
+      let [dx,dy]=mv;
+      if(M.products[selected.k].wall){
+        const step=dx+dy;dx=selected.f?0:step;dy=selected.f?step:0;
+      }
+      const move=planMove(selected,dx,dy),end=move.positions.get(selected);
+      if(move.issue){notice(move.issue);return}
+      if(end.x!==selected.x||end.y!==selected.y){commitMove(move);overlap=[];refresh();reveal()}
+      return;
+    }
     switch(e.key.toLowerCase()){
       case 'r':rotate(e.shiftKey?-1:1);break;case ']':height(1);break;case '[':height(-1);break;
       case 'delete':case 'backspace':e.preventDefault();remove();break;case 'escape':select();refresh();break;

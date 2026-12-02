@@ -14,9 +14,9 @@ const monitor='catalog:monitor:27U411A';
     const layout=()=>page.evaluate(()=>JSON.parse(localStorage.dotroom).layouts.B);
     const byId=async id=>(await layout()).find(o=>o.id===id);
     const edit=async()=>{
-      // Browsing has no 배치 편집 button; this drives the same toggle the overview uses.
-      await page.locator('body.personal-browse').waitFor();await page.waitForFunction(()=>!document.getElementById('editMode').disabled);
-      await page.evaluate(()=>document.getElementById('editMode').click());await page.locator('body.personal-edit').waitFor();
+      await page.locator('body.personal-browse').waitFor();
+      if(!await page.locator('#overviewEdit').isVisible())await page.locator('#overview').click();
+      await page.locator('#overviewEdit').click();await page.locator('body.personal-edit').waitFor();
     };
     await page.goto(base+'/editor?space=dream');await page.locator('#scene').waitFor();
     await page.evaluate(items=>{
@@ -64,7 +64,40 @@ const monitor='catalog:monitor:27U411A';
     await page.waitForFunction(()=>!JSON.parse(localStorage.dotroom).layouts.B.some(o=>o.id===1));
     assert.equal((await byId(2)).e,0,'monitor drops to the floor when the dresser goes');
     assert.equal((await byId(3)).e,9,'other furniture keeps its decor');
+    // Near the edge of a dresser the monitor can hit a wardrobe before its support does.
+    const start=[item(1,'dresser',4,4),item(2,monitor,30,26),item(4,'wardrobe',24,19)];
+    await page.evaluate(items=>{
+      const data=JSON.parse(localStorage.dotroom);data.layouts.B=items;
+      localStorage.dotroom=JSON.stringify(data);
+    },start);
+    await page.reload();await edit();
+    await drag(2,-13,-19);
+    const perched=await byId(2);
+    assert.deepEqual([perched.x,perched.y],[17,7]);assert.ok(perched.e>0);
+    await page.reload();await edit();
+    const support=await point(1);await page.mouse.click(support.x,support.y);
+    await page.keyboard.press('ArrowDown');
+    assert.equal((await byId(1)).y,5);
+    assert.deepEqual(await byId(2),{...perched,y:8},'one key moves the entire group');
+    await page.keyboard.press('Control+z');
+    assert.equal((await byId(1)).y,4);assert.deepEqual(await byId(2),perched);
+
+    await drag(1,0,10);
+    const stopped=await byId(1),screen=await byId(2);
+    assert.ok(stopped.y>4 && stopped.y<14,'stop at the last valid drag position');
+    assert.deepEqual(screen,{...perched,y:perched.y+stopped.y-4});
+    assert.equal(await page.evaluate(()=>{
+      const items=JSON.parse(localStorage.dotroom).layouts.B;
+      return items.some(o=>DotScene.placementBlocker(o,items,'B'));
+    }),false,'all saved items are clear of the wardrobe');
+    // The last pointer event may have skipped a grid cell. Walk up to the exact edge.
+    const focus=await point(1);await page.mouse.click(focus.x,focus.y);
+    for(let i=0;i<10;i++)await page.keyboard.press('ArrowDown');
+    const atEdge=await layout();
+    assert.equal((await byId(2)).y+5,19,'monitor touches, but does not enter, the wardrobe');
+    await page.keyboard.press('ArrowDown');assert.deepEqual(await layout(),atEdge);
+    await page.reload();assert.deepEqual(await layout(),atEdge);
     assert.deepEqual(errors,[]);
-    console.log('PASS monitor and decor on furniture: raise, ride along, reload, drop to floor, remove furniture');
+    console.log('PASS monitor and decor on furniture: raise, drag, keys, group collision, undo, reload and removal');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
