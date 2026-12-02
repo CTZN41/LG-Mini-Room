@@ -3449,7 +3449,10 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
         tx.oncomplete=()=>{
           db.close();
           const record=get.result;
-          resolve(record?.file instanceof Blob && Date.now()-record.at<600000 ? record.file : null);
+          if(!record||!(Date.now()-record.at<600000))return resolve(null);
+          // New handoffs carry raw bytes (Safari private browsing cannot store files); older ones a Blob.
+          if(record.data instanceof ArrayBuffer)return resolve(new File([record.data],record.name||'photo.jpg',{type:record.type||'image/jpeg'}));
+          resolve(record.file instanceof Blob?record.file:null);
         };
       };
     }).catch(()=>null);
