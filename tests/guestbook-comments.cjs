@@ -89,6 +89,13 @@ withServer(async (base,dbFile)=>{
     await hp.goto(book);await hp.locator('#notes li .note-new').waitFor();
     assert.equal(await hp.locator('#guestbook').isVisible(),false);assert.equal(await hp.locator('#noteTarget').isVisible(),false);
     assert.equal(await hp.locator('.note-comment').count(),3);
+    const commentCard=hp.locator('.note-comment',{hasText:'보라색 방 예뻐요'});
+    const commentTrash=commentCard.getByRole('button',{name:'작성자의 댓글 삭제',exact:true});
+    assert.equal(await commentTrash.innerText(),'');
+    assert.equal(await commentTrash.locator('use').getAttribute('href'),'/home-icons.svg#trash');
+    const [cardBox,trashBox]=await Promise.all([commentCard.boundingBox(),commentTrash.boundingBox()]);
+    assert.ok(trashBox.x>=cardBox.x+cardBox.width/2 && trashBox.x+trashBox.width<=cardBox.x+cardBox.width);
+    assert.ok(trashBox.y>=cardBox.y && trashBox.y+trashBox.height<=cardBox.y+cardBox.height);
     hp.once('dialog',d=>d.dismiss());
     await hp.locator('.note-comment',{hasText:'보라색 방 예뻐요'}).locator('.note-delete').tap();
     assert.equal(await hp.locator('.note-comment').count(),3,'취소하면 지워지지 않는다');
@@ -115,6 +122,12 @@ withServer(async (base,dbFile)=>{
       await hp.goto(book.replace('space=dream','space=my'));
       const original=hp.locator('li.note').filter({hasText:'놀러왔어요'});
       const remove=original.getByRole('button',{name:'글 삭제',exact:true});
+      const header=original.locator('header.note-top');
+      assert.equal(await header.locator('button svg use').getAttribute('href'),'/home-icons.svg#trash');
+      assert.equal(await remove.innerText(),'');
+      const [bar,icon]=await Promise.all([header.boundingBox(),remove.boundingBox()]);
+      assert.ok(icon.x>=bar.x+bar.width/2 && icon.x+icon.width<=bar.x+bar.width+1);
+      assert.ok(icon.y>=bar.y && icon.y+icon.height<=bar.y+bar.height+1);
       await remove.tap();
       const dialog=hp.getByRole('dialog',{name:'작성자 님이 남긴 방명록 글을 삭제할까요?'});
       assert.equal(await dialog.locator('p').innerText(),'이 글에 달린 댓글 2개도 함께 삭제돼요.');

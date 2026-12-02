@@ -112,6 +112,12 @@ function chooseNoteSpace(space){
   $('guestbook').elements.message.placeholder=roomNames[space]+'에 한마디';
 }
 for(const b of document.querySelectorAll('#noteTarget [data-note-space]'))b.onclick=()=>chooseNoteSpace(b.dataset.noteSpace);
+function trashButton(label,kind,onDelete){
+  const control=button('',onDelete);
+  control.className='note-trash '+kind;control.setAttribute('aria-label',label);control.title=label;
+  control.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="/home-icons.svg#trash"/></svg>';
+  return control;
+}
 // Comments under a guestbook entry. A private comment from someone else's thread arrives as a bare placeholder.
 function commentThread(row){
   const box=element('div','');box.className='note-comments';
@@ -120,15 +126,16 @@ function commentThread(row){
     if(c.hidden){item.dataset.hidden='';item.append(element('small','🔒 비공개 댓글이에요'));box.append(item);continue}
     if(c.isNew)item.dataset.fresh='';
     const head=element('header','');
-    head.append(element('small','↳'),element('strong',c.nickname),element('small','('+stamp(c.created)+')'));
-    if(c.private){const lock=element('small','🔒 비공개');lock.className='note-lock';head.append(lock)}
+    const meta=element('span','');meta.className='note-meta';head.append(meta);
+    meta.append(element('small','↳'),element('strong',c.nickname),element('small','('+stamp(c.created)+')'));
+    if(c.private){const lock=element('small','🔒 비공개');lock.className='note-lock';meta.append(lock)}
     if(c.canDelete){
-      const remove=button('댓글 삭제',async()=>{
+      const remove=trashButton(c.nickname+'의 댓글 삭제','note-delete',async()=>{
         if(!confirm('댓글을 지울까요?'))return;
         const {guestbook}=await api('comment-delete',{source:visiting.owner.id,commentId:c.id});
         showNotes(guestbook);$('status').textContent='댓글을 지웠어요.';
       });
-      remove.className='note-delete';remove.setAttribute('aria-label',c.nickname+'의 댓글 삭제');head.append(remove);
+      head.append(remove);
     }
     item.append(head,element('p',c.message));box.append(item);
   }
@@ -179,17 +186,18 @@ function showNotes(rows){
     home.className='note-home';home.setAttribute('aria-label',row.nickname+'의 드림룸 가기');
     home.innerHTML='<svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#home"></use></svg>';
     const room=element('small',roomNames[row.space]||'');room.className='note-room';room.dataset.space=row.space;
-    head.append(element('small','No.'+row.id),element('strong',row.nickname),home,room,element('small','('+stamp(row.created)+')'));
-    if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';head.append(fresh)}
+    head.className='note-top';
+    const metadata=element('span','');metadata.className='note-meta';
+    metadata.append(element('small','No.'+row.id),element('strong',row.nickname),home,room,element('small','('+stamp(row.created)+')'));
+    if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';metadata.append(fresh)}
+    head.append(metadata);
     const body=element('div','');body.className='note-body';
     const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
     body.append(frame,element('p',row.message));
-    const top=element('div','');top.className='note-top';top.append(head);
     if(visiting?.owner.id===current.id){
-      const remove=button('글 삭제',()=>askToDeleteNote(row,li));
-      remove.className='note-post-delete';top.append(remove);
+      head.append(trashButton('글 삭제','note-post-delete',()=>askToDeleteNote(row,li)));
     }
-    li.append(top,body,commentThread(row));return li;
+    li.append(head,body,commentThread(row));return li;
   }));
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
