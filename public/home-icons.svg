@@ -71,9 +71,9 @@
     <path d="M258 52H256V54H258V52Z" fill="#FFF3C4" />
   </symbol>
   <symbol id="quest" viewBox="323 48 16 16" fill="none">
-    <path d="M337 56C337 59.3137 334.314 62 331 62C327.686 62 325 59.3137 325 56C325 52.6863 327.686 50 331 50C334.314 50 337 52.6863 337 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FF77A8" />
-    <path d="M334 56C334 57.6569 332.657 59 331 59C329.343 59 328 57.6569 328 56C328 54.3431 329.343 53 331 53C332.657 53 334 54.3431 334 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FF77A8" />
-    <path d="M331.75 56C331.75 56.4142 331.414 56.75 331 56.75C330.586 56.75 330.25 56.4142 330.25 56C330.25 55.5858 330.586 55.25 331 55.25C331.414 55.25 331.75 55.5858 331.75 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FF77A8" />
+    <path d="M337 56C337 59.3137 334.314 62 331 62C327.686 62 325 59.3137 325 56C325 52.6863 327.686 50 331 50C334.314 50 337 52.6863 337 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" />
+    <path d="M334 56C334 57.6569 332.657 59 331 59C329.343 59 328 57.6569 328 56C328 54.3431 329.343 53 331 53C332.657 53 334 54.3431 334 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" />
+    <path d="M331.75 56C331.75 56.4142 331.414 56.75 331 56.75C330.586 56.75 330.25 56.4142 330.25 56C330.25 55.5858 330.586 55.25 331 55.25C331.414 55.25 331.75 55.5858 331.75 56Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" />
   </symbol>
   <symbol id="expand" viewBox="277.5 340.5 16 16" fill="none">
     <path d="M280.167 346.5V343.167H283.5M290.833 346.5V343.167H287.5M280.167 350.5V353.833H283.5M290.833 350.5V353.833H287.5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="#1A1C2C" />
