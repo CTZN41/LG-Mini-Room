@@ -13,6 +13,14 @@ withServer(async base=>{
       const body=await res.json();assert.ok(res.ok(),path+' '+JSON.stringify(body));return body;
     };
     const wallet=async ctx=>(await ctx.request.get(origin+'wallet')).json();
+    async function checkQuestPage(page,points){
+      await page.waitForFunction(n=>document.getElementById('questPoints').textContent===String(n),points);
+      const quests=page.locator('[data-view=quests]:visible');
+      assert.equal(await quests.locator('#ledger').count(),0);
+      assert.doesNotMatch(await quests.innerText(),/포인트 내역|아직 받은 포인트가 없어요/);
+      assert.deepEqual(await quests.locator('.quest-actions + .quest-links a').allTextContents(),['가져온 루틴','체험용 쿠폰','내 방명록']);
+      assert.equal(await quests.locator('#dailyTasks b').count(),4);
+    }
     const state={schemaVersion:1,revision:0,collection:[],savedRoutines:[],myLayout:{},dreamLayout:{}};
     const recipe={name:'영화와 공기 관리',custom:true,templateId:'custom-1',anchorId:'my-room',
       actions:['tv-on','air-clean','air-cool'].map(operation=>({actionId:operation,operation,required:true})),
@@ -70,10 +78,19 @@ withServer(async base=>{
     await page.locator('#questDone').filter({hasText:'4/4'}).waitFor();await page.locator('#dailyBonus').filter({hasText:'보너스 🪙 50 · 받음'}).waitFor();
     assert.ok(await page.locator('#claimDaily').isHidden(),'받을 보상이 없으면 버튼 숨김');
     assert.equal((await wallet(guest)).points,492);
+    await page.setViewportSize({width:360,height:780});
+    await checkQuestPage(page,492);
+    await page.reload();await checkQuestPage(page,492);
+    const quests=page.locator('[data-view=quests]');
+    await quests.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('[data-view=balance]:visible').waitFor();
+    await page.getByRole('link',{name:'오늘의 퀘스트'}).tap();
+    await quests.getByRole('link',{name:'상점',exact:true}).tap();await page.locator('#decorShop:modal').waitFor();
     assert.equal((await post(guest,'daily-claim',{owner})).points,492);
     assert.equal((await wallet(host)).points,0);
     const newcomer=await context();
     const {id:fresh}=await post(newcomer,'join',{name:'첫 배치',username:'fresh',password:'012345',nickname:'첫 배치'});
+    const freshPage=await newcomer.newPage();await freshPage.setViewportSize({width:360,height:780});
+    await freshPage.goto(base+'/members#quests');await checkQuestPage(freshPage,0);
     await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.state',value:JSON.stringify({...state,collection:[tv]}),before:null});
     await post(newcomer,'save',{owner:fresh,key:'dotroom',value:JSON.stringify(personal),before:null});
     const receipts=await Promise.all(Array.from({length:4},()=>post(newcomer,'claim',{owner:fresh})));

@@ -60,6 +60,13 @@ withServer(async base=>{
     const fits=await page.locator('#recipeDetail').evaluate(d=>d.getBoundingClientRect().width<=innerWidth&&d.scrollWidth<=d.clientWidth+1);
     assert.ok(fits,'상세 시트가 화면 너비 안에 들어와야 함');
     if(process.env.MINIROOM_TEST_SHOT)await page.screenshot({path:process.env.MINIROOM_TEST_SHOT});
+    const readWallet=async()=>{
+      const response=await guest.request.get(base+'/api/members/wallet');
+      assert.equal(response.status(),200);
+      return response.json();
+    };
+    const beforeImport=await readWallet();
+    assert.equal(beforeImport.counts.friend||0,0);
     await page.getByRole('button',{name:'내 방에 적용'}).tap();
     await page.locator('#couponDialog[open]').waitFor();await page.locator('#couponDialog').getByRole('button',{name:'확인'}).tap();
     const select=page.getByLabel('TV 켜기 · 필수');
@@ -93,6 +100,10 @@ withServer(async base=>{
     await page.getByRole('button',{name:'미리보기',exact:true}).click();await page.getByText(/제외된 동작 조명 30%/).waitFor();
     await page.getByRole('button',{name:'내 루틴에 저장'}).click();
     const manageSaved=async()=>{await page.locator('body.personal-browse').waitFor();await page.locator('#roomListAll').tap()};
+    const firstSave=await readWallet();
+    assert.equal(firstSave.points,beforeImport.points+10);
+    assert.equal(firstSave.counts.friend,1);
+    assert.deepEqual(firstSave.history.filter(e=>e.kind==='friend').map(e=>e.points),[10]);
     await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).waitFor();
     await page.waitForFunction(()=>document.getElementById('accountSaveStatus').textContent==='계정에 저장됨');
     await page.reload();await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).click();
@@ -108,7 +119,11 @@ withServer(async base=>{
     const synced=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
     assert.equal(synced.length,1);assert.equal(synced[0].condition,undefined);
     assert.deepEqual(synced[0].omitted,['조명 30%','커튼 닫기']);
-    await page.locator('#ledger li').filter({hasText:/친구 루틴 가져오기.*10P/}).waitFor();
+    const repeatSave=await readWallet();
+    assert.equal(repeatSave.points,firstSave.points);
+    assert.equal(repeatSave.counts.friend,1);
+    assert.deepEqual(repeatSave.history.filter(e=>e.kind==='friend'),firstSave.history.filter(e=>e.kind==='friend'));
+    await page.waitForFunction(points=>document.getElementById('questPoints').textContent===String(points),repeatSave.points);
     await page.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('#levelBig').waitFor();
     assert.equal(await page.locator('#levelBig').innerText(),'LV.1');
     await page.goto(url);await page.getByRole('button',{name:'저녁 휴식 보기'}).tap();
