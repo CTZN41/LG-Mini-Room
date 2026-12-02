@@ -138,6 +138,12 @@ button:disabled {opacity:.6}
 .intro .dots i{border-color:#c6ccd6;border-radius:2px}
 .intro .dots i.current{border-color:#1a1c2c}
 .intro .primary,.slides .primary{border:0;box-shadow:none;border-radius:12px}
+/* Slides 2 and 3 show 이전 beside the primary button; slide 1 shows the primary button alone. */
+.slide-actions{display:flex;gap:10px}
+.slide-actions .primary{flex:1;min-width:0}
+.slide-actions #prev{flex:0 0 30%;display:grid;place-items:center;min-height:52px;border:1.5px solid #1a1c2c;border-radius:12px;background:white;color:#1a1c2c;font:18px Jua,sans-serif}
+.slide-actions #prev[hidden]{display:none}
+.slide-actions #prev:disabled{opacity:.5}
 @media(max-height:650px){#sceneHints span{padding:3px 7px;font-size:10px}.vignette[data-step=PLACE] #sceneHints span:first-child{left:4%;top:8%}.vignette[data-step=PLACE] #sceneHints .hint-card{right:6%;top:5%;width:46px;height:50px;padding:4px 3px;font-size:10px}.hint-card i{font-size:19px}}
 /* Intro room: the in-app room capture. PLACE keeps the capture's sky gradient; LIVE puts it on lavender. */
 .slides .room-art{padding:3%;box-sizing:border-box;image-rendering:auto}

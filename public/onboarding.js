@@ -71,7 +71,7 @@ const seenLoading='miniroom.loading.seen.v1',finishedIntro='miniroom.intro.finis
 const owner=$('journey').dataset.owner;
 async function finish(destination=login.href){
   if($('skip').disabled)return;
-  $('skip').disabled=$('next').disabled=true;
+  $('skip').disabled=$('next').disabled=$('prev').disabled=true;
   try{
     if(owner){
       const response=await fetch('/api/members/intro-complete',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner})});
@@ -81,7 +81,7 @@ async function finish(destination=login.href){
     location.replace(destination);
   }catch{
     $('introError').hidden=false;$('introError').textContent='소개 완료를 저장하지 못했어요. 다시 눌러 주세요.';
-    $('skip').disabled=$('next').disabled=false;
+    $('skip').disabled=$('next').disabled=$('prev').disabled=false;
   }
 }
 function render(){
@@ -119,6 +119,9 @@ function render(){
   document.querySelectorAll('.dots i').forEach((el,n)=>el.classList.toggle('current',n===i));
   $('next').textContent=i===2?'내 미니룸 만들기':'다음';
   $('next').onclick=i===2?()=>finish():()=>{location.hash=i===0?'live':'share'};
+  // The first slide has nothing before it; later slides can step back one page.
+  $('prev').hidden=i===0;
+  $('prev').onclick=()=>{location.hash=i===2?'live':'place'};
   $('slideTitle').focus({preventScroll:true});
 }
 $('skip').onclick=()=>finish();
