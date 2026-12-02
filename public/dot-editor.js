@@ -3863,6 +3863,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     document.body.classList.toggle('personal-browse',browse);
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
+    const user=accountSnapshot?.user;
+    $('roomNotesLink').href=user?'/members?'+new URLSearchParams({visit:user.id,space,layout:room(),from:'editor'})+'#guestbook':'/members';
     const title=$('personalRoomName');title.hidden=!browse;
     const menuButton=$('more'),clock=$('environmentLabel');
     menuButton.hidden=browse&&params.get('observe')!=='1';
@@ -4117,7 +4119,6 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       const user=account&&JSON.parse(account.textContent).user;
       $('personalRoomName').textContent=user?user.nickname+'의 미니룸':'내 미니룸';
       $('roomHomeLink').href='/miniroom/home?space='+space;
-      $('roomNotesLink').href=user?'/members?'+new URLSearchParams({visit:user.id,space})+'#guestbook':'/members';
       const inventory=new URL(route(space));inventory.pathname='/inventory';
       $('sideInventory').href=inventory.href;
       let walletVersion=0;
