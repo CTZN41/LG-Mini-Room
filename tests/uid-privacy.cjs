@@ -1,5 +1,5 @@
-// The 8-digit UID is printed only on the member's own profile (settings > 내 프로필).
-// Every other screen must not show it: home, friend search, requests, friend list, a visited room, the sign-up note.
+// The UID is visible on the member profile and beside the visited room owner.
+// Every other screen must not show it: home, friend search, requests, friend list, the sign-up note.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
@@ -70,7 +70,8 @@ withServer(async base=>{
 
     // --- a friend's room ---
     await page.goto(base+'/members?visit='+hostId+'&space=dream');await page.locator('#visitTitle').waitFor();
-    await noUid('visited room');
+    assert.equal(await page.locator('#visitUid').innerText(),'#'+hostId);
+    assert.ok(!(await page.locator('#visit').innerText()).includes(guestId));
     await page.locator('#visitNotes').tap();await page.locator('#guestbook:visible').waitFor();
     await noUid('visited guestbook');
 
@@ -86,6 +87,6 @@ withServer(async base=>{
     await page.goto(base+'/members?edit=profile#profile');
     await page.locator('#identity').getByText('UID '+guestId).waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS UID is shown only on the own profile');
+    console.log('PASS UID visibility on own profile and visited room, hidden in search and lists');
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

@@ -44,7 +44,7 @@
 .social #visit[data-space=dream] .visit-room{height:clamp(210px,49dvh,412px)}
 .social #visit[data-space=my] .visit-room{height:clamp(150px,25dvh,222px);background:#e2f1e9}
 .social #preview{display:block;width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;background:none}
-.social #visibility{position:absolute;top:8px;left:8px;max-width:90%;padding:3px 6px;border-radius:8px;background:white;color:#42394b}
+.social .visit-room>.hint{margin:0;position:absolute;top:8px;left:8px;max-width:90%;padding:3px 6px;border-radius:8px;background:white;color:#42394b}
 .social #visit nav:not(.segments){display:flex;gap:6px}.social #visit nav:not(.segments)>*{flex:1;text-align:center}
 .social #visit #openBook{background:#ff85b4}
 .social #recipeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -112,7 +112,6 @@
 .social #sheet #visitFriend[hidden],.social #visitFriend:not([data-state="none"]) svg{display:none}
 .social .visit-heading{display:flex;align-items:center;gap:6px;min-width:0}
 .social #sheet .visit-heading a{width:32px;min-height:38px;padding:0;place-items:center;border:0;font-size:24px}
-.social #visitTitle{min-width:0;overflow-wrap:anywhere;flex:1;font-size:18px}
 .social #visitUid{font:10px Silkscreen,monospace}
 
 .social .visit-room:has(canvas[aria-busy=true])::after{position:absolute;content:'방을 그리는 중…';color:#514858;font-size:13px}
@@ -147,7 +146,17 @@
 #coupons summary{padding:8px 0;cursor:pointer}
 #coupons img{object-fit:contain}
 
-.social .visit-identity{flex:1;min-width:0}.social .visit-identity h1{display:inline}.social .visit-identity small{white-space:nowrap;color:#666}.social #nextRandomRoom{min-width:44px;min-height:44px}.social #nextRandomRoom[hidden]{display:none}
+.social .visit-identity{flex:1;min-width:0}
+.social .visit-name{display:flex;align-items:baseline;gap:4px;min-width:0}
+.social #visitTitle{min-width:0;flex:0 1 auto;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.social #visitUid,.social #visitCounts{white-space:nowrap;color:#635a68;font-size:10px}
+.social #visitCounts{display:block;line-height:1.4}
+.social #visitAvatar .result-avatar{width:32px;height:32px;font-size:20px}
+.social .visit-heading>a,.social #nextRandomRoom{flex:none}
+.social #visitLayout:not(:empty)::before{content:" · "}
+.social .visit-status-row p:empty,.social .visit-status-row:has(p:empty):has(button[hidden]){display:none}
+.social #visitFriend{margin-inline-start:auto}
+.social #nextRandomRoom{min-width:44px;min-height:44px}.social #nextRandomRoom[hidden]{display:none}
 /* Save results pop up near the bottom of the screen instead of the far-away status line. */
 #toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;margin:0;max-width:calc(100vw - 48px);padding:11px 18px;border:2px solid #262436;border-radius:14px;background:#fff;box-shadow:0 4px #292537;font-weight:700;text-align:center;animation:toast-in .18s ease-out}
 #toast[hidden]{display:none}

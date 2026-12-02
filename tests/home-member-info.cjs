@@ -54,7 +54,8 @@ withServer(async base=>{
     assert.equal((await post(visitor,'visit',{owner:guest,source:id,space:'my'})).status(),404);
     assert.equal((await get(host,'home?space=dream')).visits.total,0);
     const dest=base+'/members?visit='+id+'&space=dream';
-    await v.goto(dest);await v.locator('#visitorStatus').getByText('주말의 미니룸').waitFor();
+    assert.deepEqual((await get(visitor,'room?id='+id+'&space=dream')).visits,{today:0,total:0});
+    await v.goto(dest);await v.locator('#visitCounts').getByText('TODAY 1 · TOTAL 1',{exact:true}).waitFor();await v.locator('#visitorStatus').getByText('주말의 미니룸').waitFor();
     await v.locator('#bgm small').filter({hasText:'의 BGM'}).waitFor();   // the visitor hears the owner's playlist, not their own
     await v.locator('#bgm strong').filter({hasText:named}).waitFor();
     assert.deepEqual((await get(visitor,'music')).bgm,silent);

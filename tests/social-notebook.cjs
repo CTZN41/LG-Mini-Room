@@ -22,6 +22,8 @@ withServer(async (base, file) => {
           db.prepare("INSERT INTO rewards VALUES(?, 'collection','demo',1,1,?)").run(peer,Date.now()+i);
         }
       } finally { db.close(); }
+      const room = await context.request.get(base+'/api/members/room?id='+id+'&space=dream');
+      assert.deepEqual((await room.json()).visits,{today:5,total:5});
       const p = await context.newPage();
       const errors = []; p.on('pageerror',e=>errors.push(e.message));
       await p.goto(base+'/members#search');

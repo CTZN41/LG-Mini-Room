@@ -38,7 +38,7 @@ withServer(async base=>{
     assert.ok(dreamPreview.width>width*.65&&dreamPreview.height>height*.36,'드림룸은 친구 방 카드 안에서 넓게 표시');
     assert.equal(await page.locator('.shoot').isVisible(),false);
     await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).tap();
-    await page.locator('#visitTitle').waitFor();assert.match(await page.locator('#visitTitle').innerText(),/주인 · 마이룸/);
+    await page.locator('#visitTitle').waitFor();assert.match(await page.locator('#visitTitle').innerText(),/주인의 마이룸/);
     await page.locator('#visitNotes').tap();await page.getByLabel('방명록',{exact:true}).fill('방 잘 봤어요.');await page.getByRole('button',{name:'글 남기기'}).click();
     await page.locator('#notes li').filter({hasText:'방 잘 봤어요.'}).waitFor();
     await page.locator('#noteBack').tap();await page.locator('#visitTitle').waitFor();
@@ -57,7 +57,7 @@ withServer(async base=>{
     await bp.getByText('필수 기기를 연결하면 실행할 수 있어요. 루틴은 계정에 보관돼요.',{exact:true}).waitFor();
     assert.ok(await bp.getByRole('button',{name:'미리보기',exact:true}).isDisabled());
     assert.ok(await bp.getByRole('button',{name:'저장 · 퀘스트 확인'}).isDisabled());
-    await page.locator('#noteBack').tap();await page.getByRole('button',{name:'설정한 루틴 보기',exact:true}).tap();
+    await page.locator('#noteBack').tap();await page.getByRole('button',{name:/^설정한 루틴 [1-9]\d*개$/}).tap();
     await page.getByRole('heading',{name:'주인의 설정한 루틴',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isVisible());
     const orb=page.getByRole('button',{name:/저녁 휴식 ·/});
@@ -155,7 +155,7 @@ withServer(async base=>{
     await page.goto(base+'/members#search');
     await page.locator('#friends article[data-uid="'+source+'"] button').first().tap();
     await page.locator('#friendDetail').getByRole('link',{name:'드림룸 방문'}).tap();
-    await page.getByRole('button',{name:'루틴 도감 보기',exact:true}).tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
+    await page.getByRole('button',{name:'루틴 도감 0개',exact:true}).tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
     await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isHidden());
     await page.getByRole('button',{name:'루틴 도감 닫기'}).tap();
