@@ -71,7 +71,7 @@ withServer(async base=>{
       const tab=nav.getByRole('link',{name,exact:true});await tab.tap();assert.equal(await tab.getAttribute('aria-current'),'page');
     }
     await miniroom();await p.waitForURL('**/miniroom/home?space=dream');
-    await p.locator('#enter').tap();await p.getByRole('button',{name:'＋ 가전 촬영'}).waitFor();
+    await p.locator('#roomTab').tap();await p.getByRole('button',{name:'＋ 가전 촬영'}).waitFor();
     const initial=await read('dotroom');
     await scan(null);
     assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
@@ -143,7 +143,7 @@ withServer(async base=>{
     const again=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const next=await again.newPage();await next.goto(base+'/miniroom/start');await next.getByRole('link',{name:'문 열고 들어가기'}).tap();await next.getByRole('button',{name:'건너뛰기'}).tap();await next.locator('#login').getByLabel('아이디').fill('new-member');
     await next.locator('#login').getByLabel('비밀번호').fill('123456');await next.getByRole('button',{name:'로그인',exact:true}).tap();
-    await next.locator('#enter').tap();
+    await next.locator('#roomTab').tap();
     await next.locator('#myLink').tap();await openShelf(next);
     await next.getByRole('button',{name:'영화 준비',exact:true}).tap();
     assert.match(await next.locator('#lifeDetail').innerText(),/침실 TV/);assert.deepEqual(errors,[]);

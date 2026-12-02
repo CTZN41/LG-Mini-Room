@@ -385,17 +385,6 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 
 /* The scene and its controls share one viewport in both room sizes. */
 .room-stage{position:relative;isolation:isolate;display:flex;flex-direction:column;flex:1;min-height:0}
-#view{--sky:#739cb4;--horizon:#dae3d8;background:linear-gradient(180deg,var(--sky),var(--horizon))}
-#view[data-period=dawn]{--sky:#9daec7;--horizon:#f4d8b6}
-#view[data-period=dusk]{--sky:#a28d9d;--horizon:#f3bf91}
-#view[data-period=night]{--sky:#202f4a;--horizon:#53657a}
-#view[data-weather=rain]{--sky:#607886;--horizon:#abbabe}
-#view[data-weather=rain][data-period=night]{--sky:#202c37;--horizon:#465762}
-#view::before{content:"";position:absolute;inset:0;pointer-events:none}
-#view[data-period=night]:not([data-weather=rain])::before{background-image:radial-gradient(1px 1px at 18px 21px,#ece5c9 95%,transparent),radial-gradient(1px 1px at 68px 43px,#b4c8cd 95%,transparent);background-size:101px 77px,151px 111px}
-#view[data-weather=rain]::before{background-image:linear-gradient(112deg,transparent 48%,#e5f1f480 49% 51%,transparent 52%);background-size:34px 24px;mask-image:repeating-linear-gradient(180deg,#000 0 7px,transparent 7px 22px);animation:room-rain 1.3s linear infinite}
-@keyframes room-rain{to{background-position:-34px 24px}}
-@media(prefers-reduced-motion:reduce){#view::before{animation:none!important}}
 #environmentLabel{font-size:12px;font-variant-numeric:tabular-nums;font-weight:600;color:#edece0;margin-left:auto;white-space:nowrap}
 #overview,.map-zoom{position:absolute;z-index:1;top:8px}
 #overview{left:8px;width:44px;height:44px;padding:0;display:grid;place-items:center;background:var(--card);color:var(--ink)}
@@ -514,7 +503,6 @@ body.personal-browse .top #rooms b{font:700 10px monospace;margin-right:3px}
 body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room-accent)}
 .personal-browse:not(.room-overview) main{order:3;min-height:0;padding:2px 12px 10px;margin-bottom:var(--notebook-bottom-gap)}
 .personal-browse:not(.room-overview) .room-stage{overflow:hidden;min-height:0;height:41dvh;max-height:320px;border:var(--notebook-border);border-radius:14px;flex:0 1 auto}
-.personal-browse:not(.room-overview) #view{background:linear-gradient(color-mix(in srgb,var(--sky) 13%,var(--room-tint)),var(--room-tint))}
 #roomContext{position:absolute;top:10px;left:9px;padding:4px 9px;max-width:calc(100% - 61px);background:#302535;border-radius:12px;color:#fff;font-size:10px;pointer-events:none}
 [data-space=dream] #roomContext{background:#795898}
 .personal-browse:not(.room-overview) #overview{width:35px;min-width:35px;height:35px;min-height:35px;padding:0;background:white;border:1.5px solid #302735;border-radius:9px;box-shadow:0 1px #302735}

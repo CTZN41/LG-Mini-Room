@@ -1,0 +1,13 @@
+:is(#view,#enter).room-sky{--sky:#a6cfe7;--horizon:#eaf3f3;background:linear-gradient(180deg,var(--sky),var(--horizon))}
+:is(#view,#enter).room-sky[data-period=dawn]{--sky:#9daec7;--horizon:#f4d8b6}
+:is(#view,#enter).room-sky[data-period=dusk]{--sky:#a28d9d;--horizon:#f3bf91}
+:is(#view,#enter).room-sky[data-period=night]{--sky:#202f4a;--horizon:#53657a}
+:is(#view,#enter).room-sky[data-weather=rain]{--sky:#607886;--horizon:#abbabe}
+:is(#view,#enter).room-sky[data-weather=rain][data-period=night]{--sky:#202c37;--horizon:#465762}
+:is(#view,#enter).room-sky::before{content:"";position:absolute;inset:0;pointer-events:none}
+:is(#view,#enter).room-sky[data-period=night]:not([data-weather=rain])::before{background-image:radial-gradient(1px 1px at 18px 21px,#ece5c9 95%,transparent),radial-gradient(1px 1px at 68px 43px,#b4c8cd 95%,transparent);background-size:101px 77px,151px 111px}
+:is(#view,#enter).room-sky[data-weather=rain]::before{background-image:linear-gradient(112deg,transparent 48%,#e5f1f480 49% 51%,transparent 52%);background-size:34px 24px;mask-image:repeating-linear-gradient(180deg,#000 0 7px,transparent 7px 22px);animation:room-rain 1.3s linear infinite}
+@keyframes room-rain{to{background-position:-34px 24px}}
+@media(prefers-reduced-motion:reduce){:is(#view,#enter).room-sky::before{animation:none!important}}
+.room-sky.picture{position:relative;isolation:isolate}
+.room-sky.picture img{position:relative}
