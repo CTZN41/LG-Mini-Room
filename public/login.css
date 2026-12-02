@@ -32,8 +32,7 @@ h1 {font-size:clamp(25px,7vw,34px);letter-spacing:-1.4px;line-height:1.27;word-b
 .dark {background:#24212c;color:white;border-radius:28px;box-shadow:none}
 .later,#skip,.replay {display:inline-grid;place-items:center;min-height:42px;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .sky {background:#add9fc url(/onboarding/sky.svg) center/cover}
-.loading {display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center}
-.loading img,.room-art {image-rendering:pixelated}
+.room-art {image-rendering:pixelated}
 .slides {display:flex;flex-direction:column;gap:15px}
 .steps {display:flex;justify-content:space-between;align-items:center;margin-top:8px}
 #skip {background:transparent;border:0}
@@ -96,27 +95,6 @@ button:disabled {opacity:.6}
 .intro .dots i{height:8px;width:8px;border:1px solid #1a1c2c;border-radius:0;background:white}
 .intro .dots i.current{width:22px;background:#1a1c2c}
 .intro .primary{background:#ff77a8;color:#1a1c2c;font:18px Jua,sans-serif;border-radius:15px}
-/* The meter counts prepared resources. Only the mascot loops while waiting. */
-.load-mascot {display:grid;justify-items:center;gap:12px}
-.load-mascot img {width:82px;height:auto;animation:cat-hop .85s ease-in-out infinite alternate}
-.load-mascot i {width:54px;height:6px;border-radius:50%;background:#516e9640;animation:cat-shadow .85s ease-in-out infinite alternate}
-@keyframes cat-hop {to {transform:translateY(-7px)}}
-@keyframes cat-shadow {to {transform:scaleX(.78)}}
-.load-panel {width:min(100%,282px);padding:17px 19px 15px;border:2px solid #302839;border-radius:14px;background:#fffdfb;box-shadow:0 4px #302839}
-.load-heading {display:flex;align-items:center;justify-content:space-between;gap:10px}
-.load-heading h2 {margin:0;color:#302839;font:400 21px Jua,sans-serif}
-.load-panel:has(#loadStatus[hidden]) #loadTitle {color:#000}
-#loadCount {color:#775887;font:13px Silkscreen,monospace}
-#loadProgress {display:block;appearance:none;width:100%;height:16px;margin:11px 0 9px;border:1.5px solid #302839;border-radius:5px;overflow:hidden;background:#eee7f2;color:#ed79aa}
-#loadProgress::-webkit-progress-bar {background:#eee7f2}
-#loadProgress::-webkit-progress-value {background:repeating-linear-gradient(90deg,#f888b7 0 13px,#ffadc9 13px 15px)}
-#loadProgress::-moz-progress-bar {background:#f888b7}
-#loadStatus {font-size:13px;color:#56475b;line-height:1.5;word-break:keep-all}
-#loadRecovery {display:flex;gap:8px;margin-top:12px}
-#loadRecovery button {flex:1;min-height:40px;border:1px solid #67536d;border-radius:7px;background:#fff}
-#loadRetry {background:#ffe0ed!important}
-.loading:has(#loadRecovery:not([hidden])) .load-mascot>* {animation-play-state:paused}
-@media(prefers-reduced-motion:reduce){.load-mascot>* {animation:none!important}}
 @media(max-height:650px){.intro .slides{gap:7px;padding-bottom:max(12px,env(safe-area-inset-bottom))}.slides .sheet{padding:12px}.slides .vignette{height:32dvh}.intro .steps{margin-top:3px}}
 @media(min-height:651px){.slides .dots{margin-block:4px}.slides .primary{min-height:52px;border-width:1.5px}}
 /* Figma intro slides: thin light outlines and quiet controls around the unchanged room art. */

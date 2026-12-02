@@ -17,7 +17,7 @@ withServer(async base => {
         await control.waitFor();
         const box = await control.boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0 && box.x+box.width <= width+1 && box.y+box.height <= height+1, id+' outside viewport');
-        assert.ok(await page.evaluate(()=>[...document.images].every(i=>i.complete && i.naturalWidth)));
+        await page.waitForFunction(()=>[...document.images].every(i=>i.complete && i.naturalWidth));
         if (width === 360) await page.screenshot({path:path.join(tmpdir(),'miniroom-first-'+id+'.png')});
       }
       const link = name => page.getByRole('link',{name,exact:true});
@@ -52,7 +52,7 @@ withServer(async base => {
       await button('로그인').waitFor();
       await link('미니룸 소개 다시 보기').tap();
       await link('문 열고 들어가기').tap();
-      await page.locator('#loading').waitFor();
+      await page.waitForURL('**#place');
       const intro = [['놓아 보기','다음'],['살아 보기','다음'],['가져와 쓰기','내 미니룸 만들기']];
       for (const [index,[name,action]] of intro.entries()) {
         await page.getByRole('heading',{name,exact:true}).waitFor();

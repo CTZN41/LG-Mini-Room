@@ -65,7 +65,7 @@ Figma 데스크톱의 ‘화면’ 페이지에서 설명 카드 48건을 확인
 |---|---|---|---|
 | [Z02 디바이스](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7002) | 연결 | 디바이스의 초대 카드와 가운데 마이룸 탭이 같은 입구를 연다. | 닉네임·시각은 현재 값. 두 입구의 복귀 경로 확인. |
 | [O01 문 열기](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7104) | 연결 | 문 열기와 다음에 하기를 선택한다. | 문·고양이·풀밭은 프로젝트 그림을 사용한다. |
-| [O02 도트 전환](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7438) | 연결 | 문을 연 뒤 로딩을 거쳐 소개로 넘어간다. | 고양이, 분절된 진행 막대, TIP 순서를 맞췄다. |
+| [O02 도트 전환](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7438) | 연결 | 문을 열면 첫 소개인 ‘놓아 보기’로 바로 넘어간다. | 소개 그림이 늦게 도착해도 다음 장을 볼 수 있다. |
 | [O03 놓아 보기](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7519) | 연결 | 3장 중 첫 장에서 다음 또는 건너뛰기. | 흰 진행 띠, 크림색 방 카드, 하단 버튼 위치 조정. 에어컨 예시는 말풍선으로 표시. |
 | [O04 살아 보기](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7660) | 연결 | ‘살아 보기’에서 가상 사용 예시를 본다. | 연보라 장면과 상·하 말풍선, 버튼을 조정했다. |
 | [O05 가져와 쓰기](https://www.figma.com/design/88W4maDBogKmapF1jrdj4S/?node-id=8-7800) | 연결 | 공유 예시를 보고 계정 로그인 또는 기존 세션으로 진입. | 민트 배경에 루틴 두 줄과 레벨·도감·포인트 배지를 배치했다. |

@@ -14,36 +14,15 @@
       document.title='인벤토리 · LG 미니룸';
     }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
       document.documentElement.dataset.roomEntry=entryParams.get('space')==='my'?'my':'dream';
-      const from=document.referrer && new URL(document.referrer);
-      if(from && from.origin===location.origin && from.pathname==='/editor' &&
-          ['my','dream'].includes(from.searchParams.get('space')) &&
-          from.searchParams.get('space')!==entryParams.get('space')){
-        const root=document.documentElement;
-        root.dataset.roomSwitch='waiting';
-        const paint=document.createElement('link');
-        paint.rel='expect';paint.href='#room-switch-ready';paint.setAttribute('blocking','render');
-        document.head.append(paint);
-        window.releaseRoomSwitch=()=>{
-          delete root.dataset.roomSwitch;
-          paint.remove();
-        };
-        setTimeout(window.releaseRoomSwitch,400);
-      }
       document.title=(entryParams.get('space')==='my'?'마이룸':'드림룸')+' · LG 미니룸';
     }
   </script>
   <style>
-    #roomEntry{display:none}
-    html[data-inventory-entry="loading"] #routineBag>:not(header):not(#inventoryLoading){display:none!important}
-    #inventoryLoading{display:none}
-    html[data-inventory-entry="loading"] #inventoryLoading{display:block;text-align:center}
-    html[data-room-entry] body>:not(#roomEntry){display:none!important}
-    html[data-room-entry] #roomEntry{display:grid;align-content:center;justify-items:center;gap:10px;height:100%;padding:24px;text-align:center;background:#a6d5fa url('/onboarding/sky.svg') center/cover;color:#272331}
-    html[data-room-switch] #roomEntry{visibility:hidden}
-    #roomEntry .entry-card{display:grid;gap:12px;padding:20px 24px;max-width:100%;border:1px solid #675d6e;border-radius:12px;background:#fff}
-    #roomEntry h2,#roomEntry p{margin:0}
+    html[data-inventory-entry="loading"] #routineBag>:not(header):not(#bagFilters):not(#inventoryLoading){display:none!important}
+    html[data-room-entry] :is(#editMode,#more,#roomListAll,#overview,.selection,#drawer,.bottom){display:none!important}
+    #entryPoster{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated;pointer-events:none}
+    #roomEntryError,#cameraReturn{padding:8px;color:#342a39}
   </style>
-  <style>.camera-return body > :not(#cameraReturn){display:none!important}.camera-return #cameraReturn{display:block;padding:1rem}.camera-return #cameraReturn a{color:inherit}</style>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="dot-editor.css">
   <link rel="stylesheet" href="room-environment.css">
@@ -60,8 +39,6 @@
   <script defer src="thinq/shell.js"></script>
 <link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"></head>
 <body>
-<section id="roomEntry" aria-label="미니룸"><div class="entry-card"><h2>LG 미니룸</h2><p id="roomEntryMessage" role="status" aria-label="미니룸 열기">방을 여는 중이에요…</p><button type="button" onclick="location.reload()" id="retryRoom" hidden>다시 시도</button></div></section>
-<section id="cameraReturn" hidden><p role="status">촬영을 시작한 방으로 돌아가는 중이에요.</p><a href="/" hidden>ThinQ 홈 열기</a></section>
 <header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
 <div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/editor?space=dream&amp;app=thinq&amp;homeAction=shop" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header>
 <header class="top">
@@ -76,6 +53,7 @@
     <div class="room-stage">
     <div id="view" class="room-sky" tabindex="0" aria-label="방 캔버스. 둘러볼 때 좌우 방향키로 제품을 고르고 Enter로 열 수 있어요. 편집할 때 제품을 끌어 이동하세요.">
       <canvas id="scene" aria-label="방 전체와 배치한 제품"></canvas>
+      <img id="entryPoster" alt="" hidden>
       <span id="sofaSelection" hidden aria-hidden="true">소파 선택됨</span>
       <span id="placedMarker" hidden aria-hidden="true"></span>
       <span id="keyboardTarget" role="status" hidden></span>
@@ -104,6 +82,8 @@
       <div class="placed-actions"><button id="placedEdit">배치 편집</button><button id="placedNext">루틴 보기</button></div>
     </section>
     <div id="roomBelow">
+    <section id="roomEntryError" hidden><p id="roomEntryMessage" role="alert"></p><button type="button" onclick="location.reload()">다시 시도</button></section>
+    <section id="cameraReturn" hidden><p role="alert"></p><a href="/">ThinQ 홈 열기</a></section>
     <section id="roomList" hidden aria-labelledby="roomListTitle">
       <header><h2 id="roomListTitle"></h2><small id="roomListSubtitle" aria-hidden="true"></small>
         <button id="roomListAll" type="button">ALL <span id="roomListCount"></span> ›</button></header>
@@ -196,7 +176,7 @@
 </dialog>
 <dialog id="routineBag" aria-labelledby="bagTitle">
   <header><h2 id="bagTitle">인벤토리</h2><span class="book-wordmark" aria-hidden="true">INVENTORY</span><button class="close" aria-label="인벤토리 닫기">×</button></header>
-  <p id="inventoryLoading" role="status">인벤토리를 불러오는 중이에요. <button type="button" hidden onclick="location.reload()">다시 시도</button></p>
+  <p id="inventoryLoading" role="alert" hidden><span></span> <button type="button" onclick="location.reload()">다시 시도</button></p>
   <div id="bagFilters" role="group" aria-label="인벤토리 종류">
     <button data-bag="appliance">가전</button><button data-bag="routine">루틴</button><button data-bag="furniture">가구</button>
   </div>
@@ -238,7 +218,55 @@
     bag.setAttribute('role','main');bag.open=true;
     document.title='인벤토리 · LG 미니룸';
   };
-  if(location.pathname==='/inventory')showInventoryPage();
+  if(location.pathname==='/inventory'){
+    showInventoryPage();
+    bag.setAttribute('aria-busy','true');
+    document.getElementById('bagFilters').inert=true;
+  }
+  // Paint the destination notebook immediately; the canvas becomes interactive after initialization.
+  const cameraReturn=root.classList.contains('camera-return');
+  if(root.dataset.roomEntry||cameraReturn){
+    let target=root.dataset.roomEntry;
+    if(cameraReturn){
+      try{
+        const pending=JSON.parse(sessionStorage.getItem('miniroom.camera.return'));
+        if(pending?.ticket===entryParams.get('ticket'))target=new URL(pending.path,location.origin).searchParams.get('space');
+      }catch{/* A missing ticket is handled by the camera return error. */}
+      target=target==='dream'?'dream':'my';
+      root.dataset.roomEntry=target;
+    }
+    const user=JSON.parse(document.getElementById('account-data')?.textContent||'null')?.user;
+    document.body.classList.add('personal-browse');
+    document.body.dataset.space=target;
+    const get=id=>document.getElementById(id);
+    const title=get('personalRoomName');
+    title.textContent=user?user.nickname+'의 미니룸':'내 미니룸';
+    title.hidden=false;get('spaces').hidden=false;
+    get('view').setAttribute('aria-busy','true');
+    get('view').inert=true;
+    get('rooms').hidden=true;
+    for(const space of ['my','dream']){
+      const url=new URL('/editor',location.href);
+      url.searchParams.set('space',space);
+      for(const key of ['app','observe'])if(entryParams.has(key))url.searchParams.set(key,entryParams.get(key));
+      get(space+'Link').href=url.href;
+      if(space===target){
+        get(space+'Link').setAttribute('aria-current','page');
+        url.pathname='/inventory';inventoryLink.href=url.href;
+      }
+    }
+    get('roomHomeLink').href='/miniroom/home?space='+target;
+    get('roomListTitle').textContent=target==='my'?'루틴 목록':'수집한 가전 목록';
+    get('roomList').hidden=false;
+    if(user&&!cameraReturn){
+      try{
+        const cached=JSON.parse(sessionStorage.getItem('miniroom.poster.'+user.id+'.'+target));
+        if(cached?.owner===user.id&&cached.image.startsWith('data:image/png;base64,')){
+          const poster=get('entryPoster');poster.src=cached.image;poster.hidden=false;
+        }
+      }catch{/* Private browsing can disable this optional preview. */}
+    }
+  }
   // Placement continues in this editor so the selected appliance stays in hand.
   window.restoreInventoryRoom=()=>{
     if(bag.open||!root.dataset.inventoryEntry)return;

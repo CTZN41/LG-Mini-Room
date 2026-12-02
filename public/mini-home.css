@@ -68,7 +68,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .guest #notes{display:grid;gap:6px;font-size:13px;line-height:1.55}
 .home-screen .guest p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
 .home-screen .guest p b{font-size:13px}
-.hompy.home-screen .thinq-footer{background:#0e0e10;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.hompy.home-screen .thinq-footer{background:#0e0e10}
 .home-screen .thinq-tabs{background:#1f1f22}
 .home-screen .thinq-tabs a{color:#8e8e93}
 @media(max-height:660px){

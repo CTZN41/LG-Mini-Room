@@ -4,7 +4,7 @@
     const message=document.querySelector('#cameraReturn p');
     try{
       const pending=JSON.parse(sessionStorage.getItem('miniroom.camera.return'));
-      if(!pending||pending.ticket!==params.get('ticket'))throw Error();
+      if(!pending?.owner||!pending.ticket||pending.ticket!==params.get('ticket'))throw Error();
       const destination=new URL(pending.path,location.origin);
       if(destination.origin!==location.origin||!['/editor','/dot-room.html'].includes(destination.pathname))throw Error();
       // A same-origin request receives the Strict cookie after returning from the scanner.
@@ -17,11 +17,11 @@
       location.replace(destination.href);
     }catch{
       message.textContent='촬영을 시작한 계정과 탭을 확인하고 카메라를 다시 열어 주세요.';
-      document.querySelector('#cameraReturn a').hidden=false;
+      document.getElementById('cameraReturn').hidden=false;
+      document.getElementById('view').removeAttribute('aria-busy');
     }
   }
   if(document.documentElement.classList.contains('camera-return')){
-    document.getElementById('cameraReturn').hidden=false;
     void resumeCamera(new URLSearchParams(location.search));return;
   }
   const M=DotScene, $=id=>document.getElementById(id);
@@ -51,15 +51,16 @@
   const scanControl=$('dreamScanControl');
   if(online&&space==='dream'&&!homePreview)scanControl.replaceWith(scanControl.content);
   function entryError(message){
-    window.releaseRoomSwitch?.();
     if(homePreview)parent.postMessage({type:'miniroom-home-preview',space,error:true},location.origin);
     if(document.documentElement.dataset.inventoryEntry==='loading'){
+      $('routineBag').removeAttribute('aria-busy');
       const status=$('inventoryLoading');
-      status.firstChild.textContent=message+' ';status.querySelector('button').hidden=false;return;
+      status.querySelector('span').textContent=message;status.hidden=false;return;
     }
     if(personalRoom){
       document.documentElement.dataset.roomEntry=space;
-      $('roomEntryMessage').textContent=message;$('retryRoom').hidden=false;
+      $('roomEntryMessage').textContent=message;$('roomEntryError').hidden=false;
+      view.removeAttribute('aria-busy');
     }else $('name').textContent=message;
   }
   const personalRoom=online&&(space==='dream'||space==='my');
@@ -1078,6 +1079,20 @@
       glyphs[ch].forEach((row,y)=>[...row].forEach((dot,i)=>{if(dot==='1')x.fillRect(left+i,2+y,1,1)}));left+=6}
     c.style.aspectRatio='76 / 10';
   }
+  function roomSnapshot(){
+    const [left,top,right,bottom]=roomBounds(room), shot=document.createElement('canvas');
+    shot.width=right-left;shot.height=bottom-top;
+    shot.getContext('2d').drawImage(cv,-left,-top);
+    return shot.toDataURL();
+  }
+  function rememberScene(image){
+    const account=$('account-data');
+    if(!account||!personalRoom)return;
+    try{
+      const owner=JSON.parse(account.textContent).user.id;
+      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image}));
+    }catch{/* The room still works when optional preview storage is full. */}
+  }
   let getWeatherPlace;
   async function init(){
     logo();let raw=null;
@@ -1183,10 +1198,9 @@
         const detail=space==='my'?(destination?destination+'룸에 배치됨':shortName===name?'미배치':shortName):(isPlaced?'드림룸에 놓임':'인벤토리에 보관');
         return {key:unit.k,deviceId:unit.id,name,detail,collectedAt:model.state.collectedAt?.[unit.k],image:pic.toDataURL(),placed:isPlaced};
       });
-      const [left,top,right,bottom]=roomBounds(room), shot=document.createElement('canvas');
-      shot.width=right-left;shot.height=bottom-top;
-      shot.getContext('2d').drawImage(cv,-left,-top);
-      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
+      const image=roomSnapshot();
+      rememberScene(image);
+      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
@@ -1215,9 +1229,11 @@
       b.onclick=()=>{cat=c;sync();inventory()};$('categories').append(b)}
     if(location.protocol==='file:')$('mini').hidden=true;
     ready=true;renderRoom();
-    delete document.documentElement.dataset.roomEntry;
-    window.releaseRoomSwitch?.();
     home();await life?.enter();
+    if(personalRoom&&location.pathname!=='/inventory'){
+      rememberScene(roomSnapshot());
+      addEventListener('pagehide',()=>{if(!bagDraft&&!gesture)rememberScene(roomSnapshot())});
+    }
 
     if(!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
       const ref=document.referrer&&new URL(document.referrer);
@@ -1228,6 +1244,8 @@
       overview(true);
     }else if(personalRoom&&history.state?.dotOverview&&!document.body.classList.contains('room-overview'))overview(true);
     if(location.pathname!=='/inventory')save();
+    view.inert=false;$('entryPoster').hidden=true;
+    delete document.documentElement.dataset.roomEntry;view.removeAttribute('aria-busy');
     new ResizeObserver(fit).observe(view);
   }
   if(!homePreview)void startRoomEnvironment(view,()=>getWeatherPlace?.(),online,$('environmentLabel'));
@@ -4627,6 +4645,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     }
     if(!readOnly&&(inventoryLanding||params.get('inventory')==='1')){
       const url=new URL(location.href);url.searchParams.delete('inventory');history.replaceState(history.state,'',url);
+      $('bagFilters').inert=false;
+      $('routineBag').removeAttribute('aria-busy');
       const requested=params.get('savedRoutine');
       if(requested){
         routineMode='mine';openBag('routine');

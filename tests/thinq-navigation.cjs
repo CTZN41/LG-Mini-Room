@@ -19,6 +19,8 @@ async function check(base,browser, width, height) {
     await page.waitForURL('**/miniroom/home?space=dream');
   }
   async function checkNav(name) {
+    // A tab tap slides the highlight first and opens the page about 0.2s later, so wait for the new page.
+    await nav.locator('a[aria-current=page]').filter({hasText:name}).waitFor();
     await nav.waitFor();
     const labels=['홈','디바이스','마이룸','케어','메뉴'];
     assert.equal(await nav.getByRole('link').count(),labels.length);
