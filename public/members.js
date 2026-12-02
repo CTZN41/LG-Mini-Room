@@ -49,10 +49,21 @@ function showWallet(data){
   const nextDay=Date.parse(daily.day+'T00:00:00+09:00')+86400000;
   dailyRefresh=setTimeout(()=>api('wallet').then(showWallet).catch(report),Math.max(1000,nextDay-Date.now()+100));
   $('dailyDate').textContent=daily.day+' · 한국 시간 자정에 새로 시작해요.';
-  $('dailyTasks').replaceChildren(...daily.tasks.map(t=>element('li',t.name+'　+'+t.points+'P · '+(t.paid?'받음':t.done?'완료':'진행 전'))));
-  const completed=daily.tasks.filter(t=>t.done).length;
-  $('dailyBonus').textContent=completed+'/4 완료 · 전체 완료 +'+daily.bonus+'P'+(daily.bonusPaid?' · 받음':'');
-  $('claimDaily').disabled=!daily.tasks.some(t=>t.done&&!t.paid);
+  // Each quest row is a checkbox line that opens the screen where the quest is done.
+  $('dailyTasks').replaceChildren(...daily.tasks.map(t=>{
+    const row=link('',questTargets[t.key]||'#search'),item=element('li','');
+    row.append(element('span',t.name),element('b','+'+t.points));
+    row.setAttribute('aria-label',t.name+' +'+t.points+'P · '+(t.paid?'받음':t.done?'완료':'진행 전'));
+    if(t.done)row.dataset.done='';
+    if(t.key==='stranger')row.onclick=e=>{e.preventDefault();randomVisit(row)};
+    item.append(row);return item;
+  }));
+  const completed=daily.tasks.filter(t=>t.done).length,claimable=daily.tasks.some(t=>t.done&&!t.paid);
+  $('questDone').textContent=completed+'/'+daily.tasks.length;$('questProgress').max=daily.tasks.length;$('questProgress').value=completed;
+  $('questPoints').textContent=data.points;
+  $('dailyBonus').textContent='다 깨면 보너스 🪙 '+daily.bonus+(daily.bonusPaid?' · 받음':'');
+  $('claimDaily').disabled=$('claimDaily').hidden=!claimable;
+  $('tutorialClaim').hidden=!!data.counts.tutorial;
   $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
   $('coupons').replaceChildren(...data.coupons.map(c=>{
     const row=element('li','');
@@ -73,6 +84,7 @@ function showWallet(data){
   if(!data.coupons.length)$('coupons').textContent='발급된 체험용 쿠폰이 없어요.';
 }
 function date(ms){return new Date(ms).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}
+const questTargets={'friend-visit':'#search',note:'#search',stranger:'#search',import:'#search'};
 $('claimDaily').onclick=async()=>{
   $('claimDaily').disabled=true;
   try{showWallet(await api('daily-claim',{}));$('status').textContent='오늘 완료한 보상을 받았어요.'}
@@ -366,7 +378,11 @@ function renderPeople(){
   const visible=$('allFriends').getAttribute('aria-expanded')==='true'?friends:friends.slice(0,4);
   $('friends').replaceChildren(...(friends.length?visible.map(friendTile):[element('p','아직 추가한 친구가 없어요.')]));
 }
-let friendsRequest=0,lastFriends='',refreshingFriends=false;
+let friendsRequest=0,lastFriends='',refreshingFriends=false,newestNews=0;
+$('clearNews').onclick=async()=>{
+  try{await api('news-clear',{before:newestNews});lastFriends='';await loadFriends();toast('친구 소식을 지웠어요.')}
+  catch(error){toast(error.message)}
+};
 async function loadFriends(){
   const request=++friendsRequest;
   const result=await api('friends');if(request!==friendsRequest)return;
@@ -375,7 +391,7 @@ async function loadFriends(){
   const {visits,news}=result;
   $('socialVisits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
   $('visitorFaces').replaceChildren(...visits.visitors.map(m=>{const face=portraitFor(m);face.title=m.nickname;face.removeAttribute('aria-hidden');face.setAttribute('aria-label',m.nickname);return face}));
-  $('newsCount').textContent='최근 '+news.length;
+  $('clearNews').hidden=!news.length;newestNews=news[0]?.created??0;
   $('friendNews').replaceChildren(...(news.length?news.map(m=>{
     const row=link('',roomURL(m.id,'dream')),body=element('span','');
     const message=m.kind==='friend'?'친구 루틴을 가져왔어요.':(m.family?'드림룸 가전 수집 · '+m.family:'드림룸 가전을 수집했어요.');

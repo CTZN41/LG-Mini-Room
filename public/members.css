@@ -166,12 +166,12 @@
   padding:10px 12px; border:1px solid #b3c5dd; border-radius:6px; background:white;
 }
 .visitor-strip { justify-content:space-between; background:#fff6db; }
-.visitor-strip small,#newsCount,.social #sheet #allFriends {
+.visitor-strip small,.social #sheet #clearNews,.social #sheet #allFriends {
   font:10px Silkscreen,sans-serif; color:#ad316b;
 }
 .visitor-strip small { display:block; margin-top:3px; }
-#newsCount,.social #sheet #allFriends { margin-left:auto; }
-.social #sheet #allFriends { min-height:30px; padding:2px 3px; border:0; }
+.social #sheet #clearNews,.social #sheet #allFriends { margin-left:auto; }
+.social #sheet #clearNews,.social #sheet #allFriends { min-height:30px; padding:2px 3px; border:0; }
 #visitorFaces {display:flex;padding-left:7px;}
 #visitorFaces .result-avatar {width:25px;height:25px;margin-left:-7px;border:1px solid white;border-radius:6px}
 .result-avatar {background:var(--avatar-tone,#ace1d3);width:38px;height:38px;border-radius:10px;}
@@ -216,3 +216,59 @@
 #noteAlert:checked {background:var(--notebook-tone,#ff79ab);}
 #noteAlert::after {content:"";display:block;width:16px;height:16px;margin:3px;border-radius:50%;background:white;box-shadow:0 0 1px #666;}
 #noteAlert:checked::after {transform:translateX(17px);}
+/* F02 level page: notebook stationery, pink level card, icon rows with badges. */
+.social .level-page .level-card{padding:14px 14px 12px;background:#fff1f6;border:1px solid #f2c4d6;border-radius:8px;box-shadow:none}
+.level-top{display:flex;align-items:baseline;justify-content:space-between}
+.social .level-page .level-card strong{font:30px Silkscreen,monospace;color:#1a1c2c}
+.level-top span{color:#7a8496;font-size:12px}
+.social .level-page progress{appearance:none;display:block;width:100%;height:10px;margin:10px 0 8px;border:1px solid #cdbac5;border-radius:2px;background:#fff;overflow:hidden}
+.level-page progress::-webkit-progress-bar{background:#fff}
+.level-page progress::-webkit-progress-value{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
+.level-page progress::-moz-progress-bar{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
+.social .level-page #nextLevel{margin:0;color:#8a8f9c;font-size:12px}
+.social .notebook .ways-title{margin-top:4px;color:#3b5fc0}
+.social #sheet .way{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #b3c5dd;border-radius:6px;background:#fff}
+.way i{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:6px;background:#fdeef3;font-style:normal;font-size:18px}
+.way span{display:grid;gap:2px;flex:1;min-width:0}
+.way strong{font-size:14px}
+.way small{color:#6c7888;font-size:11px;line-height:1.4}
+.way b{flex:none;padding:3px 9px;border-radius:10px;background:#ffd36e;color:#3a2c12;font-size:11px}
+.way b.soon{background:#eef0f4;color:#6c7888}
+.social #sheet .level-page .primary{min-height:48px;margin-top:4px;border:0;border-radius:6px;box-shadow:none;background:#ff77a8;justify-content:center;font:16px Jua,sans-serif;color:#1a1c2c}
+.social .level-page h1,.social #sheet .level-page .settings-heading a{color:#6f45d6}
+/* F03 quests page: same notebook card as the level page, checkbox quest rows, two bottom actions. */
+.quest-points{margin-left:auto;font:13px Silkscreen,monospace;color:#d6457f}
+.quest-points::before{content:'';display:inline-block;width:11px;height:11px;margin-right:4px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#b9bec8,#3e4350);vertical-align:-1px}
+.social .quest-page .level-card strong{font:30px Silkscreen,monospace;color:#1a1c2c}
+.quest-page progress{appearance:none;display:block;width:100%;height:10px;margin:10px 0 8px;border:1px solid #cdbac5;border-radius:2px;background:#fff;overflow:hidden}
+.quest-page progress::-webkit-progress-bar{background:#fff}
+.quest-page progress::-webkit-progress-value{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
+.quest-page progress::-moz-progress-bar{background:linear-gradient(90deg,#ffb3cf,#ff6fa3)}
+.social .quest-page #dailyBonus{margin:0;color:#8a8f9c;font-size:12px}
+.social .quest-page .level-card{padding:14px 14px 12px;background:#fff1f6;border:1px solid #f2c4d6;border-radius:8px;box-shadow:none}
+#dailyTasks{display:grid;gap:8px}
+.social .quest-page li{padding:0;border:0}
+.social #sheet #dailyTasks a{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #b3c5dd;border-radius:6px;background:#fff;color:#1a1c2c;font-size:13px;font-weight:700;text-decoration:none}
+#dailyTasks a::before{content:'';flex:none;width:16px;height:16px;border:1.5px solid #5b6476;border-radius:3px;background:#fff}
+.social #sheet #dailyTasks a[data-done]{background:#fdeef3;border-color:#f2c4d6;color:#9a8f97}
+#dailyTasks a[data-done] span{text-decoration:line-through}
+#dailyTasks a[data-done]::before{border-color:#e85f97;background:#ff77a8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat}
+#dailyTasks b{margin-left:auto;padding:3px 9px;border-radius:10px;background:#ffd36e;color:#3a2c12;font:11px Silkscreen,monospace}
+#dailyTasks a[data-done] b{background:#e9e4ea;color:#6c6470}
+.quest-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.social #sheet .quest-actions a{justify-content:center;min-height:46px;border:1px solid #b3c5dd;border-radius:6px;background:#fff;font-weight:700}
+.social #sheet .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
+.social #sheet .quest-page .primary{min-height:46px;border:0;border-radius:6px;box-shadow:none;background:#ff77a8;justify-content:center;font:15px Jua,sans-serif;color:#1a1c2c}
+.quest-notice{display:grid;gap:8px;padding:12px;border:1px dashed #f2a9c6;border-radius:6px;background:#fff}
+.social .quest-notice p{margin:0;font-size:12px;color:#6c7888}
+.social .quest-page h2{margin-top:6px;font-size:14px;color:#3b5fc0}
+.social .quest-page #ledger li{padding:8px 10px;border:1px solid #d9e1ec;border-radius:6px;font-size:12px;color:#4a5568}
+.quest-links{display:flex;gap:12px;flex-wrap:wrap;margin:0}
+.social #sheet .quest-links a{min-height:30px;padding:0;border:0;background:none;color:#7244b2;font-size:12px;text-decoration:underline}
+.social .quest-page h1,.social #sheet .quest-page .settings-heading a{color:#6f45d6}
+.social #sheet .quest-page :is(#dailyTasks,#ledger) li{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.social #sheet .quest-page #ledger li{padding:8px 10px;border:1px solid #d9e1ec;border-radius:6px;background:#fff}
+.social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
+.social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
+#dailyTasks b{flex:none;white-space:nowrap}
+.social #sheet .quest-page .quest-links a{min-height:30px;padding:0;border:0;border-radius:0;box-shadow:none;background:none;color:#7244b2;font-size:12px;text-decoration:underline}

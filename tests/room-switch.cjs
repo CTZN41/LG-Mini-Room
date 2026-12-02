@@ -44,6 +44,8 @@ withServer(async base => {
     for (const space of ['my','dream','my']) {
       await page.locator('#'+space+'Link').tap();
       await room(space);
+      const title=page.locator('#roomListTitle');
+      await title.waitFor();assert.equal(await title.innerText(),space==='my'?'루틴 목록':'수집한 가전 목록');
       warm.push(await page.evaluate(()=>!window.sawEntryCard));
       const layout=await page.locator('#rooms [aria-pressed="true"]').getAttribute('data-room');
       assert.equal(layout,space==='my'?'A':'C');

@@ -21,12 +21,16 @@ withServer(async base=>{
     assert.equal(await page.locator('.camera, #scanDream').count(),0);
     assert.equal(await page.locator('#lifeActions button:visible').count(),0);
     assert.equal(await page.locator('.thinq-tabs a:visible').count(),5);
+    const strip=page.locator('#roomList');
+    await strip.getByText('아직 저장한 루틴이 없어요').waitFor();
+    await strip.getByRole('button',{name:'추가',exact:true}).tap();
+    await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
     await page.locator('#libraryButton').tap();await page.locator('#libraryDemo').waitFor();
     assert.equal(await page.getByRole('button',{name:/촬영|추가하기/}).count(),0);
     await page.locator('#libraryDemo').tap();
     await page.locator('#library .close').tap();
     assert.ok(await page.locator('#living').isHidden());
-    await page.locator('#myRoomRoutines').tap();
+    await strip.getByRole('button',{name:'전체 보기'}).tap();assert.ok(await strip.isHidden());
     await page.locator('#routineTools').getByRole('button',{name:'＋ 추가'}).tap();
     await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
     await page.locator('#routineTools').getByRole('button',{name:'닫기'}).tap();
@@ -40,8 +44,11 @@ withServer(async base=>{
     await page.locator('body.personal-browse').waitFor();assert.ok(page.url().startsWith(base+'/editor'));
     await page.goto(base+'/editor?space=dream&app=thinq');
     await page.locator('body.personal-browse[data-space=dream]').waitFor();
-    assert.equal(await page.locator('#roomBelow').getByText('수집한 가전',{exact:true}).count(),0);
-    assert.equal(await page.locator('#roomBelow').getByRole('button',{name:/전체 보기/}).count(),0);
+    await strip.getByText('수집한 가전 목록').waitFor();
+    await strip.getByText('가전을 촬영해 첫 제품을 수집해 보세요').waitFor();
+    await strip.getByRole('button',{name:'전체 보기'}).tap();
+    await page.locator('#routineBag[open] [data-scope=dream][aria-pressed=true]').waitFor();
+    await page.locator('#sideMiniroom').tap();await strip.waitFor();
     assert.ok(await page.locator('#living').isHidden());
     assert.equal(await page.locator('.room-stage #routineBagButton, .room-stage #editMode').count(),0);
     await page.locator('#sideInventory').tap();await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();
@@ -55,7 +62,68 @@ withServer(async base=>{
       ['rgb(255, 255, 255)','rgb(255, 95, 156)','rgba(38, 36, 54, 0.16) 0px 3px 10px 0px']);
     const chooser=page.waitForEvent('filechooser');await camera.tap();
     assert.equal(await (await chooser).element().getAttribute('capture'),'environment');
+    const capture=require('./support/capture-appliance.cjs');
+    const layout=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts);
+    const original=await layout();
+    for(const modelCode of ['D646GBB071','B315DS11']){
+      await capture(page,{id:modelCode,modelCode,category:'냉장고',displayName:'냉장고'});
+      await page.locator('#keepScanned').tap();await page.locator('#scanStored .close').tap();
+    }
+    await strip.getByText('2종',{exact:true}).waitFor();
+    const fridge=strip.getByRole('button',{name:'냉장고',exact:true});
+    assert.equal(await fridge.count(),1);await fridge.tap();
+    await page.locator('#bagGroupTitle').getByText('냉장고',{exact:true}).waitFor();
+    assert.equal(await page.locator('#bagItems [data-item]').count(),2);
+    await page.locator('#sideMiniroom').tap();await fridge.waitFor();assert.deepEqual(await layout(),original);
+
+    for(const [modelCode,category] of [['FQ16ET4HSN','에어컨'],['AS206NGHA','공기청정기'],['R560BL1','로봇청소기'],['27U411A','모니터']]){
+      await capture(page,{id:modelCode,modelCode,category,displayName:category});
+      await page.locator('#keepScanned').tap();await page.locator('#scanStored .close').tap();
+    }
+    await page.setViewportSize({width:320,height:568});
+    await strip.getByText('6종',{exact:true}).waitFor();
+    const row=page.locator('#roomListItems');
+    assert.equal(await row.getByRole('button').count(),5);
+    const before=await camera.boundingBox();
+    await row.getByRole('button').last().scrollIntoViewIfNeeded();
+    assert.ok(await row.evaluate(el=>el.scrollLeft>0));
+    assert.deepEqual(await camera.boundingBox(),before);
+    await row.getByRole('button').first().scrollIntoViewIfNeeded();
+
+    await page.locator('#myLink').tap();await strip.getByRole('button',{name:'추가',exact:true}).tap();
+    await page.getByRole('button',{name:'영화 보기 연결'}).tap();
+    await page.getByLabel('재생할 TV').selectOption('my-tv-2');
+    await page.getByRole('button',{name:'미리보기',exact:true}).tap();
+    await page.getByRole('button',{name:'실행 설정',exact:true}).tap();
+    await page.locator('#routineReview:modal #reviewSave').tap();
+    await page.locator('#routineBag[open]').waitFor();await page.locator('#sideMiniroom').tap();
+    const movie=strip.getByRole('button',{name:'영화 보기',exact:true});
+    await movie.waitFor();await page.reload();await movie.tap();
+    await page.locator('#runResults:not([hidden])').getByText(/침실 TV/).waitFor();
+    assert.ok(await strip.isHidden());
+    await page.locator('#lifeActions .playing').tap();await movie.waitFor();
+
+    for(const [width,height] of [[320,568],[360,780],[390,844]]){
+      await page.setViewportSize({width,height});
+      for(const space of ['dream','my']){
+        await page.locator('#'+space+'Link').tap();await (space==='my'?movie:fridge).waitFor();
+        const boxes=await Promise.all(['#view','#roomListTitle','#roomListItems button',
+          space==='my'?'#bgm':'#scanDream'].map(sel=>page.locator(sel).first().boundingBox()));
+        const [view,heading,first,after]=boxes;
+        assert.ok(view.height>110&&view.y+view.height<=heading.y+1,JSON.stringify(boxes));
+        assert.ok(heading.y+heading.height<=first.y+1,JSON.stringify(boxes));
+        assert.ok(first.y+first.height<=after.y+1||first.x+first.width<=after.x,JSON.stringify(boxes));
+        assert.ok(after.y+after.height<=height && first.x>=0 && first.x+first.width<=width);
+        if(process.env.ROOM_LIST_SHOTS)await page.screenshot({path:require('path').join(process.env.ROOM_LIST_SHOTS,'miniroom-strip-'+space+'-'+width+'.png')});
+        await page.locator('#overview').tap();assert.ok(await strip.isHidden());
+        await page.locator('#overview').tap();await (space==='my'?movie:fridge).waitFor();
+      }
+    }
+    await page.locator('#manageTVs').tap();
+    await page.getByRole('button',{name:'침실 TV 등록 해제'}).tap();
+    await page.getByRole('button',{name:'완료',exact:true}).tap();await movie.tap();
+    await page.getByLabel('대체 TV').waitFor();assert.ok(await strip.isHidden());
     assert.deepEqual(errors,[]);
-    console.log('PASS 360×780 My Room controls, Dream room without collection strip and native capture input, shop guards, 5 ThinQ tabs');
+    console.log('PASS room lists at 320×568, 360×780 and 390×844: saved TV playback and repair, grouped collections, horizontal scrolling, native capture input, overview, shop guards and ThinQ tabs');
   }finally{await browser.close()}
 }).catch(error=>{console.error(error);process.exitCode=1});

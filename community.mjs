@@ -7,6 +7,7 @@ export function setupCommunity(db){
     CREATE TABLE IF NOT EXISTS home_visits(owner TEXT NOT NULL REFERENCES members(id),visitor TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,PRIMARY KEY(owner,day,visitor));
     CREATE TABLE IF NOT EXISTS note_reads(owner TEXT NOT NULL REFERENCES members(id),space TEXT NOT NULL,last_note INTEGER NOT NULL,PRIMARY KEY(owner,space));
     CREATE INDEX IF NOT EXISTS notes_by_room ON guest_notes(room_owner,space,id);
+    CREATE TABLE IF NOT EXISTS news_reads(owner TEXT PRIMARY KEY REFERENCES members(id),cleared INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS member_friends(
       owner TEXT NOT NULL REFERENCES members(id), friend TEXT NOT NULL REFERENCES members(id),
       PRIMARY KEY(owner,friend), CHECK(owner<>friend));

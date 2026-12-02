@@ -2017,6 +2017,56 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     dialog.showModal();
   }
   const openConditions=conditions?.conditionEditor({model,render,notice,run:record=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()))});
+  function collectedModels(state){
+    return [...new Set(state?.collection||[])].filter(model.isCollectibleProduct)
+      .sort((a,b)=>(state.collectedAt?.[b]||0)-(state.collectedAt?.[a]||0));
+  }
+  function showRoomList(){
+    const section=$('roomList'),items=$('roomListItems');
+    const previousScroll=items.scrollLeft;
+    section.hidden=false;
+    $('roomListTitle').textContent=my?'루틴 목록':'수집한 가전 목록';
+    $('roomListSubtitle').textContent=my?'MY ROUTINES':'COLLECTION';
+    $('roomListAll').setAttribute('aria-label',$('roomListTitle').textContent+' 전체 보기');
+    $('roomListAll').onclick=my?()=>setPanel('manageRoutines'):()=>openBag('appliance');
+    items.replaceChildren();
+    function tile(name,open,sprite,mark){
+      const button=document.createElement('button'),icon=document.createElement('span'),label=document.createElement('span');
+      button.type='button';button.onclick=open;button.classList.toggle('add-routine',mark==='＋');
+      icon.className='room-list-icon';icon.setAttribute('aria-hidden','true');
+      if(sprite){
+        const pic=document.createElement('canvas');pic.width=36;pic.height=36;
+        M.thumbnail(pic,sprite,tone());icon.append(pic);
+      }else icon.textContent=mark;
+      label.textContent=name;button.append(icon,label);items.append(button);
+    }
+    function empty(message){
+      const text=document.createElement('p');text.textContent=message;items.append(text);
+    }
+    if(my){
+      const records=model.state.savedRoutines;
+      $('roomListCount').textContent='';
+      for(const record of records){
+        const play=()=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()));
+        const mark=record.templateId===model.movieTemplate.id?'📺':record.scene==='bedtime'?'🌙':'▶';
+        tile(routineName(record,records),play,null,mark);
+      }
+      tile('추가',openShelfAdd,null,'＋');
+      if(!records.length)empty('아직 저장한 루틴이 없어요');
+    }else{
+      const keys=collectedModels(model.state),families=new Set();
+      $('roomListCount').textContent=keys.length+'종';
+      for(const key of keys){
+        const product=M.products[key]||ProductCatalog.restore(M.products,key);
+        if(!product)continue;
+        const family=bagFamily(product);
+        if(families.has(family))continue;
+        families.add(family);tile(family,()=>openBag('appliance',family),key);
+      }
+      if(!keys.length)empty('가전을 촬영해 첫 제품을 수집해 보세요');
+    }
+    items.scrollLeft=previousScroll;
+  }
   function renderRoutineShelf(running,scrollTop){
     const records=model.state.savedRoutines,devices=model.registeredAppliances();
     const host=$('lifeActions');
@@ -2636,8 +2686,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       }
       if(includeDream){
         const dream=my&&model.homeSource!=='demo'?stored('lg-miniroom.state'):model.state;
-        const keys=[...new Set(dream?.collection||[])].filter(model.isCollectibleProduct)
-          .sort((a,b)=>(dream?.collectedAt?.[b]||0)-(dream?.collectedAt?.[a]||0));
+        const keys=collectedModels(dream);
         entries.push(...keys.map(k=>({k,from:'dream'})));
       }
     }
@@ -3788,7 +3837,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       $('spaces').append($('libraryButton'));
     }
     const context=$('roomContext');context.hidden=!browse;
-    if(browse&&panel!=='scanPlaced')context.textContent=my?'마이룸 · 등록 가전':'✦ 수집 가전 '+new Set(model.state.collection.filter(model.isCollectibleProduct)).size+'개 · 가상 루틴 체험';
+    if(browse&&panel!=='scanPlaced')context.textContent=my?'마이룸 · 등록 가전':'✦ 수집 가전 '+new Set(model.state.collection.filter(model.isCollectibleProduct)).size+'종 · 가상 루틴 체험';
     const equipped=my&&model.equippedRoutine(space);
     if(browse&&panel!=='scanPlaced'&&equipped)context.textContent='장착 루틴 · '+routineName(equipped);
   }
@@ -3799,6 +3848,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     document.body.classList.toggle('scan-placed',placementComplete);
     if(!placementComplete){placedFromScan=null;$('placedMarker').hidden=true}
     if(panel!=='furniture'||furniture?.k!=='sofa'||editMode)leaveSofaSheet();
+    $('roomList').hidden=true;
     renderRoomChrome();syncUsage();
     $('living').dataset.panel=panel;
     document.body.classList.toggle('friend-matching',panel==='friendMatch');
@@ -3934,7 +3984,11 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       action('체험용 기기 사용',prepare,true);
       action('방 둘러보기',()=>setPanel('idle'));return;
     }
-    if(panel==='idle'&&my){$('living').hidden=true;return}
+    if(panel==='idle'&&!readOnly){
+      $('living').hidden=true;
+      if(params.get('homePreview')!=='1')showRoomList();
+      return;
+    }
     if(panel==='setup'){
       show('마이룸','등록 가전에서 내 가전을 추가하거나 체험용 기기로 방을 둘러보세요.');
       action('체험용 기기 사용',prepare,true);
@@ -4002,7 +4056,6 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       }
       action('닫기',()=>tap(null));return;
     }
-    if(space==='dream'&&panel==='idle'){$('living').hidden=true;return}
     if(space==='dream'&&room()==='C'&&list().some(o=>o.exhibit)){
       show('C 현관 투존 · 가전 전시','제품을 눌러 살펴보거나 배치 편집에서 돌려 보세요.');return;
     }
