@@ -3369,7 +3369,9 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     const url=item.photoUrl;
     if(!url?.startsWith('/api/catalog/photo?'))return;
     photo.onload=()=>{photo.hidden=false;fallback.hidden=true};
-    photo.src=url;
+    photo.fetchPriority='high';
+    photo.onerror=()=>{photo.onerror=null;photo.src=url};
+    photo.src=url+'&size=card';
   }
   function showRegistered(deviceId){
     const d=model.registeredAppliances().find(unit=>unit.id===deviceId);
@@ -3508,7 +3510,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       photo.hidden=true;
       $('scanPhotoStatus').textContent='제품 사진을 불러오지 못했어요. 라벨을 다시 촬영해 주세요.';
     };
-    photo.src='/api/catalog/photo?'+new URLSearchParams({category:unit.category,model:unit.modelCode});
+    photo.src='/api/catalog/photo?'+new URLSearchParams({category:unit.category,model:unit.modelCode,size:'card'});
     dialog.returnValue='';
     dialog.onclose=()=>{
       if(dialog.returnValue==='retry'){void openScanner();return}

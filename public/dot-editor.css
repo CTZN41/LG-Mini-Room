@@ -690,7 +690,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 }
 #collectionResult.scan-choice{text-align:left;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 .scan-choice .scan-art{
- position:relative;display:grid;place-items:center;height:clamp(124px,27dvh,210px);
+ position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden;box-sizing:border-box;padding:38px 0 8px;height:clamp(124px,27dvh,210px);
  background:linear-gradient(165deg,#ffdaea,#dbcdf6);isolation:isolate
 }
 .scan-choice .scan-art::before{
@@ -939,5 +939,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 .catalog-product-photo{object-fit:contain;max-width:100%}
 #registeredPhoto{width:64px;height:54px;flex:none}
 #collectedPhoto{width:96px;height:81px}
-#collectionResult.scan-choice #collectedPhoto{width:80%;height:76%}
+#collectionResult.scan-choice #collectedPhoto{display:block;grid-area:1/1;width:80%;height:94%;min-height:0;min-width:0;object-fit:contain}
+#collectionResult.scan-choice #collectedPhoto[hidden]{display:none}
+#collectionResult.scan-choice #scanBadge{z-index:1}
 #collectedPic[hidden],#registeredPicture[hidden],.catalog-product-photo[hidden]{display:none}
