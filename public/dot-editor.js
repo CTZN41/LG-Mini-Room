@@ -1062,6 +1062,22 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
   const accountSnapshot=$('account-data')?JSON.parse($('account-data').textContent):null;
   const ownedDecor=accountSnapshot?.decor??[];
+  // 대표 방: the room the mini home shows for each space, chosen here on the room page.
+  const featuredRooms={my:accountSnapshot?.featured?.my||'A',dream:accountSnapshot?.featured?.dream||'A'};
+  let featuredSaving=false;
+  $('featuredLayout').onchange=async()=>{
+    const picker=$('featuredLayout'),value=picker.value,target=space;
+    if(featuredSaving||value===featuredRooms[target])return;
+    featuredSaving=true;picker.disabled=true;
+    try{
+      const response=await fetch('/api/members/appearance',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountSnapshot.user.id,key:'featured_'+target,value})});
+      if(!response.ok)throw Error();
+      featuredRooms[target]=value;const name=M.names[value],last=name.charCodeAt(name.length-1)-0xac00,batchim=last>=0&&last<11172?last%28:0;
+      notice('대표 방을 '+value+' '+name+(batchim&&batchim!==8?'으로':'로')+' 바꿨어요. 홈에 이 방이 보여요.');
+    }catch{picker.value=featuredRooms[target];notice('대표 방을 저장하지 못했어요. 다시 선택해 주세요.')}
+    finally{featuredSaving=false;picker.disabled=false}
+  };
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
   const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
@@ -3862,6 +3878,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     if(readOnly||params.get('homePreview')==='1')return;
     const browse=!editMode||!!(document.documentElement.dataset.inventoryEntry&&$('routineBag').open);
     document.body.classList.toggle('personal-browse',browse);
+    $('featuredRoom').hidden=!browse||!accountSnapshot;
+    if(!featuredSaving)$('featuredLayout').value=featuredRooms[space];
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
     const user=accountSnapshot?.user;

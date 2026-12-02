@@ -271,22 +271,27 @@ withServer(async base=>{
         assert.equal(restored.layouts.A.filter(o=>o.deviceId==='my-tv-1').length,1);
         assert.ok(!restored.layouts.C.some(o=>o.deviceId==='my-tv-1'));
       }
-      await p.goto(base+'/miniroom/home?space=dream');
+      // 대표 방은 미니룸 첫 화면에서 고르고, 홈은 고른 방을 보여 준다
       const picker=p.getByRole('combobox',{name:'홈에 표시할 대표 방'});
       const image=(page,space,layout)=>page.getByRole('img',{name:space+' '+layout+'룸의 현재 배치'}).waitFor();
-      await image(p,'드림룸','A');
+      const roomPage=async space=>{await p.goto(base+'/editor?space='+space+'&app=thinq');await p.locator('body.personal-browse').waitFor()};
+      await p.goto(base+'/miniroom/home?space=dream');
+      await image(p,'드림룸','A');assert.equal(await picker.count(),0,'홈에는 대표 방 선택이 없다');
       const initial=await shot.getAttribute('src');
+      await roomPage('dream');assert.equal(await picker.inputValue(),'A');
       if(width===320){
         await p.route('**/api/members/appearance',r=>r.fulfill({status:503}),{times:1});
         await picker.selectOption('C');
         await p.getByText('대표 방을 저장하지 못했어요. 다시 선택해 주세요.').waitFor();
-        assert.equal(await picker.inputValue(),'A');assert.equal(await shot.getAttribute('src'),initial);
+        assert.equal(await picker.inputValue(),'A');
       }
-      await picker.selectOption('C');await image(p,'드림룸','C');
+      await picker.selectOption('C');await p.getByText('대표 방을 C 현관 투존으로 바꿨어요. 홈에 이 방이 보여요.').waitFor();
+      await p.goto(base+'/miniroom/home?space=dream');await image(p,'드림룸','C');
       assert.notEqual(await shot.getAttribute('src'),initial);
-      await p.getByRole('button',{name:'마이룸'}).tap();await image(p,'마이룸','A');
-      await picker.selectOption('B');await image(p,'마이룸','B');
-      await p.reload();await image(p,'마이룸','B');
+      await roomPage('my');assert.equal(await picker.inputValue(),'A');
+      await picker.selectOption('B');await p.getByText('대표 방을 B L자 거실로 바꿨어요. 홈에 이 방이 보여요.').waitFor();
+      await p.reload();await p.locator('body.personal-browse').waitFor();assert.equal(await picker.inputValue(),'B');
+      await p.goto(base+'/miniroom/home?space=my');await image(p,'마이룸','B');
       await p.locator('#enter').tap();await p.locator('body.room-overview').waitFor();
       assert.equal(await p.locator('#rooms [data-room=B]').getAttribute('aria-pressed'),'true');
       await p.locator('#overview').tap();await image(p,'마이룸','B');

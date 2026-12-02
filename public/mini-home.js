@@ -7,7 +7,6 @@ let statusMessage,space,loadNumber=0;
 const previews=new Map(), readers=new Map();
 const picker=byId('featuredLayout');
 const featured={my:picker.dataset.my||'A',dream:picker.dataset.dream||'A'};
-const saving=new Set();
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
@@ -122,7 +121,6 @@ async function showRoom(){
   document.querySelectorAll('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.space===space)));
   byId('roomTab').href=editor(space);
   byId('enter').setAttribute('aria-label',roomName[space]+' 전체 보기');
-  picker.value=featured[space];picker.disabled=saving.has(space);
   byId('enter').href=byId('full').href=editor(space,{homeAction:'overview',featured:featured[space]});
   byId('all').href=editor(space,{homeAction:my?'registered':'products'});
   byId('bookTab').href='/inventory?'+new URLSearchParams({space,app:'thinq'});
@@ -166,27 +164,7 @@ async function showRoom(){
     byId('noteTotal').textContent='NEW '+unread;
   }catch{if(sequence===loadNumber)byId('notes').textContent='계정 정보를 불러오지 못했어요. 새로고침해 주세요.'}
 }
-picker.onchange=async()=>{
-  const target=space,value=picker.value;
-  if(saving.has(target)||value===featured[target])return;
-  saving.add(target);picker.disabled=true;
-  try{
-    const response=await fetch('/api/members/appearance',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-      body:JSON.stringify({owner:picker.dataset.owner,key:'featured_'+target,value})});
-    if(!response.ok)throw Error();
-    featured[target]=value;
-    readers.get(target)?.finish();previews.delete(target);
-    if(space===target)void showRoom();
-  }catch{
-    if(space===target){
-      picker.value=featured[target];
-      byId('roomStatus').textContent='대표 방을 저장하지 못했어요. 다시 선택해 주세요.';
-    }
-  }finally{
-    saving.delete(target);
-    if(space===target)picker.disabled=false;
-  }
-};
+// The 대표 방 picker lives on the room page (dot-editor.js); home only shows the chosen rooms.
 for(const button of document.querySelectorAll('.switch button'))button.onclick=()=>{
   if(button.dataset.space===space)return;
   const url=new URL(location.href);url.searchParams.set('space',button.dataset.space);

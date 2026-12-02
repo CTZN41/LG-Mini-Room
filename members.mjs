@@ -105,7 +105,8 @@ function entries(id){
 }
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),bgm:user.bgm,decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
+  return user?{user:profile(user),bgm:user.bgm,featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},
+    decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
   const secure=request.socket.encrypted || process.env.MINIROOM_HTTPS==='1';
