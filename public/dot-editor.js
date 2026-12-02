@@ -3872,7 +3872,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     document.body.classList.toggle('personal-edit',!browse);
     document.body.dataset.space=space;
     const user=accountSnapshot?.user;
-    $('roomNotesLink').href=user?'/members?'+new URLSearchParams({visit:user.id,space,layout:room(),from:'editor'})+'#guestbook':'/members';
+    // The side tab always opens the Dream Room guestbook (where friends write); back returns to this room.
+    $('roomNotesLink').href=user?'/members?'+new URLSearchParams({visit:user.id,space:'dream',layout:room(),from:'editor',back:space})+'#guestbook':'/members';
     const title=$('personalRoomName');title.hidden=!browse;
     const menuButton=$('more'),clock=$('environmentLabel');
     menuButton.hidden=browse&&params.get('observe')!=='1';

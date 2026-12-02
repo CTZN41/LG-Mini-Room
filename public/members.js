@@ -241,14 +241,23 @@ async function loadRoom(view,request){
   if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
   const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
   const own=id===current.id,from=params.get('from');
-  const origin=own && (from==='home'||from==='editor')?'&from='+from:'';
-  $('sideNotes').href=$('visitNotes').href=path+origin+'#guestbook';
+  // `back` is the room the member came from; the guestbook itself may be the other room's.
+  const back=['my','dream'].includes(params.get('back'))?params.get('back'):space;
+  const origin=own && (from==='home'||from==='editor')?'&from='+from+'&back='+back:'';
+  $('visitNotes').href=path+origin+'#guestbook';
+  $('sideNotes').href=own?roomURL(id,'dream',layout)+origin+'#guestbook':path+'#guestbook';
   if(!own)$('noteBack').href=path;
   else if(from==='editor'){
-    const target=new URLSearchParams({space,app:'thinq'});
+    const target=new URLSearchParams({space:back,app:'thinq'});
     if(layout)target.set('room',layout);
     $('noteBack').href='/editor?'+target;
-  }else $('noteBack').href='/miniroom/home?space='+space;
+  }else $('noteBack').href='/miniroom/home?space='+back;
+  // My own guestbook can switch between the Dream Room and My Room notes.
+  $('noteTabs').hidden=!own;
+  if(own)$('noteTabs').replaceChildren(...['dream','my'].map(key=>{
+    const tab=link(key==='my'?'마이룸':'드림룸',roomURL(id,key,layout)+origin+'#guestbook');
+    if(key===space)tab.setAttribute('aria-current','page');return tab;
+  }));
   $('noteRoom').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');showNotes(room.notes);
   if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
