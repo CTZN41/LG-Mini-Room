@@ -1,3 +1,4 @@
+import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
 
 export function setupCommunity(db){
@@ -35,12 +36,20 @@ export function setupFriendRequests(db){
     DELETE FROM member_friends WHERE (owner,friend) IN (SELECT sender,recipient FROM friend_requests);`);
 }
 
-const titles={'movie-night':'영화 보기','cleaning-time':'청소 시간','room-comfort':'쾌적한 방','clothes-care':'의류 관리'};
+const templates=[movieTemplate,...applianceTemplates];
+const titles=Object.fromEntries(templates.map(t=>[t.id,t.name]));
 export const operations={
   'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],
   'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'wash-normal':['washer','표준 세탁'],
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
+// Publish only catalog descriptions. The discovery source and personal configurations stay private.
+export function discoveredRecipes(saves){
+  return templates.filter(t=>['collection','my_room','example_room'].includes(saves['lg-miniroom.discovered.'+t.id]))
+    .map(t=>({name:t.name,steps:t.actions.map(a=>({
+      operation:a.actionId,label:operations[a.actionId][1],required:a.required
+    }))}));
+}
 export function publicRecipes(saves){
   const home=JSON.parse(saves['lg-miniroom.state']||saves['lg-miniroom.state.thinq']||'{}');
   const recipes=[];

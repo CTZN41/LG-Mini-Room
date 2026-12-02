@@ -7,7 +7,7 @@ const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/mi
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
-import {setupCommunity,setupFriendRequests,publicRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
+import {setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic} from './rewards.mjs';
@@ -147,7 +147,7 @@ function roomPreview(id,space,viewer,room='A'){
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
   }));
   return {owner:profile(row),bgm:row.bgm,space,room,theme,items,notes:notes(database(),id,space),
-    guestbook:guestbook(database(),row,viewer),recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 

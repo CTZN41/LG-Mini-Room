@@ -146,6 +146,30 @@ withServer(async base=>{
     assert.equal((await post(guest,'import',{owner,source,share})).status(),404);
     assert.equal((await guest.request.get(base+'/api/members/room?id='+source+'&space=my')).status(),404);
     assert.equal((await (await guest.request.get(base+'/api/members/imports')).json()).imports.length,1);
+    // Visit from the friends tab with My Room private. Saved recipes stay private.
+    assert.ok((await post(guest,'friend',{owner,friend:source,action:'request'})).ok());
+    assert.ok((await post(host,'friend',{owner:source,friend:owner,action:'accept'})).ok());
+    await page.goto(base+'/members#search');
+    await page.locator('#friends article[data-uid="'+source+'"] button').first().tap();
+    await page.locator('#friendDetail').getByRole('link',{name:'드림룸 방문'}).tap();
+    await page.locator('#openBook').tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
+    await page.getByRole('button',{name:'도감 닫기'}).tap();
+    assert.ok((await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+    const dreamBook=async()=>await (await guest.request.get(base+'/api/members/room?id='+source+'&space=dream')).json();
+    const dream=await dreamBook();assert.deepEqual(dream.recipes,[]);
+    assert.deepEqual(dream.discoveries.map(r=>r.name),['영화 보기']);
+    assert.doesNotMatch(JSON.stringify(dream.discoveries),/저녁 휴식|23:00|private|collection|share|bindings/);
+    await page.locator('#openBook').tap();
+    const discovered=page.locator('#recipeGrid').getByRole('button',{name:/영화 보기/});
+    await discovered.tap();
+    await page.locator('#steps').getByText('TV 켜기',{exact:true}).waitFor();
+    assert.equal(await page.locator('#detailActions button').count(),0);
+    assert.equal(await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).count(),0);
+    assert.equal((await post(guest,'import',{owner,source,share})).status(),404);
+    assert.ok((await post(host,'profile',{owner:source,nickname:'주인',myPublic:true})).ok());
+    assert.deepEqual((await dreamBook()).discoveries,dream.discoveries);
+    const reopened=await (await guest.request.get(base+'/api/members/room?id='+source+'&space=my')).json();
+    assert.ok(reopened.recipes.some(r=>r.share===share));
     assert.deepEqual(errors,[]);console.log(width+'x'+height,'PASS Phase 5 public room, notes, redacted copy, missing/optional/multiple matches, personal save/replay and revoked access');
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
