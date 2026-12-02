@@ -156,7 +156,7 @@ async function showRoom(){
     if(user.avatar!=='cat')portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[user.avatar]||'🐱';
     else if(!portrait.querySelector('img')){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.replaceChildren(img)}
     byId('nickname').textContent=user.nickname+'의 방';byId('homeUid').textContent='#'+user.id;
-    byId('level').textContent='LV.'+wallet.level;byId('coins').querySelector('span').textContent=wallet.points;byId('coins').setAttribute('aria-label',wallet.points+' 포인트');
+    byId('level').textContent='LV.'+wallet.level;byId('coins').querySelector('span').textContent=wallet.points;byId('coins').setAttribute('aria-label','상점 열기 · 보유 '+wallet.points+'코인');
     byId('xp').value=wallet.level>=99?10:wallet.xp%10;byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
     const guest='/members?'+new URLSearchParams({visit:user.id,space,from:'home'})+'#guestbook';
     byId('guest').href=byId('noteTab').href=guest;

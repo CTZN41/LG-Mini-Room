@@ -49,7 +49,7 @@ withServer(async base=>{
     await post(host,'save',{owner:source,key:'lg-miniroom.state',value:JSON.stringify({...state,savedRoutines:[recipe]}),before:null});
     await post(host,'profile',{owner:source,nickname:'공유자',myPublic:true});
     const tv='catalog:tv:55LX1QKNA', purifier='catalog:purifier:AS235DWSA';
-    const layout={room:'B',theme:'pink',layoutVersion:1,layouts:{B:[{k:tv,x:20,y:30,exhibit:true}]}};
+    const layout={room:'A',theme:'pink',layoutVersion:1,layouts:{A:[{k:tv,x:20,y:30,exhibit:true}]}};
     const home={...state,collection:[tv,purifier,tv,'catalog:tv:UNKNOWN'],
       cameraAppliances:[{id:'my-own-tv',modelCode:'55LX1QKNA',category:'TV',displayName:'거실 TV'}]};
     const {id:owner}=await post(guest,'join',{name:'회원',username:'guest',password:'012345',nickname:'방문자'});
@@ -72,7 +72,7 @@ withServer(async base=>{
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
     await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 2 · 12 포인트');
     // Make a pending personal placement and claim from the same tab before its save responds.
-    const personal={...layout,layouts:{B:[{k:tv,x:22,y:32}]}};
+    const personal={...layout,layouts:{A:[{k:tv,x:22,y:32}]}};
     await page.evaluate(value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));document.getElementById('claim').click()},personal);
     await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
     await page.locator('#tutorialReward[open]').waitFor();
@@ -115,7 +115,7 @@ withServer(async base=>{
     await page.locator('#roomNotesLink').tap();await page.locator('[data-view=guestbook]:not([hidden])').waitFor();await checkHeader(page,'#coins',492);
     await page.locator('.side a[href="/members#search"]').tap();await page.locator('[data-view=search]:visible').waitFor();await checkHeader(page,'#coins',492);
     await page.locator('.side .settings-tab').tap();await page.locator('[data-view=profile]:visible').waitFor();await checkHeader(page,'#coins',492);
-    await page.locator('#coins').tap();await checkQuestPage(page,492);
+    await page.locator('.hud .quest').tap();await checkQuestPage(page,492);
     const quests=page.locator('[data-view=quests]');
     await quests.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('[data-view=balance]:visible').waitFor();
     await page.getByRole('link',{name:'오늘의 퀘스트'}).tap();
