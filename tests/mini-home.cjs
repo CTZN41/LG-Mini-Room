@@ -10,6 +10,9 @@ withServer(async base=>{
     for(const [width,height] of [[320,568],[360,780],[390,844]]){
       const ctx=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
       const p=await ctx.newPage();p.setDefaultTimeout(20000);
+      await p.route('**/api/routine-context?**', route=>route.fulfill({json:{
+        placeId:new URL(route.request().url()).searchParams.get('place'),
+        weather:{raining:true,observedAt:new Date().toISOString()}}}));
       const errors=[],posts=[];
       p.on('pageerror',err=>errors.push(err.message));p.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
       const api=(part,data)=>ctx.request.post(base+'/api/members/'+part,{headers:{'X-Miniroom':'1'},data});
@@ -115,10 +118,30 @@ withServer(async base=>{
       assert.deepEqual(posts,[],'home preview must not save or control anything');
       const size=await p.locator('.thinq-footer').boundingBox();
       assert.ok(size.y+size.height<=height+1);
-      await p.locator('#full').tap();await p.locator('body.room-overview').waitFor();
+      if(width===390){
+        await p.getByRole('button',{name:'드림룸'}).tap();
+        const start=p.url(),sky=p.locator('#enter[data-weather=rain]');
+        await sky.waitFor();
+        const gradient=await sky.evaluate(el=>getComputedStyle(el).backgroundImage);
+        await sky.tap();
+        const expanded=p.locator('body.room-overview #view[data-weather=rain]');
+        await expanded.waitFor();assert.equal(await expanded.evaluate(el=>getComputedStyle(el).backgroundImage),gradient);
+        await p.reload();await p.locator('body.room-overview #overview').tap();
+        await p.waitForURL(start);await p.locator('#roomImage').waitFor();
+        await p.getByRole('button',{name:'마이룸'}).tap();await p.locator('#roomImage').waitFor();
+      }
+      const roomHomeUrl=p.url();
+      await p.locator('#enter[data-weather=rain]').waitFor();
+      assert.equal(await p.locator('#enter').getAttribute('href'),await p.locator('#full').getAttribute('href'));
+      await p.locator(width===360?'#full':'#enter').tap();await p.locator('body.room-overview').waitFor();
       assert.equal(await p.locator('#rooms [data-room]').count(),3);
-      await p.goBack();
+      await p.locator('#overview').tap();await p.waitForURL(roomHomeUrl);
       await p.locator('#roomTab').tap();
+      await p.locator('body.personal-browse:not(.room-overview) #roomList').waitFor();
+      await p.locator('#view[data-weather=rain]').waitFor();
+      await p.locator('#view').tap({position:{x:6,y:6}});
+      await p.locator('body.room-overview #overview').tap();
+      await p.locator('body.personal-browse:not(.room-overview) #roomList').waitFor();
       await p.locator('body.personal-browse #bgm').waitFor();await checkMusicBar();
       const roomHeader=await headerBounds(['#roomHud','.room-status','#environmentLabel','.room-status img','.room-wallet','#roomLevel','#roomXp','#roomXpText','#roomPoints','.room-wallet .quest','#spaces']);
       for(const [i,bounds] of roomHeader.entries())for(const dim of ['x','y','width','height']){
@@ -153,6 +176,23 @@ withServer(async base=>{
         myPreview.set(r,await p.locator('#view').boundingBox());
         assert.equal(await p.locator('#roomBelow').getByRole('heading',{name:'수집한 가전'}).count(),0);
         assert.ok(await p.locator('#roomShortcuts').isHidden());
+        if(r==='C'&&width===360){
+          const point=await p.evaluate(()=>{
+            const layout=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));
+            const tv=layout.layouts.C.find(o=>o.deviceId==='my-tv-1');
+            const box=DotScene.place('C',layout.theme,tv);
+            const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect();
+            const paint=DotScene.paint;
+            DotScene.paint=function(...args){
+              const fx=args[5];
+              if(fx?.tv===tv.id&&fx.walking)window.sawCatApproach=true;
+              return paint.apply(this,args);
+            };
+            return [rect.x+(box.x+box.s.w/2)*rect.width/canvas.width,rect.y+(box.y+box.s.h/2)*rect.height/canvas.height];
+          });
+          await p.touchscreen.tap(...point);await p.waitForFunction(()=>window.sawCatApproach);
+          assert.equal(await p.locator('body.room-overview').count(),0);
+        }
         if(r==='A'){
           if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
           await p.locator('#view').press('ArrowRight');await p.locator('#view').press('Enter');

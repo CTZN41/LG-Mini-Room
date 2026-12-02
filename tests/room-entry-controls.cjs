@@ -88,7 +88,13 @@ withServer(async base=>{
     await row.getByRole('button').last().scrollIntoViewIfNeeded();
     assert.ok(await row.evaluate(el=>el.scrollLeft>0));
     assert.deepEqual(await camera.boundingBox(),before);
-    await row.getByRole('button').first().scrollIntoViewIfNeeded();
+    const lastFamily=await row.getByRole('button').last().innerText();
+    await row.getByRole('button').last().tap();
+    await page.locator('#bagGroupTitle').getByText(lastFamily,{exact:true}).waitFor();
+    await page.locator('#sideMiniroom').tap();
+    const picker=page.waitForEvent('filechooser');
+    await camera.tap();await (await picker).setFiles([]);
+
 
     await page.locator('#myLink').tap();await strip.getByRole('button',{name:'추가',exact:true}).tap();
     await page.getByRole('button',{name:'영화 보기 연결'}).tap();

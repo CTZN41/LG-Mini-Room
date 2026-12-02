@@ -46,13 +46,15 @@
   <style>.camera-return body > :not(#cameraReturn){display:none!important}.camera-return #cameraReturn{display:block;padding:1rem}.camera-return #cameraReturn a{color:inherit}</style>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="dot-editor.css">
+  <link rel="stylesheet" href="room-environment.css">
   <script defer src="dot-assets.js"></script>
   <script defer src="purifier-profiles.js"></script>
   <script defer src="catalog-art.js"></script>
   <script defer src="product-catalog.js"></script>
   <script defer src="shop-catalog.js"></script><script defer src="dot-scene.js"></script>
   <script defer src="account-storage.js"></script>
-  <script defer src="/device-status.js"></script><script defer src="dot-editor.js"></script>
+  <script defer src="/device-status.js"></script>
+  <script defer src="room-environment.js"></script><script defer src="dot-editor.js"></script>
   <script defer src="mini-music-loops.js"></script><script defer src="mini-music.js"></script>
   <link rel="stylesheet" href="thinq/shell.css">
   <script defer src="thinq/shell.js"></script>
@@ -73,7 +75,7 @@
 <main>
   <section class="studio" aria-label="방 배치">
     <div class="room-stage">
-    <div id="view" tabindex="0" aria-label="방 캔버스. 둘러볼 때 좌우 방향키로 제품을 고르고 Enter로 열 수 있어요. 편집할 때 제품을 끌어 이동하세요.">
+    <div id="view" class="room-sky" tabindex="0" aria-label="방 캔버스. 둘러볼 때 좌우 방향키로 제품을 고르고 Enter로 열 수 있어요. 편집할 때 제품을 끌어 이동하세요.">
       <canvas id="scene" aria-label="방 전체와 배치한 제품"></canvas>
       <span id="sofaSelection" hidden aria-hidden="true">소파 선택됨</span>
       <span id="placedMarker" hidden aria-hidden="true"></span>

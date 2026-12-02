@@ -634,7 +634,7 @@
     if(displayed!==ordered)for(let i=0;i<stack.length;i++)stack[i]=ordered.find(o=>o.id===stack[i].id);
     // After explicitly picking a covered object, dragging that same overlap moves it.
     const o=bagDraft?(stack.includes(bagDraft)?bagDraft:null):overlap.length>1&&stack.includes(selected)?selected:stack[0];
-    gesture=visiting?{type:'visit',p,o,slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k}:o?{type:'move',o,stack,p,k:camera.k}:
+    gesture=visiting?{type:'visit',p,o,started:performance.now(),slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k}:o?{type:'move',o,stack,p,k:camera.k}:
       {type:'pan',p,x:camera.x,y:camera.y,k:camera.k};
   };
   view.onpointermove=e=>{
@@ -673,7 +673,13 @@
     gesture=null;$('placementHint').textContent='';
     if(g?.type==='visit'&&!cancelled&&!g.moved){
       const end=local(e.clientX,e.clientY);
-      if(Math.hypot(end.x-g.p.x,end.y-g.p.y)<g.slop)life.tap(g.o);
+      if(Math.hypot(end.x-g.p.x,end.y-g.p.y)<g.slop){
+        const at=native(end);
+        const outside=()=>at.x<0||at.y<0||at.x>=cv.width||at.y>=cv.height||
+          ctx.getImageData(Math.floor(at.x),Math.floor(at.y),1,1).data[3]===0;
+        if(personalRoom&&!readOnly&&!g.o&&!selected&&life.idle()&&performance.now()-g.started<=450&&outside())openOverview();
+        else life.tap(g.o);
+      }
     }
     else if(g?.type==='move'){
       if(!cancelled&&g.moved){
@@ -731,12 +737,12 @@
     if(history.state?.dotOverview||overviewFromHome){history.back();return}
     finishOverview();
   }
-  bindTapButton($('overview'),()=>{
-    if(document.body.classList.contains('room-overview')){closeOverview();return}
-    if(!ready||gesture||bagDraft)return;
+  function openOverview(){
+    if(!ready||gesture||bagDraft||$('overview').disabled)return;
     if(personalRoom)history.pushState({...history.state,dotOverview:true},'');
     overview(true);
-  });
+  }
+  bindTapButton($('overview'),()=>document.body.classList.contains('room-overview')?closeOverview():openOverview());
   window.addEventListener('popstate',()=>{
     if(history.state?.dotOverview)overview(true);
     else if(document.body.classList.contains('room-overview'))finishOverview();
@@ -868,54 +874,6 @@
     c.style.aspectRatio='76 / 10';
   }
   let getWeatherPlace;
-  async function startRoomEnvironment(){
-    let places=[];
-    let result=null,lastPlace='',lastAttempt=0,busy=false;
-    function apply(){
-      const now=Date.now(),local=new Date(now+9*3600000),hour=local.getUTCHours();
-      const period=hour<6||hour>=20?'night':hour<9?'dawn':hour<17?'day':'dusk';
-      const place=places.find(p=>p.id===getWeatherPlace?.())||places[0];
-      const sample=result?.placeId===place?.id?result?.weather:null;
-      const age=now-Date.parse(sample?.observedAt),fresh=age>=0&&age<=90*60000;
-      const rain=fresh&&typeof sample.raining==='boolean'?(sample.raining?'rain':'dry'):'unknown';
-      const temperature=fresh&&Number.isFinite(sample.temperature)?String(sample.temperature):'';
-      const changed=view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature;
-      view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
-      if(changed)queueMicrotask(()=>view.dispatchEvent(new Event('room-environment')));
-      const label=$('environmentLabel');
-      const time=local.toISOString().slice(11,16);
-      if(label.textContent!==time)label.textContent=time;
-      label.title=(place?.label||'한국')+' · '+({dawn:'아침',day:'낮',dusk:'저녁',night:'밤'})[period]+
-        (rain==='unknown'?' · 날씨 확인 대기':rain==='rain'?' · 비':' · 비 없음');
-      label.setAttribute('aria-label',label.title+' · '+time);
-      return place?.id;
-    }
-    async function update(){
-      const place=apply();
-      if(!getWeatherPlace||!online||document.hidden||busy||!place||(lastPlace===place&&Date.now()-lastAttempt<300000))return;
-      lastAttempt=Date.now();lastPlace=place;busy=true;
-      try{
-        const response=await fetch('/api/routine-context?'+new URLSearchParams({place}),{cache:'no-store',signal:AbortSignal.timeout(15000)});
-        if(!response.ok)throw Error();
-        const data=await response.json();
-        if(data.placeId!==place)throw Error();
-        result=data;
-      }catch{result=null}
-      finally{busy=false;apply()}
-    }
-    let timer;
-    function tick(){
-      clearTimeout(timer);
-      if(document.hidden)return;
-      void update();
-      timer=setTimeout(tick,1000-Date.now()%1000);
-    }
-    tick();
-    document.addEventListener('visibilitychange',tick);
-    window.addEventListener('pagehide',()=>clearTimeout(timer));
-    window.addEventListener('pageshow',tick);
-    if(online){({places}=await import('./routine-places.mjs'));update()}
-  }
   async function init(){
     logo();let raw=null;
     let catalogFailed=false;
@@ -950,7 +908,7 @@
         if(model.homeSource!=='demo')storeKey+='.'+model.homeSource;
         if(model.homeSource==='unavailable')storageOK=false;
       }
-      getWeatherPlace=()=>model.state.weatherPlace;
+      getWeatherPlace=()=>model.state.weatherPlace||'';
       if(!readOnly&&!homePreview)try{model.pruneRetiredCollection()}catch(e){storageOK=false;entryError(e.message);return}
       for(const k of [...Object.values(model.demoModels),...model.registeredAppliances().map(d=>d.k)]){
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
@@ -1022,7 +980,7 @@
       const [left,top,right,bottom]=bounds[room], shot=document.createElement('canvas');
       shot.width=right-left;shot.height=bottom-top;
       shot.getContext('2d').drawImage(cv,-left,-top);
-      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
+      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
@@ -1054,15 +1012,18 @@
     window.releaseRoomSwitch?.();
     home();await life?.enter();
 
-    if(params.get('homeAction')==='overview'){
+    if(params.get('homeAction')==='overview'||history.state?.homeOverview){
       const ref=document.referrer&&new URL(document.referrer);
-      if(ref&&ref.origin===location.origin&&ref.pathname==='/miniroom/home')overviewFromHome=ref.href;
+      if((ref?.origin===location.origin&&ref.pathname==='/miniroom/home')||history.state?.homeOverview){
+        overviewFromHome='/miniroom/home?space='+space;
+        history.replaceState({...history.state,homeOverview:true},'');
+      }
       overview(true);
     }else if(personalRoom&&history.state?.dotOverview)overview(true);
     if(location.pathname!=='/inventory')save();
     new ResizeObserver(fit).observe(view);
   }
-  if(!homePreview)void startRoomEnvironment();
+  if(!homePreview)void startRoomEnvironment(view,()=>getWeatherPlace?.(),online,$('environmentLabel'));
   init().catch(e=>{console.error(e);entryError('방을 불러오지 못했어요. 다시 시도해 주세요.')});
 })();
 
@@ -4393,7 +4354,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o)));
-  return {enter,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,canAdd,reset};
+  return {enter,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,reset};
 }
 
 function createPhotoPicker({$,showProducts,isCollectible,recognizePhoto,provider}){

@@ -79,7 +79,10 @@ function loadPreview(target){
   readers.set(target,{frame,finish});
   frame.src=editor(target,{homePreview:'1'});document.body.append(frame);
 }
+let homeWeatherPlace;
+void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
 function renderPreview(data){
+  homeWeatherPlace=data.weatherPlace;
   stopPower();
   const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+' '+data.room+'룸의 현재 배치';shot.hidden=false;
   byId('roomStatus').textContent='';
@@ -114,9 +117,9 @@ async function showRoom(){
   const activeTab=document.querySelector('.thinq-tabs [aria-current="page"]');
   if(activeTab)activeTab.href='/miniroom/home?space='+space;
   document.querySelectorAll('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.space===space)));
-  byId('enter').href=byId('roomTab').href=editor(space);
-  byId('enter').setAttribute('aria-label',roomName[space]+' 들어가기');
-  byId('full').href=editor(space,{homeAction:'overview'});
+  byId('roomTab').href=editor(space);
+  byId('enter').setAttribute('aria-label',roomName[space]+' 전체 보기');
+  byId('enter').href=byId('full').href=editor(space,{homeAction:'overview'});
   byId('all').href=editor(space,{homeAction:my?'registered':'products'});
   byId('bookTab').href='/inventory?'+new URLSearchParams({space,app:'thinq'});
   if(my)byId('shoot')?.remove();

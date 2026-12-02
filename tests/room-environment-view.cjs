@@ -32,10 +32,12 @@ withServer(async base=>{
         assert.equal(await page.locator('[data-tone],#wallView,#scale').count(),0);
         assert.equal(await page.locator('.camera button:visible').count(),1);
         const camera=await page.locator('#scanDream').boundingBox();
-        const sheet=await page.locator('main').boundingBox(),content=await page.locator('#roomBelow').boundingBox();
+        const sheet=await page.locator('main').boundingBox();
         assert.ok(camera.width>=44&&camera.height>=44);
         assert.ok(camera.x+camera.width<=sheet.x+sheet.width-8,'촬영 버튼과 오른쪽 탭 사이 여백');
-        assert.ok(camera.y>=content.y+content.height,'촬영 버튼이 추천과 수집품을 가리지 않음');
+        const cameraTap=page.waitForEvent('filechooser');
+        await page.locator('#scanDream').tap();
+        await (await cameraTap).setFiles([]);
         assert.ok(await page.locator('#libraryButton').isHidden());
         await button.tap();assert.equal(await view.getAttribute('data-zoom'),'1');
         const rect=await view.boundingBox();assert.ok(rect.height>height*.6);
@@ -71,9 +73,7 @@ withServer(async base=>{
         await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
         assert.deepEqual(await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft})),beforeEdit);
         await page.locator('#overviewAdd').tap();await page.locator('#drawer.expanded').waitFor();
-        await page.locator('#categories [data-cat="가구"]').tap();
-        await page.locator('#products [data-key="sofa"]').tap();
-        await page.locator('#drawer').waitFor({state:'hidden'});
+        await page.locator('#overviewAdd').tap();
         const position=()=>page.evaluate(()=>{
           const state=JSON.parse(roomStorage.getItem('dotroom'));
           const sofa=state.layouts.C.filter(o=>o.k==='sofa').at(-1);

@@ -35,7 +35,7 @@ withServer(async base => {
       }
       requestAnimationFrame(sample);
     });
-    await page.locator('#enter').tap();
+    await page.locator('#roomTab').tap();
     const room = space => page.locator('body.personal-browse[data-space="'+space+'"] #view').waitFor();
     await room('dream');
     await page.locator('#rooms [data-room="C"]').tap();
