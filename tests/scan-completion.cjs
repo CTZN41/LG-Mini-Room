@@ -27,9 +27,9 @@ async function inspect(browser,base,width,height){
     assert.equal(await page.locator('#storedBadge').innerText(),'NEW');
     await verifyFrame('C04',['storedName','storedBook','storedScan']);
     assert.deepEqual(await items(),[]);
-    await page.route('https://lg-camera-lab.pages.dev/scan?**',r=>r.fulfill({body:'Camera'}));
-    await tap('storedScan');await page.waitForURL('https://lg-camera-lab.pages.dev/scan?**');
-    assert.equal(new URL(new URL(page.url()).searchParams.get('returnTo')).origin,base);
+    const chooser=page.waitForEvent('filechooser');await tap('storedScan');
+    const capture=await chooser;
+    assert.equal(await capture.element().getAttribute('capture'),'environment');await capture.setFiles([]);
     await scan();await tap('placeCollected');
     await page.evaluate(()=>{
       const write=roomStorage.setItem.bind(roomStorage);

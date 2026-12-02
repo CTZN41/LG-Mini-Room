@@ -47,10 +47,11 @@ withServer(async base=>{
       await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
       await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
       await page.locator('#overviewAdd').tap();
-      assert.deepEqual(await page.locator('#categories [data-cat]').allTextContents(),
-        space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조']);
-      await page.locator('#overviewAdd').tap();await page.locator('#overviewEdit').tap();
-      await page.locator('#overview').tap();await page.locator('#roomHomeLink').tap();
+      const bag=page.locator('#routineBag:modal');
+      await bag.waitFor();assert.ok(await page.locator('#drawer').isHidden());
+      assert.equal(await bag.locator('[data-scope="'+space+'"]').getAttribute('aria-pressed'),'true');
+      await bag.locator('#bookConfirm').tap();await page.locator('#overviewEdit').tap();
+      await page.locator('#roomHomeLink').tap();
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);
       await page.locator('#roomImage').waitFor();await page.locator('#roomTab').tap();
