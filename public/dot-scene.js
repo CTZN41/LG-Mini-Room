@@ -83,7 +83,7 @@ const DotScene = (() => {
       if(distance<4) outline.data.set(distance<3?[255,234,148,255]:[62,32,53,255],((y+3)*ring.width+x+3)*4);
     }
     rc.putImageData(outline,0,0);
-    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen};
+    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
   // for sprites and rooms that actually appear in this session.
@@ -687,10 +687,46 @@ const catWatching=raster(23,27,c=>{
       ctx.restore();
     }
   }
+  // A tiny side-scroller on the monitor: a pink hero hops over blocks while stars drift by.
+  // The frame is drawn flat, then laid onto the glass one column at a time so it follows slope and curve.
+  const gameFrames=new Map();
+  function drawMonitorGame(ctx,s,flipped,time){
+    const {top,bottom}=s.glass,t=time/90;
+    const at=(edge,x)=>{
+      for(let i=1;i<edge.length;i++){
+        const [ax,ay]=edge[i-1],[bx,by]=edge[i];
+        if(x<=bx||i===edge.length-1)return ay+(by-ay)*Math.min(1,Math.max(0,(x-ax)/((bx-ax)||1)));
+      }
+      return edge[0][1];
+    };
+    const x0=top[0][0],width=top.at(-1)[0]-x0,height=Math.round(at(bottom,x0)-at(top,x0));
+    if(width<4||height<4)return;
+    const id=width+'x'+height;
+    if(!gameFrames.has(id))gameFrames.set(id,canvas(width,height));
+    const frame=gameFrames.get(id),g=frame.getContext('2d'),ground=height-3;
+    rect(g,0,0,width,height,'#22264a');
+    for(let i=0;i<3;i++){const sx=Math.round(width-((t*.4+i*9)%(width+2)));rect(g,sx,1+(i*2)%Math.max(1,ground-6),1,1,'#fff6c8')}
+    rect(g,0,ground,width,height-ground,'#5fbf6a');
+    for(let gx=-(Math.floor(t)%4);gx<width;gx+=4)rect(g,gx,ground+1,2,1,'#3f8f55');
+    const block=width-(Math.floor(t)%(width+6));
+    rect(g,block,ground-2,2,2,'#ffc95e');
+    const hero=Math.max(3,Math.round(width*.28)),near=block-hero;
+    const hop=near>-3&&near<4?Math.round(3*Math.sin(Math.PI*(near+3)/7)):Math.floor(t/2)%2;
+    rect(g,hero,ground-3-hop,2,3,'#ff7eb0');rect(g,hero+1,ground-3-hop,1,1,'#2a1c2c');
+    if(Math.floor(t/3)%2)rect(g,1,1,3,1,'#ffd36b');
+    ctx.save();if(flipped){ctx.translate(s.w,0);ctx.scale(-1,1)}
+    // The glass polygon includes its last row and column, so cover them too.
+    for(let i=0;i<=width;i++){
+      const upper=Math.round(at(top,x0+i)),lower=Math.round(at(bottom,x0+i))+1;
+      if(lower>upper)ctx.drawImage(frame,Math.min(i,width-1),0,1,height,x0+i,upper,1,lower-upper);
+    }
+    ctx.restore();
+  }
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
     if(kind==='lamp'||kind==='humidifier')return; // These effects also apply during the approach.
+    if(kind==='monitor'){if(!rear(o)&&s.glass)drawMonitorGame(ctx,s,o.f,fx.time);return}
     const localX=x=>o.f?s.w-x:x;
     if(fx.reaction.perchPose)return;
     if(kind==='dehumidifier'){
@@ -829,6 +865,13 @@ const catWatching=raster(23,27,c=>{
     }
     if(kind==='humidifier'||kind==='dehumidifier'){
       ctx.drawImage(seatedWatcher,-11,-24);
+      return;
+    }
+    if(kind==='monitor'){
+      // Back to the room, head bobbing as the paws mash the buttons.
+      const bob=Math.round(ease*(Math.floor(progress*16)%2));
+      ctx.drawImage(catBack,0,0,23,20,-11,-24+bob,23,20);
+      ctx.drawImage(catBack,0,20,23,7,-11,-4,23,7);
       return;
     }
     let lean=0,lift=0,sprite=catWatching;
