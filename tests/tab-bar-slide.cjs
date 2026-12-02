@@ -42,6 +42,12 @@ withServer(async base=>{
       const {footer,nav:bar}=seen[0];
       assert.ok(Math.abs((bar[1]-footer[1])-(footer[1]+footer[3]-bar[1]-bar[3]))<=1,'equal space above and below the bar');
 
+      // Changing the notebook theme in settings updates the visible highlight on the current page.
+      await page.goto(base+'/members#profile');
+      await page.locator('.tab-pill').waitFor();
+      await page.evaluate(()=>document.documentElement.dataset.tone='blue');
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tab-pill')).backgroundColor==='rgb(118, 178, 237)');
+
       // --- the highlight slides, then the page changes ---
       await page.goto(base+'/?tab=home');await page.locator('.tab-pill').waitFor();
       const start=(await geometry()).pill[0];

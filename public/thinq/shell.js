@@ -81,10 +81,9 @@
     pill.className = 'tab-pill';
     pill.setAttribute('aria-hidden','true');
     nav.prepend(pill);
-    const look = getComputedStyle(current);
-    const pillColor = look.backgroundColor;   // read before the tab itself turns transparent
-    pill.style.background = pillColor;
-    pill.style.borderRadius = look.borderRadius;
+    const pillColor = link => link === links[2] ? 'var(--notebook-tone, #ff77a8)' : '#3c3e40';
+    pill.style.background = pillColor(current);
+    pill.style.borderRadius = getComputedStyle(current).borderRadius;
     current.classList.add('on-pill');
     const place = (link, animate) => {
       if (!animate) pill.style.transition = 'none';
@@ -104,7 +103,7 @@
       if (!event.persisted) return;
       leaving = false; destination = ''; clearTimeout(timer);
       for (const link of links) link.style.color = '';
-      pill.style.background = pillColor;
+      pill.style.background = pillColor(current);
       place(current, false);
     });
     nav.addEventListener('click', event => {
@@ -120,9 +119,7 @@
       destination = link === current ? '' : link.href;
       for (const other of links) other.style.color = other === link ? colors.active : colors.idle;
       // The room tab is highlighted with the theme color, the others with gray.
-      pill.style.background = link === current ? pillColor : links.indexOf(link) === 2
-        ? (getComputedStyle(document.documentElement).getPropertyValue('--notebook-tone').trim() || '#ff77a8')
-        : '#3c3e40';
+      pill.style.background = pillColor(link);
       place(link, true);
       clearTimeout(timer);
       if (destination) timer = setTimeout(() => { location.href = destination; }, 200);
