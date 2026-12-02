@@ -31,7 +31,6 @@ function form(id,handler){
     finally{submit.disabled=false}
   };
 }
-const labels={collection:'제품 수집',tutorial:'첫 수집·배치',friend:'친구 루틴 가져오기',daily:'일일 퀘스트',buy:'꾸미기 구매',sell:'가전 판매','dream-time':'드림룸 시간 보상'};
 let dailyRefresh;
 function showWallet(data){
   wallet=data;
@@ -42,8 +41,6 @@ function showWallet(data){
   $('balance').textContent='레벨 '+data.level+' · 경험치 '+data.xp+' · '+data.points+' 포인트';
   const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'첫 수집·배치 보상 300 포인트';
   $('quests').textContent=tutorial+' · 수집 보상 '+(data.counts.collection||0)+'종 · 친구 루틴 '+(data.counts.friend||0)+'개';
-  $('ledger').replaceChildren(...(data.history||[]).map(e=>element('li',(labels[e.kind]||'보상')+'　'+(e.points>0?'+':'')+e.points+'P · '+date(e.created))));
-  if(!$('ledger').children.length)$('ledger').textContent='아직 받은 포인트가 없어요.';
   const daily=data.daily;
   clearTimeout(dailyRefresh);
   const nextDay=Date.parse(daily.day+'T00:00:00+09:00')+86400000;

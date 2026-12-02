@@ -273,12 +273,10 @@
 .quest-notice{display:grid;gap:8px;padding:12px;border:1px dashed #f2a9c6;border-radius:6px;background:#fff}
 .social .quest-notice p{margin:0;font-size:12px;color:#6c7888}
 .social .quest-page h2{margin-top:6px;font-size:14px;color:#3b5fc0}
-.social .quest-page #ledger li{padding:8px 10px;border:1px solid #d9e1ec;border-radius:6px;font-size:12px;color:#4a5568}
 .quest-links{display:flex;gap:12px;flex-wrap:wrap;margin:0}
 .social #sheet .quest-links a{min-height:30px;padding:0;border:0;background:none;color:#7244b2;font-size:12px;text-decoration:underline}
 .social .quest-page h1,.social #sheet .quest-page .settings-heading a{color:#6f45d6}
-.social #sheet .quest-page :is(#dailyTasks,#ledger) li{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.social #sheet .quest-page #ledger li{padding:8px 10px;border:1px solid #d9e1ec;border-radius:6px;background:#fff}
+.social #sheet .quest-page #dailyTasks li{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 .social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
 .social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
 #dailyTasks b{flex:none;white-space:nowrap}
