@@ -53,6 +53,7 @@ withServer(async base => {
     assert.deepEqual(info.size['32GS60QC'].legacy,{w:12,d:5});
     const model='32GS60QC', key='catalog:monitor:'+model;
     await capture(page,{id:model,category:'모니터',modelCode:model,displayName:'LG 울트라기어 게이밍모니터'});
+    await page.waitForFunction(()=>{const p=document.getElementById('collectedPhoto');return p && !p.hidden && p.naturalWidth>0 && new URL(p.src).searchParams.get('model')==='32GS60QC'});
     await page.getByRole('button',{name:'드림룸에 놓기',exact:true}).tap();
     await page.getByRole('button',{name:'여기에 놓기',exact:true}).tap();
     await page.reload();

@@ -122,8 +122,8 @@ export async function serveCatalog(url, response) {
         WHERE ${byId?'p.product_id=?':'p.category=? AND p.model_name=?'} ORDER BY p.product_id LIMIT 1`)
         .get(...(byId?[q.get('id')]:[category,q.get('model')||'']));
       if(!photo)return json(404,{error:'photo_missing'});
-      const data=await readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
-      response.writeHead(200,{'Content-Type':photo.mime_type,'Cache-Control':'private, no-cache'}).end(data);
+      const {bytes,source}=await readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
+      response.writeHead(200,{'Content-Type':photo.mime_type,'Cache-Control':'private, no-cache','X-Miniroom-Photo-Source':source}).end(bytes);
       return;
     }
     if(url.pathname==='/api/catalog/product'){

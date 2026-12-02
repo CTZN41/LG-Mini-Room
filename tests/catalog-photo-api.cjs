@@ -15,6 +15,7 @@ async function main() {
   try {
     await fs.copyFile(process.env.MINIROOM_CATALOG_DB || path.join(__dirname,'../data/lg_appliances.db'),file);
     const db = new DatabaseSync(file);
+    db.exec('DROP TABLE IF EXISTS catalog_photo_store'); // Isolate the mock bucket from an existing production binding.
     const row = db.prepare('SELECT product_id,category,model_name,sha256,mime_type,data FROM products JOIN images USING(image_id) ORDER BY product_id LIMIT 1').get();
     const bytes = Buffer.from(row.data);
     let mode = 'normal', hits = 0;
@@ -35,6 +36,7 @@ async function main() {
     const check = async(base,query) => {
       const res = await fetch(base+'/api/catalog/photo?'+query);
       assert.equal(res.status,200);
+      assert.equal(res.headers.get('x-miniroom-photo-source'),mode==='normal'?'s3':'sqlite');
       assert.equal(res.headers.get('content-type'),row.mime_type);
       assert.deepEqual(Buffer.from(await res.arrayBuffer()),bytes);
     };

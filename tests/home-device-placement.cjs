@@ -30,6 +30,7 @@ withServer(async base=>{
         await page.locator('.unit').filter({has:page.getByText(name,{exact:true})}).tap();
         await detail.waitFor();
         assert.equal(await detail.locator('h2').innerText(),name);
+        await page.waitForFunction(()=>{const p=document.getElementById('registeredPhoto');return p && !p.hidden && p.naturalWidth>0 && new URL(p.src).searchParams.get('model')==='55LX1QKNA'});
         assert.equal(await detail.locator('#registeredModel').innerText(),'55LX1QKNA');
       }
 
