@@ -943,3 +943,23 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #collectionResult.scan-choice #collectedPhoto[hidden]{display:none}
 #collectionResult.scan-choice #scanBadge{z-index:1}
 #collectedPic[hidden],#registeredPicture[hidden],.catalog-product-photo[hidden]{display:none}
+/* Tools that used to sit in the room menu: small pills under the room, beside Dream Room's camera. */
+.room-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-right:auto}
+.room-tools[hidden]{display:none}
+.personal-browse .room-tools button{min-height:34px;padding:5px 12px;border:1px solid #b3c5dd;border-radius:17px;background:#fff;box-shadow:none;color:#2b2f3a;font-size:12px;font-weight:700}
+.personal-browse .room-tools button:disabled{opacity:.55}
+/* Same 마이룸/드림룸 switch as the mini home: white pill with an offset edge, icon + label, filled current space. */
+.space-switch{display:contents}
+.personal-browse .space-switch{display:flex;align-items:center;flex:none;width:123px;height:29px;padding:3px;border:1.5px solid #302735;border-radius:18px;background:#fff;box-shadow:0 3px #302735}
+.personal-browse .space-switch a{display:flex;flex:1;align-items:center;justify-content:center;gap:2px;min-height:20px;height:20px;padding:0;border:0!important;border-radius:12px!important;background:transparent;color:#635961;font:11px/1 Jua,sans-serif}
+.personal-browse .space-switch a[aria-current]{background:var(--room-accent);color:#271e2b}
+.personal-browse .space-switch svg{flex:none}
+.personal-browse .space-switch{border-color:#1a1c2c;box-shadow:0 3px #1a1c2c}
+.personal-browse .space-switch a[aria-current]{background:#ff83b1;color:#1a1c2c}
+.personal-browse[data-space=dream] .space-switch a[aria-current]{background:#bd99e6}
+.room-tools{flex-wrap:nowrap;min-width:0}
+.personal-browse .room-tools button{flex:none;white-space:nowrap}
+@media(max-width:360px){.room-tools{gap:4px}.personal-browse .room-tools button{min-height:30px;padding:4px 8px;font-size:11px}}
+body.personal-browse #roomTools button{min-height:34px;margin:0;padding:5px 12px;border:1px solid #b3c5dd;border-radius:17px;background:#fff;box-shadow:none;color:#2b2f3a;font:700 12px/1.2 inherit;font-family:inherit}
+@media(max-width:360px){body.personal-browse #roomTools button{min-height:30px;padding:4px 8px;font-size:11px}}
+body.personal-browse #roomTools button{letter-spacing:normal}

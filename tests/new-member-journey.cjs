@@ -53,7 +53,7 @@ withServer(async base=>{
       await p.waitForURL(url=>url.origin===base && url.pathname==='/editor' && !url.searchParams.has('camera'));
     }
     async function openShelf(page){
-      await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap();
+      await page.locator('#myRoomRoutines').tap();
       await page.locator('#routineTools').waitFor();
     }
     await p.goto(base+'/editor?camera=resume&ticket=unused&lgcam=registered');
@@ -98,7 +98,7 @@ withServer(async base=>{
     assert.equal(await p.locator('#scanDream').count(),0);
     await p.locator('body.personal-browse[data-space=my]').waitFor();
     const myLayout=await read('lg-miniroom.dot.my');
-    await p.locator('#more').tap();await p.locator('#libraryButton').tap();
+    await p.locator('#libraryButton').tap();
     assert.equal(await p.locator('#libraryItems [data-product]').count(),0);
     assert.deepEqual(await read('lg-miniroom.dot.my'),myLayout);
     await p.locator('#libraryDemo').tap();await p.locator('#library .close').tap();

@@ -88,7 +88,7 @@ withServer(async (base, filename) => {
     const retryKey=await page.evaluate(owner=>JSON.parse(sessionStorage.getItem('miniroom.trade.'+owner)).ticket,mobile.owner);
     await page.reload();
     // Reopen the shop from the room, as after returning from another screen.
-    await page.locator('#more').tap();await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
+    await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
     await page.getByRole('button',{name:'거래 다시 확인'}).waitFor();
     let handled;const captured=new Promise(resolve=>{handled=resolve});
     await page.route(tradePath,async route=>{
@@ -100,7 +100,7 @@ withServer(async (base, filename) => {
     const observed=await captured;assert.equal(observed.request.ticket,retryKey);
     assert.equal(observed.status,200);const committed=snapshot(mobile.owner);verifySale(start,committed,[tv],30);
     await page.reload();
-    await page.locator('#more').tap();await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
+    await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
     await page.getByRole('button',{name:'거래 다시 확인'}).tap();
     await page.locator('#shopBalance').filter({hasText:'보유 30P'}).waitFor();
     await page.locator('[data-shop=sale]').tap();assert.equal(await row(page,tv).count(),0);

@@ -34,7 +34,7 @@ withServer(async base=>{
       const before=await readings();
       assert.equal(before.find(d=>d.deviceId===tv).power,'off');
       await page.goto(base+'/editor?app=thinq&space=my');
-      const manage=async()=>{await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap()};
+      const manage=async()=>{await page.locator('#myRoomRoutines').tap()};
       await manage();await tap('연결 기기 변경');await tap('미리보기');
       await page.locator('#previewChanges:visible').waitFor();
       assert.equal(await results.count(),0);

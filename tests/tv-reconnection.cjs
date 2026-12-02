@@ -8,7 +8,7 @@ const p=await ctx.newPage();p.setDefaultTimeout(4500);const errors=[];p.on('page
 const button=n=>p.getByRole('button',{name:n,exact:true});
 const tap=async n=>width<500?button(n).tap():button(n).click();
 const rows=()=>p.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state']).savedRoutines);
-async function manage(){await p.locator('#more').click();await tap('체험용 TV 관리')}
+async function manage(){await tap('체험용 TV 관리')}
 async function screenHash(device){
 return p.evaluate(dev=>{
  const s=JSON.parse(localStorage['lg-miniroom.dot.my']),o=s.layouts[s.room].find(o=>o.deviceId===dev);

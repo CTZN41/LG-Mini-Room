@@ -52,9 +52,8 @@ async function check(browser, width, height) {
   page.setDefaultTimeout(7000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(base + '/editor?space=dream');
-  await page.locator('#more').tap();
-  await page.locator('#washerComparison').tap();
+  // The comparison page no longer has a room-menu link, so open its address directly.
+  await page.goto(base + '/editor?space=example&compare=washers');
   await observeScene(page);
   const roomBounds = await page.locator('#view').boundingBox();
   const storedBefore = await page.evaluate(() => localStorage.dotroom);

@@ -49,7 +49,7 @@ withServer(async base=>{
         assert.deepEqual(await footer.getByRole('button').allTextContents(),['확인']);
         await footer.getByRole('button',{name:'확인',exact:true}).tap();
         await bag.waitFor({state:'hidden'});
-        await page.locator('#more').tap();await page.locator('#editMode').tap();
+        await page.locator('#editMode').tap();
         await page.locator('#placementShop').tap();
         const shop=page.locator('#decorShop[open]');
         for(const name of ['가구','벽지·바닥','판매']){

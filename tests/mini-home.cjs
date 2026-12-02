@@ -120,7 +120,8 @@ withServer(async base=>{
         assert.ok(Math.abs(bounds[dim]-homeHeader[i][dim])<=1,'header '+i+' '+dim+': '+bounds[dim]+' vs home '+homeHeader[i][dim]);
       }
       assert.match(await p.locator('#environmentLabel').innerText(),/^\d{2}:\d{2}$/);
-      await p.locator('#more').tap();await p.locator('#menu[open]').waitFor();await p.keyboard.press('Escape');
+      // Browsing has no room menu; its tools sit under the room.
+      assert.ok(await p.locator('#more').isHidden());await p.locator('#roomTools #editMode').waitFor();
       const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       for(const r of ['C','A','B']){

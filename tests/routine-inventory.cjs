@@ -102,7 +102,7 @@ async function check(browser,viewport){
   await p.evaluate(()=>localStorage.removeItem('lg-miniroom.discovered.movie-night'));await p.reload();await open();
   assert.match(await row('영화 보기').innerText(),/내 루틴에 저장됨/);await press('영화 보기','저장한 연결 보기');
   assert.equal(await p.getByLabel('재생할 TV').inputValue(),'my-tv-2');
-  await p.locator('#more').tap();await p.locator('#manageTVs').tap();await tap('침실 TV 등록 해제');await tap('완료');
+  await p.locator('#manageTVs').tap();await tap('침실 TV 등록 해제');await tap('완료');
   await p.locator('#dreamLink').tap();await open();assert.match(await row('영화 보기').innerText(),/재연결 필요/);
   await press('영화 보기','다시 연결');await p.getByLabel('대체 TV').selectOption('my-tv-1');await tap('연결하고 재생');
   assert.match(await p.locator('#lifeDetail').innerText(),/거실 TV/);await tap('재생 종료');

@@ -22,7 +22,7 @@ withServer(async base=>{
       const records=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
       const scene=()=>page.locator('#scene').evaluate(c=>c.toDataURL());
       try{
-        await page.goto(base+'/editor?space=my');await page.locator('#more').tap();
+        await page.goto(base+'/editor?space=my');
         await page.locator('#libraryButton').tap();await tap('체험용 기기 사용');await page.locator('#library .close').tap();
         // This scenario uses a previously placed floor lamp as its optional lighting device.
         await page.evaluate(()=>{

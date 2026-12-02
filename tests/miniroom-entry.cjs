@@ -41,7 +41,6 @@ withServer(async base=>{
       await page.goBack();await page.locator('body.personal-browse').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
       await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
-      await page.locator('#more').tap();
       await page.locator('#editMode').tap();
       assert.deepEqual(await page.locator('#categories [data-cat]').allTextContents(),
         space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조']);

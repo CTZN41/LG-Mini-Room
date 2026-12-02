@@ -58,7 +58,7 @@ withServer(async base=>{
         await open('my');
         const lamps=()=>page.frames().find(f=>['/editor','/inventory'].includes(new URL(f.url()).pathname)).evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.A.filter(o=>o.k==='floor_lamp'));
         const initialLamps=await lamps();assert.equal(initialLamps.length,1);assert.ok(!initialLamps[0].deviceId);
-        await page.goto(base+'/editor?space=my&app=thinq');await page.locator('body.personal-browse').waitFor();await page.locator('#more').tap();await page.locator('#libraryButton').tap();await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();await page.evaluate(()=>roomStorage.whenSynced());
+        await page.goto(base+'/editor?space=my&app=thinq');await page.locator('body.personal-browse').waitFor();await page.locator('#libraryButton').tap();await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();await page.evaluate(()=>roomStorage.whenSynced());
         assert.equal(await page.locator('#libraryItems [data-product="floor_lamp"]').count(),0);
         assert.deepEqual(await lamps(),initialLamps);
         await open('dream');await scope('all');
@@ -80,7 +80,7 @@ withServer(async base=>{
         await page.locator('#enter').tap();
         await page.locator('body.personal-browse').waitFor();
         assert.ok(await page.locator('#living').isHidden());
-        await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap();
+        await page.locator('#myRoomRoutines').tap();
         await page.locator('.shelf-row[data-routine-id="movie-night"]').getByRole('button',{name:'조건 설정'}).waitFor();
         const records=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
         assert.equal(records[0].bindings['light-dim'],'my-light-1');

@@ -3773,9 +3773,13 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     }
     $('myRoomRoutines').hidden=!my||!browse;
     $('myRoomRoutines').disabled=!!playback||model.homeSource==='unavailable';
+    // Browsing has no room menu: 배치 편집 and My Room's device and routine tools sit under the room.
+    // Research sessions keep the menu for the observation log.
+    menuButton.hidden=browse&&params.get('observe')!=='1';
+    $('roomTools').hidden=!browse;
     if(browse){
-      if($('editMode').parentElement!==$('menu')){
-        $('myRoomRoutines').before($('editMode'),$('libraryButton'));
+      if($('editMode').parentElement!==$('roomTools')){
+        $('roomTools').append($('editMode'),$('libraryButton'),$('myRoomRoutines'),$('manageTVs'));
         $('spaces').append($('routineBagButton'));
       }
     }else if($('editMode').parentElement!==document.querySelector('.top')){
@@ -4183,7 +4187,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?finishEditing():toggleEdit()};
     $('manageTVs').onclick=manageTVs;
     $('libraryButton').onclick=()=>{if($('menu').open)$('menu').close();openLibrary()};
-    $('myRoomRoutines').onclick=()=>{$('menu').close();setPanel('manageRoutines')};
+    $('myRoomRoutines').onclick=()=>{if($('menu').open)$('menu').close();setPanel('manageRoutines')};
     window.addEventListener('storage',e=>{
       if($('routineBag').open&&e.key?.startsWith(model.discoveryPrefix)){refreshBagRoutines();return}
       const suffix=sample?'':'.'+model.homeSource;
