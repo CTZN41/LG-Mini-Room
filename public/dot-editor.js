@@ -3631,10 +3631,20 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
     if(!response.ok)throw Error('제품 DB에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
     return response.json();
   }
+  function duplicateCameraRegistration(){
+    const dialog=$('duplicateScan');
+    if(dialog.open)return;
+    if($('library').open)$('library').close();
+    dialog.showModal();
+    const homeUrl=accountSnapshot?'/miniroom/home?space='+space:'/?tab=home';
+    const timer=setTimeout(()=>location.replace(homeUrl),1800);
+    dialog.oncancel=event=>{event.preventDefault();clearTimeout(timer);location.replace(homeUrl)};
+    window.addEventListener('pagehide',()=>{clearTimeout(timer);dialog.close()},{once:true});
+  }
   function acceptCameraProduct(unit){
     if(my){
-      const message=model.registerFromCamera(unit);
-      inventory();render();openLibrary();$('libraryStatus').textContent=message;
+      if(!model.registerFromCamera(unit))return duplicateCameraRegistration();
+      inventory();render();openLibrary();$('libraryStatus').textContent=unit.displayName+' 등록 완료 · 등록 가전에 추가됐어요.';
     }else{
       if(!$('library').open)$('library').showModal();
       showScanChoice(unit);
@@ -3791,16 +3801,16 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
   function showScanChoice(record,original=record){
     const {exact}=ProductCatalog.cameraModel(record);
     if(!exact){$('library').close();notice(record.modelCode+'에 일치하는 수집 모델이 없어요.');return}
+    if(model.collected(exact))return duplicateCameraRegistration();
     const item=ProductCatalog.restore(M.products,exact),dialog=$('library');
     $('libraryBrowse').hidden=true;$('collectionResult').hidden=false;$('libraryTitle').textContent='촬영 결과';
     if(!original||original.modelCode!==record.modelCode)$('libraryTitle').textContent='선택한 모델';
     $('correctScan').hidden=false;$('correctScan').onclick=()=>openCorrection(original);
-    const collected=model.collected(exact);
     dialog.querySelector('header .close').setAttribute('aria-label','촬영 결과 닫기');
     $('collectionResult').classList.add('scan-choice');
-    $('scanBadge').textContent=collected?'이미 수집':'NEW!';
-    $('scanBadge').setAttribute('aria-label',collected?'이미 수집한 가전':'새로 발견한 가전');
-    $('scanBadge').classList.toggle('owned',collected);
+    $('scanBadge').textContent='NEW!';
+    $('scanBadge').setAttribute('aria-label','새로 발견한 가전');
+    $('scanBadge').classList.remove('owned');
     $('collectedName').textContent=ProductCatalog.productTitle(exact,record.displayName.replaceAll(record.modelCode,'').trim()||item.catalogFamily||record.category);
     $('collectedUse').textContent=record.modelCode;
     $('scanFamily').textContent=item.catalogFamily||record.category;
@@ -3809,22 +3819,23 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
     showProductPhoto('collectedPhoto',$('collectedPic'),exact);
     $('placeCollected').textContent='드림룸에 놓기';$('keepScanned').hidden=false;$('continueCollecting').hidden=true;
     function accept(place){
+      if(model.collected(exact))return duplicateCameraRegistration();
       try{if(original)model.collect(exact,'photo',{provider:'lg-camera',decision:original.modelCode===record.modelCode?'confirmed':'corrected'});
         else model.collect(exact,'catalog')}
       catch(error){$('scanChoiceError').textContent=error.message;return}
       const name=$('collectedName').textContent;
       dialog.close();
       if(!place){
-        showStored(exact,name,!collected,collected?'이미 수집한 제품이에요. 인벤토리에서 다시 볼 수 있어요.':'수집한 제품을 인벤토리에 보관했어요.');
+        showStored(exact,name,true,'수집한 제품을 인벤토리에 보관했어요.');
         return;
       }
       const started=startBagPlacement({k:exact,name},()=>{if(!editMode)toggleEdit()},(committed,item)=>{
         if(editMode)toggleEdit();
-        if(committed){placementClue(item);showPlaced(item,name,!collected)}
-        else showStored(exact,name,!collected,'배치를 취소했어요. 제품은 인벤토리에 있어요.');
+        if(committed){placementClue(item);showPlaced(item,name,true)}
+        else showStored(exact,name,true,'배치를 취소했어요. 제품은 인벤토리에 있어요.');
       });
       if(started)$('bagPlacementHint').textContent='끌어서 놓을 자리를 고르세요. 취소하면 인벤토리에만 보관돼요.';
-      else showStored(exact,name,!collected,'지금은 방에 놓을 수 없어 인벤토리에 보관했어요.');
+      else showStored(exact,name,true,'지금은 방에 놓을 수 없어 인벤토리에 보관했어요.');
     }
     $('placeCollected').onclick=()=>accept(true);$('keepScanned').onclick=()=>accept(false);
     dialog.scrollTop=0;

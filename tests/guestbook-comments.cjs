@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const headers={'X-Miniroom':'1'};
 const empty=()=>({schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[]});
-withServer(async base=>{
+withServer(async (base,dbFile)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const [width,height]=(process.argv[2]||'390x844').split('x').map(Number);
@@ -96,6 +96,42 @@ withServer(async base=>{
     await hp.locator('.note-comment',{hasText:'보라색 방 예뻐요'}).locator('.note-delete').tap();
     await hp.locator('.note-comment',{hasText:'보라색 방 예뻐요'}).waitFor({state:'detached'});
     assert.equal(await hp.locator('.note-comment').count(),2);
+    // Keep a separate private My Room post while deleting the Dream Room thread.
+    assert.ok((await post(host,'profile',{owner,nickname:'주인',myPublic:true})).ok());
+    const otherNote=await (await post(writer,'note',{owner:author,source:owner,space:'my',message:'남겨둘 글'})).json();
+    const keepId=otherNote.guestbook[0].id;
+    assert.ok((await post(writer,'comment',{owner:author,source:owner,noteId:keepId,message:'남겨둘 댓글'})).ok());
+    for(const [viewer,id] of [[writer,author],[other,stranger]]){
+      assert.equal((await post(viewer,'note-delete',{owner:id,noteId})).status(),403);
+    }
+    assert.equal(await wp.getByRole('button',{name:'글 삭제',exact:true}).count(),0);
+    assert.equal(await op.getByRole('button',{name:'글 삭제',exact:true}).count(),0);
+    const {DatabaseSync}=require('node:sqlite'),db=new DatabaseSync(dbFile);
+    try{
+      db.exec("CREATE TRIGGER test_stop_delete BEFORE DELETE ON guest_notes BEGIN SELECT RAISE(ABORT,'rollback test'); END");
+      assert.equal((await post(host,'note-delete',{owner,noteId})).status(),500);
+      assert.equal(db.prepare('SELECT count(*) n FROM note_comments WHERE note_id=?').get(noteId).n,2);
+      db.exec('DROP TRIGGER test_stop_delete');
+      await hp.goto(book.replace('space=dream','space=my'));
+      const original=hp.locator('li.note').filter({hasText:'놀러왔어요'});
+      const remove=original.getByRole('button',{name:'글 삭제',exact:true});
+      await remove.tap();
+      const dialog=hp.getByRole('dialog',{name:'작성자 님이 남긴 방명록 글을 삭제할까요?'});
+      assert.equal(await dialog.locator('p').innerText(),'이 글에 달린 댓글 2개도 함께 삭제돼요.');
+      await dialog.getByRole('button',{name:'취소'}).tap();assert.ok(await original.isVisible());
+      await remove.tap();await dialog.getByRole('button',{name:'삭제',exact:true}).tap();
+      await original.waitFor({state:'detached'});
+      assert.equal(db.prepare('SELECT count(*) n FROM note_comments WHERE note_id=?').get(noteId).n,0);
+      for(const p of [hp,wp,op]){
+        await p.reload();await p.locator('#notes li').getByText('남겨둘 글',{exact:true}).waitFor();
+        assert.equal(await p.locator('#notes li.note').count(),1);
+        assert.equal(await p.locator('#notes .note-comment p').innerText(),'남겨둘 댓글');
+      }
+      assert.ok((await post(host,'note-delete',{noteId:keepId})).ok());
+      const next=await (await post(writer,'note',{owner:author,source:owner,space:'dream',message:'다음 글'})).json();
+      assert.ok(next.guestbook[0].id>keepId);
+      assert.equal((await post(host,'note-delete',{noteId:keepId})).status(),404);
+    }finally{db.close()}
     assert.deepEqual(errors,[]);
     console.log(width+'x'+height,'PASS 방명록 댓글: 작성자·주인만 작성, 비공개 자리표시, 삭제 권한, 새 댓글 표시, 내 방 입력창 숨김');
   }finally{await browser.close()}

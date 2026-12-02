@@ -123,7 +123,7 @@ function commentThread(row){
     head.append(element('small','↳'),element('strong',c.nickname),element('small','('+stamp(c.created)+')'));
     if(c.private){const lock=element('small','🔒 비공개');lock.className='note-lock';head.append(lock)}
     if(c.canDelete){
-      const remove=button('삭제',async()=>{
+      const remove=button('댓글 삭제',async()=>{
         if(!confirm('댓글을 지울까요?'))return;
         const {guestbook}=await api('comment-delete',{source:visiting.owner.id,commentId:c.id});
         showNotes(guestbook);$('status').textContent='댓글을 지웠어요.';
@@ -153,6 +153,25 @@ function replyForm(row){
   };
   return details;
 }
+function askToDeleteNote(row,card){
+  const dialog=$('deleteNote'),room=visiting;
+  $('deleteNoteTitle').textContent=row.nickname+' 님이 남긴 방명록 글을 삭제할까요?';
+  $('deleteNoteCount').textContent=row.comments.length?'이 글에 달린 댓글 '+row.comments.length+'개도 함께 삭제돼요.':'';
+  dialog.returnValue='';
+  dialog.onclose=async()=>{
+    if(dialog.returnValue!=='delete'||visiting!==room)return;
+    const control=card.querySelector('.note-post-delete');
+    control.disabled=true;
+    try{
+      await api('note-delete',{noteId:row.id});
+      if(visiting!==room)return;
+      card.remove();
+      if(!$('notes').childElementCount)showNotes([]);
+      toast('방명록 글을 삭제했어요.');
+    }catch(error){control.disabled=false;toast(error.message)}
+  };
+  dialog.showModal();
+}
 function showNotes(rows){
   $('notes').replaceChildren(...rows.map(row=>{
     const li=element('li','');li.className='note';
@@ -165,7 +184,12 @@ function showNotes(rows){
     const body=element('div','');body.className='note-body';
     const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
     body.append(frame,element('p',row.message));
-    li.append(head,body,commentThread(row));return li;
+    const top=element('div','');top.className='note-top';top.append(head);
+    if(visiting?.owner.id===current.id){
+      const remove=button('글 삭제',()=>askToDeleteNote(row,li));
+      remove.className='note-post-delete';top.append(remove);
+    }
+    li.append(top,body,commentThread(row));return li;
   }));
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
@@ -305,6 +329,28 @@ async function openBook(){
   $('friendBook').showModal();
 }
 $('openBook').onclick=()=>openBook().catch(report);
+const visitFriendLabels={none:'친구 추가',outgoing:'요청 보냄',incoming:'신청 수락',friends:'✓ 친구'};
+function renderVisitFriend(room){
+  const control=$('visitFriend'),state=room.relationship;
+  control.hidden=!Object.hasOwn(visitFriendLabels,state);
+  control.dataset.state=state;
+  control.querySelector('span').textContent=visitFriendLabels[state]||'';
+  control.disabled=state!=='none'&&state!=='incoming';
+}
+$('visitFriend').onclick=async()=>{
+  const room=visiting,control=$('visitFriend');
+  if(!room||control.disabled||control.hidden)return;
+  const action=room.relationship==='incoming'?'accept':'request';
+  control.disabled=true;
+  try{
+    const result=await api('friend',{friend:room.owner.id,action});
+    if(visiting===room)room.relationship=result.state;
+  }catch(error){
+    if(visiting===room)toast(error.message);
+  }finally{
+    if(visiting===room)renderVisitFriend(room);
+  }
+};
 async function loadRoom(view,request){
   const id=params.get('visit')||current.id,space=params.get('space')==='my'?'my':'dream';
   const layout=['A','B','C'].includes(params.get('layout'))?params.get('layout'):null;
@@ -349,6 +395,7 @@ async function loadRoom(view,request){
   $('nextRandomRoom').hidden=params.get('random')!=='1';
   $('visitUid').textContent='#'+room.owner.id+(layout?' · '+room.room+' '+DotScene.names[room.room]:'');
   $('visitorStatus').textContent=room.owner.statusMessage;
+  renderVisitFriend(room);
   $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
   $('roomTabs').replaceChildren();
   for(const [key,label] of [['dream','드림룸'],['my','마이룸']]){

@@ -45,16 +45,27 @@ withServer(async base=>{
         await page.locator('#storedBook').tap();
         await page.locator('html[data-inventory-entry] #routineBag[open] [data-item="'+key+'"]').waitFor();
         assert.deepEqual(await collection(),[key]);assert.deepEqual(await layout(),before);
-        await page.goto(resultUrl);assert.equal(await result.locator('#scanBadge').innerText(),'이미 수집');
-        await result.locator('#placeCollected').tap();await page.locator('#bagPlaceConfirm').tap();await page.locator('#scanPlaced').waitFor();
-        assert.match(await page.locator('#placedDetail').innerText(),/연결된 루틴은 아직/);
-        await page.locator('#placedNext').tap();
-        await page.locator('html[data-inventory-entry] #routineBag[open] [data-item="'+key+'"]').waitFor();
         await page.evaluate(()=>roomStorage.whenSynced());
-        await page.reload();await page.locator('body.personal-browse').waitFor();assert.deepEqual(await collection(),[key]);
-        assert.equal(Object.values(await layout()).flat().filter(o=>o.k===key).length,1);
+        if(width===360){
+          await page.goto(base+'/editor?space=dream&app=thinq');
+          await require('./support/capture-appliance.cjs')(page,item);
+        }else await page.goto(resultUrl);
+        await page.getByText('이미 등록된 가전입니다.',{exact:true}).waitFor();
+        assert.ok(await result.isHidden());
+        await page.waitForURL(base+'/miniroom/home?space=dream');
+        await page.reload();await page.locator('#sheet').waitFor();
+        await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
+        assert.deepEqual(await collection(),[key]);assert.deepEqual(await layout(),before);
+        if(width===360){
+          const myUrl=resultUrl.replace('space=dream','space=my').replace('camera=collect','camera=register');
+          await page.goto(myUrl);
+          await page.locator('#libraryStatus').filter({hasText:'등록 완료'}).waitFor();
+          await page.evaluate(()=>roomStorage.whenSynced());
+          await page.goto(myUrl);await page.getByText('이미 등록된 가전입니다.').waitFor();
+          await page.waitForURL(base+'/miniroom/home?space=my');
+        }
         assert.deepEqual(errors,[]);
-        console.log('PASS C02',width,height,'long catalog title, model, new/owned, cancel, store, place and reload');
+        console.log('PASS C02',width,height,'long catalog title, model, new/owned, cancel, store, duplicate returns home without placing, reload');
       }finally{await page.close()}
     }
   }finally{await browser.close()}

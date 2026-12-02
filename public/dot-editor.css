@@ -886,7 +886,9 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #collectedPic[hidden],#registeredPicture[hidden],.catalog-product-photo[hidden]{display:none}
 /* One-tap prompt when the camera is requested outside a tap (the browser only opens it during a tap). */
 dialog.camera-ask{display:grid;gap:10px;width:min(300px,86vw);padding:18px;border:1.5px solid #302735;border-radius:16px;background:#fff;text-align:center}
-dialog.camera-ask::backdrop{background:#24223666}
+#duplicateScan{padding:16px 24px;border:1.5px solid #302735;border-radius:16px;background:white;color:#262231;font:16px Jua,sans-serif}
+#duplicateScan p{margin:0}
+#duplicateScan::backdrop,dialog.camera-ask::backdrop{background:#24223666}
 dialog.camera-ask p{margin:0 0 4px;font:16px Jua,sans-serif;color:#262231}
 dialog.camera-ask button{min-height:44px;border:1px solid #b3c5dd;border-radius:12px;background:#fff;font-weight:700;color:#2b2f3a}
 dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
