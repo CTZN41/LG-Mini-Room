@@ -11,7 +11,6 @@
     if(entryParams.get('camera')==='resume')document.documentElement.classList.add('camera-return');
     else if(location.pathname==='/inventory'){
       document.documentElement.dataset.inventoryEntry='loading';
-      if(window.frameElement?.id==='inventoryFrame')document.documentElement.dataset.inventoryOverlay='';
       document.title='인벤토리 · LG 미니룸';
     }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
       document.documentElement.dataset.roomEntry=entryParams.get('space')==='my'?'my':'dream';
@@ -35,15 +34,7 @@
   </script>
   <style>
     #roomEntry{display:none}
-    html[data-inventory-entry] #routineBag::backdrop{background:#eee8f3}
-    html[data-inventory-entry="loading"] body>:not(#routineBag),
-    html[data-inventory-entry="loading"] #routineBag>:not(header):not(#inventoryLoading):not(footer){visibility:hidden}
-    html[data-inventory-overlay][data-inventory-entry],
-    html[data-inventory-overlay][data-inventory-entry] body{background:transparent!important;box-shadow:none!important}
-    html[data-inventory-overlay][data-inventory-entry] body>:not(dialog[open]),
-    html[data-inventory-overlay][data-inventory-entry] body::before,
-    html[data-inventory-overlay][data-inventory-entry] body::after{visibility:hidden!important}
-    html[data-inventory-overlay][data-inventory-entry] #routineBag::backdrop{background:transparent}
+    html[data-inventory-entry="loading"] #routineBag>:not(header):not(#inventoryLoading){display:none!important}
     #inventoryLoading{display:none}
     html[data-inventory-entry="loading"] #inventoryLoading{display:block;text-align:center}
     html[data-room-entry] body>:not(#roomEntry){display:none!important}
@@ -128,7 +119,7 @@
   </aside>
 </main>
 <nav id="placementFooter" aria-label="배치 편집 메뉴"><button id="placementShop">상점</button><button id="placementSave">저장</button></nav>
-<nav id="roomSide" aria-label="미니홈피 메뉴"><a id="roomHomeLink">홈</a><a href="#view" aria-current="page">미니룸</a><button id="sideInventory" aria-label="인벤토리 탭">인벤토리</button><a id="roomNotesLink">방명록</a><a href="/members#search">친구</a><a class="settings-tab" href="/members#profile" aria-label="설정" title="설정"><svg width="20" height="20" aria-hidden="true"><use href="/home-icons.svg#settings"></use></svg></a></nav>
+<nav id="roomSide" aria-label="미니홈피 메뉴"><a id="roomHomeLink">홈</a><a id="sideMiniroom" href="#view" aria-current="page">미니룸</a><a id="sideInventory" href="/inventory" aria-label="인벤토리 탭">인벤토리</a><a id="roomNotesLink">방명록</a><a href="/members#search">친구</a><a class="settings-tab" href="/members#profile" aria-label="설정" title="설정"><svg width="20" height="20" aria-hidden="true"><use href="/home-icons.svg#settings"></use></svg></a></nav>
 <div data-bgm-slot></div>
 <dialog id="library" aria-labelledby="libraryTitle"><header><h2 id="libraryTitle"></h2><button class="close" aria-label="가전 목록 닫기">×</button></header>
   <div id="libraryBrowse">
@@ -216,39 +207,43 @@
   <footer id="bookFooter"><button type="button" id="bookConfirm">확인</button></footer>
 </dialog>
 <script>
-if(location.pathname==='/inventory'){
-  const bag=document.getElementById('routineBag');
-  const root=document.documentElement;
-  const space=entryParams.get('space')==='my'?'my':'dream';
-  const source=document.referrer?new URL(document.referrer):null;
-  const hostFrame=root.hasAttribute('data-inventory-overlay')?window.frameElement:null;
-  const returnToSource=()=>{
-    if(hostFrame){hostFrame.dispatchEvent(new Event('inventory-dismiss'));return}
-    if(history.length>1&&source?.origin===location.origin&&['/miniroom/home','/members'].includes(source.pathname))history.back();
-    else location.replace(entryParams.get('app')==='thinq'?'/miniroom/home?space='+space:'/editor?space='+space);
+{
+  const bag=document.getElementById('routineBag'),root=document.documentElement;
+  const roomLink=document.getElementById('sideMiniroom'),inventoryLink=document.getElementById('sideInventory');
+  let room,wasOverview=false;
+  window.showInventoryPage=(replaceEntry=false)=>{
+    if(bag.open&&root.dataset.inventoryEntry)return;
+    room=new URL(location.href);
+    room.pathname='/editor';
+    for(const key of ['inventory','savedRoutine','homeAction','product','deviceId','inventoryImport'])room.searchParams.delete(key);
+    const inventory=new URL(room);inventory.pathname='/inventory';inventory.hash='';
+    if(location.pathname!=='/inventory'){
+      if(replaceEntry)history.replaceState(null,'',inventory);
+      else history.pushState(null,'',inventory);
+      root.dataset.inventoryEntry='ready';
+    }
+    wasOverview=document.body.classList.contains('room-overview');
+    document.body.classList.remove('room-overview','personal-edit');
+    document.body.classList.add('personal-browse');
+    roomLink.href=room.href;roomLink.removeAttribute('aria-current');
+    inventoryLink.href=inventory.href;inventoryLink.setAttribute('aria-current','page');
+    bag.setAttribute('role','main');bag.open=true;
+    document.title='인벤토리 · LG 미니룸';
   };
-  if(hostFrame){
-    const heading=document.getElementById('bagTitle');
-    heading.tabIndex=-1;
-    heading.autofocus=true;
-  }
-  bag.showModal();
-  bag.addEventListener('click',event=>{
-    if(!root.hasAttribute('data-inventory-entry')||!event.target.closest('#bookConfirm, #routineBag > header .close'))return;
-    event.stopPropagation();returnToSource();
-  },true);
-  bag.addEventListener('cancel',event=>{
-    if(!root.hasAttribute('data-inventory-entry')||!document.getElementById('bagGroupNav').hidden)return;
-    event.preventDefault();returnToSource();
-  });
-  // Placement and routine actions close the inventory and continue in the room.
+  if(location.pathname==='/inventory')showInventoryPage();
+  // Placement continues in this editor so the selected appliance stays in hand.
   bag.addEventListener('close',()=>{
-    if(bag.open||!root.hasAttribute('data-inventory-entry'))return;
+    if(bag.open||!root.dataset.inventoryEntry)return;
     delete root.dataset.inventoryEntry;
-    const room=new URL(location.href);room.pathname='/editor';
-    history.replaceState(history.state,'',room);
-    document.title=(space==='my'?'마이룸':'드림룸')+' · LG 미니룸';
-    hostFrame?.dispatchEvent(new Event('inventory-enter-room'));
+    bag.removeAttribute('role');
+    history.pushState(null,'',room);
+    if(wasOverview)document.body.classList.add('room-overview');
+    roomLink.setAttribute('aria-current','page');inventoryLink.removeAttribute('aria-current');
+    document.title=(room.searchParams.get('space')==='my'?'마이룸':'드림룸')+' · LG 미니룸';
+    document.dispatchEvent(new Event('inventory-return'));
+  });
+  addEventListener('popstate',()=>{
+    if((location.pathname==='/inventory')!==!!root.dataset.inventoryEntry)location.reload();
   });
 }
 </script>

@@ -151,12 +151,6 @@
 .social #sheet:has(.notebook:not([hidden])) {
   padding: 0 12px 18px; border: 1px solid #adc4d5; border-radius: 13px;
 }
-.notebook::before {
-  content: ""; display: block; height: 17px; margin: 0 -5px;
-  background: radial-gradient(ellipse 2px 3px at 50% 12px,#8397ae 95%,transparent),
-    radial-gradient(ellipse 4px 7px at 50% 6px,white 72%,#8095ad 80% 94%,transparent);
-  background-size: 11.11% 17px;
-}
 .social #sheet .notebook { gap: 10px; font-size: 13px; }
 .social .notebook h1 { font-size: 20px; }
 .social .notebook h2 { font-size: 16px; margin: 1px 0 0; }

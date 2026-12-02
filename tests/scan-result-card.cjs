@@ -43,13 +43,13 @@ withServer(async base=>{
         await page.evaluate(()=>document.fonts.ready);
         if(process.env.SCAN_SHOTS)await page.screenshot({animations:'disabled',path:path.join(process.env.SCAN_SHOTS,'C04-stored-'+width+'.png')});
         await page.locator('#storedBook').tap();
-        await page.locator('#routineBag:modal [data-item="'+key+'"]').waitFor();
+        await page.locator('html[data-inventory-entry] #routineBag[open] [data-item="'+key+'"]').waitFor();
         assert.deepEqual(await collection(),[key]);assert.deepEqual(await layout(),before);
         await page.goto(resultUrl);assert.equal(await result.locator('#scanBadge').innerText(),'이미 수집');
         await result.locator('#placeCollected').tap();await page.locator('#bagPlaceConfirm').tap();await page.locator('#scanPlaced').waitFor();
         assert.match(await page.locator('#placedDetail').innerText(),/연결된 루틴은 아직/);
         await page.locator('#placedNext').tap();
-        await page.locator('#routineBag:modal [data-item="'+key+'"]').waitFor();
+        await page.locator('html[data-inventory-entry] #routineBag[open] [data-item="'+key+'"]').waitFor();
         await page.evaluate(()=>roomStorage.whenSynced());
         await page.reload();await page.locator('body.personal-browse').waitFor();assert.deepEqual(await collection(),[key]);
         assert.equal(Object.values(await layout()).flat().filter(o=>o.k===key).length,1);

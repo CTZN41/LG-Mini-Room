@@ -18,63 +18,42 @@ async function check(base,desktop=false){
     assert.ok(seeded.ok());
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    const frame=page.frameLocator('#inventoryFrame');
-    const bag=frame.locator('#routineBag:modal');
-    const ready=()=>frame.locator('html[data-inventory-entry="ready"] #routineBag:modal').waitFor();
-    const host=page.locator('#inventoryOverlay');
-    const link=page.locator('nav.side a[href^="/inventory"]');
-    const routes=[
-      ['/miniroom/home?space=dream'],['/miniroom/home?space=my'],
-      ['/members#search','input[name=q]'],['/members#profile','#profileForm [name=nickname]'],
-      ['/members?visit='+owner+'&space=dream#guestbook','#guestbook input'],['/members#quests']
-    ];
-    for(const [route,input] of routes){
+    const bag=page.locator('html[data-inventory-entry="ready"] #routineBag[open]');
+    for(const route of ['/miniroom/home?space=dream','/miniroom/home?space=my','/members#search','/members#profile','/members?visit='+owner+'&space=dream#guestbook','/editor?space=my&app=thinq']){
       await page.goto(base+route);
-      if(route.endsWith('#quests'))await page.locator('#dailyTasks li').first().waitFor();
-      if(route.endsWith('#profile'))await page.locator('#accountDetails summary').tap();
-      if(input)await page.locator(input).fill('팝업 열기 전 입력');
-      await link.evaluate(a=>a.dataset.before='original');
-      const scroll=await page.locator('main').first().evaluate(n=>{n.scrollTop=72;return n.scrollTop});
-      await link.tap();await ready();
-      assert.equal(page.url(),base+route);
-      assert.ok(await host.evaluate(n=>n.matches(':modal')));
-      const transparent=await bag.evaluate(n=>[n.ownerDocument.documentElement,n.ownerDocument.body].every(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'));
-      assert.ok(transparent);
+      const binding=page.locator(route.startsWith('/editor')?'#spaces':route.startsWith('/members')?'.notebook:not([hidden])':'#sheet');
+      await binding.waitFor();
+      const rings=await binding.evaluate(n=>getComputedStyle(n,'::before').backgroundImage);
+      assert.match(rings,/radial-gradient/,route);
+      const border=route.startsWith('/members')?page.locator('#sheet'):binding;
+      assert.equal(await border.evaluate(n=>getComputedStyle(n).borderTopStyle),'solid',route);
+      const link=page.locator('nav.side a[href^="/inventory"],#sideInventory').first();
+      await link.tap();await bag.waitFor();
+      assert.equal(new URL(page.url()).pathname,'/inventory');
+      assert.equal(await page.locator('#inventoryFrame,dialog:modal').count(),0);
+      if(process.env.MINIROOM_INVENTORY_SCREENSHOT)await page.screenshot({path:process.env.MINIROOM_INVENTORY_SCREENSHOT});
+      assert.equal(await page.locator('#sideInventory').getAttribute('aria-current'),'page');
+      const [paper,nav]=await Promise.all([bag.boundingBox(),page.locator('#roomSide').boundingBox()]);
+      assert.ok(paper.width>180 && paper.height>240 && paper.x+paper.width<=nav.x+2);
+      assert.equal(await bag.evaluate(n=>getComputedStyle(n).borderTopStyle),'solid');
+      assert.match(await bag.evaluate(n=>getComputedStyle(n,'::before').backgroundImage),/radial-gradient/);
       await bag.getByRole('button',{name:'루틴',exact:true}).tap();await bag.locator('#routineScope').waitFor();
-      await bag.getByRole('button',{name:'가구',exact:true}).tap();
-      if(route.endsWith('#profile'))await page.goBack();
-      else if(route.endsWith('#search'))await bag.getByRole('button',{name:'인벤토리 닫기'}).tap();
-      else await bag.getByRole('button',{name:'확인',exact:true}).tap();
-      await host.waitFor({state:'detached'});
-      assert.equal(page.url(),base+route);
-      assert.equal(await link.getAttribute('data-before'),'original');
-      assert.equal(await page.locator('main').first().evaluate(n=>n.scrollTop),scroll,route);
-      if(input)assert.equal(await page.locator(input).inputValue(),'팝업 열기 전 입력');
+      await bag.getByRole('button',{name:'가구',exact:true}).tap();await page.reload();await bag.waitFor();
+      await page.goBack();assert.equal(page.url(),base+route);
     }
-    await page.goto(base+'/miniroom/home?space=dream');await link.tap();await ready();
-    await page.reload();await ready();assert.equal(page.url(),base+'/miniroom/home?space=dream');
-    await bag.locator('#bookConfirm').tap();await host.waitFor({state:'detached'});
-    const native=page.locator('#routineBag:modal');
-    await page.goto(base+'/editor?space=my&app=thinq');await page.locator('#sideInventory').tap();await native.waitFor();
-    await native.getByRole('button',{name:'인벤토리 닫기'}).tap();assert.equal(new URL(page.url()).pathname,'/editor');
-    await page.goto(base+'/members#search');
-    let resume,started;
-    const blocked=new Promise(resolve=>{started=resolve}),hold=new Promise(resolve=>{resume=resolve});
-    await page.route('**/dot-editor.js',async route=>{started();await hold;await route.continue()});
-    await Promise.all([blocked,link.tap()]);
-    try{await bag.getByRole('heading',{name:'인벤토리'}).waitFor();assert.ok(await link.isVisible())}
-    finally{resume()}
-    await ready();await page.keyboard.press('Escape');await host.waitFor({state:'detached'});
-    await page.goto(base+'/miniroom/home?space=dream');await link.tap();await ready();
+    await page.goto(base+'/inventory?space=dream&app=thinq');await bag.waitFor();
     await bag.locator('[data-family="TV"]').tap();await bag.locator('.bag-unit').first().tap();
-    await page.waitForURL(base+'/editor?space=dream&app=thinq');await frame.locator('#bagPlaceConfirm').waitFor();
-    await page.goBack();await host.waitFor({state:'detached'});
-    await page.goto(base+'/inventory?space=dream&app=thinq');
-    await page.locator('html[data-inventory-entry="ready"] #routineBag:modal').waitFor();
-    await native.locator('[data-family="TV"]').tap();await native.locator('.bag-unit').first().tap();
     await page.waitForURL(base+'/editor?space=dream&app=thinq');await page.locator('#bagPlaceConfirm').waitFor();
+    await page.goBack();await bag.waitFor();
+    await page.locator('#sideMiniroom').tap();await page.waitForURL(base+'/editor?space=dream&app=thinq');
+    const catalog='**/api/catalog/models?labels=1';
+    await page.route(catalog,route=>route.fulfill({status:503,body:'offline'}));
+    await page.goto(base+'/inventory?space=my&app=thinq');
+    const retry=page.locator('#inventoryLoading button');
+    await retry.waitFor();assert.ok(await page.locator('#roomSide').isVisible());
+    await page.unroute(catalog);await retry.tap();await bag.waitFor();
     assert.deepEqual(errors,[]);
-    console.log('PASS',base,'홈·마이룸·친구·설정·퀘스트, 가전·루틴·가구, 새로고침·복귀, 느린 로딩');
+    console.log('PASS',base,'홈·미니룸·친구·설정·방명록의 고리와 실선, 독립 인벤토리, 배치·새로고침·뒤로 가기');
   }finally{await browser.close()}
 }
 if(require.main===module)withServer(base=>check(base)).catch(e=>{console.error(e);process.exitCode=1});

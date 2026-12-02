@@ -61,7 +61,7 @@ async function check(base,browser, width, height) {
     await dialog.getByLabel(/TV 켜기/).selectOption('my-tv-2');
     await dialog.getByRole('button',{name:'내 루틴에 추가'}).tap();
     await bag.locator('#savedRoutineList [data-routine-id="movie-night"]').waitFor();
-    await bag.locator('#bookConfirm').tap();
+    await page.locator('#sideMiniroom').tap();await page.locator('body.personal-browse #overview').waitFor();
     await page.evaluate(()=>roomStorage.whenSynced());const layout = await myState();
     assert.equal(JSON.parse(layout).room,'B');
     await checkNav('마이룸');

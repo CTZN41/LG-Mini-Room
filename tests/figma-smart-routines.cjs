@@ -22,8 +22,15 @@ withServer(async base=>{
       const records=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
       const scene=()=>page.locator('#scene').evaluate(c=>c.toDataURL());
       try{
-        await page.goto(base+'/editor?space=my');await tap('체험용 기기 사용');
-        await page.getByRole('button',{name:'＋ 추가',exact:true}).waitFor();
+        await page.goto(base+'/editor?space=my');await page.locator('#more').tap();
+        await page.locator('#libraryButton').tap();await tap('체험용 기기 사용');await page.locator('#library .close').tap();
+        // This scenario uses a previously placed floor lamp as its optional lighting device.
+        await page.evaluate(()=>{
+          const key='lg-miniroom.dot.my',layout=JSON.parse(roomStorage.getItem(key));
+          layout.layouts[layout.room].push({id:9001,k:'floor_lamp',x:35,y:10,f:0,e:0,deviceId:'my-light-1'});
+          roomStorage.setItem(key,JSON.stringify(layout));
+        });
+        await page.reload();await page.locator('body.personal-browse').waitFor();
         const sofa=await page.evaluate(()=>{const d=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));return d.layouts[d.room].find(o=>o.k==='sofa').id});
         await tapItem(page,sofa);
         const sheet=page.locator('#sofaRoutines:modal');
@@ -42,9 +49,9 @@ withServer(async base=>{
         assert.match(await page.locator('#reviewDevices').innerText(),/제외.*커튼/);
         await page.locator('#reviewMode').selectOption('time');
         await page.locator('#reviewTime').fill('23:00');await tap('내 루틴에 저장');
-        await page.locator('#routineBag[open]').waitFor();await tap('인벤토리 닫기');
+        await page.locator('#routineBag[open]').waitFor();await page.locator('#sideMiniroom').tap();await page.waitForURL(base+'/editor?space=my');await page.locator('body.personal-browse').waitFor();
         assert.equal((await records())[0].condition.time,'23:00');
-        await page.reload();await page.locator('#living.routine-shelf').waitFor();await tapItem(page,sofa);
+        await page.reload();await page.locator('body.personal-browse').waitFor();await tapItem(page,sofa);
         const before=await scene();await tap('영화 보기');assert.notEqual(await scene(),before);
         assert.match(await page.locator('#lifeDetail').innerText(),/침실 TV.*조명 30%.*커튼 제외/);
         await tap('재생 종료');await page.locator('[data-panel=furniture]').waitFor();assert.equal(await scene(),before);
@@ -62,7 +69,7 @@ withServer(async base=>{
         await tap('다시 보기');assert.equal(await page.evaluate(()=>window.previewFrame.tv),chosen);
         await tap('실행 설정');await tap('내 루틴에 저장');
         await page.locator('#routineBag[open]').waitFor();assert.equal((await records()).length,2);
-        await tap('인벤토리 닫기');await tapItem(page,sofa);
+        await page.locator('#sideMiniroom').tap();await page.waitForURL(base+'/editor?space=my');await page.locator('body.personal-browse').waitFor();await tapItem(page,sofa);
         assert.equal(await sheet.locator('.furniture-play').count(),2);
         await page.locator('#sofaSelection:visible').waitFor();
         await tap('루틴 연결 설정');

@@ -38,7 +38,7 @@
 #bgm span{font:12px/1.2 Jua,sans-serif}#bgm small{font:9px/1.2 system-ui,sans-serif}
 @media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}.hompy .side a,.personal-browse:not(.room-overview) #roomSide>*{padding-block:6px;min-height:40px}}
 /* Clip the whole phone, including the bottom navigation and full-room canvas. */
-html:not([data-inventory-overlay]) > body{
+html > body{
   --phone-corner:28px;
   border-radius:var(--phone-corner);
   clip-path:inset(0 round var(--phone-corner));
@@ -87,14 +87,6 @@ body:not(.personal-browse) #roomPoints svg{display:none}
 }
 .hompy .side #bookTab,.hompy .side a[href^="/inventory"],.personal-browse:not(.room-overview) #roomSide #sideInventory{height:auto;min-height:68px;padding:5px 0;white-space:nowrap}
 
-#inventoryOverlay[open] {
-  position: fixed; inset: 0; margin: 0; padding: 0; border: 0;
-  width: 100%; height: 100dvh; max-width: none; max-height: none;
-  background: transparent; box-shadow: none; border-radius: 0; overflow: hidden;
-}
-#inventoryOverlay::backdrop { background: #2c263126; }
-#inventoryFrame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
-
 /* The settings shortcut uses the same tab in each notebook. */
 .hompy .side .settings-tab,
 .personal-browse:not(.room-overview) #roomSide > .settings-tab {
@@ -121,3 +113,28 @@ html[data-tone="green"] {--notebook-tone:#77cba5;}
 html[data-tone] :is(.hompy,.personal-browse) :is(#level,#roomLevel,.thinq-tabs a[aria-current="page"]) {background:var(--notebook-tone);}
 html[data-tone] :is(.hud,.room-wallet) progress::-webkit-progress-value {background:linear-gradient(90deg,white,var(--notebook-tone));}
 html[data-note-alert="off"] #noteTotal {display:none;}
+
+/* The binding belongs to the page, above its first row of content. */
+.notebook::before,.home-screen #sheet::before,
+.personal-browse:not(.room-overview) #spaces::before,
+html[data-inventory-entry] #routineBag::before {
+  content: ""; flex:0 0 17px; pointer-events:none; display: block; height: 17px; margin: 0 -5px;
+  background: radial-gradient(ellipse 2px 3px at 50% 12px,#8397ae 95%,transparent),
+    radial-gradient(ellipse 4px 7px at 50% 6px,white 72%,#8095ad 80% 94%,transparent);
+  background-size: 11.11% 17px;
+}
+
+.home-screen #sheet{border:1px solid #adc4d5;border-radius:13px;padding-top:0}
+.personal-browse:not(.room-overview) :is(#spaces,.top #rooms,main){border-inline:1px solid #adc4d5}
+.personal-browse:not(.room-overview) #spaces{
+  position:relative;border-top:1px solid #adc4d5;border-radius:13px 13px 0 0;padding-top:22px
+}
+.personal-browse:not(.room-overview) #spaces::before{position:absolute;top:0;left:12px;right:12px}
+.personal-browse:not(.room-overview) main{border-bottom:1px solid #adc4d5;border-radius:0 0 13px 13px}
+html[data-inventory-entry] body>:is(.top,#spaces,main,#drawer,.bottom){display:none!important}
+html[data-inventory-entry] #routineBag[open]{
+  position:relative;inset:auto;order:3;flex:1 1 0;min-height:0;min-width:0;align-self:stretch;
+  width:auto;height:auto;max-height:none;max-width:none;margin:0 var(--book-right,44px) 8px 10px;
+  padding:0 12px 12px;border:1px solid #adc4d5;border-radius:13px;background:white;box-shadow:none;overflow:auto
+}
+html[data-inventory-entry] #routineBag>header .close,html[data-inventory-entry] #bookFooter{display:none}

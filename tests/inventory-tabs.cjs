@@ -20,9 +20,9 @@ withServer(async base=>{
         const fixture=await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},
           data:{owner,key:'lg-miniroom.dot.my',before:null,value:JSON.stringify(layout)}});
         assert.equal(fixture.status(),200);
-        const frame=page.frameLocator('#inventoryFrame'),bag=frame.locator('#routineBag'),tab=key=>bag.locator('[data-bag="'+key+'"]').tap();
+        const bag=page.locator('#routineBag'),tab=key=>bag.locator('[data-bag="'+key+'"]').tap();
         const mode=key=>bag.locator('[data-mode="'+key+'"]').tap(),scope=key=>bag.locator('[data-scope="'+key+'"]').tap();
-        const open=async space=>{if(await page.locator('#inventoryOverlay').count()){await bag.locator('#bookConfirm').tap();await page.locator('#inventoryOverlay').waitFor({state:'detached'})}await page.goto(base+'/miniroom/home?space='+space);await page.getByRole('link',{name:'인벤토리',exact:true}).tap();await frame.locator('html[data-inventory-entry=ready] #routineBag:modal').waitFor()};
+        const open=async space=>{await page.goto(base+'/miniroom/home?space='+space);await page.getByRole('link',{name:'인벤토리',exact:true}).tap();await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor()};
         const movie=()=>bag.locator('[data-card-id="movie-night"] .routine-card').tap();
         const sheet=bag.locator('.book-sheet[open]'),take=sheet.getByRole('button',{name:'루틴 가져오기',exact:true});
         await open('dream');
@@ -68,14 +68,14 @@ withServer(async base=>{
         assert.equal(await bag.locator('#bagItems [data-item]').count(),3);
         await scope('my');await bag.locator('[data-family="TV"]').tap();assert.equal(await bag.locator('#bagItems [data-item]').count(),2);
         await tab('routine');await mode('book');await movie();await take.tap();
-        const dialog=frame.locator('#importRoutineDialog[open]'),save=dialog.getByRole('button',{name:'내 루틴에 추가'});
+        const dialog=page.locator('#importRoutineDialog[open]'),save=dialog.getByRole('button',{name:'내 루틴에 추가'});
         assert.ok(await save.isDisabled());await dialog.getByLabel(/TV 켜기/).selectOption('my-tv-2');
         await dialog.getByLabel(/조명/).selectOption('my-light-1');await save.tap();
         await bag.locator('#savedRoutineList [data-routine-id="movie-night"]').waitFor();
         await mode('book');await movie();assert.ok(await sheet.getByRole('button',{name:'내 루틴에 추가됨'}).isDisabled());
         await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
         await open('my');await tab('routine');await bag.locator('#savedRoutineList [data-routine-id="movie-night"]').waitFor();
-        await bag.locator('#bookConfirm').tap();
+        await page.goBack();
         await page.waitForURL(base+'/miniroom/home?space=my');
         await page.locator('#enter').tap();
         await page.locator('body.personal-browse').waitFor();
