@@ -10,7 +10,8 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 import {setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
-import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomExpansions} from './rewards.mjs';
+import {stockKey} from './public/dream-stock.mjs';
+import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomExpansions} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -43,6 +44,7 @@ function database(){
   try{
     setupFriendRequests(conn);
     setupCollectionBackfill(conn);
+    setupDreamStock(conn);
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
@@ -261,6 +263,7 @@ export async function serveMembers(request,response,url){
       return send(200,result);
     }
     if(path==='trade')return send(200,trade(conn,user.id,data));
+    if(path==='dream-photo')return send(200,receiveDreamPhoto(conn,user.id,data));
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
     if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
     if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
@@ -437,6 +440,12 @@ export async function serveMembers(request,response,url){
         const collectionState=data.key==='lg-miniroom.state'||data.key==='lg-miniroom.state.thinq';
         if(collectionState)settleOldCollection(conn,user.id);
         if(prior!==data.value){
+          if(data.key==='dotroom')verifyDreamLayout(conn,user.id,JSON.parse(prior),JSON.parse(data.value));
+          if(data.key==='lg-miniroom.state'){
+            const stock=JSON.parse(prior)?.stock||{},next=JSON.parse(data.value);
+            if(JSON.stringify(stock)!==JSON.stringify(next?.stock||{})||Object.keys(stock).some(k=>!next?.collection?.some(item=>stockKey(item)===k)))
+              fail(409,'수집 수량이 바뀌었어요. 새로고침해 주세요.');
+          }
           if(collectionState&&data.value){
             const oldKeys=new Set(JSON.parse(prior)?.collection||[]);
             creditCollection(conn,user.id,JSON.parse(data.value).collection.filter(key=>!oldKeys.has(key)));
