@@ -491,8 +491,7 @@ body.personal-browse:not(.room-overview) .top{display:contents}
 .personal-browse .space-switch{display:flex;flex:0 0 123px;align-items:center;height:29px;padding:3px;background:white;border:1.5px solid #1a1c2c;border-radius:18px;box-shadow:0 3px #1a1c2c}
 .personal-browse .space-switch svg{display:block;flex:none}
 .personal-browse #spaces .space-switch a{display:flex;flex:1;align-items:center;justify-content:center;gap:2px;height:20px;min-height:20px;padding:0;border:0;border-radius:12px;background:transparent;box-shadow:none;color:#635961;font:11px/1 Jua,sans-serif}
-.personal-browse #spaces .space-switch a[aria-current]{background:#ff83b1;color:#1a1c2c}
-.personal-browse[data-space=dream] #spaces .space-switch a[aria-current]{background:#bd99e6}
+.personal-browse #spaces .space-switch a[aria-current]{background:var(--room-switch-accent,var(--notebook-tone));color:#1a1c2c}
 body.personal-browse .top #rooms{order:2;display:flex;width:auto;flex:none;gap:5px;padding:5px 12px 8px}
 body.personal-browse .top #rooms button{flex:1;min-width:0;min-height:30px;padding:3px 1px;font-size:11px;white-space:nowrap;border:1px solid #382e3c;border-radius:9px;box-shadow:none;background:white}
 body.personal-browse .top #rooms b{font:700 10px monospace;margin-right:3px}

@@ -7,6 +7,8 @@
   --notebook-radius: 13px;
   --notebook-bottom-gap: 10px;
   --notebook-tone: #ff79ab;
+  --bgm-background: #442639;
+  --dream-accent: #8dd6b1;
   --notebook-header-height: 78px;
   --notebook-tab-offset: 40px;
   --notebook-tab-gap: 5px;
@@ -35,7 +37,7 @@
 .hompy #level,.personal-browse #roomLevel{min-width:58px;text-align:center}
 :is(.hud,.room-wallet) small{min-width:35px}
 .hompy #coins,.room-wallet #roomPoints{min-width:56px;display:inline-flex;gap:8px;align-items:center;font:13px Silkscreen,monospace;color:#231d30}
-:is(.hud,.room-wallet) .quest{display:grid;place-items:center;background:white;color:#ed699e;border:1.5px solid #282232;width:30px;height:30px;flex:none;border-radius:50%;font:21px/1 sans-serif}
+:is(.hud,.room-wallet) .quest{display:grid;place-items:center;background:white;color:color-mix(in srgb,var(--notebook-tone) 60%,#302838);border:1.5px solid #282232;width:30px;height:30px;flex:none;border-radius:50%;font:21px/1 sans-serif}
 :is(.hud,.room-wallet) .quest svg{display:block}
 /* Both versions of the right navigation use the same notebook tabs. */
 :is(.hompy .side, #roomSide) {
@@ -101,8 +103,8 @@
 :is(.hompy,.personal-browse) .thinq-tabs a[aria-current=page]{color:white;background:#ff77a8}
 :is(.hompy,.personal-browse) #bgm{height:40px;padding:5px 16px;gap:10px}
 #bgm .music-meter{flex:0 0 20px;display:flex;gap:2px;height:16px;align-items:flex-end}
-.music-meter i{flex:0 0 3px;height:8px;background:#ff96bd}
-.music-meter i:nth-child(even){background:#ffc5df}
+.music-meter i{flex:0 0 3px;height:8px;background:var(--notebook-tone)}
+.music-meter i:nth-child(even){background:color-mix(in srgb,var(--notebook-tone) 50%,white)}
 .music-meter i:nth-child(2){height:13px}.music-meter i:nth-child(3){height:10px}.music-meter i:nth-child(4){height:15px}
 #bgm span{font:12px/1.2 Jua,sans-serif}#bgm small{font:9px/1.2 system-ui,sans-serif}
 @media(max-height:660px){.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(63px,calc(54px + env(safe-area-inset-bottom)));padding-block:4px max(5px,env(safe-area-inset-bottom))}}
@@ -150,10 +152,11 @@ html[data-skin="night"] {--notebook-sky:radial-gradient(circle at 20% 10%,#fff8c
 html[data-skin="blossom"] {--notebook-sky:linear-gradient(#f5accd,#ffecf1);}
 html[data-skin]:not([data-skin="sky"]) :is(body.hompy,body.personal-browse:not(.room-overview)) {background:var(--notebook-sky);}
 html[data-skin="night"] :is(.sky-top,#roomHud) :is(.status,.room-status,#coins,#roomPoints,#xpText) {color:white;}
-html[data-tone="blue"] {--notebook-tone:#76b2ed;}
-html[data-tone="purple"] {--notebook-tone:#b299e2;}
-html[data-tone="gold"] {--notebook-tone:#ffcf78;}
-html[data-tone="green"] {--notebook-tone:#77cba5;}
+html[data-tone="blue"] {--notebook-tone:#76b2ed;--bgm-background:#203755;--dream-accent:#ffc28a;}
+html[data-tone="purple"] {--notebook-tone:#b299e2;--bgm-background:#392c50;--dream-accent:#c4da8d;}
+html[data-tone="gold"] {--notebook-tone:#ffcf78;--bgm-background:#503b19;--dream-accent:#a9b8f3;}
+html[data-tone="green"] {--notebook-tone:#77cba5;--bgm-background:#213e34;--dream-accent:#f3a3bc;}
+body[data-space="dream"]{--room-switch-accent:var(--dream-accent)}
 html[data-tone] :is(.hompy,.personal-browse) :is(#level,#roomLevel,.thinq-tabs a[aria-current="page"]) {background:var(--notebook-tone);}
 html[data-tone] :is(.hud,.room-wallet) progress::-webkit-progress-value {background:linear-gradient(90deg,white,var(--notebook-tone));}
 html[data-note-alert="off"] #noteTotal {display:none;}
