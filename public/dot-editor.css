@@ -497,14 +497,17 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 body.personal-browse:not(.room-overview) .top{display:contents}
 .personal-browse .top h1{display:none}
 .personal-browse #environmentLabel{position:absolute;top:8px;left:17px;margin:0;font-size:12px;color:#252033}
-.personal-browse #more{position:absolute;top:3px;right:75px;min-width:29px;min-height:23px;padding:1px 5px;background:transparent;border:0;box-shadow:none}
+.personal-browse #more{position:static;flex:none;min-width:29px;min-height:23px;padding:1px 5px;background:transparent;border:0;box-shadow:none}
 .personal-browse #spaces,.personal-browse .top #rooms,.personal-browse:not(.room-overview) main{margin:0 var(--book-right) 0 10px;background:#fff;border:1.5px dashed #d7b9cb;border-block:0}
 .personal-browse #spaces{order:1;flex:none;display:flex;gap:0;padding:10px 12px 5px;border-top:1.5px dashed #d7b9cb;border-radius:17px 17px 0 0}
 #personalRoomName{color:#25212e;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;letter-spacing:-.6px}
-.personal-browse #spaces a{flex:none;min-height:30px;padding:5px 8px;border:1px solid #302735;color:#4c4450;background:#f8f4f6;box-shadow:none;font-size:11px}
-.personal-browse #myLink{border-radius:16px 0 0 16px;border-right:0!important}
-.personal-browse #dreamLink{border-radius:0 16px 16px 0;border-left:0!important}
-.personal-browse #spaces a[aria-current]{background:var(--room-accent);color:#271e2b}
+.space-switch{display:contents}
+.space-switch svg{display:none}
+.personal-browse .space-switch{display:flex;flex:0 0 123px;align-items:center;height:29px;padding:3px;background:white;border:1.5px solid #1a1c2c;border-radius:18px;box-shadow:0 3px #1a1c2c}
+.personal-browse .space-switch svg{display:block;flex:none}
+.personal-browse #spaces .space-switch a{display:flex;flex:1;align-items:center;justify-content:center;gap:2px;height:20px;min-height:20px;padding:0;border:0;border-radius:12px;background:transparent;box-shadow:none;color:#635961;font:11px/1 Jua,sans-serif}
+.personal-browse #spaces .space-switch a[aria-current]{background:#ff83b1;color:#1a1c2c}
+.personal-browse[data-space=dream] #spaces .space-switch a[aria-current]{background:#bd99e6}
 body.personal-browse .top #rooms{order:2;display:flex;width:auto;flex:none;gap:5px;padding:5px 12px 8px}
 body.personal-browse .top #rooms button{flex:1;min-width:0;min-height:30px;padding:3px 1px;font-size:11px;white-space:nowrap;border:1px solid #382e3c;border-radius:9px;box-shadow:none;background:white}
 body.personal-browse .top #rooms b{font:700 10px monospace;margin-right:3px}

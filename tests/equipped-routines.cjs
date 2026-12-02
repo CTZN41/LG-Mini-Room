@@ -98,7 +98,7 @@ withServer(async base=>{
         await page.locator('#bagRows [data-card-id="movie-night"]').waitFor();
         assert.equal(await page.locator('#bagRows article').count(),1);
       }
-      await page.goto(base+'/editor?space=my');await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap();
+      await page.goto(base+'/editor?space=my');await page.locator('#roomListAll').tap();
       await page.getByRole('button',{name:'＋ 추가',exact:true}).tap();
       const add=page.locator('#shelfAdd:modal');
       assert.equal(await add.locator('h2').innerText(),'루틴 추가');

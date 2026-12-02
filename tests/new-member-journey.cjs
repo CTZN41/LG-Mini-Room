@@ -53,7 +53,7 @@ withServer(async base=>{
       await p.waitForURL(url=>url.origin===base && url.pathname==='/editor' && !url.searchParams.has('camera'));
     }
     async function openShelf(page){
-      await page.locator('#more').tap();await page.locator('#myRoomRoutines').tap();
+      await page.locator('#roomListAll').tap();
       await page.locator('#routineTools').waitFor();
     }
     await p.goto(base+'/editor?camera=resume&ticket=unused&lgcam=registered');
@@ -65,7 +65,7 @@ withServer(async base=>{
     for(const [label,value] of [['이름','신규 테스트'],['아이디','new-member'],['비밀번호','123456'],['닉네임','첫 방문']]){
       await join.getByLabel(label,{exact:true}).fill(value);
     }
-    await tap('가입하고 시작하기');await p.waitForURL('**/miniroom/home?space=dream');
+    await tap('가입하고 시작하기');await p.waitForURL('**/miniroom/home?space=dream',{waitUntil:'domcontentloaded'});
     const nav=p.getByRole('navigation',{name:'ThinQ 하단 메뉴'});
     for(const name of ['디바이스','케어','메뉴','홈']){
       const tab=nav.getByRole('link',{name,exact:true});await tab.tap();assert.equal(await tab.getAttribute('aria-current'),'page');
@@ -98,7 +98,8 @@ withServer(async base=>{
     assert.equal(await p.locator('#scanDream').count(),0);
     await p.locator('body.personal-browse[data-space=my]').waitFor();
     const myLayout=await read('lg-miniroom.dot.my');
-    await p.locator('#more').tap();await p.locator('#libraryButton').tap();
+    await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');
+    await p.locator('#library:modal').waitFor();
     assert.equal(await p.locator('#libraryItems [data-product]').count(),0);
     assert.deepEqual(await read('lg-miniroom.dot.my'),myLayout);
     await p.locator('#libraryDemo').tap();await p.locator('#library .close').tap();

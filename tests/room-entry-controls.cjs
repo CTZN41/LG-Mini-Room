@@ -25,7 +25,7 @@ withServer(async base=>{
     await strip.getByText('아직 저장한 루틴이 없어요').waitFor();
     await strip.getByRole('button',{name:'추가',exact:true}).tap();
     await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
-    await page.locator('#more').tap();await page.locator('#libraryButton').tap();await page.locator('#libraryDemo').waitFor();
+    await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await page.locator('#libraryDemo').waitFor();
     assert.equal(await page.getByRole('button',{name:/촬영|추가하기/}).count(),0);
     await page.locator('#libraryDemo').tap();
     await page.locator('#library .close').tap();
@@ -34,8 +34,8 @@ withServer(async base=>{
     await page.locator('#routineTools').getByRole('button',{name:'＋ 추가'}).tap();
     await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
     await page.locator('#routineTools').getByRole('button',{name:'닫기'}).tap();
-    await page.locator('#more').tap();await page.locator('#editMode').tap();
-    await page.locator('body.personal-edit').waitFor();await page.locator('#editMode').tap();
+    await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
+    await page.locator('body.personal-edit').waitFor();await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();
     await page.locator('body.personal-browse').waitFor();
     assert.ok(await page.locator('#roomShortcuts').isHidden());
     await page.goto(base+'/editor?space=my&app=thinq&homeAction=shop&shopTab=sale');
@@ -119,10 +119,12 @@ withServer(async base=>{
         await page.locator('#overview').tap();await (space==='my'?movie:fridge).waitFor();
       }
     }
-    await page.locator('#more').tap();await page.locator('#manageTVs').tap();
+    await page.goto(base+'/miniroom/home?space=my');await page.locator('#all').tap();await page.locator('#library #manageTVs').tap();
     await page.getByRole('button',{name:'침실 TV 등록 해제'}).tap();
     await page.getByRole('button',{name:'완료',exact:true}).tap();await movie.tap();
     await page.getByLabel('대체 TV').waitFor();assert.ok(await strip.isHidden());
+    await page.goto(base+'/editor?space=dream&observe=1');await page.locator('#more').tap();
+    await page.locator('#menu:modal').waitFor();await page.keyboard.press('Escape');
     assert.deepEqual(errors,[]);
     console.log('PASS room lists at 320×568, 360×780 and 390×844: saved TV playback and repair, grouped collections, horizontal scrolling, native capture input, overview, shop guards and ThinQ tabs');
   }finally{await browser.close()}

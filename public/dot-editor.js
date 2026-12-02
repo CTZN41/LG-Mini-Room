@@ -2073,7 +2073,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     show(running?'실행 중인 루틴':'내 루틴 '+records.length);
     if(!running){
       action('＋ 추가',openShelfAdd,false,$('routineTools'));
-      action('닫기',()=>{setPanel('idle');$('more').focus()},false,$('routineTools'));
+      action('닫기',()=>{setPanel('idle');$('roomListAll').focus()},false,$('routineTools'));
     }
     if(!records.length){
       if(devices.length)show('내 루틴 0','＋ 추가에서 첫 루틴을 만들어 보세요.');
@@ -3288,7 +3288,9 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     return true;
   }
   function manageTVs(){
-    $('menu').close();setPanel('devices');
+    if($('library').open)$('library').close();
+    if($('menu').open)$('menu').close();
+    setPanel('devices');
   }
   function deviceAction(d){
     const registered=model.registeredTVs().includes(d.id);
@@ -3461,6 +3463,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     $('libraryTitle').textContent=my?'등록 가전':'가전 수집';
     $('libraryDemo').hidden=!(my&&sample&&model.state.myFixtureId!=='sample-home-v1');
     $('libraryDemo').onclick=()=>{prepare();openLibrary()};
+    if(my&&params.get('observe')!=='1')$('libraryDemo').after($('manageTVs'));
     $('libraryNote').textContent=my?(sample?(hasHome()?'등록한 가전은 배치 편집에서 방에 놓을 수 있어요.':'연결된 계정이 없어요. 체험용 기기를 사용할 수 있어요.'):
       model.homeSource==='thinq'?'이 계정에서 방에 배치할 수 있는 등록 가전이에요.':'ThinQ 등록 목록을 읽지 못했어요.'):'사진은 기기 안에서만 사용해요. 후보 체험에는 예시 제품이 표시돼요.';
     $('collectionPhoto').hidden=my;
@@ -3814,6 +3817,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     document.body.dataset.space=space;
     const title=$('personalRoomName');title.hidden=!browse;
     const menuButton=$('more'),clock=$('environmentLabel');
+    menuButton.hidden=browse&&params.get('observe')!=='1';
     if(browse && menuButton.parentElement!==$('spaces')){
       document.querySelector('.room-status').prepend(clock);
       title.after(menuButton);
