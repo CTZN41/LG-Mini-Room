@@ -70,7 +70,10 @@ const CatalogArt=(()=>{
     const ax=2*d+3,ay=h+3,canvas=document.createElement('canvas');
     canvas.width=2*(w+d)+7;canvas.height=h+w+d+7;
     const ctx=canvas.getContext('2d');
-    function point(x,y,z){return [Math.round(ax+2*(x-y)),Math.round(ay+x+y-z)]}
+    // The floor area the drawing really covers, in footprint cells, so placement can ignore transparent margins.
+    const reach={x0:Infinity,x1:-Infinity,y0:Infinity,y1:-Infinity};
+    function cover(x,y){reach.x0=Math.min(reach.x0,x);reach.x1=Math.max(reach.x1,x);reach.y0=Math.min(reach.y0,y);reach.y1=Math.max(reach.y1,y)}
+    function point(x,y,z){cover(x,y);return [Math.round(ax+2*(x-y)),Math.round(ay+x+y-z)]}
     function line(a,b,color){
       let [x,y]=a;const dx=Math.abs(b[0]-x),dy=-Math.abs(b[1]-y),sx=x<b[0]?1:-1,sy=y<b[1]?1:-1;
       let error=dx+dy;ctx.fillStyle=color;
@@ -109,6 +112,7 @@ const CatalogArt=(()=>{
       face(pts,col);
     }
     function roundBody(x,y,z,r,bottom,H,p){
+      const spread=Math.max(r,bottom)/2.83;cover(x-spread,y-spread);cover(x+spread,y+spread);
       const [cx,base]=point(x,y,z),cy=base-H,ry=Math.max(2,Math.round(r*.4)),by=Math.max(2,Math.round(bottom*.4));
       ellipse(cx,base,bottom,by,p[1],p[3]);
       polygon([[cx-r,cy],[cx+r,cy],[cx+bottom,base],[cx-bottom,base]],p[1]);
@@ -117,9 +121,11 @@ const CatalogArt=(()=>{
       ellipse(cx,cy,r,ry,p[0],p[3]);
     }
     const anchors=draw({rear,box,bar,face,drum,roundBody,point,ellipse,line,polygon});
+    const clip=(v,max)=>Math.max(0,Math.min(max,v));
+    const base=reach.x0<=reach.x1?{x0:clip(reach.x0,w),x1:clip(reach.x1,w),y0:clip(reach.y0,d),y1:clip(reach.y1,d)}:null;
     if(anchors?.retroAA)shadeMaterials(ctx,anchors.materials||applianceMaterials);
-    if(live)return {canvas,ax,ay,...anchors};
-    return {src:canvas.toDataURL('image/png').split(',')[1],ax,ay,...anchors};
+    if(live)return {canvas,ax,ay,base,...anchors};
+    return {src:canvas.toDataURL('image/png').split(',')[1],ax,ay,base,...anchors};
   }
   const white=['#fff9ee','#e7e3db','#bebfc1','#74717a'],ivory=['#f6ecdc','#dccebe','#b0a296','#736b70'];
   const black=['#62636e','#363741','#454653','#282832'],silver=['#e0dedd','#c1c1c2','#96969e','#67646b'];

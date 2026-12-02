@@ -83,7 +83,7 @@ const DotScene = (() => {
       if(distance<4) outline.data.set(distance<3?[255,234,148,255]:[62,32,53,255],((y+3)*ring.width+x+3)*4);
     }
     rc.putImageData(outline,0,0);
-    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass};
+    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
   // for sprites and rooms that actually appear in this session.
@@ -262,6 +262,22 @@ const DotScene = (() => {
     const left=dims(a),right=dims(b);
     return a.x<b.x+right.w&&a.x+left.w>b.x&&a.y<b.y+right.d&&a.y+left.d>b.y;
   }
+  // The floor rectangle the drawing really covers. Generated art reports its own base inside
+  // the footprint, so transparent margins around a narrow body are not counted. Hand-drawn
+  // sprites fill their footprint. A flipped item swaps the sprite's x and y on the floor.
+  function body(o){
+    const item=products[o.k],{w,d}=dims(o),base=orientedSprite(o,'pink').base;
+    if(!base)return {x0:o.x,x1:o.x+w,y0:o.y,y1:o.y+d};
+    const ox=o.x+(w-(o.f?item.d:item.w))/2,oy=o.y+(d-(o.f?item.w:item.d))/2;
+    return o.f?{x0:ox+base.y0,x1:ox+base.y1,y0:oy+base.x0,y1:oy+base.x1}
+      :{x0:ox+base.x0,x1:ox+base.x1,y0:oy+base.y0,y1:oy+base.y1};
+  }
+  // Bodies that only touch, or meet within half a cell of grid rounding, do not collide.
+  const bodyTolerance=.5;
+  function bodiesOverlap(a,b){
+    const p=body(a),q=body(b);
+    return p.x0<q.x1-bodyTolerance&&p.x1>q.x0+bodyTolerance&&p.y0<q.y1-bodyTolerance&&p.y1>q.y0+bodyTolerance;
+  }
   function topElevation(room,o){
     return elevation(room,o)+orientedSprite(o,'pink').heightPx/data.zf;
   }
@@ -270,7 +286,7 @@ const DotScene = (() => {
     return items.find(p=>{
       if(p===o||(o.id!=null&&p.id===o.id)||ProductCatalog.componentOnly(p.k))return false;
       const other=products[p.k];
-      if(product.layer!==other.layer||!footprintsOverlap(o,p))return false;
+      if(product.layer!==other.layer||!footprintsOverlap(o,p)||!bodiesOverlap(o,p))return false;
       if(!product.layer)return true;
       if(restsOn(room,o,p)||restsOn(room,p,o))return false;
       const otherBottom=elevation(room,p);
@@ -982,5 +998,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

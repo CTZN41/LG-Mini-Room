@@ -552,6 +552,68 @@
     }
     return {positions,issue};
   }
+  // Magnet snap, shared by new and placed items. The user picks the item and the side it
+  // approaches; the snap only closes the last gap along that one axis. Units are floor grid
+  // cells (one cell is about 2 screen pixels at the normal zoom). Tune sensitivity here:
+  //   reach   - a gap this small or smaller pulls the item flush
+  //   release - once snapped, the item stays put until the gap grows past this
+  //   overlap - how far (share of the moving item's size, at most maxOverlap cells) a finger
+  //             may push into the other item and still land on the side it came from
+  const SNAP={reach:3,release:6,overlap:.5,maxOverlap:6};
+  // Items that would block this one if they overlapped: same floor layer and height range.
+  // Wall-mounted pieces, floor mats and items riding on the mover keep their own rules.
+  function snapTargets(item){
+    const product=M.products[item.k];
+    if(!product.layer||product.wall)return [];
+    const riders=new Set(bagDraft?[]:M.restingOn(room,item,ordered));
+    return ordered.filter(p=>{
+      if(p===item||(item.id!=null&&p.id===item.id)||riders.has(p))return false;
+      if(M.products[p.k].wall||ProductCatalog.componentOnly(p.k))return false;
+      // Centre the mover on the other item: if they would clash there, the other item is a neighbour to close on.
+      const a=M.dims(item),b=M.dims(p),probe={...item,x:p.x+Math.floor((b.w-a.w)/2),y:p.y+Math.floor((b.d-a.d)/2)};
+      M.settleOnFurniture(room,probe,ordered);
+      return M.placementBlocker(probe,[p],room)===p;
+    });
+  }
+  // Every side of a nearby item the mover can close on, from its dragged spot `at`.
+  // Sides are the bodies the art really covers (M.body), so transparent margins leave no gap.
+  // `from` is where the mover last stood clear of the others: a finger that has
+  // crossed into an item still lands on the side it came from, never the far side.
+  function snapSides(at,from,targets,sticky){
+    const a=M.body(at),f=M.body(from),found=[];
+    for(const p of targets){
+      const b=M.body(p);
+      const besideY=Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)>.5;
+      const besideX=Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)>.5;
+      for(const [side,axis,contact,cameFrom,beside,size,toward] of [
+        ['left','x',at.x+b.x0-a.x1,f.x1<=b.x0+.5,besideY,a.x1-a.x0,1],
+        ['right','x',at.x+b.x1-a.x0,f.x0>=b.x1-.5,besideY,a.x1-a.x0,-1],
+        ['back','y',at.y+b.y0-a.y1,f.y1<=b.y0+.5,besideX,a.y1-a.y0,1],
+        ['front','y',at.y+b.y1-a.y0,f.y0>=b.y1-.5,besideX,a.y1-a.y0,-1]]){
+        if(!beside)continue;
+        // Grid cells are whole; a half cell left over leans into the neighbour rather than leaving a gap.
+        const to=toward*Math.round(toward*contact);
+        const gap=(contact-at[axis])*toward,held=sticky&&sticky.target===p&&sticky.side===side;
+        const into=Math.min(SNAP.maxOverlap,size*SNAP.overlap);
+        if(gap>=0?gap<=(held?SNAP.release:SNAP.reach):cameFrom&&-gap<=into)
+          found.push({target:p,side,axis,to,cost:Math.abs(gap)-(held?.5:0)});
+      }
+    }
+    return found.sort((a,b)=>a.cost-b.cost);
+  }
+  function snapMove(g,dx,dy){
+    const item=g.o,free=planMove(item,dx,dy);
+    const at={...item,x:item.x+dx,y:item.y+dy};M.clamp(room,at);
+    const targets=g.snapTargets??=snapTargets(item);
+    const from=g.lastValid?.positions.get(item)||item;
+    for(const s of snapSides(at,from,targets,g.snap)){
+      const x=s.axis==='x'?s.to:at.x,y=s.axis==='y'?s.to:at.y;
+      const move=planMove(item,x-item.x,y-item.y),end=move.positions.get(item);
+      if(move.issue||end.x!==x||end.y!==y)continue;
+      g.snap=s;return move;
+    }
+    g.snap=null;return free;
+  }
   function commitMove(move){
     const before=bagDraft?null:JSON.stringify(list());
     const originals=new Map();
@@ -671,10 +733,13 @@
     if(M.products[g.o.k].wall){
       if(g.o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
     }
-    g.move=planMove(g.o,Math.round(wx),Math.round(wy));
-    const message=g.move.issue;
-    if(!message)g.lastValid=g.move;
-    if($('placementHint').textContent!==message)$('placementHint').textContent=message;
+    g.move=snapMove(g,Math.round(wx),Math.round(wy));
+    const near=g.snap&&M.products[g.snap.target.k];
+    const message=g.move.issue||(near?(near.catalogFamily||near.n)+'에 붙여요':'');
+    if(!g.move.issue)g.lastValid=g.move;
+    const hint=$('placementHint');
+    if(hint.textContent!==message)hint.textContent=message;
+    hint.classList.toggle('snap',!g.move.issue&&!!g.snap);
     select(g.o);paintFrame();
   }
   function finish(e,cancelled){
