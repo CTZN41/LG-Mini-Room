@@ -40,6 +40,13 @@ withServer(async base=>{
     await page.locator('#visitTitle').waitFor();assert.match(await page.locator('#visitTitle').innerText(),/주인 · 마이룸/);
     await page.locator('#visitNotes').tap();await page.getByLabel('방명록',{exact:true}).fill('방 잘 봤어요.');await page.getByRole('button',{name:'글 남기기'}).click();
     await page.locator('#notes li').filter({hasText:'방 잘 봤어요.'}).waitFor();
+    await page.locator('#noteBack').tap();await page.locator('#visitTitle').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('visit'),source);
+    assert.equal(new URL(page.url()).searchParams.get('space'),'my');
+    assert.equal(guest.pages().length,1);
+    await page.locator('#visitNotes').tap();
+    await page.locator('#notes li').filter({hasText:'방 잘 봤어요.'}).waitFor();
+    assert.equal(await page.locator('#notes li').filter({hasText:'방 잘 봤어요.'}).count(),1);
     const projection=await (await guest.request.get(base+'/api/members/room?id='+source+'&space=my')).json();
     assert.doesNotMatch(JSON.stringify(projection),/owner-private|private-555|23:00/);
     const share=projection.recipes[0].share;

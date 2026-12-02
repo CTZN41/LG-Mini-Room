@@ -129,6 +129,18 @@ withServer(async base=>{
       assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(255, 131, 177)');
       const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
+      async function returnFromEditorNotes(space,layout){
+        await p.locator('#roomNotesLink').tap();await p.locator('#guestbook').waitFor();
+        const origin=new URL(p.url()).searchParams;
+        assert.deepEqual([origin.get('space'),origin.get('layout'),origin.get('from')],[space,layout,'editor']);
+        await p.reload();await p.locator('#noteBack').tap();await current(layout);
+        assert.equal(new URL(p.url()).pathname,'/editor');
+        assert.equal(await p.locator('body').getAttribute('data-space'),space);
+        await p.locator('#overview').tap();await p.locator('#overviewEdit').tap();
+        await p.locator('body.personal-edit').waitFor();
+        await p.locator('#overviewEdit').tap();await p.locator('#overview').tap();
+        assert.equal(ctx.pages().length,1);
+      }
       for(const r of ['C','A','B']){
         await roomButton(r).tap();await current(r);
         myPreview.set(r,await p.locator('#view').boundingBox());
@@ -145,17 +157,21 @@ withServer(async base=>{
       }
       await p.evaluate(()=>roomStorage.whenSynced());
       await p.reload();await current('B');
+      if(width===360)await returnFromEditorNotes('my','B');
       assert.deepEqual(await p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.C),inactive);
       await p.goto(base+'/miniroom/home?space=my');await shot.waitFor();
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
-      await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();await p.goBack();
+      await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();
+      await p.locator('#noteBack').tap();await shot.waitFor();
+      assert.equal(p.url(),base+'/miniroom/home?space=my');assert.equal(ctx.pages().length,1);
       await p.locator('#bookTab').tap();await p.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
       assert.ok(await p.locator('#more').isHidden());
       assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(189, 153, 230)');
       assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
+      if(width===360)await returnFromEditorNotes('dream','C');
       for(const r of ['A','B','C']){
         await roomButton(r).tap();await current(r);
         assert.deepEqual(await p.locator('#view').boundingBox(),myPreview.get(r),'same preview bounds in room '+r);

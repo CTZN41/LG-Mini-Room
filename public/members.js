@@ -234,13 +234,21 @@ async function openBook(){
 $('openBook').onclick=()=>openBook().catch(report);
 async function loadRoom(view,request){
   const id=params.get('visit')||current.id,space=params.get('space')==='my'?'my':'dream';
-  const layout=params.get('layout');
+  const layout=['A','B','C'].includes(params.get('layout'))?params.get('layout'):null;
   const room=await api('room?'+new URLSearchParams({id,space,...(layout?{layout}:{})}));
   if(request!==version)return;
   visiting=room;
   if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
   const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
-  $('sideNotes').href=$('visitNotes').href=path+'#guestbook';$('noteBack').href=path;
+  const own=id===current.id,from=params.get('from');
+  const origin=own && (from==='home'||from==='editor')?'&from='+from:'';
+  $('sideNotes').href=$('visitNotes').href=path+origin+'#guestbook';
+  if(!own)$('noteBack').href=path;
+  else if(from==='editor'){
+    const target=new URLSearchParams({space,app:'thinq'});
+    if(layout)target.set('room',layout);
+    $('noteBack').href='/editor?'+target;
+  }else $('noteBack').href='/miniroom/home?space='+space;
   $('noteRoom').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');showNotes(room.notes);
   if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
