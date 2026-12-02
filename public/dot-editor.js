@@ -631,11 +631,18 @@
       $('placementHint').textContent='';paintFrame();return;
     }
     if(pointers.size!==1)return;
-    if(document.body.classList.contains('room-overview')&&!life?.editing()){
-      gesture={type:'overview',p,x:camera.x,y:camera.y,k:camera.k};return;
-    }
     const n=native(p), stack=M.hits(room,tone,displayed,n.x,n.y);
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
+    if(document.body.classList.contains('room-overview')&&!life?.editing()){
+      // A short tap on an appliance in the full view still sends the cat to it; dragging pans.
+      if(finger&&(!stack.length||!M.products[stack[0].k].layer)){
+        const near=M.nearbyTarget(room,tone,displayed,n.x,n.y,10/camera.k,life.interactive);
+        if(near)stack.unshift(near);
+      }
+      const hit=stack[0]&&(displayed===ordered?stack[0]:ordered.find(o=>o.id===stack[0].id));
+      const o=hit&&life&&(life.isAppliance(hit.k)||hit.k==='floor_lamp')?hit:null;
+      gesture={type:'overview',p,o,started:performance.now(),slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k};return;
+    }
     if(finger&&(!stack.length||!M.products[stack[0].k].layer)){
       const near=M.nearbyTarget(room,tone,displayed,n.x,n.y,10/camera.k,life.interactive);
       if(near)stack.unshift(near);
@@ -680,6 +687,13 @@
       const p=local(e.clientX,e.clientY);previewMove(g,p.x-g.p.x,p.y-g.p.y);
     }
     gesture=null;$('placementHint').textContent='';
+    if(g?.type==='overview'&&!cancelled&&!g.moved&&life&&!life.editing()){
+      const end=local(e.clientX,e.clientY);
+      if(Math.hypot(end.x-g.p.x,end.y-g.p.y)<g.slop){
+        if(g.o)life.tap(g.o);
+        else if(!life.idle())life.tap(null);
+      }
+    }
     if(g?.type==='visit'&&!cancelled&&!g.moved){
       const end=local(e.clientX,e.clientY);
       if(Math.hypot(end.x-g.p.x,end.y-g.p.y)<g.slop){
