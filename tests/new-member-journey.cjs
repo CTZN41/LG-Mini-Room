@@ -96,7 +96,7 @@ withServer(async base=>{
     await tap('영화 보기');await tap('재생 종료');
     await p.locator('#myLink').tap();
     assert.equal(await p.locator('#scanDream').count(),0);
-    await p.locator('body.personal-browse[data-space=my]').waitFor();
+    await p.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();
     const myLayout=await read('lg-miniroom.dot.my');
     await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');
     await p.locator('#library:modal').waitFor();
@@ -105,7 +105,10 @@ withServer(async base=>{
     await p.locator('#libraryDemo').tap();await p.locator('#library .close').tap();
     const bag=p.locator('#routineBag'),unitId='my-tv-2';
     await p.locator('#sideInventory').tap();await bag.locator('[data-family=TV]').tap();
-    await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();await p.locator('body.personal-edit #editMode').tap();
+    await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();
+    await p.locator('#overviewEdit').waitFor();
+    if(await p.locator('#bagPlaceConfirm').isVisible())await tap('여기에 놓기');
+    await tap('배치 완료');
     await openShelf(p);await tap('＋ 추가');await tap('직접 만들기');
     await p.getByLabel('루틴 이름').fill('영화 준비');
     await p.getByRole('combobox',{name:"침실 TV",exact:true}).selectOption('tv-on');

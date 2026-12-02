@@ -27,10 +27,10 @@ withServer(async base=>{
         const legacy=await page.locator('.top h1, #drawer, .selection').evaluateAll(nodes=>
           nodes.filter(node=>node.checkVisibility()&&node.getClientRects().length).map(node=>node.id||node.className||node.tagName));
         assert.deepEqual(legacy,[],'old controls visible while catalog is loading');
-        await page.getByRole('status',{name:'미니룸 열기'}).waitFor();
+        await page.locator('#view[aria-busy=true] #entryPoster:visible').waitFor();
+        assert.equal(await page.locator('#roomListTitle').innerText(),space==='my'?'루틴 목록':'수집한 가전 목록');
       }finally{release()}
-      await page.locator('body.personal-browse #view').waitFor();
-      assert.equal(await page.locator('#roomEntry').isVisible(),false);
+      await page.locator('html:not([data-room-entry]) #view').waitFor();
       await page.locator('#roomHud').waitFor();
       await page.screenshot({path:require('node:path').join(require('node:os').tmpdir(),'miniroom-room-'+space+'.png')});
       assert.equal(await page.locator('#roomSide [aria-current=page]').innerText(),'미니룸');
@@ -65,8 +65,24 @@ withServer(async base=>{
     await page.unroute('**/api/catalog/models*');await page.getByRole('button',{name:'다시 시도'}).tap();
     await page.waitForFunction(()=>document.querySelector('#overviewLocation')?.textContent.startsWith('A '));
     console.log('PASS catalog error and retry');
+    const {id:owner}=await joined.json();
+    await page.evaluate(owner=>sessionStorage.setItem('miniroom.camera.return',JSON.stringify({
+      owner,ticket:'qa-return',path:'/editor?space=dream&app=thinq'
+    })),owner);
+    await page.goto(base+'/editor?camera=resume&ticket=qa-return');
+    await page.waitForURL(base+'/editor?space=dream&app=thinq');
+    await page.locator('html:not([data-room-entry]) #roomList').waitFor();
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('miniroom.camera.return')),null);
+    await page.evaluate(()=>sessionStorage.setItem('miniroom.camera.return',JSON.stringify({
+      owner:'different-owner',ticket:'qa-mismatch',path:'/editor?space=dream&app=thinq'
+    })));
+    await page.goto(base+'/editor?camera=resume&ticket=qa-mismatch');
+    await page.locator('#cameraReturn:visible').waitFor();
+    assert.match(await page.locator('#cameraReturn').innerText(),/촬영을 시작한 계정/);
+    assert.equal(await page.locator('#entryPoster').isVisible(),false);
+    console.log('PASS camera return to original room and visible recovery for a different account');
     await page.goto(base+'/editor?space=dream&app=thinq&observe=1');
-    await page.locator('body.personal-browse #view').waitFor();
+    await page.locator('html:not([data-room-entry]) body.personal-browse #view').waitFor();
     await page.goto(new URL(await page.locator('#mini').getAttribute('href'),base).href);
     await page.getByRole('button',{name:'드림룸 들어가기'}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('observe'),'1');
