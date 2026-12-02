@@ -39,7 +39,7 @@ withServer(async base=>{
     assert.ok(!leftForPage,'카메라 페이지로 이동하지 않음');
     // 사진은 한 번만 쓰인다
     assert.equal(await page.evaluate(()=>new Promise(r=>{const o=indexedDB.open('miniroom-camera',1);
-      o.onsuccess=()=>{const g=o.result.transaction('photo').objectStore('photo').get('pending');g.onsuccess=()=>r(g.result??null)}})),null);
+      o.onsuccess=()=>{const g=o.result.transaction('photo').objectStore('photo').count();g.onsuccess=()=>{o.result.close();r(g.result)}}})),0);
     assert.deepEqual(errors,[]);
     console.log('PASS mini home camera opens the phone camera on tap and the Dream Room reads the photo in place');
   }finally{await browser.close()}

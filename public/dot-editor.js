@@ -3405,21 +3405,27 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   // A photo taken on the mini home (see mini-home.js shootFromHome), used once within 10 minutes.
   function takeHandoffPhoto(){
     return new Promise(resolve=>{
-      if(!('indexedDB' in window))return resolve(null);
+      const key='miniroom.camera.photoTicket';
+      const ticket=sessionStorage.getItem(key);
+      if(!ticket)return resolve(null);
+      sessionStorage.removeItem(key);
       const open=indexedDB.open('miniroom-camera',1);
       open.onupgradeneeded=()=>open.result.createObjectStore('photo');
       open.onerror=()=>resolve(null);
       open.onsuccess=()=>{
-        const db=open.result,get=db.transaction('photo').objectStore('photo').get('pending');
-        get.onerror=()=>{db.close();resolve(null)};
-        get.onsuccess=()=>{
-          // Remove the handed-over photo and wait for that to commit before using it.
-          const value=get.result,tx=db.transaction('photo','readwrite');
-          tx.objectStore('photo').delete('pending');
-          tx.oncomplete=tx.onabort=()=>{db.close();resolve(value?.file instanceof Blob&&Date.now()-value.at<600000?value.file:null)};
+        const db=open.result;
+        const tx=db.transaction('photo','readwrite');
+        const photos=tx.objectStore('photo');
+        const get=photos.get(ticket);
+        photos.delete(ticket);
+        tx.onabort=()=>{db.close();resolve(null)};
+        tx.oncomplete=()=>{
+          db.close();
+          const record=get.result;
+          resolve(record?.file instanceof Blob && Date.now()-record.at<600000 ? record.file : null);
         };
       };
-    });
+    }).catch(()=>null);
   }
   function askForCameraTap(){
     document.querySelector('dialog.camera-ask')?.remove();
