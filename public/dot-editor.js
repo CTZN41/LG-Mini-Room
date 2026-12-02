@@ -64,6 +64,7 @@
     }else $('name').textContent=message;
   }
   const personalRoom=online&&(space==='dream'||space==='my');
+  view.classList.toggle('personal-landscape',personalRoom);
   // A member's 마이룸 and 드림룸 are one room, A 롱 스튜디오 (it grows with coins instead of adding rooms).
   // Items saved in the old B and C rooms are no longer placed, so they return to the inventory.
   const activeRooms=personalRoom?['A']:Object.keys(M.names);

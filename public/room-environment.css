@@ -1,12 +1,53 @@
-:is(#view,#enter).room-sky{--sky:#a6cfe7;--horizon:#eaf3f3;background:linear-gradient(180deg,var(--sky),var(--horizon))}
-:is(#view,#enter).room-sky[data-period=dawn]{--sky:#9daec7;--horizon:#f4d8b6}
-:is(#view,#enter).room-sky[data-period=dusk]{--sky:#a28d9d;--horizon:#f3bf91}
-:is(#view,#enter).room-sky[data-period=night]{--sky:#202f4a;--horizon:#53657a}
-:is(#view,#enter).room-sky[data-weather=rain]{--sky:#607886;--horizon:#abbabe}
-:is(#view,#enter).room-sky[data-weather=rain][data-period=night]{--sky:#202c37;--horizon:#465762}
-:is(#view,#enter).room-sky::before{content:"";position:absolute;inset:0;pointer-events:none}
-:is(#view,#enter).room-sky[data-period=night]:not([data-weather=rain])::before{background-image:radial-gradient(1px 1px at 18px 21px,#ece5c9 95%,transparent),radial-gradient(1px 1px at 68px 43px,#b4c8cd 95%,transparent);background-size:101px 77px,151px 111px}
-:is(#view,#enter).room-sky[data-weather=rain]::before{background-image:linear-gradient(112deg,transparent 48%,#e5f1f480 49% 51%,transparent 52%);background-size:34px 24px;mask-image:repeating-linear-gradient(180deg,#000 0 7px,transparent 7px 22px);animation:room-rain 1.3s linear infinite}
+/* The scenery stays fixed to the viewport. Only the transparent room canvas/image pans or zooms. */
+:is(#view,#enter).room-sky {
+  --sky: #a6cfe7;
+  --horizon: #eaf3f3;
+  background:
+    linear-gradient(var(--skin-shade,transparent),var(--skin-shade,transparent)),
+    var(--skin-scenery,var(--weather-scenery,none)),
+    linear-gradient(180deg,var(--skin-sky,var(--sky)),var(--skin-horizon,var(--horizon)));
+}
+.personal-landscape {
+  --weather-scenery: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 160 84%22 shape-rendering=%22crispEdges%22%3E%3Cpath fill=%22%23fff%22 opacity=%22.62%22 d=%22M7 18h4v-4h7v-4h11v4h8v4h5v4H7zM98 55h6v-4h7v-4h9v4h6v4h5v4H98z%22/%3E%3C/svg%3E") left top / 250px 132px repeat;
+}
+:is(#view,#enter).room-sky[data-period=dawn] {--sky:#9daec7;--horizon:#f4d8b6;--period-shade:#9481a01a}
+:is(#view,#enter).room-sky[data-period=dusk] {--sky:#a28d9d;--horizon:#f3bf91;--period-shade:#70476628}
+:is(#view,#enter).room-sky[data-period=night] {
+  --sky:#202f4a;--horizon:#53657a;--period-shade:#19234647;
+  --weather-scenery:var(--stars);
+}
+.room-sky {--stars: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 114 73%22 shape-rendering=%22crispEdges%22%3E%3Cpath fill=%22%23fff1c0%22 d=%22M12 11h2V9h2v2h2v2h-2v2h-2v-2h-2zM83 48h2v2h-2zM61 8h2v2h-2z%22/%3E%3Cpath fill=%22%23b9cafa%22 d=%22M35 39h2v2h-2zM95 17h2v2h-2zM9 64h2v2H9zM62 60h1v1h-1z%22/%3E%3C/svg%3E") left top / 114px 73px repeat}
+:is(#view,#enter).room-sky[data-weather=rain] {--sky:#607886;--horizon:#abbabe;--weather-scenery:none}
+:is(#view,#enter).room-sky[data-weather=rain][data-period=night] {--sky:#202c37;--horizon:#465762}
+
+/* Account skin controls only the outdoor layers. Clock shading also covers the decorations. */
+html:is([data-skin=sunset],[data-skin=night],[data-skin=blossom]) .personal-landscape {
+  --skin-shade:var(--period-shade,transparent);
+}
+html[data-skin=sunset] .personal-landscape {
+  --skin-sky:#ee9f91;--skin-horizon:#ffdfac;
+  --skin-scenery:
+    url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 160 24%22 shape-rendering=%22crispEdges%22%3E%3Cpath fill=%22%23d89793%22 d=%22M0 15h8v-3h10V9h11v3h10v2h9v3h18v2h22v-3h12v-4h15V8h12V5h10v3h10v4h13v12H0z%22/%3E%3Cpath fill=%22%23c38e91%22 d=%22M0 20h17v-3h14v3h24v2h40v-3h17v-3h14v-3h13v3h11v2h10v6H0z%22/%3E%3C/svg%3E") bottom left / 230px 35px repeat-x,
+    radial-gradient(circle at 79% 68%,#ffecb7 0 14px,transparent 15px),
+    linear-gradient(0deg,#ffd4a6 0 20%,transparent 21%);
+}
+html[data-skin=night] .personal-landscape {
+  --skin-sky:#202a50;--skin-horizon:#494776;--skin-scenery:var(--stars);
+}
+html[data-skin=blossom] .personal-landscape {
+  --skin-sky:#edb4ce;--skin-horizon:#fff0ee;
+  --skin-scenery:
+    url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 62 48%22 shape-rendering=%22crispEdges%22%3E%3Cpath fill=%22%23987383%22 d=%22M0 4h8v4h8v3h10v4h10v4h9v3h-10v-3h-9v-3h-9v-2H8v-3H0zM14 9V4h3v6zm12 7v6h-3v-7z%22/%3E%3Cpath fill=%22%23dc8eaa%22 d=%22M0 0h14v4h8v4h-7v4H7V9H0zm23 8h6V5h6v4h5v5h-8v3h-8zm-9 12h7v-3h5v6h-4v3h-8z%22/%3E%3Cpath fill=%22%23fff3f6%22 d=%22M4 1h4v3h4v3H5zm22 8h4V7h4v4h-4v3h-4zm-10 12h4v3h-4z%22/%3E%3Cpath fill=%22%23e897b3%22 d=%22M40 29h4v3h-2v2h-3v-3h1zM8 42h3v4H7v-2h1zM56 17h3v3h-3z%22/%3E%3C/svg%3E") left top / 94px 72px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 62 48%22 shape-rendering=%22crispEdges%22%3E%3Cg transform=%22translate(62 0) scale(-1 1)%22%3E%3Cpath fill=%22%23987383%22 d=%22M0 4h8v4h8v3h10v4h10v4h9v3h-10v-3h-9v-3h-9v-2H8v-3H0zM14 9V4h3v6zm12 7v6h-3v-7z%22/%3E%3Cpath fill=%22%23dc8eaa%22 d=%22M0 0h14v4h8v4h-7v4H7V9H0zm23 8h6V5h6v4h5v5h-8v3h-8zm-9 12h7v-3h5v6h-4v3h-8z%22/%3E%3Cpath fill=%22%23fff3f6%22 d=%22M4 1h4v3h4v3H5zm22 8h4V7h4v4h-4v3h-4zm-10 12h4v3h-4z%22/%3E%3Cpath fill=%22%23e897b3%22 d=%22M40 29h4v3h-2v2h-3v-3h1zM8 42h3v4H7v-2h1zM56 17h3v3h-3z%22/%3E%3C/g%3E%3C/svg%3E") right 0 top 12% / 76px 59px no-repeat;
+}
+
+/* Rain sits in front of the sky and behind the room, including its white appliances. */
+:is(#view,#enter).room-sky::before {content:"";position:absolute;inset:0;pointer-events:none}
+:is(#view,#enter).room-sky[data-weather=rain]::before {
+  background-image:linear-gradient(112deg,transparent 48%,#e5f1f480 49% 51%,transparent 52%);
+  background-size:34px 24px;mask-image:repeating-linear-gradient(180deg,#000 0 7px,transparent 7px 22px);
+  animation:room-rain 1.3s linear infinite;
+}
 @keyframes room-rain{to{background-position:-34px 24px}}
 @media(prefers-reduced-motion:reduce){:is(#view,#enter).room-sky::before{animation:none!important}}
 .room-sky.picture{position:relative;isolation:isolate}
