@@ -284,6 +284,8 @@ const CatalogArt=(()=>{
           const ridge=heights.map((v,j)=>front(rim+(w-2*rim)*j/4,low+(high-low)*v));
           face(ridge.concat(lineAt(low).reverse()),colors[i]);
         }
+        // The lit glass, in sprite pixels, so a tap can play a game on it.
+        return {glass:{top:lineAt(high).map(p=>point(...p)),bottom:lineAt(low).map(p=>point(...p))}};
       });
     }
   }

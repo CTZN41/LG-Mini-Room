@@ -1199,7 +1199,7 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
   const groupFor=k=>Object.keys(groups).find(kind=>groups[kind].keys.includes(baseKey(k)));
   const supportsAction=(device,a)=>model.customOptions(device).some(op=>op.actionId===a.actionId);
   const recipeFor=k=>templates.find(t=>t.actions.some(a=>a.kind===groupFor(k)));
-  const tapKind=k=>k==='dryer'?'washer':k?.startsWith('fridge_')?'fridge':['vacuum','robot_vacuum','humidifier','dehumidifier'].includes(k)?k:null;
+  const tapKind=k=>k==='dryer'?'washer':k?.startsWith('fridge_')?'fridge':['vacuum','robot_vacuum','humidifier','dehumidifier'].includes(k)?k:M.products[k]?.catalogFamily==='모니터'?'monitor':null;
   const tapDescriptions={
     air:'고양이가 에어컨 바람을 맞으며 귀를 살짝 접어요.',
     purifier:'고양이가 공기청정기 앞에서 코를 들고 바람 냄새를 맡아요.',
@@ -1209,7 +1209,8 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
     styler:'고양이가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
     fridge:'고양이가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
     vacuum:'청소기가 떨리면 고양이가 한 발 물러났다가 다시 들여다봐요.',
-    robot_vacuum:'고양이가 움직이는 로봇청소기를 눈으로 따라가요.'
+    robot_vacuum:'고양이가 움직이는 로봇청소기를 눈으로 따라가요.',
+    monitor:'고양이가 모니터 앞에 앉아 게임을 해요.'
   };
   let recipe=null,recipeBindings={},recipeEffects={};
   function remember(t){
