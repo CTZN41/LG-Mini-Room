@@ -8,10 +8,10 @@ async function inspect(browser,base,width,height){
   const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   page.setDefaultTimeout(7000);
   const modelCode='55LX1QKNA',key='catalog:tv:'+modelCode;
-  const scan=()=>page.goto(base+'/editor?'+new URLSearchParams({space:'dream',app:'thinq',camera:'collect',lgcam:'registered',
-    lgcam_item:JSON.stringify({id:key,category:'TV',modelCode,displayName:'포제 TV'})}));
+  const scan=(code=modelCode,category='TV')=>page.goto(base+'/editor?'+new URLSearchParams({space:'dream',app:'thinq',camera:'collect',lgcam:'registered',
+    lgcam_item:JSON.stringify({id:code,category,modelCode:code,displayName:code})}));
   const tap=id=>page.locator('#'+id).tap();
-  const items=()=>page.evaluate(k=>Object.values(JSON.parse(roomStorage.getItem('dotroom')).layouts).flat().filter(o=>o.k===k),key);
+  const items=(product=key)=>page.evaluate(k=>Object.values(JSON.parse(roomStorage.getItem('dotroom')).layouts).flat().filter(o=>o.k===k),product);
   async function verifyFrame(screen,ids){
     const bounds=await Promise.all(ids.map(id=>page.locator('#'+id).boundingBox()));
     for(const b of bounds)assert.ok(b&&b.x>=0&&b.y>=0&&b.x+b.width<=width+1&&b.y+b.height<=height+1,screen+' fits at '+width);
@@ -20,7 +20,7 @@ async function inspect(browser,base,width,height){
   try{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await join(page,base,'receipts-'+width);
-    await scan();await tap('placeCollected');
+    await scan('27U411A','모니터');await tap('placeCollected');
     assert.deepEqual(await items(),[]);
     await tap('bagPlaceCancel');
     assert.match(await page.locator('#storedDetail').innerText(),/취소/);
@@ -43,7 +43,7 @@ async function inspect(browser,base,width,height){
     await page.locator('#scanPlaced:visible').waitFor();
     assert.equal(await page.locator('#notice').textContent(),'');
     assert.match(await page.locator('#placedDetail').innerText(),/1개/);
-    assert.ok(!(await page.locator('#roomContext').innerText()).includes('NEW'));
+    assert.ok((await page.locator('#roomContext').innerText()).includes('NEW'));
     assert.equal(await page.locator('#placedMarker').innerText(),'TV');
     await verifyFrame('C03',['view','placedMarker','scanPlacedTitle','placedEdit','placedNext']);
     assert.equal((await items()).length,1);
@@ -51,9 +51,11 @@ async function inspect(browser,base,width,height){
     await page.getByRole('dialog',{name:'영화 보기 상세'}).waitFor();
     await page.evaluate(()=>roomStorage.whenSynced());await page.reload();
     assert.ok(await page.locator('#scanPlaced').isHidden());
-    await scan();await tap('placeCollected');await tap('bagPlaceConfirm');
-    const placed=await items();assert.equal(placed.length,2);
+    const placed=await items();
+    await scan('D646GBB071','냉장고');await tap('placeCollected');await tap('bagPlaceConfirm');
+    assert.equal((await items('catalog:fridge:D646GBB071')).length,1);
     await tap('placedEdit');await tap('remove');
+    assert.equal((await items('catalog:fridge:D646GBB071')).length,0);
     assert.deepEqual((await items()).map(o=>o.id),[placed[0].id]);
     await page.evaluate(()=>roomStorage.whenSynced());await page.reload();
     await page.locator('body.personal-browse').waitFor();

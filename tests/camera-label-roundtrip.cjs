@@ -98,9 +98,10 @@ async function checkViewfinder(browser,base,width,height){
     await page.reload();assert.equal((await records()).length,1);
     await photograph(['모델명 : RD21GSGR','모델코드 : RD21GSGR.AKOR']);
     await page.getByTestId('register').click({timeout:120000});
-    await page.getByText('이미 등록된 가전이에요.').waitFor();
+    await page.getByText('이미 등록된 가전입니다.').waitFor();
+    await page.waitForURL(base+'/?tab=home');
     assert.equal((await records()).length,1);
-    await page.reload();
+    await page.goto(base+'/editor?space=my');
     await photograph(['모델명 : RD21GSGR.BAD','모델코드 : RD21GSGR.BAD']);
     await page.locator('[data-status]').first().waitFor({timeout:120000});
     assert.equal(await page.getByTestId('register').count(),0);

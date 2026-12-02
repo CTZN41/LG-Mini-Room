@@ -194,10 +194,10 @@ export function readCameraResult(params){
 export function registerFromCamera(record){
   if(homeSource==='unavailable')throw Error('등록 목록을 다시 불러온 뒤 새로고침해 주세요.');
   const exists=registeredAppliances().some(d=>normalizeCode(d.modelCode||DotScene.products[d.k]?.modelCode)===record.modelCode);
-  if(exists)return '이미 등록된 가전이에요.';
+  if(exists)return false;
   update(draft=>{(draft.cameraAppliances??=[]).push(record)});
   ProductCatalog.cameraProduct(DotScene.products,record);
-  return record.displayName+' 등록 완료 · 등록 가전에 추가됐어요.';
+  return true;
 }
 function sampleAppliances(home){
   if(home?.myFixtureId==='sample-light-v1'){
