@@ -35,7 +35,7 @@ let dailyRefresh;
 function showWallet(data){
   wallet=data;
   $('level').textContent='LV.'+data.level;$('coinsValue').textContent=data.points;
-  $('coins').setAttribute('aria-label',data.points+' 포인트');
+  $('coins').setAttribute('aria-label','상점 열기 · 보유 '+data.points+'코인');
   const max=data.level>=99,xp=max?10:data.xp%10;
   $('xp').value=$('levelProgress').value=xp;$('xpText').textContent=max?'MAX':xp+'/10';
   $('levelBig').textContent='LV.'+data.level;$('nextLevel').textContent=max?'최고 레벨이에요.':'다음 레벨까지 '+(10-xp)+' EXP';

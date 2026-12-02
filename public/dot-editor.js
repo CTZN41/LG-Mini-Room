@@ -4390,7 +4390,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         const version=++walletVersion;
         friendWallet=fetch('/api/members/wallet',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(w=>{
           if(!w||version!==walletVersion)return [];
-          $('roomLevel').textContent='LV.'+w.level;$('roomPointsValue').textContent=w.points;$('roomPoints').setAttribute('aria-label',w.points+' 포인트');
+          $('roomLevel').textContent='LV.'+w.level;$('roomPointsValue').textContent=w.points;$('roomPoints').setAttribute('aria-label','상점 열기 · 보유 '+w.points+'코인');
           $('roomXp').value=w.level>=99?10:w.xp%10;$('roomXpText').textContent=w.level>=99?'MAX':w.xp%10+'/10';
           return w.coupons||[];
         }).catch(()=>[]);
@@ -4528,6 +4528,12 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       }
     }
     function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.showModal()}
+    if(space==='dream'&&location.pathname==='/editor'){
+      $('roomPoints').onclick=event=>{
+        if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        event.preventDefault();openShop();
+      };
+    }
     const finishEditing=()=>{
       if(!editMode||gestureActive())return;
       if(!save({retryable:true})){notice('배치를 저장하지 못했어요. 방 메뉴에서 배치 파일을 저장할 수 있어요.');return}
