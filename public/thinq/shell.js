@@ -35,12 +35,12 @@
     for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== active;
     for (const slot of document.querySelectorAll('[data-icon]')) slot.innerHTML = icon(slot.dataset.icon);
     document.title = 'LG ThinQ · '+tabs.find(([id]) => id === active)[1];
-    const uid=sessionStorage.getItem('miniroom.welcomeUid');
-    if(active==='home'&&/^\d{8}$/.test(uid||'')){
+    // The UID itself is only shown on the member's own profile.
+    if(active==='home'&&sessionStorage.getItem('miniroom.welcomed')==='1'){
       const note=document.createElement('p');
-      note.setAttribute('role','status');note.textContent='가입했어요 · 내 UID '+uid;
+      note.setAttribute('role','status');note.textContent='가입했어요 · 내 UID는 설정의 내 프로필에서 볼 수 있어요';
       document.querySelector('#home header').after(note);
-      sessionStorage.removeItem('miniroom.welcomeUid');
+      sessionStorage.removeItem('miniroom.welcomed');
     }
   }
   const footer = document.createElement('footer');

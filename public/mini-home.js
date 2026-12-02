@@ -1,5 +1,21 @@
 'use strict';
 const byId=id=>document.getElementById(id);
+// Copy text to the clipboard. Plain http pages (a phone on the same Wi-Fi) have no navigator.clipboard, so fall back
+// to selecting a hidden field. The button shows a check for a moment and the status line tells screen readers.
+async function copyUid(uid){
+  let copied=false;
+  try{await navigator.clipboard.writeText(uid);copied=true}catch{
+    const field=document.createElement('textarea');field.value=uid;field.setAttribute('readonly','');
+    field.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(field);field.select();
+    try{copied=document.execCommand('copy')}catch{}
+    field.remove();
+  }
+  const button=byId('copyUid');
+  byId('copyStatus').textContent=copied?'UID를 복사했어요':'복사하지 못했어요. 내 프로필에서 확인해 주세요';
+  button.classList.toggle('copied',copied);
+  clearTimeout(copyUid.timer);
+  copyUid.timer=setTimeout(()=>{button.classList.remove('copied');byId('copyStatus').textContent=''},1600);
+}
 const roomName={my:'마이룸',dream:'드림룸'};
 const spaceFromURL=()=>new URLSearchParams(location.search).get('space')==='my'?'my':'dream';
 let stopPower=()=>{};
@@ -155,7 +171,9 @@ async function showRoom(){
     const portrait=document.querySelector('.avatar');
     if(user.avatar!=='cat')portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[user.avatar]||'🐱';
     else if(!portrait.querySelector('img')){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.replaceChildren(img)}
-    byId('nickname').textContent=user.nickname+'의 방';byId('homeUid').textContent='#'+user.id;
+    byId('nickname').textContent=user.nickname+'의 방';
+    // The UID is not printed on the home; one tap copies it.
+    byId('copyUid').onclick=()=>void copyUid(user.id);
     byId('level').textContent='LV.'+wallet.level;byId('coins').querySelector('span').textContent=wallet.points;byId('coins').setAttribute('aria-label','상점 열기 · 보유 '+wallet.points+'코인');
     byId('xp').value=wallet.level>=99?10:wallet.xp%10;byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
     const guest='/members?'+new URLSearchParams({visit:user.id,space,from:'home'})+'#guestbook';

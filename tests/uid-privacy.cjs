@@ -1,0 +1,91 @@
+// The 8-digit UID is printed only on the member's own profile (settings > 내 프로필).
+// Every other screen must not show it: home, friend search, requests, friend list, a visited room, the sign-up note.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const withServer=require('./member-server.cjs');
+const headers={'X-Miniroom':'1'};
+
+withServer(async base=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  try{
+    const mobile=()=>browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const hostContext=await mobile(),guestContext=await mobile();
+    const post=(context,route,data)=>context.request.post(base+'/api/members/'+route,{headers,data});
+    const join=async(context,name)=>{
+      const r=await post(context,'join',{name,nickname:name,username:name,password:'012345'});
+      assert.equal(r.status(),201);return (await r.json()).id;
+    };
+    const hostId=await join(hostContext,'주인'),guestId=await join(guestContext,'손님');
+    assert.ok((await post(hostContext,'status',{owner:hostId,message:'반갑습니다'})).ok());
+
+    const page=await guestContext.newPage();page.setDefaultTimeout(20000);
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    // Text a person can read on the page. The address bar and data-uid attributes are not part of it.
+    const noUid=async(where,ids=[hostId,guestId])=>{
+      const text=await page.locator('body').innerText();
+      assert.ok(!/\d{8}/.test(text),where+' shows an 8-digit number: '+(text.match(/.{0,20}\d{8}.{0,10}/)||[''])[0]);
+      for(const id of ids)assert.ok(!text.includes(id),where+' shows a UID');
+    };
+
+    // --- home ---
+    await page.goto(base+'/miniroom/home?space=dream');await page.locator('#nickname').getByText('의 방').waitFor();
+    assert.equal(await page.locator('#homeUid').count(),0);
+    await noUid('home');
+
+    // One tap copies the UID, although the number is not printed.
+    await guestContext.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
+    assert.equal(await page.locator('#copyUid').getAttribute('aria-label'),'UID 복사');
+    await page.locator('#copyUid').tap();
+    await page.locator('#copyUid.copied').waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),guestId,'the clipboard holds the UID');
+    assert.equal(await page.locator('#copyStatus').textContent(),'UID를 복사했어요');
+    await noUid('home after copying');
+    await page.locator('#copyUid:not(.copied)').waitFor();   // back to the plain icon after a moment
+    // Plain http pages have no navigator.clipboard.writeText that works: the fallback still copies.
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new Error('blocked'))}}));
+    await page.locator('#copyUid').tap();
+    await page.locator('#copyUid.copied').waitFor();
+
+    // --- friend search result, outgoing request ---
+    await page.goto(base+'/members#search');
+    await page.getByLabel('닉네임 또는 회원 ID').fill('주인');await page.getByRole('button',{name:'검색',exact:true}).tap();
+    await page.locator('#results article[data-uid="'+hostId+'"]').waitFor();
+    assert.match(await page.locator('#results').innerText(),/반갑습니다/,'the status message identifies the person instead');
+    await noUid('search results');
+    // Searching by UID still works, for people who were given one.
+    await page.getByLabel('닉네임 또는 회원 ID').fill(hostId);await page.getByRole('button',{name:'검색',exact:true}).tap();
+    await page.locator('#results article[data-uid="'+hostId+'"]').waitFor();
+    await noUid('search by UID');
+    assert.equal((await post(guestContext,'friend',{owner:guestId,friend:hostId,action:'request'})).status(),200);
+    await page.reload();await page.locator('#outgoingFriends article[data-uid="'+hostId+'"]').waitFor();
+    await noUid('sent requests');
+
+    // --- friend list, with and without a status message ---
+    assert.equal((await post(hostContext,'friend',{owner:hostId,friend:guestId,action:'accept'})).status(),200);
+    await page.reload();await page.locator('#friends article[data-uid="'+hostId+'"]').waitFor();
+    await noUid('friend list (with status message)');
+    assert.ok((await post(hostContext,'status',{owner:hostId,message:''})).ok());
+    await page.reload();await page.locator('#friends article[data-uid="'+hostId+'"]').waitFor();
+    await noUid('friend list (no status message)');
+
+    // --- a friend's room ---
+    await page.goto(base+'/members?visit='+hostId+'&space=dream');await page.locator('#visitTitle').waitFor();
+    await noUid('visited room');
+    await page.locator('#visitNotes').tap();await page.locator('#guestbook:visible').waitFor();
+    await noUid('visited guestbook');
+
+    // --- sign-up note on the ThinQ home tab ---
+    await page.goto(base+'/?tab=home');
+    await page.evaluate(()=>sessionStorage.setItem('miniroom.welcomed','1'));
+    await page.reload();
+    const note=page.locator('#home [role=status]');await note.waitFor();
+    assert.match(await note.innerText(),/내 프로필/);
+    await noUid('sign-up note');
+
+    // --- the profile is the one place that shows it ---
+    await page.goto(base+'/members?edit=profile#profile');
+    await page.locator('#identity').getByText('UID '+guestId).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('PASS UID is shown only on the own profile');
+  }finally{await browser.close()}
+}).catch(e=>{console.error(e);process.exitCode=1});

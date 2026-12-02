@@ -402,7 +402,7 @@ async function loadRoom(view,request){
   $('visit').dataset.space=space;
   $('openBook').textContent=roomRoutineLabel(space)+' 보기';
   $('nextRandomRoom').hidden=params.get('random')!=='1';
-  $('visitUid').textContent='#'+room.owner.id+(layout?' · '+room.room+' '+DotScene.names[room.room]:'');
+  $('visitUid').textContent=layout?room.room+' '+DotScene.names[room.room]:'';   // the UID is only shown on your own profile
   $('visitorStatus').textContent=room.owner.statusMessage;
   renderVisitFriend(room);
   $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
@@ -492,7 +492,7 @@ function friendTile(m){
   const opener=button('',()=>{
     selectedFriend=m.id;$('friendActions').replaceChildren(memberCard(m,true));$('friendDetail').showModal();
   });
-  opener.append(portraitFor(m),element('strong',m.nickname),element('small',m.statusMessage||'#'+m.id));row.append(opener);return row;
+  opener.append(portraitFor(m),element('strong',m.nickname),element('small',m.statusMessage||''));row.append(opener);return row;
 }
 // Removing a friend asks once, so a stray tap on 친구 삭제 does not drop the friendship.
 function confirmRemoveFriend(m){
@@ -508,7 +508,7 @@ function confirmRemoveFriend(m){
 function memberCard(m,inList){
   const row=element('article',''),portrait=portraitFor(m);
   row.dataset.uid=m.id;
-  const who=element('div','');who.append(element('strong',m.nickname),element('small','#'+m.id));
+  const who=element('div','');who.append(element('strong',m.nickname));if(m.statusMessage)who.append(element('small',m.statusMessage));
   row.append(portrait,who,link('드림룸 방문',roomURL(m.id,'dream')));
   if(m.myPublic)row.append(link('마이룸 방문',roomURL(m.id,'my')));
   if(m.id!==current.id){
