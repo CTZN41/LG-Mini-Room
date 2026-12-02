@@ -7,7 +7,7 @@ const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/mi
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
-import {setupCommunity,setupFriendRequests,publicRecipes,notes,listImports} from './community.mjs';
+import {setupCommunity,setupFriendRequests,publicRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic} from './rewards.mjs';
@@ -147,8 +147,9 @@ function roomPreview(id,space,viewer,room='A'){
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
   }));
   return {owner:profile(row),bgm:row.bgm,space,room,theme,items,notes:notes(database(),id,space),
-    recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),recipes:space==='my'?publicRecipes(saves):[]};
 }
+const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
 export async function serveMembers(request,response,url){
   const send=(status,body)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(body));
@@ -331,7 +332,38 @@ export async function serveMembers(request,response,url){
         .run(data.source,data.space,user.id,message,Date.now());
         if(conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))markDaily(conn,user.id,'note');
       });
-      return send(201,{notes:notes(conn,data.source,data.space)});
+      return send(201,{notes:notes(conn,data.source,data.space),
+        guestbook:guestbook(conn,conn.prepare('SELECT * FROM members WHERE id=?').get(data.source),user.id)});
+    }
+    // Comments on a guestbook note: only the note's writer and the room owner may write them.
+    if(path==='comment'||path==='comment-delete'||path==='read-comments'){
+      if(typeof data.source!=='string')fail(400,'방 정보를 확인해 주세요.');
+      const owner=conn.prepare('SELECT * FROM members WHERE id=?').get(data.source);
+      if(!owner)fail(404,'방을 찾을 수 없어요.');
+      if(path==='read-comments'){
+        if(!Number.isSafeInteger(data.lastComment)||data.lastComment<0)fail(400,'댓글 정보를 확인해 주세요.');
+        readComments(conn,user.id,owner.id,data.lastComment);
+        return send(200,{ok:true});
+      }
+      if(path==='comment'){
+        if(!Number.isSafeInteger(data.noteId))fail(400,'방명록 글을 확인해 주세요.');
+        const note=conn.prepare('SELECT * FROM guest_notes WHERE id=? AND room_owner=?').get(data.noteId,owner.id);
+        if(!note)fail(404,'방명록 글을 찾을 수 없어요.');
+        roomPreview(owner.id,note.space,user.id);
+        if(user.id!==owner.id&&user.id!==note.writer)fail(403,'방명록 작성자와 방 주인만 댓글을 달 수 있어요.');
+        const message=typeof data.message==='string'?data.message.trim():'';
+        if(!message||message.length>200)fail(400,'댓글은 1~200자로 입력하세요.');
+        conn.prepare('INSERT INTO note_comments(note_id,writer,message,private,created) VALUES(?,?,?,?,?)')
+          .run(note.id,user.id,message,data.private===true?1:0,Date.now());
+        return send(201,{guestbook:guestbook(conn,owner,user.id)});
+      }
+      if(!Number.isSafeInteger(data.commentId))fail(400,'댓글을 확인해 주세요.');
+      const comment=conn.prepare(`SELECT c.id,c.writer FROM note_comments c JOIN guest_notes n ON n.id=c.note_id
+        WHERE c.id=? AND n.room_owner=?`).get(data.commentId,owner.id);
+      if(!comment)fail(404,'댓글을 찾을 수 없어요.');
+      if(comment.writer!==user.id&&owner.id!==user.id)fail(403,'댓글을 지울 수 없어요.');
+      conn.prepare('DELETE FROM note_comments WHERE id=?').run(comment.id);
+      return send(200,{guestbook:guestbook(conn,owner,user.id)});
     }
     if(path==='import'){
       if(data.source===user.id)fail(400,'친구의 방에서 루틴을 가져오세요.');

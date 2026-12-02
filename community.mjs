@@ -7,6 +7,13 @@ export function setupCommunity(db){
     CREATE TABLE IF NOT EXISTS home_visits(owner TEXT NOT NULL REFERENCES members(id),visitor TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,PRIMARY KEY(owner,day,visitor));
     CREATE TABLE IF NOT EXISTS note_reads(owner TEXT NOT NULL REFERENCES members(id),space TEXT NOT NULL,last_note INTEGER NOT NULL,PRIMARY KEY(owner,space));
     CREATE INDEX IF NOT EXISTS notes_by_room ON guest_notes(room_owner,space,id);
+    CREATE TABLE IF NOT EXISTS note_comments(
+      id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES guest_notes(id), writer TEXT NOT NULL REFERENCES members(id),
+      message TEXT NOT NULL, private INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS comments_by_note ON note_comments(note_id,id);
+    CREATE TABLE IF NOT EXISTS comment_reads(
+      viewer TEXT NOT NULL REFERENCES members(id), owner TEXT NOT NULL REFERENCES members(id),
+      last_comment INTEGER NOT NULL, PRIMARY KEY(viewer,owner));
     CREATE TABLE IF NOT EXISTS news_reads(owner TEXT PRIMARY KEY REFERENCES members(id),cleared INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS member_friends(
       owner TEXT NOT NULL REFERENCES members(id), friend TEXT NOT NULL REFERENCES members(id),
@@ -54,8 +61,39 @@ export function publicRecipes(saves){
   return recipes;
 }
 export function notes(db,owner,space){
-  return db.prepare(`SELECT n.id,n.writer AS writerId,m.nickname,m.avatar,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND space=? ORDER BY n.id DESC LIMIT 50`).all(owner,space);
+}
+// Guestbook tab: both rooms in one list, each entry tagged with its room. My Room notes are only
+// included when the viewer may open that room (the owner, or a public My Room).
+// Each note carries its comments for this viewer. Only the note's writer and the room owner may comment.
+// A private comment is visible to those two; everyone else gets a placeholder with no author or text.
+export function allNotes(db,owner,includeMy,viewer=''){
+  const rows=db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+    WHERE room_owner=? AND (space='dream' OR ?) ORDER BY n.id DESC LIMIT 50`).all(owner,includeMy?1:0);
+  if(!rows.length)return rows;
+  const seen=db.prepare('SELECT last_comment FROM comment_reads WHERE viewer=? AND owner=?').get(viewer,owner)?.last_comment??0;
+  const byNote=new Map(rows.map(row=>[row.id,[]]));
+  for(const c of db.prepare(`SELECT c.id,c.note_id,c.writer AS writerId,m.nickname,m.avatar,c.message,c.private,c.created
+      FROM note_comments c JOIN members m ON m.id=c.writer WHERE c.note_id IN (${rows.map(()=>'?').join()}) ORDER BY c.id`).all(...rows.map(row=>row.id)))
+    byNote.get(c.note_id).push(c);
+  for(const row of rows){
+    const participant=viewer===owner||viewer===row.writerId;
+    row.canComment=participant;
+    row.comments=byNote.get(row.id).map(c=>{
+      if(c.private&&!participant)return {id:c.id,private:true,hidden:true};
+      return {id:c.id,writerId:c.writerId,nickname:c.nickname,avatar:c.avatar,message:c.message,private:!!c.private,created:c.created,
+        canDelete:c.writerId===viewer||viewer===owner,isNew:participant&&c.writerId!==viewer&&c.id>seen};
+    });
+    row.newComments=row.comments.some(c=>c.isNew);
+  }
+  return rows;
+}
+// Remember the newest comment this viewer has seen in this guestbook. It cannot run ahead of real comments.
+export function readComments(db,viewer,owner,last){
+  const newest=db.prepare(`SELECT max(c.id) AS id FROM note_comments c JOIN guest_notes n ON n.id=c.note_id WHERE n.room_owner=?`).get(owner).id??0;
+  db.prepare(`INSERT INTO comment_reads(viewer,owner,last_comment) VALUES(?,?,?) ON CONFLICT(viewer,owner)
+    DO UPDATE SET last_comment=max(last_comment,excluded.last_comment)`).run(viewer,owner,Math.min(last,newest));
 }
 export function listImports(db,owner){
   return db.prepare('SELECT id,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)

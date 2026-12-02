@@ -103,17 +103,69 @@ function stamp(ms){
   const part=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(ms).map(p=>[p.type,p.value]));
   return part.year+'.'+part.month+'.'+part.day+' '+part.hour+':'+part.minute;
 }
+const roomNames={dream:'드림룸',my:'마이룸'};
+// Which room the next guestbook entry goes to. The list below always shows both rooms.
+let noteSpace='dream';
+function chooseNoteSpace(space){
+  noteSpace=space;
+  for(const b of document.querySelectorAll('#noteTarget [data-note-space]'))b.setAttribute('aria-pressed',String(b.dataset.noteSpace===space));
+  $('guestbook').elements.message.placeholder=roomNames[space]+'에 한마디';
+}
+for(const b of document.querySelectorAll('#noteTarget [data-note-space]'))b.onclick=()=>chooseNoteSpace(b.dataset.noteSpace);
+// Comments under a guestbook entry. A private comment from someone else's thread arrives as a bare placeholder.
+function commentThread(row){
+  const box=element('div','');box.className='note-comments';
+  for(const c of row.comments){
+    const item=element('div','');item.className='note-comment';
+    if(c.hidden){item.dataset.hidden='';item.append(element('small','🔒 비공개 댓글이에요'));box.append(item);continue}
+    if(c.isNew)item.dataset.fresh='';
+    const head=element('header','');
+    head.append(element('small','↳'),element('strong',c.nickname),element('small','('+stamp(c.created)+')'));
+    if(c.private){const lock=element('small','🔒 비공개');lock.className='note-lock';head.append(lock)}
+    if(c.canDelete){
+      const remove=button('삭제',async()=>{
+        if(!confirm('댓글을 지울까요?'))return;
+        const {guestbook}=await api('comment-delete',{source:visiting.owner.id,commentId:c.id});
+        showNotes(guestbook);$('status').textContent='댓글을 지웠어요.';
+      });
+      remove.className='note-delete';remove.setAttribute('aria-label',c.nickname+'의 댓글 삭제');head.append(remove);
+    }
+    item.append(head,element('p',c.message));box.append(item);
+  }
+  if(row.canComment)box.append(replyForm(row));
+  return box;
+}
+// Only the note's writer and the room owner get this form. One checkbox keeps the comment private to those two.
+function replyForm(row){
+  const details=document.createElement('details');details.className='note-reply';
+  const reply=document.createElement('form');
+  const input=document.createElement('input');input.name='message';input.required=true;input.maxLength=200;input.placeholder='댓글';input.setAttribute('aria-label','댓글');
+  const label=document.createElement('label'),check=document.createElement('input');
+  label.className='note-private';check.type='checkbox';check.name='private';label.append(check,' 비공개');
+  const send=element('button','등록');send.className='primary';
+  reply.append(input,label,send);details.append(element('summary','댓글 달기'),reply);
+  reply.onsubmit=async event=>{
+    event.preventDefault();send.disabled=true;
+    try{
+      const {guestbook}=await api('comment',{source:visiting.owner.id,noteId:row.id,message:input.value,private:check.checked});
+      showNotes(guestbook);$('status').textContent=check.checked?'비공개 댓글을 남겼어요.':'댓글을 남겼어요.';
+    }catch(error){report(error);send.disabled=false}
+  };
+  return details;
+}
 function showNotes(rows){
   $('notes').replaceChildren(...rows.map(row=>{
     const li=element('li','');li.className='note';
     const head=element('header',''),home=link('','/members?'+new URLSearchParams({visit:row.writerId,space:'dream'}));
     home.className='note-home';home.setAttribute('aria-label',row.nickname+'의 드림룸 가기');
     home.innerHTML='<svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#home"></use></svg>';
-    head.append(element('small','No.'+row.id),element('strong',row.nickname),home,element('small','('+stamp(row.created)+')'));
+    const room=element('small',roomNames[row.space]||'');room.className='note-room';room.dataset.space=row.space;
+    head.append(element('small','No.'+row.id),element('strong',row.nickname),home,room,element('small','('+stamp(row.created)+')'));
+    if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';head.append(fresh)}
     const body=element('div','');body.className='note-body';
     const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
     body.append(frame,element('p',row.message));
-    li.append(head,body);return li;
+    li.append(head,body,commentThread(row));return li;
   }));
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
@@ -127,8 +179,9 @@ async function loadCopies(){
 }
 form('guestbook',async data=>{
   if(!visiting)return;
-  const {notes}=await api('note',{source:visiting.owner.id,space:visiting.space,message:data.get('message')});
-  showNotes(notes);$('guestbook').reset();$('status').textContent='방명록에 남겼어요.';
+  const space=noteSpace;
+  const {guestbook}=await api('note',{source:visiting.owner.id,space,message:data.get('message')});
+  showNotes(guestbook);$('guestbook').reset();$('status').textContent=roomNames[space]+' 방명록에 남겼어요.';
 });
 let spritesReady;
 function roomSprites(){
@@ -249,11 +302,25 @@ async function loadRoom(view,request){
     if(layout)target.set('room',layout);
     $('noteBack').href='/editor?'+target;
   }else $('noteBack').href='/miniroom/home?space='+space;
-  $('noteRoom').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');showNotes(room.notes);
+  $('noteOwner').textContent=room.owner.nickname;
+  const myOpen=room.owner.myPublic||own,myButton=document.querySelector('#noteTarget [data-note-space=my]');
+  myButton.disabled=!myOpen;myButton.textContent=myOpen?'마이룸':'마이룸 · 비공개';
+  // Nobody writes on their own guestbook: the owner only reads it and answers with comments.
+  $('guestbook').hidden=$('noteTarget').hidden=own;
+  chooseNoteSpace(space==='my'&&myOpen?'my':'dream');showNotes(room.guestbook);
   if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
     document.querySelector('[data-view=guestbook]').hidden=false;
-    if(id===current.id&&room.notes.length)await api('read-notes',{space,lastNote:room.notes[0].id});
+    // The list shows both rooms, so the owner has now read the newest note of each.
+    if(own)for(const s of ['dream','my']){
+      const latest=room.guestbook.find(n=>n.space===s);
+      if(latest)await api('read-notes',{space:s,lastNote:latest.id});
+    }
+    // The NEW 댓글 marks above were computed before this visit; remember what the viewer has now seen.
+    if(room.guestbook.some(n=>n.canComment)){
+      const seen=Math.max(0,...room.guestbook.flatMap(n=>n.comments.filter(c=>!c.hidden).map(c=>c.id)));
+      if(seen)await api('read-comments',{source:id,lastComment:seen});
+    }
     return;
   }
   $('visitTitle').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');

@@ -60,7 +60,8 @@ withServer(async base=>{
     await v.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
     await p.reload();await p.locator('#noteTotal').getByText('NEW 1').waitFor();
     assert.equal(await p.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
-    await p.locator('#guest').tap();await p.locator('#guestbook input').waitFor();
+    await p.locator('#guest').tap();await p.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
+    assert.equal(await p.locator('#guestbook').isVisible(),false,'owner does not write on their own guestbook');
     assert.equal(new URL(p.url()).searchParams.get('from'),'home');
     await p.locator('#noteBack').tap();await p.waitForURL(base+'/miniroom/home?space=dream');
     assert.equal(host.pages().length,1);

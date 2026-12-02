@@ -46,7 +46,10 @@ withServer(async base=>{
       assert.deepEqual(visibleProducts,width===320?[ac,fridge]:[robot,key]);
       assert.equal(await p.locator('#all').innerText(),'ALL 4 ›');
       assert.ok((await p.locator('.guest').boundingBox()).height>=108);
-      assert.ok((await p.locator('#notes p').boundingBox()).height>=40,'long guestbook entry wraps to two lines');
+      const row=await p.locator('#notes p').evaluate(node=>({height:node.getBoundingClientRect().height,cut:node.scrollWidth>node.clientWidth,ellipsis:getComputedStyle(node).textOverflow}));
+      assert.ok(row.height<26,'guestbook entry on home stays on one line');
+      assert.ok(row.cut&&row.ellipsis==='ellipsis','long guestbook entry is cut with an ellipsis');
+      assert.equal(await p.locator('#notes p b').innerText(),'구름','row starts with the writer nickname');
       await p.evaluate(()=>document.fonts.ready);
       assert.ok(await p.evaluate(()=>document.fonts.check('18px Jua')&&document.fonts.check('9px Silkscreen')));
       await checkMusicBar();
@@ -130,7 +133,7 @@ withServer(async base=>{
       const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
       const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
       async function returnFromEditorNotes(space,layout){
-        await p.locator('#roomNotesLink').tap();await p.locator('#guestbook').waitFor();
+        await p.locator('#roomNotesLink').tap();await p.locator('[data-view=guestbook]:not([hidden])').waitFor();
         const origin=new URL(p.url()).searchParams;
         assert.deepEqual([origin.get('space'),origin.get('layout'),origin.get('from')],[space,layout,'editor']);
         await p.reload();await p.locator('#noteBack').tap();await current(layout);
@@ -162,7 +165,8 @@ withServer(async base=>{
       await p.goto(base+'/miniroom/home?space=my');await shot.waitFor();
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
-      await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();
+      await p.locator('#noteTab[href]').tap();await p.locator('#notes li').first().waitFor();
+      assert.equal(await p.locator('#guestbook').isVisible(),false,'owner does not write on their own guestbook');
       await p.locator('#noteBack').tap();await shot.waitFor();
       assert.equal(p.url(),base+'/miniroom/home?space=my');assert.equal(ctx.pages().length,1);
       await p.locator('#bookTab').tap();await p.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();await p.goBack();
