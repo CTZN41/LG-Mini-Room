@@ -40,7 +40,7 @@ function showWallet(data){
   $('xp').value=$('levelProgress').value=xp;$('xpText').textContent=max?'MAX':xp+'/10';
   $('levelBig').textContent='LV.'+data.level;$('nextLevel').textContent=max?'최고 레벨이에요.':'다음 레벨까지 '+(10-xp)+' EXP';
   $('balance').textContent='레벨 '+data.level+' · 경험치 '+data.xp+' · '+data.points+' 포인트';
-  const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'첫 수집·배치 보상 300 포인트';
+  const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'첫 가전 배치 저장 시 3 EXP · 300 포인트';
   $('quests').textContent=tutorial+' · 수집 보상 '+(data.counts.collection||0)+'종 · 친구 루틴 '+(data.counts.friend||0)+'개';
   const daily=data.daily;
   clearTimeout(dailyRefresh);

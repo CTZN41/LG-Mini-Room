@@ -26,6 +26,10 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
           if(!res.ok)throw Error((await res.json()).error);
           const saved=await res.json();
           entries[key]=value;
+          if(saved.firstPlacement){
+            window.dispatchEvent(new Event('miniroom-wallet-changed'));
+            window.dispatchEvent(new Event('miniroom-first-placement'));
+          }
           if(saved.collectionState&&JSON.stringify(JSON.parse(before)?.collection)!==JSON.stringify(JSON.parse(value)?.collection))
             window.dispatchEvent(new Event('miniroom-collection-saved'));
         }

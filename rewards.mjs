@@ -1,4 +1,5 @@
 import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
+import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {scanModel} from './catalog.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -61,7 +62,7 @@ function ownedFamilies(homes){
   return owned;
 }
 export function rewardImport(db,owner,id,recipe){
-  if(!grant(db,owner,'friend',String(id),10,2))return;
+  if(!grant(db,owner,'friend',String(id),10,4))return;
   const owned=ownedFamilies(states(db,owner));
   const put=db.prepare('INSERT INTO coupons VALUES(?,?,?,?) ON CONFLICT DO NOTHING');
   for(const step of recipe.steps){
@@ -135,27 +136,31 @@ export function setupCollectionBackfill(db){
     INSERT INTO pending_collection_rewards SELECT DISTINCT owner FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq');
     UPDATE rewards SET half_xp=1 WHERE kind='collection' AND half_xp=0;`);
 }
-export function creditCollection(db,id,keys){
+export function creditCollection(db,id,keys,halfXp=4){
   for(const key of new Set(keys)){
     const model=identity(key);
-    if(model)grant(db,id,'collection',model,1,1);
+    if(model)grant(db,id,'collection',model,1,halfXp);
   }
 }
 export function settleOldCollection(db,id){
   if(!db.prepare('SELECT 1 FROM pending_collection_rewards WHERE owner=?').get(id))return;
   const settle=()=>{
-    for(const home of states(db,id))creditCollection(db,id,home.collection||[]);
+    for(const home of states(db,id))creditCollection(db,id,home.collection||[],1);
     db.prepare('DELETE FROM pending_collection_rewards WHERE owner=?').run(id);
   };
   if(db.isTransaction)settle();else atomic(db,settle);
 }
-export function claim(db,id){
-  settleOldCollection(db,id);
+export function creditFirstPlacement(db,id){
+  if(db.prepare("SELECT 1 FROM rewards WHERE owner=? AND kind='tutorial' AND event='first-placement'").get(id))return false;
   const keys=new Set(states(db,id).flatMap(h=>h.collection||[]));
   const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id);
   const activeItems=layout?JSON.parse(layout.value).layouts?.A:[];
   const placed=Array.isArray(activeItems)&&activeItems.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k));
-  const firstPlacement=placed && !!grant(db,id,'tutorial','first-placement',300,2);
+  return placed && !!grant(db,id,'tutorial','first-placement',300,6);
+}
+export function claim(db,id){
+  settleOldCollection(db,id);
+  const firstPlacement=creditFirstPlacement(db,id);
   for(const copy of db.prepare('SELECT id,recipe FROM imports WHERE owner=?').all(id))
     rewardImport(db,id,copy.id,JSON.parse(copy.recipe));
   return firstPlacement;
@@ -181,6 +186,22 @@ export function atomic(db,fn){
 const tasks=[['friend-visit','친구 드림룸 방문하기',30],['note','친구 방명록 남기기',20],
   ['stranger','모르는 사람 드림룸 구경하기',30],['import','친구 루틴 가져오기',50]];
 const dayAt=now=>new Date(now+9*3600000).toISOString().slice(0,10);
+// A discovery is persisted by the existing placement/preview flow. Custom routines must be saved.
+export function routineExperience(db,id,{action,templateId,space,product},now=Date.now()){
+  if(typeof templateId!=='string'||!templateId||templateId.length>120)problem(400,'루틴을 확인해 주세요.');
+  const template=[movieTemplate,...applianceTemplates].find(t=>t.id===templateId);
+  const discovery=template&&db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,'lg-miniroom.discovered.'+templateId);
+  const known=['collection','my_room','example_room'].includes(discovery?.value);
+  if(action==='read'){
+    if(!known)return {xp:0};
+    return {xp:grant(db,id,'routine-read',templateId,0,6)?3:0};
+  }
+  if(action!=='run')problem(400,'루틴 동작을 확인해 주세요.');
+  const layoutKeys=space==='dream'?['dotroom']:space==='my'?['lg-miniroom.dot.my','lg-miniroom.dot.my.thinq']:[];
+  if(typeof product!=='string'||!layoutKeys.some(key=>readSave(db,id,key)?.layouts?.A?.some(o=>o?.k===product&&!o.exhibit)))return {xp:0};
+  if(!known&&!states(db,id).some(s=>s.savedRoutines?.some(r=>r.templateId===templateId&&Object.values(r.bindings||{}).some(Boolean))))return {xp:0};
+  return {xp:grant(db,id,'routine-run',dayAt(now),0,4)?2:0};
+}
 // Records today's quest. Returns the quest when this call completed it for the first time today,
 // so the screen where it happened can say "미션 성공"; null when it was already done.
 export function markDaily(db,id,task,now=Date.now()){
