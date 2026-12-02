@@ -116,8 +116,14 @@ export function atomic(db,fn){
 const tasks=[['friend-visit','친구 드림룸 방문하기',30],['note','친구 방명록 남기기',20],
   ['stranger','모르는 사람 드림룸 구경하기',30],['import','친구 루틴 가져오기',50]];
 const dayAt=now=>new Date(now+9*3600000).toISOString().slice(0,10);
+// Records today's quest. Returns the quest when this call completed it for the first time today,
+// so the screen where it happened can say "미션 성공"; null when it was already done.
 export function markDaily(db,id,task,now=Date.now()){
-  db.prepare('INSERT OR IGNORE INTO daily_activity VALUES(?,?,?)').run(id,dayAt(now),task);
+  const day=dayAt(now);
+  if(!db.prepare('INSERT OR IGNORE INTO daily_activity VALUES(?,?,?)').run(id,day,task).changes)return null;
+  const quest=tasks.find(([key])=>key===task);if(!quest)return null;
+  const done=db.prepare('SELECT COUNT(*) AS n FROM daily_activity WHERE owner=? AND day=?').get(id,day).n;
+  return {key:quest[0],name:quest[1],points:quest[2],done:Math.min(done,tasks.length),total:tasks.length};
 }
 function dailyStatus(db,id,now=Date.now()){
   const day=dayAt(now);

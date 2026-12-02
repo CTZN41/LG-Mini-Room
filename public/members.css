@@ -300,3 +300,14 @@
 .social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
 .social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
 #dailyTasks b{flex:none;white-space:nowrap}
+/* "미션 성공" card shown on the screen where a daily quest was finished. */
+#questToast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));z-index:70;display:grid;grid-template-columns:1fr auto;gap:3px 10px;width:min(320px,calc(100vw - 40px));padding:13px 14px;border:2px solid #ff77a8;border-radius:14px;background:#fff;box-shadow:0 6px 18px rgba(60,30,60,.22);transform:translateX(-50%);color:#262231}
+#questToast[hidden]{display:none}
+#questToast.pop{animation:quest-toast-pop .32s ease-out}
+@keyframes quest-toast-pop{from{opacity:0;transform:translate(-50%,10px) scale(.96)}}
+@media(prefers-reduced-motion:reduce){#questToast.pop{animation:none}}
+#questToast b{grid-column:1;font:17px Jua,sans-serif;color:#d6457f}
+#questToast span{grid-column:1;font-weight:700;font-size:13px}
+#questToast small{grid-column:1;color:#7a7383;font-size:11px}
+.social #questToast a{grid-column:2;grid-row:1/4;align-self:center;display:grid;place-items:center;min-height:38px;padding:0 12px;border:0;border-radius:10px;background:#ff77a8;color:#1a1c2c;font-weight:700;text-decoration:none;box-shadow:none}
+.social #questToast button{position:absolute;top:2px;right:4px;min-width:24px;min-height:24px;padding:0;border:0;background:none;box-shadow:none;color:#9a93a3;font-size:15px}

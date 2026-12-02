@@ -297,14 +297,15 @@ export async function serveMembers(request,response,url){
     if(path==='visit'){
       const room=conn.prepare('SELECT my_public FROM members WHERE id=?').get(data.source);
       if(!room||!['dream','my'].includes(data.space)||(data.space==='my'&&data.source!==user.id&&!room.my_public))fail(404,'방을 열 수 없어요.');
+      let quest=null;
       if(data.source!==user.id)atomic(conn,()=>{
         conn.prepare('INSERT OR IGNORE INTO home_visits(owner,visitor,day) VALUES(?,?,?)').run(data.source,user.id,koreaDay());
         if(data.space==='dream'){
           const friend=conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source);
-          markDaily(conn,user.id,friend?'friend-visit':'stranger');
+          quest=markDaily(conn,user.id,friend?'friend-visit':'stranger');
         }
       });
-      return send(200,{ok:true});
+      return send(200,{ok:true,quest});
     }
     if(path==='read-notes'){
       const note=conn.prepare('SELECT id FROM guest_notes WHERE id=? AND room_owner=? AND space=?').get(data.lastNote,user.id,data.space);
@@ -327,12 +328,13 @@ export async function serveMembers(request,response,url){
       roomPreview(data.source,data.space,user.id);
       const message=typeof data.message==='string'?data.message.trim():'';
       if(!message||message.length>200)fail(400,'방명록은 1~200자로 입력하세요.');
+      let quest=null;
       atomic(conn,()=>{
         conn.prepare('INSERT INTO guest_notes(room_owner,space,writer,message,created) VALUES(?,?,?,?,?)')
         .run(data.source,data.space,user.id,message,Date.now());
-        if(conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))markDaily(conn,user.id,'note');
+        if(conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))quest=markDaily(conn,user.id,'note');
       });
-      return send(201,{notes:notes(conn,data.source,data.space),
+      return send(201,{quest,notes:notes(conn,data.source,data.space),
         guestbook:guestbook(conn,conn.prepare('SELECT * FROM members WHERE id=?').get(data.source),user.id)});
     }
     // Comments on a guestbook note: only the note's writer and the room owner may write them.
@@ -375,9 +377,9 @@ export async function serveMembers(request,response,url){
         const inserted=conn.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
           .run(user.id,data.source,recipe.share,JSON.stringify(recipe));
         const copy=conn.prepare('SELECT id,recipe FROM imports WHERE owner=? AND source=? AND share=?').get(user.id,data.source,recipe.share);
-        if(inserted.changes&&conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source))markDaily(conn,user.id,'import');
+        const quest=inserted.changes&&conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source)?markDaily(conn,user.id,'import'):null;
         rewardImport(conn,user.id,copy.id,JSON.parse(copy.recipe));
-        conn.exec('COMMIT');return send(200,{id:copy.id});
+        conn.exec('COMMIT');return send(200,{id:copy.id,quest});
       }catch(error){conn.exec('ROLLBACK');throw error}
     }
     if(path==='claim'){
