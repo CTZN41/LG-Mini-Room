@@ -909,3 +909,13 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #bagPlacementName,.room-overview #bagPlacementHint{font-size:12px}
 .room-overview #bagPlacement>div{display:flex}
 .room-overview #bagPlaceConfirm{background:#ff9ec5}
+/* Room expansion: the plan panel replaces the edit buttons while the purple preview is shown. */
+.room-overview.expanding-room #overviewTools>div:not(#expandPanel),
+.room-overview.expanding-room #overviewHint,
+.room-overview.expanding-room .studio>.selection{display:none!important}
+.room-overview.expanding-room #overviewTools #expandPanel{display:grid;gap:4px;padding:8px 10px;border:1.5px solid #302735;border-radius:12px;background:#fff;box-shadow:0 2px #302735}
+#expandPanel strong{font-size:14px}#expandArea{color:#6a45c9}
+#expandWallet{font-size:12px;color:#5f5566}#expandWallet.short{color:#b3264f;font-weight:700}
+.room-overview #expandPanel>div{display:flex;gap:6px}
+.room-overview #overviewTools #expandBuy{background:#b79cf2}
+.room-overview #overviewTools #overviewExpand{background:#efe7ff}

@@ -53,6 +53,7 @@ const guestPages = new Map([
 const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
   ["/shop-catalog.js",["shop-catalog.js","text/javascript; charset=utf-8"]],
+  ["/room-expansion.js",["room-expansion.js","text/javascript; charset=utf-8"]],
   ...guestPages,
   ["/experience/start", ["experience-start.html", "text/html; charset=utf-8"]],
   ["/miniroom/home", ["mini-home.html","text/html; charset=utf-8"]],

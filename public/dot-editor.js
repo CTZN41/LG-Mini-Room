@@ -78,6 +78,8 @@
   const list=()=>layouts[room], id=()=>next++;
   const camera={zoom:1,k:1,x:0,y:0,left:0,top:0};
   const bounds={A:[12,8,410,346],B:[12,8,404,313],C:[12,8,400,327]};
+  // A larger (or previewed) room moves the art right and adds depth at the bottom-left.
+  const roomBounds=r=>{const [l,t,right,b]=bounds[r],extra=M.expansionOf(r);return [l,t,right+2*extra,b+extra]};
   function notice(text){
     clearTimeout(noticeTimer);$('notice').textContent=text;
     noticeTimer=setTimeout(()=>$('notice').textContent='',3600);
@@ -230,6 +232,8 @@
     return count?'이 방에 '+count+'개 배치':'미배치';
   }
   function updateTools(){
+    $('overviewExpand').hidden=!life?.editing()||!!bagDraft||!expansionOffer();
+    if(expansionPlan&&(!life?.editing()||expansionPlan!==room))cancelExpansion();
     const myEditor=space==='my'&&life?.editing()&&!bagDraft;
     document.body.classList.toggle('my-placement-editor',!!myEditor);
     const showTools=!!(myEditor&&selected);
@@ -349,7 +353,7 @@
   // Camera centre is stored in original PNG pixels. Pointer and pinch use the inverse transform.
   function fit(){
     if(!ready)return;
-    const [l,t,r,b]=bounds[room], w=view.clientWidth,h=view.clientHeight;
+    const [l,t,r,b]=roomBounds(room), w=view.clientWidth,h=view.clientHeight;
     if(!w||!h)return;
     const k=Math.min((w-6)/(r-l),(h-6)/(b-t))*camera.zoom;
     const limit=(v,a,z)=>a>z?(a+z)/2:Math.min(z,Math.max(a,v));
@@ -363,7 +367,7 @@
     $('out').disabled=camera.zoom<=1.001;$('in').disabled=camera.zoom>=3.599;
   }
   function home(){
-    const [l,t,r,b]=bounds[room];
+    const [l,t,r,b]=roomBounds(room);
     camera.zoom=document.body.matches('.room-overview,.personal-browse,.personal-edit')?1:1.12;camera.x=(l+r)/2;camera.y=(t+b)/2;fit();
   }
   function local(x,y){const rect=view.getBoundingClientRect();return {x:(x-rect.left)/previewScale,y:(y-rect.top)/previewScale}}
@@ -477,6 +481,78 @@
     view.focus({preventScroll:true});
     return placed;
   }
+  // Room expansion (room-expansion.js): preview the added floor and wall, then buy once with quest coins.
+  // The server charges and records the larger room together; layouts keep their coordinates.
+  const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
+  const ownedExpansions=new Set(space==='dream'&&accountData?accountData.expansions||[]:[]);
+  let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
+  const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
+  function expansionOffer(){
+    const plan=expansionFor(room);
+    return !!(plan&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK&&!ownedExpansions.has(room));
+  }
+  function showExpansionWallet(){
+    const plan=expansionFor(expansionPlan),line=$('expandWallet'),buy=$('expandBuy');
+    $('expandArea').textContent=plan.fromPyeong+'평 → '+plan.toPyeong+'평';
+    buy.textContent=plan.price+'코인으로 확장';
+    if(expansionPoints==null){line.textContent='보유 코인 확인 중…';line.classList.remove('short');buy.disabled=true;return}
+    const need=plan.price-expansionPoints;
+    line.textContent='보유 코인 '+expansionPoints+(need>0?' · '+need+'코인이 더 필요해요':'');
+    line.classList.toggle('short',need>0);buy.disabled=expansionBusy||need>0;
+  }
+  async function loadExpansionWallet(){
+    try{
+      const response=await fetch('/api/members/wallet',{cache:'no-store'});
+      if(!response.ok)throw Error();
+      expansionPoints=(await response.json()).points;
+    }catch{expansionPoints=null;$('expandWallet').textContent='보유 코인을 불러오지 못했어요. 다시 열어 주세요.';return}
+    if(expansionPlan)showExpansionWallet();
+  }
+  function setExpansionView(mode){
+    M.setExpansion(room,mode);sizeSceneCanvas();select();home();refresh();
+  }
+  function openExpansion(){
+    if(!expansionOffer()||expansionPlan||bagDraft)return;
+    expansionPlan=room;expansionPoints=null;expansionTicket=null;
+    setExpansionView('preview');
+    document.body.classList.add('expanding-room');$('expandPanel').hidden=false;
+    showExpansionWallet();void loadExpansionWallet();
+    $('expandBuy').focus({preventScroll:true});
+  }
+  function closeExpansionPanel(){
+    expansionPlan=null;document.body.classList.remove('expanding-room');$('expandPanel').hidden=true;
+  }
+  function cancelExpansion(){
+    if(!expansionPlan||expansionBusy)return;
+    const target=expansionPlan;closeExpansionPanel();
+    if(target===room)setExpansionView(ownedExpansions.has(room)?'built':null);else M.setExpansion(target,null);
+  }
+  async function buyExpansion(){
+    if(!expansionPlan||expansionBusy)return;
+    const target=expansionPlan;
+    expansionBusy=true;$('expandBuy').disabled=true;$('expandCancel').disabled=true;
+    // The same ticket is resent after a failure, so a retry can never charge twice.
+    expansionTicket??=crypto.randomUUID();
+    let result=null,error='';
+    try{
+      const response=await fetch('/api/members/room-expand',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket}),signal:AbortSignal.timeout(10000)});
+      const body=await response.json().catch(()=>({}));
+      if(response.ok||body.code==='already-expanded')result=body;
+      else if(body.code==='not-enough'){expansionTicket=null;expansionPoints=expansionFor(target).price-body.need;error=body.error}
+      else{expansionTicket=null;error=body.error||'방을 넓히지 못했어요. 다시 시도해 주세요.'}
+    }catch{error='구매를 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}
+    expansionBusy=false;$('expandCancel').disabled=false;
+    if(!result){if(expansionPlan){showExpansionWallet();notice(error)}return}
+    ownedExpansions.add(target);expansionTicket=null;closeExpansionPanel();
+    if(target===room)setExpansionView('built');else M.setExpansion(target,'built');
+    window.dispatchEvent(new Event('miniroom-wallet-changed'));
+    const plan=expansionFor(target);
+    notice('방이 '+plan.toPyeong+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
+  }
+  bindTapButton($('overviewExpand'),openExpansion);
+  bindTapButton($('expandCancel'),cancelExpansion);
+  bindTapButton($('expandBuy'),()=>void buyExpansion());
   function placementIssue(o,items){
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
     const blocker=M.placementBlocker(o,items,room);
@@ -694,6 +770,7 @@
     if(pointers.size!==1)return;
     const n=native(p), stack=M.hits(room,tone,displayed,n.x,n.y);
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
+    if(expansionPlan){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
     if(document.body.classList.contains('room-overview')&&!life?.editing()){
       // A short tap on an appliance in the full view still sends the cat to it; dragging pans.
       if(finger&&(!stack.length||!M.products[stack[0].k].layer)){
@@ -992,6 +1069,7 @@
     }catch{
       entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
     }
+    for(const r of ownedExpansions)M.setExpansion(r,'built');
     if(online){
       if(compareWashers){
         const link=$('washerShelf'),nextShelf=washerShelf===1?2:1,url=new URL(location.href);
@@ -1081,7 +1159,7 @@
         const detail=space==='my'?(destination?destination+'룸에 배치됨':shortName===name?'미배치':shortName):(isPlaced?'드림룸에 놓임':'인벤토리에 보관');
         return {key:unit.k,deviceId:unit.id,name,detail,collectedAt:model.state.collectedAt?.[unit.k],image:pic.toDataURL(),placed:isPlaced};
       });
-      const [left,top,right,bottom]=bounds[room], shot=document.createElement('canvas');
+      const [left,top,right,bottom]=roomBounds(room), shot=document.createElement('canvas');
       shot.width=right-left;shot.height=bottom-top;
       shot.getContext('2d').drawImage(cv,-left,-top);
       parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
@@ -4265,6 +4343,7 @@ function createLivingRoom({model,enterEditOverview,leaveEditOverview,conditions,
       }
       if(user){
         window.addEventListener('miniroom-collection-saved',refreshWallet);
+        window.addEventListener('miniroom-wallet-changed',refreshWallet);
         refreshWallet();
       }
     }
