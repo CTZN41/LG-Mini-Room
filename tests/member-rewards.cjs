@@ -42,15 +42,15 @@ withServer(async base=>{
     assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,2);
     const page=await guest.newPage();
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
-    await page.goto(base+'/members');await page.getByText('레벨 1 · 경험치 2 · 12 포인트',{exact:true}).waitFor();
+    await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 2 · 12 포인트');
     // Make a pending personal placement and claim from the same tab before its save responds.
     const personal={...layout,layouts:{B:[{k:tv,x:22,y:32}]}};
     await page.evaluate(value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));document.getElementById('claim').click()},personal);
-    await page.getByText('레벨 1 · 경험치 3 · 312 포인트',{exact:true}).waitFor();
+    await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
     await page.locator('#tutorialReward[open]').waitFor();await page.locator('#tutorialReward [data-close]').click();
     const repeated=await Promise.all(Array.from({length:5},()=>post(guest,'claim',{owner})));
     for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,312);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
-    await page.reload();await page.getByText('레벨 1 · 경험치 3 · 312 포인트',{exact:true}).waitFor();
+    await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
     await page.getByRole('link',{name:'체험용 쿠폰',exact:true}).tap();await page.locator('[data-view=coupons]:visible').waitFor();
     assert.equal(await page.locator('#coupons li').count(),2);
     const coupon=(await wallet(guest)).coupons.find(c=>c.family==='공기청정기');
@@ -67,7 +67,8 @@ withServer(async base=>{
     await page.locator('#status').filter({hasText:'체험 적용을 기록'}).waitFor();
     assert.equal((await wallet(guest)).coupons.find(c=>c.family===coupon.family).applied,coupon.product.model);
     await page.goto(base+'/members#quests');await page.getByRole('button',{name:'오늘의 보상 받기'}).tap();
-    await page.locator('#dailyBonus').filter({hasText:'4/4 완료 · 전체 완료 +50P · 받음'}).waitFor();
+    await page.locator('#questDone').filter({hasText:'4/4'}).waitFor();await page.locator('#dailyBonus').filter({hasText:'보너스 🪙 50 · 받음'}).waitFor();
+    assert.ok(await page.locator('#claimDaily').isHidden(),'받을 보상이 없으면 버튼 숨김');
     assert.equal((await wallet(guest)).points,492);
     assert.equal((await post(guest,'daily-claim',{owner})).points,492);
     assert.equal((await wallet(host)).points,0);
