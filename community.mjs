@@ -1,6 +1,11 @@
 import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
 
+export function visitCounts(conn,owner,day){
+  return conn.prepare(`SELECT COUNT(CASE WHEN day=? THEN 1 END) AS today, COUNT(*) AS total
+    FROM home_visits WHERE owner=?`).get(day,owner);
+}
+
 export function setupCommunity(db){
   db.exec(`CREATE TABLE IF NOT EXISTS guest_notes(
       id INTEGER PRIMARY KEY, room_owner TEXT NOT NULL REFERENCES members(id), space TEXT NOT NULL,

@@ -315,6 +315,12 @@ function showDetail(room,recipe,units){
   $('recipeDetail').showModal();
 }
 function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
+function showVisitCounts({today,total}){
+  $('visitCounts').textContent='TODAY '+today+' · TOTAL '+total;
+}
+function showBookCount(space,count){
+  $('openBook').textContent=roomRoutineLabel(space)+' '+count+'개';
+}
 async function openBook(){
   const room=visiting;if(!room)return;
   const dream=room.space==='dream';
@@ -326,6 +332,7 @@ async function openBook(){
   $('friendBook').querySelector('[data-close]').setAttribute('aria-label',label+' 닫기');
   $('bookLegend').hidden=dream;
   const recipes=dream?published.discoveries:published.recipes;
+  showBookCount(room.space,recipes.length);
   $('bookCount').textContent=recipes.length+'개';
   $('recipeGrid').replaceChildren(...recipes.map(r=>{
     const b=button(r.name,()=>showDetail(room,r,units));
@@ -343,11 +350,13 @@ function renderVisitFriend(room){
   control.hidden=!Object.hasOwn(visitFriendLabels,state);
   control.dataset.state=state;
   control.querySelector('span').textContent=visitFriendLabels[state]||'';
-  control.disabled=state!=='none'&&state!=='incoming';
+  control.disabled=false;
 }
 $('visitFriend').onclick=async()=>{
   const room=visiting,control=$('visitFriend');
   if(!room||control.disabled||control.hidden)return;
+  if(room.relationship==='outgoing')return toast('친구 요청을 보냈어요.');
+  if(room.relationship==='friends')return toast('이미 친구예요.');
   const action=room.relationship==='incoming'?'accept':'request';
   control.disabled=true;
   try{
@@ -383,7 +392,11 @@ async function loadRoom(view,request){
   // Nobody writes on their own guestbook: the owner only reads it and answers with comments.
   $('guestbook').hidden=$('noteTarget').hidden=own;
   chooseNoteSpace(space==='my'&&myOpen?'my':'dream');showNotes(room.guestbook);
-  if(id!==current.id)void api('visit',{source:id,space}).then(r=>{if(request===version)QuestToast.show(r.quest)}).catch(e=>{if(request===version)report(e)});
+  if(!own)void api('visit',{source:id,space}).then(r=>{
+    if(request!==version||visiting!==room)return;
+    if(view==='visit')showVisitCounts(r.visits);
+    QuestToast.show(r.quest);
+  }).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
     document.querySelector('[data-view=guestbook]').hidden=false;
     // The list shows both rooms, so the owner has now read the newest note of each.
@@ -398,11 +411,14 @@ async function loadRoom(view,request){
     }
     return;
   }
-  $('visitTitle').textContent=room.owner.nickname+' · '+(space==='my'?'마이룸':'드림룸');
+  $('visitAvatar').replaceChildren(portraitFor(room.owner));
+  showVisitCounts(room.visits);
+  $('visitTitle').textContent=room.owner.nickname+'의 '+(space==='my'?'마이룸':'드림룸');
   $('visit').dataset.space=space;
-  $('openBook').textContent=roomRoutineLabel(space)+' 보기';
+  showBookCount(space,space==='my'?room.recipes.length:room.discoveries.length);
   $('nextRandomRoom').hidden=params.get('random')!=='1';
-  $('visitUid').textContent=layout?room.room+' '+DotScene.names[room.room]:'';   // the UID is only shown on your own profile
+  $('visitUid').textContent='#'+room.owner.id;
+  $('visitLayout').textContent=layout?room.room+' '+DotScene.names[room.room]:'';
   $('visitorStatus').textContent=room.owner.statusMessage;
   renderVisitFriend(room);
   $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';

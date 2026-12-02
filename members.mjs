@@ -7,7 +7,7 @@ const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/mi
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
-import {setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
+import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
@@ -186,7 +186,7 @@ export async function serveMembers(request,response,url){
         const incoming=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.sender WHERE r.recipient=? ORDER BY m.nickname,m.id').all(user.id);
         const outgoing=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.recipient WHERE r.sender=? ORDER BY m.nickname,m.id').all(user.id);
         const day=koreaDay();
-        const counts=conn.prepare('SELECT COUNT(*) AS total, COUNT(CASE WHEN day=? THEN 1 END) AS today FROM home_visits WHERE owner=?').get(day,user.id);
+        const counts=visitCounts(conn,user.id,day);
         const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
         const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,r.kind,r.created,
           CASE WHEN r.kind='collection' AND instr(r.event,'/')>1 THEN substr(r.event,1,instr(r.event,'/')-1) END AS family
@@ -213,7 +213,7 @@ export async function serveMembers(request,response,url){
       if(path==='home'){
         const space=url.searchParams.get('space')==='my'?'my':'dream';
         return send(200,{user:profile(user),wallet:wallet(conn,user.id),notes:notes(conn,user.id,space),
-          visits:conn.prepare('SELECT count(*) AS total,count(CASE WHEN day=? THEN 1 END) AS today FROM home_visits WHERE owner=?').get(koreaDay(),user.id),
+          visits:visitCounts(conn,user.id,koreaDay()),
           unread:conn.prepare(`SELECT count(*) AS n FROM guest_notes WHERE room_owner=? AND space=? AND writer<>? AND id>
             COALESCE((SELECT last_note FROM note_reads WHERE owner=? AND space=?),0)`).get(user.id,space,user.id,user.id,space).n});
       }
@@ -228,7 +228,7 @@ export async function serveMembers(request,response,url){
           WHEN EXISTS(SELECT 1 FROM friend_requests WHERE sender=:viewer AND recipient=:owner) THEN 'outgoing'
           WHEN EXISTS(SELECT 1 FROM friend_requests WHERE sender=:owner AND recipient=:viewer) THEN 'incoming'
           ELSE 'none' END AS state`).get({viewer:user.id,owner:peer}).state;
-        return send(200,{...room,relationship});
+        return send(200,{...room,relationship,visits:visitCounts(conn,peer,koreaDay())});
       }
       fail(404,'경로를 찾을 수 없어요.');
     }
@@ -327,15 +327,16 @@ export async function serveMembers(request,response,url){
     if(path==='visit'){
       const room=conn.prepare('SELECT my_public FROM members WHERE id=?').get(data.source);
       if(!room||!['dream','my'].includes(data.space)||(data.space==='my'&&data.source!==user.id&&!room.my_public))fail(404,'방을 열 수 없어요.');
+      const day=koreaDay();
       let quest=null;
       if(data.source!==user.id)atomic(conn,()=>{
-        conn.prepare('INSERT OR IGNORE INTO home_visits(owner,visitor,day) VALUES(?,?,?)').run(data.source,user.id,koreaDay());
+        conn.prepare('INSERT OR IGNORE INTO home_visits(owner,visitor,day) VALUES(?,?,?)').run(data.source,user.id,day);
         if(data.space==='dream'){
           const friend=conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source);
           quest=markDaily(conn,user.id,friend?'friend-visit':'stranger');
         }
       });
-      return send(200,{ok:true,quest});
+      return send(200,{ok:true,quest,visits:visitCounts(conn,data.source,day)});
     }
     if(path==='read-notes'){
       const note=conn.prepare('SELECT id FROM guest_notes WHERE id=? AND room_owner=? AND space=?').get(data.lastNote,user.id,data.space);
