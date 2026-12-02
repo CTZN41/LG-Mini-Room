@@ -84,7 +84,7 @@ export function setupDreamStock(db){
   db.exec(`CREATE TABLE dream_collections(owner TEXT NOT NULL REFERENCES members(id),model TEXT NOT NULL,day TEXT NOT NULL,ticket TEXT NOT NULL,
     PRIMARY KEY(owner,model,day),UNIQUE(owner,ticket))`);
   for(const {owner,value} of db.prepare('SELECT owner,value FROM saves WHERE key=?').all(dreamKey)){
-    const s=JSON.parse(value),counts=placedCounts(readSave(db,owner,'dotroom')?.layouts);
+    const s=JSON.parse(value),counts=placedCounts(readSave(db,owner,'dotroom')?.layouts,['A','B','C']);
     let changed=false;
     for(const k of s.collection){
       const key=stockKey(k),count=counts.get(key)||0;
@@ -153,8 +153,8 @@ export function claim(db,id){
   settleOldCollection(db,id);
   const keys=new Set(states(db,id).flatMap(h=>h.collection||[]));
   const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id);
-  const rooms=Object.values(layout?JSON.parse(layout.value).layouts:{});
-  const placed=rooms.some(items=>Array.isArray(items)&&items.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k)));
+  const activeItems=layout?JSON.parse(layout.value).layouts?.A:[];
+  const placed=Array.isArray(activeItems)&&activeItems.some(o=>o&&!o.exhibit&&keys.has(o.k)&&identity(o.k));
   const firstPlacement=placed && !!grant(db,id,'tutorial','first-placement',300,2);
   for(const copy of db.prepare('SELECT id,recipe FROM imports WHERE owner=?').all(id))
     rewardImport(db,id,copy.id,JSON.parse(copy.recipe));

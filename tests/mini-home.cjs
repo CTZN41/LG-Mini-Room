@@ -26,7 +26,10 @@ withServer(async base=>{
       const message='드림룸 방명록 시험 · 새로 꾸민 거실과 가전이 잘 어울려요. 다음에는 어떤 가전을 놓을지 궁금해요.';
       const data={'dotroom':{...layout,layouts:{...layout.layouts,A:[couch,{id:2,k:key,x:10,y:12,f:0,e:0}]}},
         'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'my-tv-1'},exclusions:{}}],myFixtureId:'sample-home-v1'}};
-      for(const [key,value] of Object.entries(data))assert.equal((await api('save',{owner,key,before:null,value:JSON.stringify(value)})).status(),200);
+      // Register the units before placing them, just as the app does.
+      for(const key of ['lg-miniroom.state','dotroom','lg-miniroom.dot.my']){
+        assert.equal((await api('save',{owner,key,before:null,value:JSON.stringify(data[key])})).status(),200);
+      }
       assert.equal((await api('note',{owner,source:owner,space:'dream',message})).status(),201);
       await p.goto(base+'/miniroom/home?space=dream');
       async function checkMusicBar(){
