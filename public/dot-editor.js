@@ -37,6 +37,7 @@
   const myDrawerOrder=new Map(['catalog:fridge:M876GBC472','catalog:robot:R560BL1','catalog:stick:A727TA','catalog:fridge:B315DS11','catalog:fridge:S836MDS002'].map((key,i)=>[key,i]));
   const hist={A:[],B:[],C:[]};
   let room='B', tone='pink', layouts={}, next=1, cat='가전', selected=null, overlap=[];
+  let editorRoomBeforePreview=null;
   let woodRooms=new Set();
   let life=null,bagDraft=null,afterBagPlacement=null;
   const online=location.protocol!=="file:";
@@ -97,7 +98,11 @@
   }
   function restore(raw){
     cDisplayVersion=raw?.cDisplayVersion||0;
-    room=homePreview?'A':raw?.room||(personalRoom||compareWashers?'A':'B');tone=raw?.theme||'pink';
+    if(homePreview){
+      const featured=params.get('room');
+      room=activeRooms.includes(featured)?featured:'A';
+    }else room=raw?.room||(personalRoom||compareWashers?'A':'B');
+    tone=raw?.theme||'pink';
     const saved=raw?.layouts||{};
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
     woodRooms=new Set(raw?.woodRooms||[]);
@@ -158,10 +163,10 @@
     if(space==='my')sofa.routineIds=['movie-night'];
     return [sofa];
   }
-  const record=()=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{})});
+  const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{})});
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
-    try{rememberFurniture(list());roomStorage.setItem(storeKey,record());return true}
+    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(editorRoomBeforePreview??room));return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
       return false;
@@ -379,6 +384,10 @@
   }
   function changeRoom(destination){
     if(destination===room||!activeRooms.includes(destination))return;
+    if(editorRoomBeforePreview!==null){
+      editorRoomBeforePreview=null;
+      const url=new URL(location.href);url.searchParams.delete('featured');history.replaceState(history.state,'',url);
+    }
     room=destination;renderRoom();save();
   }
   function focusPlacement(destination,match){
@@ -982,6 +991,10 @@
       shot.getContext('2d').drawImage(cv,-left,-top);
       parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image:shot.toDataURL(),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
+    }
+    if(personalRoom&&activeRooms.includes(params.get('featured'))&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
+      editorRoomBeforePreview=room;
+      room=params.get('featured');
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
       const requested=params.get('room')||(params.get('display')==='retro'?'C':null);

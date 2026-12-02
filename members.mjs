@@ -47,7 +47,7 @@ function database(){
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
     if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
-    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on']]){
+    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on'],['featured_my','A'],['featured_dream','A']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
     }
     conn.exec('COMMIT');
@@ -262,7 +262,7 @@ export async function serveMembers(request,response,url){
       return send(200,{ok:true});
     }
     if(path==='appearance'){
-      const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off']};
+      const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off'],featured_my:['A','B','C'],featured_dream:['A','B','C']};
       if(!Object.hasOwn(choices,data.key)||!choices[data.key].includes(data.value))fail(400,'설정값을 다시 선택하세요.');
       conn.prepare('UPDATE members SET '+data.key+'=? WHERE id=?').run(data.value,user.id);
       return send(200,{ok:true});
