@@ -36,6 +36,39 @@ withServer(async (base,file)=>{
     await toast.getByRole('button',{name:'닫기'}).tap();await toast.waitFor({state:'hidden'});
     // 퀘스트 화면에서도 3개가 완료로 보인다
     await page.goto(base+'/members#quests');await page.locator('#questDone').getByText('3/4').waitFor();
+    const routine={custom:true,templateId:'test-movie',name:'테스트 영화',anchorId:'my-room',
+      actions:[{operation:'tv-on',actionId:'a',required:true}],bindings:{a:'host-tv'},exclusions:{}};
+    const post=(c,path,owner,data)=>c.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data:{owner,...data}});
+    assert.ok((await post(others,'save',friend,{key:'lg-miniroom.state',before:null,
+      value:JSON.stringify({schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[routine]})})).ok());
+    assert.ok((await post(others,'profile',friend,{nickname:'도준',myPublic:true})).ok());
+    for(const apply of [false,true]){
+      const guest=apply?await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true}):ctx;
+      if(apply){
+        const guestId=await join(guest,'quest-apply','민');
+        assert.ok((await post(guest,'friend',guestId,{friend,action:'request'})).ok());
+        assert.ok((await post(others,'friend',friend,{friend:guestId,action:'accept'})).ok());
+      }
+      const view=apply?await guest.newPage():page;
+      await view.goto(base+'/members?visit='+friend+'&space=my');
+      await view.locator('#openBook').tap();
+      await view.locator('#recipeGrid button').filter({hasText:'테스트 영화'}).tap();
+      await view.locator('#detailActions').getByRole('button',{name:apply?'내 방에 적용':'가져가기'}).tap();
+      const coupon=view.locator('#couponDialog[open]');
+      await coupon.waitFor();
+      const card=view.locator('#questToast');
+      assert.equal(await card.isVisible(),false);
+      await coupon.getByRole('button',{name:'확인'}).tap();
+      if(apply)await view.locator('#living[data-panel=friendMatch]').waitFor();
+      else await view.locator('#visitTitle').waitFor();
+      await card.getByText('친구 루틴 가져오기 · +50P').waitFor();
+      if(!apply)assert.match(await card.innerText(),/오늘 퀘스트를 모두 끝냈어요/);
+      await card.getByRole('link',{name:'보상 받기'}).tap({timeout:4000});
+      await view.locator('#questDone').getByText(apply?'1/4':'4/4').waitFor();
+      // Reload the actual destination to verify the one-shot notice was consumed.
+      await view.goBack();await view.reload();
+      assert.equal(await card.isVisible(),false);
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS quest success card for friend visit, guestbook note and stranger visit, once per day');
   }finally{await browser.close()}

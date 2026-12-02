@@ -7,21 +7,6 @@ function element(tag,text){const node=document.createElement(tag);node.textConte
 function link(label,href){const node=element('a',label);node.href=href;return node}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
 function report(error){$('status').textContent=error.message}
-// A daily quest finished on this screen: say so here, so the member need not open 퀘스트 to check.
-let questTimer;
-function celebrate(quest){
-  if(!quest)return;
-  let card=$('questToast');
-  if(!card){
-    card=document.createElement('div');card.id='questToast';card.setAttribute('role','status');
-    card.innerHTML='<b>🎉 미션 성공!</b><span></span><small></small><a href="/members#quests">보상 받기</a><button type="button" aria-label="닫기">×</button>';
-    card.querySelector('button').onclick=()=>{card.hidden=true};document.body.append(card);
-  }
-  card.querySelector('span').textContent=quest.name+' · +'+quest.points+'P';
-  card.querySelector('small').textContent=quest.done>=quest.total?'오늘 퀘스트를 모두 끝냈어요! 보너스도 받을 수 있어요.':'오늘 퀘스트 '+quest.done+'/'+quest.total+' 완료';
-  card.hidden=false;card.classList.remove('pop');void card.offsetWidth;card.classList.add('pop');
-  clearTimeout(questTimer);questTimer=setTimeout(()=>{card.hidden=true},5000);
-}
 // Settings sit far below the page status line, so their results pop up where the user is looking.
 let toastTimer;
 function toast(text){
@@ -195,7 +180,7 @@ async function loadCopies(){
 form('guestbook',async data=>{
   if(!visiting)return;
   const space=noteSpace;
-  const {guestbook,quest}=await api('note',{source:visiting.owner.id,space,message:data.get('message')});celebrate(quest);
+  const {guestbook,quest}=await api('note',{source:visiting.owner.id,space,message:data.get('message')});QuestToast.show(quest);
   showNotes(guestbook);$('guestbook').reset();$('status').textContent=roomNames[space]+' 방명록에 남겼어요.';
 });
 let spritesReady;
@@ -256,7 +241,7 @@ function showDetail(room,recipe,units){
       if(busy)return;busy=true;
       const host=$('detailActions');for(const b of host.children)b.disabled=true;
       try{
-        const copy=await api('import',{source:room.owner.id,share:recipe.share});celebrate(copy.quest);
+        const copy=await api('import',{source:room.owner.id,share:recipe.share});
         const target=matchLink({...copy,name:recipe.name});
         await loadCopies();showWallet(await api('wallet'));
         dismiss($('recipeDetail'));dismiss($('friendBook'));
@@ -269,11 +254,24 @@ function showDetail(room,recipe,units){
             card.prepend(img);return card;
           });
           $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
-          $('couponDialog').querySelector('[data-close]').onclick=()=>{
-            $('couponDialog').close();if(apply)location.assign(target.href);
-          };
-          $('couponDialog').showModal();
-        }else if(apply){location.assign(target.href);return}
+          const dialog=$('couponDialog');
+          let destination=null;
+          dialog.returnValue='';
+          dialog.querySelector('[data-close]').onclick=()=>dialog.close('confirm');
+          for(const anchor of $('couponNext').querySelectorAll('a')){
+            anchor.onclick=event=>{
+              if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+              event.preventDefault();destination=anchor.href;dialog.close();
+            };
+          }
+          dialog.addEventListener('close',()=>{
+            if(apply&&dialog.returnValue==='confirm')destination=target.href;
+            if(destination)QuestToast.go(destination,current.id,copy.quest);
+            else QuestToast.show(copy.quest);
+          },{once:true});
+          dialog.showModal();
+        }else if(apply){QuestToast.go(target.href,current.id,copy.quest);return}
+        else QuestToast.show(copy.quest);
         if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
         $('status').textContent='내 계정에 보관했어요.';
       }catch(e){$('detailStatus').textContent=e.message}
@@ -323,7 +321,7 @@ async function loadRoom(view,request){
   // Nobody writes on their own guestbook: the owner only reads it and answers with comments.
   $('guestbook').hidden=$('noteTarget').hidden=own;
   chooseNoteSpace(space==='my'&&myOpen?'my':'dream');showNotes(room.guestbook);
-  if(id!==current.id)void api('visit',{source:id,space}).then(r=>{if(request===version)celebrate(r.quest)}).catch(e=>{if(request===version)report(e)});
+  if(id!==current.id)void api('visit',{source:id,space}).then(r=>{if(request===version)QuestToast.show(r.quest)}).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
     document.querySelector('[data-view=guestbook]').hidden=false;
     // The list shows both rooms, so the owner has now read the newest note of each.
@@ -396,6 +394,7 @@ async function route(){
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
+    if(view==='coupons')QuestToast.arrive(current.id,location.href);
     if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
 }

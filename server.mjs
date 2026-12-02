@@ -76,6 +76,8 @@ const pages = new Map([
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
   ...['routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
+  ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
+  ["/quest-toast.js", ["quest-toast.js", "text/javascript; charset=utf-8"]],
   ["/members.css", ["members.css", "text/css; charset=utf-8"]],
   ["/members.js", ["members.js", "text/javascript; charset=utf-8"]],
   ["/device-status.js",["device-status.js","text/javascript; charset=utf-8"]],
