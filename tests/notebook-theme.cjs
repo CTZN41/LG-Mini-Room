@@ -72,6 +72,13 @@ async function checkAccents(page, tone, tab) {
       const selected=await toggle.evaluate(el=>getComputedStyle(el).backgroundColor);
       const rgb=space==='my'?palette[tone]:'rgb('+dream.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
       assert.equal(selected,rgb,tab+' '+space);
+      if(isHome){
+        const badge=await page.locator('[data-equipped] b').evaluate(el=>{
+          const css=getComputedStyle(el);
+          return [css.backgroundColor,css.backgroundImage];
+        });
+        assert.deepEqual(badge,[selected,'none'],'장착 루틴 배경이 선택된 방 색과 일치');
+      }
       assert.equal(await page.locator('#bgm').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb('+bar.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')');
     }
   }
