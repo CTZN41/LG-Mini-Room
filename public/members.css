@@ -62,8 +62,19 @@
 .social #recipeDetail footer{position:sticky;bottom:0;background:white;padding:5px 0}
 .social #recipeGrid .orb{overflow-wrap:anywhere}
 .social dialog .orb{min-width:0;display:block;text-align:center}
-.social #notes li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px}
-.social #notes li p{grid-column:1/-1}
+/* Guestbook entries follow the old mini-homepage layout: number · name · home · time on top, the writer's character beside the message. */
+.social #notes{gap:0}
+.social #notes li.note{display:block;padding:10px 0 12px;border:0;border-bottom:1px dashed #cdbdc7;border-radius:0}
+.social #notes li.note:first-child{padding-top:2px}
+.social #notes .note header{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;min-height:24px;padding:2px 8px;background:#f8eff4;border-radius:5px;font-size:12px}
+.social #notes .note header small{display:inline;color:#7d7079;font-size:11px}
+.social #notes .note header strong{color:#3d3347;font-weight:700;overflow-wrap:anywhere}
+.social #sheet #notes .note-home{display:inline-grid;place-items:center;width:20px;min-height:20px;padding:0;border:0;background:none}
+.social #notes .note-home svg{width:16px;height:16px;image-rendering:pixelated}
+.social #notes .note-body{display:flex;align-items:center;gap:12px;margin-top:9px;padding:0 4px}
+.social #notes .note-frame{flex:none;display:grid;place-items:center;width:72px;height:72px;border:1px solid #d8c4cf;border-radius:10px;background:white}
+.social #notes .note-frame .result-avatar{width:58px;height:58px;border-radius:7px;font-size:34px}
+.social #notes .note-body p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .social #guestbook{display:flex;align-items:end;gap:6px}.social #guestbook label{min-width:0;flex:1}
 .social #guestbook button{min-height:42px}
 

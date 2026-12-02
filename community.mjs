@@ -53,7 +53,7 @@ export function publicRecipes(saves){
   return recipes;
 }
 export function notes(db,owner,space){
-  return db.prepare(`SELECT n.id,m.nickname,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  return db.prepare(`SELECT n.id,n.writer AS writerId,m.nickname,m.avatar,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND space=? ORDER BY n.id DESC LIMIT 50`).all(owner,space);
 }
 export function listImports(db,owner){
