@@ -6,13 +6,13 @@ button,a{font:inherit;color:inherit;touch-action:manipulation}
 button{cursor:pointer}button:disabled{cursor:default}
 a{text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #3b56b2;outline-offset:-3px}
 h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important}
-.sky-top{height:78px;flex:none;padding:7px 14px 0}
+.sky-top{height:var(--notebook-header-height);flex:none;padding:7px 14px 0}
 .status,.hud,.profile,.list header,.guest header,dialog header{display:flex;align-items:center}
 .status{height:24px;justify-content:space-between;padding:0 9px 3px;font-size:14px;font-weight:750}
 .status img{width:62px;height:15px}.hud{height:43px;gap:8px}
-.book{flex:1;min-height:0;position:relative;margin:0 4px 10px 10px;padding-right:34px}
-#sheet{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;background:white;border:1.5px dashed #dbbed0;border-radius:18px;padding:12px 12px 0;display:flex;flex-direction:column;gap:10px}
-.profile{gap:10px;height:75px;flex:none}.avatar{width:60px;height:60px;display:grid;place-items:center;border:1.5px solid var(--edge);border-radius:14px;background:#ffe5ee;flex:none}.avatar img{width:44px;height:auto;image-rendering:pixelated}
+.book{flex:1;min-height:0;position:relative;margin:0 4px var(--notebook-bottom-gap) 10px;padding-right:34px}
+#sheet{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;background:white;padding:12px 12px 0;display:flex;flex-direction:column;gap:10px}
+.profile{gap:10px;height:75px;flex:none}.avatar{width:60px;height:60px;display:grid;place-items:center;border:var(--notebook-border);border-radius:14px;background:#ffe5ee;flex:none}.avatar img{width:44px;height:auto;image-rendering:pixelated}
 .who{flex:1;min-width:0}.who h1{font:18px/1.2 Jua,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who small{display:block;margin:4px 0;color:#817680;font:9px/1.15 Silkscreen,monospace;white-space:nowrap}
 .message{display:block;background:#f6f4f5;border-radius:6px;padding:2px 8px;font:500 10px/1.5 "Status Noto","Malgun Gothic",sans-serif}
@@ -20,7 +20,7 @@ h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important
 [data-space=dream] .badge b{background:linear-gradient(#d4b4ed,#9370bd);color:#fff;text-shadow:none}
 .badge span{border-radius:8px;background:#252235;color:white;padding:3px 6px;font:10px/1 Jua,sans-serif}
 .badge span{margin-top:3px}[data-space=dream] .badge span{background:#705591}
-.room{position:relative;border:1.5px solid var(--edge);border-radius:15px;overflow:hidden;background:var(--wash);height:clamp(178px,31dvh,266px);flex:none}
+.room{position:relative;border:var(--notebook-border);border-radius:15px;overflow:hidden;background:var(--wash);height:clamp(178px,31dvh,266px);flex:none}
 .picture{display:grid;place-items:center;width:100%;height:100%;padding:7px 8px}.picture img{width:100%;height:100%;object-fit:contain;min-height:0;image-rendering:pixelated}.picture span{position:absolute;font-size:12px}
 .switch{position:absolute;right:7px;top:6px;display:flex;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
 .switch button{min-height:20px;padding:2px 7px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}.switch button[aria-pressed=true]{color:var(--edge);background:var(--accent)}
@@ -36,17 +36,15 @@ h2{font:15px/1.3 Jua,sans-serif}.list header a,.guest header small{font:10px/1.4
 .empty{padding:13px 8px;background:#f8f6f8;border-radius:10px;color:var(--muted);font-size:12px}
 .guest{display:block;margin-top:auto;flex:none;min-height:74px;background:#fff2f7;border:1.5px dashed #e9bbcf;border-radius:12px;padding:9px 62px 6px 12px}
 .guest header{margin-bottom:5px}.guest b{font:12px Jua,sans-serif}.guest #notes{font-size:11px}.guest p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:17px}.guest p b{color:#a93868;margin-right:6px}
-.side{position:absolute;right:0;top:40px;width:34px;display:flex;flex-direction:column;gap:5px}
 .shoot{position:absolute;right:10px;bottom:4px}
 dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-radius:20px;max-width:calc(100vw - 16px)}dialog::backdrop{background:#16121d75}dialog header{gap:10px}dialog h2{flex:1}.close{font-size:22px;min-width:32px;min-height:32px}
 .reader{position:fixed;width:360px;height:780px;inset:0;visibility:hidden;pointer-events:none;border:0}
 @media(min-width:501px){body.hompy,#music{width:390px}body.hompy{max-height:844px}#music{bottom:max(0px,calc((100dvh - 844px)/2))}}
 @media(max-width:340px){.profile{gap:6px}.avatar{width:48px;height:50px}.badge b{width:48px;height:48px}.unit{gap:5px;padding-inline:6px}.switch button{padding-inline:5px}}
-@media(max-height:660px){.sky-top{height:60px;padding-top:2px}.hud{height:32px}.profile{height:65px}.side{top:28px}.book{margin-bottom:5px}}
+@media(max-height:660px){.sky-top{padding-top:2px}.hud{height:32px}.profile{height:65px}}
 
 /* H01 and H03 share the same notebook geometry. The inner sheet scrolls on short phones. */
 .home-screen #bgm em svg{display:block}
-.home-screen #sheet{border-color:#e8a3b9}
 .home-screen .who{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;height:61px}
 .home-screen .who h1{max-width:100%}
 .home-screen .who small{margin:0;color:#8b7f88}
@@ -70,14 +68,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .guest #notes{display:grid;gap:6px;font-size:13px;line-height:1.55}
 .home-screen .guest p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.55}
 .home-screen .guest p b{font-size:13px}
-.hompy.home-screen .side a{padding:0;min-height:44px;height:52px;box-shadow:none;border-color:#2a2230}
-.hompy.home-screen .side a:first-child{height:44px;color:#7fb8f5}
-.hompy.home-screen .side a:nth-child(2),.hompy.home-screen .side a:nth-child(4){height:68px}
-.home-screen .side>:nth-child(2){--tab:#ff8fb1}
-.home-screen .side>:nth-child(3){--tab:#7fcbb0}
-.home-screen .side>:nth-child(4){--tab:#b99af2}
-.home-screen .side>:nth-child(5){--tab:#ffb86b}
-
 .hompy.home-screen .thinq-footer{background:#0e0e10;padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .home-screen .thinq-tabs{background:#1f1f22}
 .home-screen .thinq-tabs a{color:#8e8e93}
