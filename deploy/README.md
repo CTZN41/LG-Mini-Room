@@ -50,3 +50,11 @@ curl -fsS 'http://127.0.0.1:4173/api/catalog?category=TV'
 1. Wi-Fi, LTE, 5G 각각에서 실제 연결된 망을 기록한다. 같은 HTTPS 주소에서 가입·로그인 → ThinQ 홈 → 카메라 인식 및 복귀 → 드림룸 배치 → 마이룸 루틴 저장·가상 실행을 확인한다. 휴대폰에서 시험하지 못한 망은 미검증으로 남긴다.
 2. 같은 브라우저 탭에서 Wi-Fi로 로그인하고 카메라를 연 뒤 Wi-Fi를 끈다. LTE 또는 5G로 전환된 뒤 촬영 결과를 미니룸으로 가져온다. 같은 UID로 복귀하는지, 제품이 한 번만 추가되는지 확인한다. 반대 방향 전환 후 방과 루틴도 다시 연다.
 3. 아이폰 Safari와 안드로이드 Chrome에서 기본 카메라로 QR을 읽고 첫 방문 상태에서 체험한다. 두 대가 동시에 들어가도 각자의 계정과 방이 구분되는지, 서버 재시작·재배포 후에도 복원되는지 확인한다.
+
+## BGM 음원
+
+미니룸 BGM은 CC0 음원 133곡(96kbps MP3, 약 200MB)이다. 곡 목록 `data/bgm-tracks.json`은 Git에 있지만 음원 파일은 용량 때문에 Git에 올리지 않는다. 서버와 팀원 PC에는 음원 폴더를 DB처럼 따로 복사한다. 음원이 없으면 곡 목록은 보이지만 재생되지 않고 `음원을 불러오지 못했어요`가 표시된다.
+
+- 만들기: ffmpeg을 설치하고(`winget install Gyan.FFmpeg`) 내려받은 음원 폴더(`playlist.ko.json`이 있는 폴더)를 지정해 `node scripts/build-bgm.mjs "<폴더>"`를 실행한다. 이미 만든 파일은 건너뛰고 `--force`를 주면 다시 만든다. 결과는 `data/bgm/<id>.mp3`와 `data/bgm-tracks.json`이다.
+- 서버 반영: `data/bgm/` 폴더를 서버의 릴리스 밖(예: `/opt/lg-miniroom/data/bgm/`)에 복사하고 서비스에 `MINIROOM_BGM_DIR=/opt/lg-miniroom/data/bgm`을 지정한다. 릴리스 폴더를 바꿔도 음원을 다시 복사하지 않는다. Caddy는 따로 설정할 필요가 없고, Node가 `Range` 요청에 응답해 휴대폰에서 이어 듣기와 건너뛰기가 된다.
+- 확인: `curl -I https://<서버>/api/bgm/tracks`가 200이고, 목록의 `file` 하나를 `/bgm/<file>`로 요청해 `206` 또는 `200`과 `Content-Type: audio/mpeg`가 오는지 본다.

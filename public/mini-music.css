@@ -24,7 +24,7 @@
 
 #bgm .pick,#bgm .transport{display:flex;align-items:center;gap:10px;align-self:stretch;min-height:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;box-shadow:none;cursor:pointer}
 #bgm .pick{flex:1}#bgm .transport{justify-content:center;min-width:42px}
-#bgm .running::after{content:"Ⅱ";font-size:18px}#bgm strong{font:inherit}
+#bgm strong{font:inherit}
 /* Figma BGM sheet: purple title with FREE DB tag, light rows, pill badges. Strong selectors keep the
    friends/settings page button styles from leaking into the sheet. */
 html body #music{border:0;box-shadow:0 -6px 24px rgba(30,20,40,.18)}
@@ -43,3 +43,67 @@ html body #music .track em{flex:none;padding:3px 10px;border-radius:11px;backgro
 html body #music .track em.chosen{background:#ff77a8;color:#fff}
 html body #music .apply{display:grid;place-items:center;width:100%;height:50px;margin-top:12px;border:0;border-radius:10px;background:#ff77a8;color:#1a1c2c;font:16px Jua,sans-serif;box-shadow:none}
 html body #music .apply:disabled{opacity:.55}
+
+/* Playlist sheet: the track list scrolls on its own so the switches and the save button stay in view. */
+#music[open]{display:flex;flex-direction:column}
+html body #music .modes{display:flex;gap:8px;margin:0 0 10px}
+html body #music .modes button{flex:1;min-height:42px;padding:0 10px;border:1.5px solid #e3dbe3;border-radius:10px;background:#fff;color:#4a4452;font:15px Jua,sans-serif}
+html body #music .modes button::before{content:'○ '}
+html body #music .modes button[aria-checked=true]{border-color:#ff8fb7;background:#fff0f5;color:#c2306b}
+html body #music .modes button[aria-checked=true]::before{content:'● '}
+html body #music .cats{display:flex;gap:6px;margin:0 0 10px;overflow-x:auto;scrollbar-width:none}
+html body #music .cats button{flex:none;min-height:32px;padding:0 12px;border:1.5px solid #e3dbe3;border-radius:16px;background:#fff;color:#4a4452;font:13px Jua,sans-serif}
+html body #music .cats button[aria-pressed=true]{border-color:#6f45d6;background:#6f45d6;color:#fff}
+html body #music .tracks{flex:1;min-height:140px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+html body #music .track-row{display:flex;gap:8px;align-items:stretch}
+html body #music .track-row[hidden]{display:none}
+html body #music .track-row .track{flex:1;min-width:0;width:auto}
+html body #music .preview{flex:none;display:grid;place-items:center;width:46px;padding:0;border:1.5px solid #e3dbe3;border-radius:10px;background:#fff;color:#6f45d6;font-size:15px}
+html body #music .track em{min-width:34px;text-align:center}
+#bgm .skip{display:flex;align-items:center;justify-content:center;align-self:stretch;min-width:36px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none;cursor:pointer}
+#bgm .skip[hidden]{display:none}
+/* Only the track list shrinks inside the sheet; the header, switches, category chips and save button keep their height. */
+html body #music>*{flex:none}
+html body #music>.tracks{flex:1 1 auto}
+html body #music .count{font-size:12px}
+
+/* Hint line stays out of the way until there is an error to show. */
+html body #music>p:empty{display:none}
+/* Bottom row: the playlist button is the bigger one, save sits beside it. */
+html body #music .actions{display:flex;gap:10px;margin-top:12px}
+html body #music .actions>button{height:56px;margin:0;width:auto}
+html body #music .queue-toggle{flex:2 1 0;display:grid;place-items:center;border-radius:10px;font:17px Jua,sans-serif}
+html body #music .actions .apply{flex:1 1 0}
+/* The playlist view: every chosen track at once, in play order. */
+html body #music>.queue{display:none;flex:1 1 auto;min-height:140px;overflow-y:auto;overscroll-behavior:contain}
+html body #music.viewing-queue>.queue{display:grid;align-content:start;gap:8px}
+html body #music.viewing-queue>:is(.cats,.tracks){display:none}
+html body #music .queue-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid var(--tone);border-radius:10px;background:var(--tone-soft)}
+html body #music .queue-row>b{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:14px;background:var(--tone);color:#1a1c2c;font:14px Jua,sans-serif}
+html body #music .queue-row>div{flex:1;min-width:0;display:grid;gap:2px}
+html body #music .queue-row strong{font:15px Jua,sans-serif;color:#262231;overflow-wrap:anywhere}
+html body #music .queue-row small{font-size:11px;color:#8a8392}
+html body #music .queue-row button{flex:none;display:grid;place-items:center;width:36px;min-height:40px;padding:0;border:1.5px solid #e3dbe3;border-radius:8px;background:#fff;color:#4a4452;font-size:13px}
+html body #music .queue-row button:disabled{opacity:.35}
+html body #music .queue-empty{margin:28px 0;text-align:center;color:#8a8392}
+/* The sheet follows the theme color chosen in settings (html[data-tone] sets --notebook-tone); the bar itself is themed in mini-shell.css. */
+#bgm,#music{--tone:var(--notebook-tone,#ff79ab);--tone-soft:color-mix(in srgb,var(--tone) 16%,white);--tone-mid:color-mix(in srgb,var(--tone) 55%,white);--tone-deep:color-mix(in srgb,var(--tone) 62%,#251d2c)}
+html body #music h2,html body #music .free{color:var(--tone-deep)}
+html body #music .track[aria-pressed=true]{border-color:var(--tone);background:var(--tone-soft)}
+html body #music .track>span{background:var(--tone-soft)}
+html body #music .track em.chosen{background:var(--tone);color:#1a1c2c}
+html body #music .modes button[aria-checked=true]{border-color:var(--tone);background:var(--tone-soft);color:var(--tone-deep)}
+html body #music .cats button[aria-pressed=true]{border-color:var(--tone-deep);background:var(--tone-deep);color:#fff}
+html body #music .preview{color:var(--tone-deep)}
+html body #music .apply{background:var(--tone);color:#1a1c2c}
+html body #music .queue-toggle{border:2px solid var(--tone);background:var(--tone-soft);color:var(--tone-deep)}
+
+/* No label on tracks that are not chosen yet; the number badge appears once one is. */
+html body #music .track em:empty{display:none}
+/* Playlist rows are reordered by dragging the grip; only the cross button remains. */
+html body #music>.queue{position:relative}
+html body #music .queue-row{user-select:none;-webkit-user-select:none;transition:transform .15s}
+html body #music .queue-row .grip{width:26px;min-height:40px;border:0;background:transparent;color:#9b93a3;cursor:grab;touch-action:none}
+html body #music .queue-row .remove{width:36px}
+html body #music .queue-row.dragging{position:relative;z-index:2;transition:none;box-shadow:0 8px 20px rgba(30,20,40,.22)}
+html body #music .queue-row.dragging .grip{cursor:grabbing}

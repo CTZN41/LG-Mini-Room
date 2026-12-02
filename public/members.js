@@ -365,7 +365,8 @@ async function loadRoom(view,request){
   const room=await api('room?'+new URLSearchParams({id,space,...(layout?{layout}:{})}));
   if(request!==version)return;
   visiting=room;
-  if(id!==current.id)dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{nickname:room.owner.nickname,bgm:room.bgm}}));
+  // A friend's room plays the friend's playlist. Your own room, and moving between a friend's tabs, are handled by the player.
+  dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:id===current.id?null:{owner:room.owner.id,nickname:room.owner.nickname,bgm:room.bgm}}));
   const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
   const own=id===current.id,from=params.get('from');
   const origin=own && (from==='home'||from==='editor')?'&from='+from:'';
@@ -433,11 +434,12 @@ async function loadRoom(view,request){
 }
 async function route(){
   if(!current||location.hash==='#bgm')return;
-  dispatchEvent(new CustomEvent('miniroom-visit-music'));
   const request=++version;visiting=null;$('status').textContent='';
   let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
   const allowed=Array.from(document.querySelectorAll('[data-view]'));
   if(!allowed.some(p=>p.dataset.view===view))view='search';
+  // Only the room views start music; any other tab ends the visit's music.
+  if(!['visit','guestbook'].includes(view))dispatchEvent(new CustomEvent('miniroom-visit-music'));
   allowed.forEach(p=>p.hidden=true);
   for(const tab of document.querySelectorAll('.side a')){
     const active=(view==='profile' && tab.hash==='#profile') || (view==='search' && tab.hash==='#search') || (view==='guestbook' && tab.id==='sideNotes');

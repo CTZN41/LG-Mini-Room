@@ -9,6 +9,7 @@ const derive=promisify(scrypt);
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 import {setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
+import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomExpansions} from './rewards.mjs';
@@ -49,7 +50,7 @@ function database(){
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
     if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
-    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on'],['featured_my','A'],['featured_dream','A']]){
+    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['bgm_playlist','[]'],['bgm_repeat','on'],['bgm_shuffle','off'],['skin','sky'],['tone','pink'],['note_alert','on'],['featured_my','A'],['featured_dream','A']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
     }
     conn.exec('COMMIT');
@@ -58,6 +59,15 @@ function database(){
   return db;
 }
 const validKey=key=>typeof key==='string'&&/^(?:(?:dotroom|lg-miniroom\.dot\.my(?:\.thinq)?)(?:\.before-(?:wood|unit-limit))?|lg-miniroom\.(?:state(?:\.thinq)?|dot\.dream\.retro-c|discovered\.[\w-]{1,80}|placement-clue\.[\w.-]{1,120}))$/.test(key);
+// A member's BGM: any number of track ids (ids missing from the library are dropped) and the repeat/shuffle switches.
+// Repeat and shuffle are exclusive: shuffle keeps playing in a new random order, repeat keeps the saved order, neither plays once.
+function bgmOf(row){
+  let playlist=[];
+  try{playlist=JSON.parse(row.bgm_playlist||'[]')}catch{}
+  playlist=Array.isArray(playlist)?[...new Set(playlist.filter(id=>typeof id==='string'&&knownTrack(id)))]:[];
+  const shuffle=row.bgm_shuffle==='on';
+  return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
+}
 const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,statusMessage:row.status_message});
 const avatars=['cat','man','woman','neutral'];
 function avatar(value){
@@ -107,7 +117,7 @@ function entries(id){
 }
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),bgm:user.bgm,featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},expansions:roomExpansions(database(),user.id),
+  return user?{user:profile(user),bgm:bgmOf(user),featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},expansions:roomExpansions(database(),user.id),
     decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
@@ -154,7 +164,7 @@ function roomPreview(id,space,viewer,room='A'){
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
   }));
   const expanded=space==='dream'&&roomExpansions(database(),id).includes(room);
-  return {owner:profile(row),bgm:row.bgm,space,room,theme,expanded,items,notes:notes(database(),id,space),
+  return {owner:profile(row),bgm:bgmOf(row),space,room,theme,expanded,items,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
@@ -207,7 +217,7 @@ export async function serveMembers(request,response,url){
           unread:conn.prepare(`SELECT count(*) AS n FROM guest_notes WHERE room_owner=? AND space=? AND writer<>? AND id>
             COALESCE((SELECT last_note FROM note_reads WHERE owner=? AND space=?),0)`).get(user.id,space,user.id,user.id,space).n});
       }
-      if(path==='music')return send(200,{owner:user.id,bgm:user.bgm});
+      if(path==='music')return send(200,{owner:user.id,bgm:bgmOf(user)});
       if(path==='wallet')return send(200,wallet(conn,user.id));
       if(path==='imports')return send(200,{imports:listImports(conn,user.id)});
       if(path==='room'){
@@ -339,9 +349,14 @@ export async function serveMembers(request,response,url){
       return send(200,{message:data.message.trim()});
     }
     if(path==='music'){
-      if(!['retro','cafe','rain','walk'].includes(data.bgm))fail(400,'목록에서 곡을 골라 주세요.');
-      conn.prepare('UPDATE members SET bgm=? WHERE id=?').run(data.bgm,user.id);
-      return send(200,{bgm:data.bgm});
+      const list=data.playlist;
+      if(!Array.isArray(list)||new Set(list).size!==list.length||!list.every(id=>typeof id==='string'&&knownTrack(id)))
+        fail(400,'목록에 있는 곡을 한 번씩만 골라 주세요.');
+      if(typeof data.repeat!=='boolean'||typeof data.shuffle!=='boolean')fail(400,'반복과 랜덤 설정을 확인해 주세요.');
+      if(data.repeat&&data.shuffle)fail(400,'반복 재생과 랜덤 재생은 하나만 켤 수 있어요.');
+      conn.prepare('UPDATE members SET bgm_playlist=?,bgm_repeat=?,bgm_shuffle=? WHERE id=?')
+        .run(JSON.stringify(list),data.repeat?'on':'off',data.shuffle?'on':'off',user.id);
+      return send(200,{bgm:bgmOf({bgm_playlist:JSON.stringify(list),bgm_repeat:data.repeat?'on':'off',bgm_shuffle:data.shuffle?'on':'off'})});
     }
     if(path==='note-delete'){
       if(!Number.isSafeInteger(data.noteId)||data.noteId<1)fail(400,'방명록 글을 확인해 주세요.');

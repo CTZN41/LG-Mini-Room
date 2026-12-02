@@ -37,24 +37,25 @@ withServer(async base=>{
     await p.locator('#weatherSettings button').tap();await p.locator('#toast').getByText('날씨 지역을 저장했어요.').waitFor();
     await p.reload();await p.waitForFunction(value=>document.querySelector('#weatherSettings select').value===value,region);
     await p.locator('#settingsMusic').tap();
-    for(const track of ['retro','cafe','walk','rain']){
-      await p.locator('.track[data-id='+track+']').tap();
-      await p.locator('.track[data-id='+track+'] em').filter({hasText:'정지'}).waitFor();
-    }
+    // Two tracks of the committed library, picked in play order. Playback itself is covered by bgm-playlist.cjs;
+    // here only the saved choice and what the bar names matter, so the test also passes without data/bgm/.
+    const [first,second]=require('../data/bgm-tracks.json');
+    const named=new RegExp(second.title+'|음원을 불러오지 못했어요');
+    for(const track of [second,first])await p.locator('.track-row[data-id='+track.id+'] .track').tap();
     await p.locator('#music .apply').tap();await p.locator('#music').waitFor({state:'hidden'});
-    assert.equal((await get(host,'music')).bgm,'rain');
-    await p.goto(base+'/miniroom/home?space=dream');await p.locator('#bgm strong').getByText('비 오는 방').waitFor();
-    await p.locator('#bgm .transport').tap();await p.getByRole('button',{name:'배경음악 정지'}).tap();
+    assert.deepEqual((await get(host,'music')).bgm,{playlist:[second.id,first.id],repeat:true,shuffle:false});
+    await p.goto(base+'/miniroom/home?space=dream');await p.locator('#bgm strong').filter({hasText:named}).waitFor();
     const {id:guest} = await (await post(visitor,'join',{username:'p2-guest',password:'123456',name:'손님',nickname:'새싹'})).json();
-    assert.equal((await get(visitor,'music')).bgm,'');
+    const silent={playlist:[],repeat:true,shuffle:false};
+    assert.deepEqual((await get(visitor,'music')).bgm,silent);
     assert.equal((await post(visitor,'status',{owner:id,message:'잘못된 회원'})).status(),409);
     assert.equal((await post(visitor,'visit',{owner:guest,source:id,space:'my'})).status(),404);
     assert.equal((await get(host,'home?space=dream')).visits.total,0);
     const dest=base+'/members?visit='+id+'&space=dream';
     await v.goto(dest);await v.locator('#visitorStatus').getByText('주말의 미니룸').waitFor();
-    await v.locator('#bgm strong').getByText('비 오는 방').waitFor();
-    await v.locator('#bgm .transport').tap();await v.getByRole('button',{name:'배경음악 정지'}).tap();
-    assert.equal((await get(visitor,'music')).bgm,'');
+    await v.locator('#bgm small').filter({hasText:'의 BGM'}).waitFor();   // the visitor hears the owner's playlist, not their own
+    await v.locator('#bgm strong').filter({hasText:named}).waitFor();
+    assert.deepEqual((await get(visitor,'music')).bgm,silent);
     await v.reload();await v.locator('#visitNotes').tap();
     await v.locator('#guestbook input').fill('반가워요');await v.locator('#guestbook button').tap();
     await v.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
@@ -76,7 +77,7 @@ withServer(async base=>{
     await p.goto(base+'/miniroom/home?space=my');
     await p.locator('#editMessage').getByText('주말의 미니룸').waitFor();
     assert.equal(await p.locator('.avatar').textContent(),'👩');
-    await p.locator('#bgm strong').getByText('비 오는 방').waitFor();
+    await p.locator('#bgm strong').filter({hasText:named}).waitFor();
     assert.equal((await get(visitor,'me')).user.statusMessage,'');
     await v.goto(base+'/members#search');
     await v.getByLabel('닉네임 또는 회원 ID').fill('바람');

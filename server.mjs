@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {bootstrap, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
+import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
 let weatherKey=process.env.MINIROOM_KMA_KEY;
@@ -61,7 +62,6 @@ const pages = new Map([
   ...["jua","silkscreen"].map(name=>[`/fonts/${name}.woff`,[`fonts/${name}.woff`,"font/woff"]]),
   ["/fonts/status.ttf", ["fonts/status.ttf","font/ttf"]],
   ["/mini-music.css", ["mini-music.css","text/css; charset=utf-8"]],
-  ["/mini-music-loops.js", ["mini-music-loops.js","text/javascript; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
   ["/home-icons.svg", ["home-icons.svg","image/svg+xml"]],
@@ -124,6 +124,8 @@ const server = createServer(async (request, response) => {
     } catch { response.writeHead(503).end("Install dependencies with npm ci"); }
     return;
   }
+  if (!visitorOnly && (path === "/api/bgm/tracks" || path.startsWith("/bgm/")))
+    return serveBgm(request, response, new URL(request.url, "http://localhost"));
   if (visitorOnly && path === "/") { response.writeHead(302,{Location:"/experience"}).end(); return; }
   if (visitorOnly && !guestPages.has(path) && !guestAssets.has(path)) { response.writeHead(404).end(); return; }
   if(path==='/api/catalog/scan'||path==='/api/catalog/camera-products'){
