@@ -1,4 +1,5 @@
 import { catalogBodies } from './catalog-bodies.mjs';
+import { getCardPhoto } from './catalog-preview.mjs';
 import { readCatalogPhoto } from './catalog-photo.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -87,7 +88,7 @@ function scanLookup(db,code){
   return {status:'not_found'};
 }
 
-export async function serveCatalog(url, response) {
+export async function serveCatalog(url, response, request) {
   function json(status, body) {
     const reusable=status===200&&['/api/catalog/models','/api/catalog/bodies','/api/catalog/retired-sales'].includes(url.pathname);
     response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':reusable?'private, max-age=60':'no-store'}).end(JSON.stringify(body));
@@ -122,7 +123,18 @@ export async function serveCatalog(url, response) {
         WHERE ${byId?'p.product_id=?':'p.category=? AND p.model_name=?'} ORDER BY p.product_id LIMIT 1`)
         .get(...(byId?[q.get('id')]:[category,q.get('model')||'']));
       if(!photo)return json(404,{error:'photo_missing'});
-      const {bytes,source}=await readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
+      const load=()=>readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
+      if(q.get('size')==='card'){
+        const etag='"card-v1-'+photo.sha256+'"';
+        const cacheHeaders={'ETag':etag,'Cache-Control':'private, max-age=300'};
+        if(request?.headers['if-none-match']===etag){
+          response.writeHead(304,cacheHeaders).end();return;
+        }
+        const preview=await getCardPhoto(photo.sha256,load);
+        response.writeHead(200,{...cacheHeaders,'Content-Type':preview.mime,'X-Miniroom-Photo-Source':preview.source}).end(preview.bytes);
+        return;
+      }
+      const {bytes,source}=await load();
       response.writeHead(200,{'Content-Type':photo.mime_type,'Cache-Control':'private, no-cache','X-Miniroom-Photo-Source':source}).end(bytes);
       return;
     }

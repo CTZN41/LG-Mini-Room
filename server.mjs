@@ -126,10 +126,10 @@ const server = createServer(async (request, response) => {
     response.setHeader('Vary','Origin');
     if(request.headers.origin===publicCameraOrigin||request.headers.origin===cameraOrigin)
       response.setHeader('Access-Control-Allow-Origin',request.headers.origin);
-    return (await import('./catalog.mjs')).serveCatalog(new URL(request.url,'http://localhost'),response);
+    return (await import('./catalog.mjs')).serveCatalog(new URL(request.url,'http://localhost'),response,request);
   }
   if(path==="/api/catalog/retired-sales"||path==="/api/catalog/models"||path==="/api/catalog/bundles"||path==="/api/catalog/bodies"||path==="/api/catalog"||path==="/api/catalog/photo"||path==="/api/catalog/product")
-    return (await import('./catalog.mjs')).serveCatalog(new URL(request.url,'http://localhost'),response);
+    return (await import('./catalog.mjs')).serveCatalog(new URL(request.url,'http://localhost'),response,request);
   if(path==="/api/routine-context"){
     const params=new URL(request.url,'http://localhost').searchParams;
     try{
