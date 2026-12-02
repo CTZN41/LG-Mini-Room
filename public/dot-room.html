@@ -51,7 +51,7 @@
   <script defer src="purifier-profiles.js"></script>
   <script defer src="catalog-art.js"></script>
   <script defer src="product-catalog.js"></script>
-  <script defer src="shop-catalog.js"></script><script defer src="dot-scene.js"></script>
+  <script defer src="shop-catalog.js"></script><script defer src="room-expansion.js"></script><script defer src="dot-scene.js"></script>
   <script defer src="account-storage.js"></script>
   <script defer src="/device-status.js"></script>
   <script defer src="room-environment.js"></script><link rel="stylesheet" href="/quest-toast.css"><script defer src="/quest-toast.js"></script><script defer src="dot-editor.js"></script>
@@ -88,7 +88,11 @@
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
-      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 넓히기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div id="expandPanel" hidden aria-live="polite">
+        <strong>방 넓히기 <span id="expandArea"></span></strong><span id="expandWallet"></span>
+        <div><button id="expandCancel">취소</button><button id="expandBuy"></button></div>
+      </div>
       <div id="bagPlacement" hidden>
         <strong id="bagPlacementName"></strong><span id="bagPlacementHint">제품을 끌어 위치를 정하세요.</span>
         <div><button id="bagPlaceCancel">취소</button><button id="bagPlaceConfirm">여기에 놓기</button></div>

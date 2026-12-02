@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import shop from './public/shop-catalog.js';
+import expansions from './public/room-expansion.js';
 import {operations} from './community.mjs';
 
 const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
@@ -22,6 +23,7 @@ function identity(key){
 export function setupRewards(db){
   db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,PRIMARY KEY(owner,sku));
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
+    CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
@@ -108,7 +110,7 @@ export function wallet(db,id){
     daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((db.prepare('SELECT weighted_ms FROM dream_usage WHERE owner=?').get(id)?.weighted_ms||0)/60000)};
 }
 
-const problem=(status,message,code)=>{throw Object.assign(new Error(message),{status,code})};
+const problem=(status,message,code,extra)=>{throw Object.assign(new Error(message),{status,code,...extra})};
 export function atomic(db,fn){
   db.exec('BEGIN IMMEDIATE');
   try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}
@@ -197,6 +199,32 @@ export function trade(db,id,{ticket,kind,item}){
     db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,kind,item,points);
     return {kind,item,points};
   });
+}
+export function roomExpansions(db,id){
+  return db.prepare('SELECT room FROM room_expansions WHERE owner=? ORDER BY room').all(id).map(r=>r.room);
+}
+// One purchase: the coins and the larger room are written in the same transaction, so a failure
+// leaves both untouched. Retrying with the same ticket returns the first result without charging again;
+// a second purchase of a room that is already larger is refused.
+export function expandRoom(db,id,{ticket,room}){
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room))
+    problem(400,'넓힐 방을 확인해 주세요.');
+  const {price}=expansions[room];
+  const result=atomic(db,()=>{
+    const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    if(receipt){
+      if(receipt.kind!=='expand'||receipt.item!==room)problem(409,'이 요청은 다른 거래에 사용됐어요.');
+      return {room,charged:0};
+    }
+    if(db.prepare('SELECT 1 FROM room_expansions WHERE owner=? AND room=?').get(id,room))problem(409,'이미 넓힌 방이에요.','already-expanded');
+    const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
+    if(balance<price)problem(409,(price-balance)+'코인이 더 필요해요.','not-enough',{need:price-balance});
+    grant(db,id,'expand',ticket,-price,0);
+    db.prepare('INSERT INTO room_expansions VALUES(?,?,?)').run(id,room,Date.now());
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'expand',room,-price);
+    return {room,charged:price};
+  });
+  return {...result,points:wallet(db,id).points,expansions:roomExpansions(db,id)};
 }
 // Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
 export function dreamUsage(db,id,{session,weight},now=Date.now()){
