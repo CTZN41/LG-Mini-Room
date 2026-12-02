@@ -12,7 +12,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
+import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -277,6 +277,7 @@ export async function serveMembers(request,response,url){
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
     if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
     if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
+    if(path==='routine-experience')return send(200,routineExperience(conn,user.id,data));
     if(path==='dream-usage')return send(200,dreamUsage(conn,user.id,data));
     if(path==='credentials'){
       const fields=await credentials(data);
@@ -454,6 +455,7 @@ export async function serveMembers(request,response,url){
         if(prior!==data.value&&prior!==data.before)fail(409,'다른 세션에서 변경했어요. 새로고침해 서버 저장본을 확인하세요.');
         const collectionState=data.key==='lg-miniroom.state'||data.key==='lg-miniroom.state.thinq';
         if(collectionState)settleOldCollection(conn,user.id);
+        let firstPlacement=false;
         if(prior!==data.value){
           if(data.key==='dotroom')verifyDreamLayout(conn,user.id,JSON.parse(prior),JSON.parse(data.value));
           if(data.key==='lg-miniroom.state'){
@@ -467,8 +469,9 @@ export async function serveMembers(request,response,url){
           }
           if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
           else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);
+          if(data.value&&(data.key==='dotroom'||collectionState))firstPlacement=creditFirstPlacement(conn,user.id);
         }
-        return {ok:true,collectionState};
+        return {ok:true,collectionState,firstPlacement};
       });
       return send(200,result);
     }

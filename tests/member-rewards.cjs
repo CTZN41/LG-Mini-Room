@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 
-withServer(async base=>{
+withServer(async (base,filename)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const origin=base+'/api/members/';
@@ -64,24 +64,20 @@ withServer(async base=>{
     const imports=await Promise.all(Array.from({length:5},()=>post(guest,'import',{owner,source,share:room.recipes[0].share})));
     assert.equal(new Set(imports.map(r=>r.id)).size,1);
     const first=await wallet(guest);
-    assert.equal(first.points,12);assert.equal(first.xp,2);
+    assert.equal(first.points,12);assert.equal(first.xp,6);
     assert.deepEqual(first.coupons.map(c=>c.family).sort(),['공기청정기','에어컨'].sort());
     const exhibit=await post(guest,'claim',{owner});
-    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,2);
+    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,6);
     const page=await guest.newPage();
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
-    await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 2 · 12 포인트');
-    // Make a pending personal placement and claim from the same tab before its save responds.
+    await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 6 · 12 포인트');
+    // Saving the layout awards the tutorial, without visiting quests or claiming it.
     const personal={...layout,layouts:{A:[{k:tv,x:22,y:32}]}};
-    await page.evaluate(value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));document.getElementById('claim').click()},personal);
-    await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
-    await page.locator('#tutorialReward[open]').waitFor();
-    const payout=page.locator('#tutorialReward strong');
-    await checkCoin(payout);assert.equal((await payout.innerText()).trim(),'+300');
-    await page.locator('#tutorialReward [data-close]').click();
+    await page.evaluate(async value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));await miniroomStorage.whenSynced()},personal);
+    const placedWallet=await wallet(guest);assert.equal(placedWallet.xp,9);assert.equal(placedWallet.points,312);
     const repeated=await Promise.all(Array.from({length:5},()=>post(guest,'claim',{owner})));
     for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,312);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
-    await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 3 · 312 포인트');
+    await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 9 · 312 포인트');
     await page.goto(base+'/members#coupons');await page.locator('[data-view=coupons]:visible').waitFor();
     assert.equal(await page.locator('#coupons li').count(),2);
     const coupon=(await wallet(guest)).coupons.find(c=>c.family==='공기청정기');
@@ -130,8 +126,28 @@ withServer(async base=>{
     await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.state',value:JSON.stringify({...state,collection:[tv]}),before:null});
     await post(newcomer,'save',{owner:fresh,key:'dotroom',value:JSON.stringify(personal),before:null});
     const receipts=await Promise.all(Array.from({length:4},()=>post(newcomer,'claim',{owner:fresh})));
-    assert.equal(receipts.filter(r=>r.firstPlacement).length,1);
+    assert.equal(receipts.filter(r=>r.firstPlacement).length,0);
     assert.ok(receipts.every(r=>r.points===301));
+    assert.ok(receipts.every(r=>r.xp===5));
+    const exp=(action,templateId='movie-night')=>post(newcomer,'routine-experience',{owner:fresh,action,templateId,space:'dream',product:tv});
+    assert.equal((await exp('read')).xp,0);
+    await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.discovered.movie-night',value:'collection',before:null});
+    for(const [action,points] of [['read',3],['run',2]]){
+      const credits=await Promise.all(Array.from({length:4},()=>exp(action)));
+      assert.equal(credits.reduce((sum,r)=>sum+r.xp,0),points);
+    }
+    const leveled=await wallet(newcomer);assert.equal(leveled.xp,10);assert.equal(leveled.level,2);assert.equal(leveled.points,301);
+    const clockDb=new (require('node:sqlite').DatabaseSync)(filename);
+    try{
+      const {routineExperience,dreamUsage}=await import('../rewards.mjs');
+      const midnight=Date.parse('2030-01-01T15:00:00Z');
+      const run={action:'run',templateId:'movie-night',space:'dream',product:tv};
+      assert.equal(routineExperience(clockDb,fresh,{...run,product:'floor_lamp'},midnight-1).xp,0);
+      for(const [offset,xp] of [[-2,2],[-1,0],[0,2],[1,0]])assert.equal(routineExperience(clockDb,fresh,run,midnight+offset).xp,xp);
+      const beforeTime=(await wallet(newcomer)).xp;
+      for(let i=0;i<=180;i++)dreamUsage(clockDb,fresh,{session:'usage-clock-check',weight:1},midnight+i*20000);
+      assert.equal((await wallet(newcomer)).xp,beforeTime+0.5);
+    }finally{clockDb.close()}
     await newcomer.close();
     const {levelFor,setupCollectionBackfill,settleOldCollection}=await import('../rewards.mjs');
     assert.deepEqual([0,9.5,10,980,10000].map(levelFor),[1,1,2,99,99]);

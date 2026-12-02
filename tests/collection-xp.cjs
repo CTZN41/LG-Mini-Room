@@ -24,15 +24,36 @@ async function check(base){
     await page.goto(room);
     await collect('27U411A','모니터');
     async function checkTotal(n){
-      await page.locator('#roomXpText').filter({hasText:new RegExp('^'+String(n/2).replace('.','\\.')+'/10$')}).waitFor({state:'attached',timeout:12000});
-      const w=await wallet();assert.equal(w.xp,n/2);assert.equal(w.points,n);assert.equal(w.counts.collection,n);
+      await page.locator('#roomXpText').filter({hasText:new RegExp('^'+String(n*2).replace('.','\\.')+'/10$')}).waitFor({state:'attached',timeout:12000});
+      const w=await wallet();assert.equal(w.xp,n*2);assert.equal(w.points,n);assert.equal(w.counts.collection,n);
     }
     await checkTotal(1);
     await page.goto(room);await collect('55LX1QKNA','TV');await checkTotal(2);
-    await page.goto(room);await collect('55LX1QKNA','TV');await checkTotal(2);
-    await page.goto(base+'/miniroom/home?space=dream');
-    await page.locator('#xpText').filter({hasText:/^1\/10$/}).waitFor();
-    console.log('PASS',base,'모니터 0.5 → TV 1 → 같은 TV 1 EXP, 재접속 홈 1/10');
+    await page.goto(room);await capture(page,{id:'55LX1QKNA',modelCode:'55LX1QKNA',category:'TV',displayName:'TV'});
+    await page.waitForURL(base+'/miniroom/home?space=dream');
+    assert.equal((await wallet()).xp,4);
+    await page.locator('#xpText').filter({hasText:/^4\/10$/}).waitFor();
+    // Follow the first-level path through real controls with just one TV.
+    const solo=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+    solo.setDefaultTimeout(12000);
+    const signup=await solo.request.post(api+'join',{headers:{'X-Miniroom':'1'},data:{
+      username:'solo-'+randomUUID().slice(0,12),name:'첫 레벨',nickname:'첫 레벨',password:'184632',completedIntro:true}});
+    assert.equal(signup.status(),201);
+    await solo.goto(room);
+    await capture(solo,{id:'55LX1QKNA',modelCode:'55LX1QKNA',category:'TV',displayName:'TV'});
+    await solo.locator('#placeCollected').tap();await solo.locator('#bagPlaceConfirm').tap();
+    await solo.locator('#roomXpText').filter({hasText:'5/10'}).waitFor({state:'attached'});
+    await solo.locator('#placedNext').tap();
+    const sheet=solo.locator('.book-sheet[open]');
+    await sheet.getByText('도감 첫 열람 +3 EXP').waitFor();
+    await sheet.getByRole('button',{name:'다시 미리보기'}).tap();
+    await solo.locator('#roomLevel').filter({hasText:'LV.2'}).waitFor({state:'attached'});
+    await solo.reload();
+    const result=await (await solo.request.get(api+'wallet')).json();
+    assert.equal(result.xp,10);assert.equal(result.points,301);
+    await solo.close();
+    console.log('PASS 360×780 처음 수집 → 배치 → 도감 상세 → 실행 → 새로고침, LV.2 · 301코인');
+    console.log('PASS',base,'모니터 2 → TV 4 → 같은 TV 4 EXP, 재접속 홈 4/10');
   }finally{await browser.close()}
 }
 withServer(check).catch(error=>{console.error(error);process.exitCode=1});

@@ -1376,6 +1376,23 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function remember(t){
     try{model.rememberPreview(t.id,my&&source==='collection'?'my_room':source)}catch{notice('발견 기록을 저장할 수 없어요. 저장 공간을 확인해 주세요.')}
   }
+  async function earnRoutineExperience(action,templateId,{details,product}={}){
+    if(!accountSnapshot||readOnly||params.has('homePreview'))return;
+    try{
+      await roomStorage.whenSynced();
+      const res=await fetch('/api/members/routine-experience',{method:'POST',
+        headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountSnapshot.user.id,action,templateId,space,product})});
+      if(!res.ok)throw Error();
+      const {xp}=await res.json();
+      if(!xp)return;
+      window.dispatchEvent(new Event('miniroom-wallet-changed'));
+      const message=(action==='read'?'도감 첫 열람':'오늘 첫 루틴 실행')+' +'+xp+' EXP';
+      if(details?.isConnected){
+        const line=document.createElement('p');line.setAttribute('role','status');line.textContent=message;details.append(line);
+      }else notice(message);
+    }catch{notice('경험치 적립을 확인하지 못했어요. 연결 후 다시 시도해 주세요.')}
+  }
   function productUse(k){
     k=baseKey(k);
     if(k==='robot_vacuum')return tapDescriptions[k]+' 청소 시간 루틴을 시작할 수 있어요.';
@@ -1849,6 +1866,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     watch(tv,from==='furniture'&&furniture?.k==='sofa'?furniture:nearbySofa(tv));
     playback=result;panel='playing';render();draw();if(!still())animate();
     remember(model.movieTemplate);
+    void earnRoutineExperience('run',model.movieTemplate.id,{product:tv.k});
     if(replay){if(from==='idle')log('routine_reopened',origin);log('routine_replayed',origin)}
     log('preview_opened',origin);
   }
@@ -2116,6 +2134,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     previousPanel=from;playback=record;recipeEffects=effects;setPanel('appliancePlaying');
     if(!still())animate();
     remember(recipe);
+    const primary=applianceOptions(recipe.actions.find(a=>a.required)).find(d=>effects[d.item.id]);
+    if(primary)void earnRoutineExperience('run',recipe.id,{product:primary.item.k});
     const replay=my&&from==='idle';
     const origin=replay?model.savedObservationSource(source,recipe.id):source;
     if(replay)model.logObservation('routine_replayed',space,origin,recipe.id);
@@ -2739,7 +2759,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         reaction=null;watch(screen);
       }
     }
-    previousPanel=from;playback=verified;setPanel('customPlaying');if(!still())animate();
+    previousPanel=from;playback=verified;setPanel('customPlaying');
+    const activeItem=list().find(o=>recipeEffects[o.id]);
+    if(activeItem&&model.state.savedRoutines.some(r=>r.templateId===record.templateId))void earnRoutineExperience('run',record.templateId,{product:activeItem.k});if(!still())animate();
   }
   // Each selected template owns a draft. Only the final save writes routine records.
   const batchTemplates=[model.movieTemplate,...templates];
@@ -2756,11 +2778,12 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   }
   function placementClue(added){
     if(space!=='dream'||readOnly)return;
-    const placed=list().filter(visible),before=placed.filter(o=>o!==added),messages=[];
+    const placed=list().filter(o=>visible(o)&&!o.exhibit),before=placed.filter(o=>o!==added),messages=[];
     for(const t of batchTemplates){
       const required=t.actions.filter(a=>a.required);
       if(!required.every(a=>placed.some(o=>supportsPlacement(o,a))))continue;
       const justOpened=!required.every(a=>before.some(o=>supportsPlacement(o,a)));
+      if(justOpened&&!model.discovery(t.id))model.rememberPreview(t.id,'collection');
       const labels=[];
       for(const a of t.actions){
         if(!placed.some(o=>supportsPlacement(o,a))||(!justOpened&&before.some(o=>supportsPlacement(o,a))))continue;
@@ -3124,7 +3147,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     $('routineBag').append(sheet);sheet.append(close,details);
     dismissRoutineSheet=dismiss;sheet.showModal();
   }
-  function bagCard(rows,{id,title,status,badge,sprite,steps,scope,unknown,known=true,ready=true,saved=true}){
+  function bagCard(rows,{id,title,status,badge,sprite,steps,scope,unknown,known=true,ready=true,saved=true,bookDiscovery=false}){
     const section=document.createElement('article'),toggle=document.createElement('button'),icon=document.createElement('span');
     const pic=document.createElement('canvas'),tag=document.createElement('small'),summary=document.createElement('span');
     const name=document.createElement('strong'),caption=document.createElement('small'),details=document.createElement('div');
@@ -3162,6 +3185,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       toggle.setAttribute('aria-expanded','true');
       details.hidden=false;
       showRoutineSheet(section,details,toggle,title);
+      if(bookDiscovery)void earnRoutineExperience('read',id,{details});
     };
     return details;
   }
@@ -3267,11 +3291,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         }
       }catch{records=[];placed=[];unknown=true}
       if(request!==bagRequest||!dialog.open)return;
-      // Only the movie card is on display. Other routines still have details when
-      // opened from a saved routine, a placed appliance, or the home shortcut.
+      // Show the starter card and the templates this account has discovered.
       const otherDetails=document.createDocumentFragment();
       const openDetails=id=>{
-        const host=id===model.movieTemplate.id?rows:otherDetails;
+        const host=rows.querySelector('[data-card-id="'+CSS.escape(id)+'"]')?rows:otherDetails;
         host.querySelector('[data-card-id="'+CSS.escape(id)+'"] .routine-card')?.click();
       };
       homeLookupFailed=unknown;savedRoutineRows(records,registered,unknown,openDetails);
@@ -3315,7 +3338,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       const sprites={tv:'tvset',air:'tower_ac',washer:'wash_m',robot_vacuum:'robot_vacuum'};
       for(const t of batchTemplates){
         const record=records.find(r=>r.templateId===t.id),movie=t===model.movieTemplate;
-        if(!movie&&!record&&focusTemplate!==t.id)continue;
+        const discovered=!!model.discovery(t.id);
+        if(!movie&&!discovered&&!record&&focusTemplate!==t.id)continue;
         const required=t.actions.find(a=>a.required);
         const broken=record&&!unknown&&!registered.some(d=>d.id===record.bindings[required.actionId]&&supportsAction(d,required));
         const origin=model.discovery(t.id),known=!!origin||!!record;
@@ -3336,8 +3360,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         const status=record?(equipped===record?'이 방에 장착됨'+(broken?' · 재연결 필요':''):broken?'저장됨 · 재연결 필요':'내 루틴에 저장됨'):(known?'발견함':ready?'체험 가능':'미발견');
         const sourceTag=origin==='example_room'?'친구':origin==='collection'?'드림':origin==='my_room'?'마이':'';
         const badge=record?(sourceTag?sourceTag+'·저장':'마이·저장'):(sourceTag||'미발견');
-        const section=bagCard(movie?rows:otherDetails,{id:t.id,title:t.name,status:status+' · '+need+' 필수',badge,sprite:sprites[required.kind],
-          steps,scope:'이 방의 배치',known,ready:ready||canImport,unknown,saved:!!record});
+        const section=bagCard(movie||discovered?rows:otherDetails,{id:t.id,title:t.name,status:status+' · '+need+' 필수',badge,sprite:sprites[required.kind],
+          steps,scope:'이 방의 배치',bookDiscovery:discovered,known,ready:ready||canImport,unknown,saved:!!record});
         const take=action(record?'내 루틴에 추가됨':'루틴 가져오기',()=>importFromBook(t,registered),true,section);
         take.disabled=!!record||!canImport;
         if(!record&&!canImport){
@@ -4398,6 +4422,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       if(user){
         window.addEventListener('miniroom-collection-saved',refreshWallet);
         window.addEventListener('miniroom-wallet-changed',refreshWallet);
+        window.addEventListener('miniroom-first-placement',()=>notice('첫 가전 배치 +3 EXP · 300코인'));
         refreshWallet();
       }
     }

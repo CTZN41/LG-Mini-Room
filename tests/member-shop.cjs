@@ -70,11 +70,12 @@ withServer(async(base,filename)=>{
     const orders=await Promise.all([1,2].map(()=>fresh.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:trade})));
     assert.ok(orders.every(r=>r.ok()));assert.equal(api.wallet(db,second).decor.length,4);assert.equal(api.wallet(db,second).points,0);
     const used=(session,weight,time)=>api.dreamUsage(db,owner,{session,weight},time);
+    const initialXp=api.wallet(db,owner).xp;
     const session='dream-test-owner-1';used(session,1,day);
     assert.equal(used('dream-test-owner-2',1,day+100).active,false);
     for(let i=1;i<=180;i++)used(session,1,day+i*20000);
     used(session,0,day+3600000);used(session,1,day+7200000);
-    assert.equal(api.wallet(db,owner).dreamMinutes,60);assert.equal(api.wallet(db,owner).xp,2);
+    assert.equal(api.wallet(db,owner).dreamMinutes,60);assert.equal(api.wallet(db,owner).xp,initialXp+0.5);
     assert.deepEqual(errors,[]);console.log('PASS 360x780: shop, placement, sale recovery, isolation, bundle, daily rollover and foreground-time accounting');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
