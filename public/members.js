@@ -180,7 +180,7 @@ async function loadCopies(){
 form('guestbook',async data=>{
   if(!visiting)return;
   const space=noteSpace;
-  const {guestbook}=await api('note',{source:visiting.owner.id,space,message:data.get('message')});
+  const {guestbook,quest}=await api('note',{source:visiting.owner.id,space,message:data.get('message')});QuestToast.show(quest);
   showNotes(guestbook);$('guestbook').reset();$('status').textContent=roomNames[space]+' 방명록에 남겼어요.';
 });
 let spritesReady;
@@ -254,11 +254,24 @@ function showDetail(room,recipe,units){
             card.prepend(img);return card;
           });
           $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
-          $('couponDialog').querySelector('[data-close]').onclick=()=>{
-            $('couponDialog').close();if(apply)location.assign(target.href);
-          };
-          $('couponDialog').showModal();
-        }else if(apply){location.assign(target.href);return}
+          const dialog=$('couponDialog');
+          let destination=null;
+          dialog.returnValue='';
+          dialog.querySelector('[data-close]').onclick=()=>dialog.close('confirm');
+          for(const anchor of $('couponNext').querySelectorAll('a')){
+            anchor.onclick=event=>{
+              if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+              event.preventDefault();destination=anchor.href;dialog.close();
+            };
+          }
+          dialog.addEventListener('close',()=>{
+            if(apply&&dialog.returnValue==='confirm')destination=target.href;
+            if(destination)QuestToast.go(destination,current.id,copy.quest);
+            else QuestToast.show(copy.quest);
+          },{once:true});
+          dialog.showModal();
+        }else if(apply){QuestToast.go(target.href,current.id,copy.quest);return}
+        else QuestToast.show(copy.quest);
         if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
         $('status').textContent='내 계정에 보관했어요.';
       }catch(e){$('detailStatus').textContent=e.message}
@@ -308,7 +321,7 @@ async function loadRoom(view,request){
   // Nobody writes on their own guestbook: the owner only reads it and answers with comments.
   $('guestbook').hidden=$('noteTarget').hidden=own;
   chooseNoteSpace(space==='my'&&myOpen?'my':'dream');showNotes(room.guestbook);
-  if(id!==current.id)void api('visit',{source:id,space}).catch(e=>{if(request===version)report(e)});
+  if(id!==current.id)void api('visit',{source:id,space}).then(r=>{if(request===version)QuestToast.show(r.quest)}).catch(e=>{if(request===version)report(e)});
   if(view==='guestbook'){
     document.querySelector('[data-view=guestbook]').hidden=false;
     // The list shows both rooms, so the owner has now read the newest note of each.
@@ -381,6 +394,7 @@ async function route(){
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
+    if(view==='coupons')QuestToast.arrive(current.id,location.href);
     if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
 }

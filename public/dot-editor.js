@@ -2294,8 +2294,10 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
         return match>=0?prior.splice(match,1)[0].deviceId:undefined;
       });
       friendCopy.condition={...existing?.condition};
+      const arrivalUrl=location.href;
       const url=new URL(location.href);url.searchParams.delete('friendImport');history.replaceState(history.state,'',url);
       setPanel('friendMatch');
+      QuestToast.arrive(accountSnapshot?.user.id,arrivalUrl);
     }catch(error){setPanel('idle');notice(error.message)}
   }
   function renderFriendMatch(){
