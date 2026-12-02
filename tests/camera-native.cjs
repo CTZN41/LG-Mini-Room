@@ -49,12 +49,22 @@ async function check(browser,reply){
     // DB에 없는 모델은 기존 검증대로 거절
     ({page}=await check(browser,{status:'registered',item:{id:'x',modelCode:'ZZTEST9999',displayName:'x',fullCode:'',category:'냉장고'}}));
     await page.waitForFunction(()=>/일치하는 수집 모델이 없어요/.test(document.getElementById('notice').textContent));await page.close();
-    // 누른 순간이 아니면(홈 화면에서 넘어온 촬영) 예전처럼 카메라 페이지로 이동
-    page=await browser.newPage();
+    // 누른 순간이 아니면(다른 화면에서 넘어온 촬영) 카메라 페이지로 가지 않고 [카메라 열기]를 한 번 더 누르면 기본 카메라
+    page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'demo'}}));
-    await page.route(camera+'/scan?returnTo=**',r=>r.fulfill({contentType:'text/html',body:'old camera page'}));
+    let leftForPage=false;
+    await page.route(camera+'/scan?returnTo=**',r=>{leftForPage=true;r.fulfill({contentType:'text/html',body:'old camera page'})});
+    // 실제 폰처럼 화면을 누른 순간에만 "누른 상태"가 되게 한다 (시험용 크롬은 페이지를 열 때 이미 누른 상태로 칠 때가 있다)
+    await page.addInitScript(()=>{
+      let tapped=0;addEventListener('pointerdown',()=>{tapped=Date.now()},true);
+      Object.defineProperty(navigator,'userActivation',{get:()=>({isActive:Date.now()-tapped<1000,hasBeenActive:tapped>0})});
+    });
     await page.goto(base+'/editor?space=dream&homeAction=scan');
-    await page.waitForURL(camera+'/scan?returnTo=**');await page.close();
-    console.log('PASS native camera on tap, embedded camera handoff, dream collect, no My Room camera, cancel, catalog rejection and page fallback');
+    await page.locator('dialog.camera-ask[open]').waitFor();
+    const [ask]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'📷 카메라 열기'}).tap()]);
+    assert.equal(await ask.element().getAttribute('capture'),'environment','한 번 더 누르면 기본 카메라');
+    assert.ok(page.url().startsWith(base)&&!leftForPage,'카메라 페이지로 이동하지 않음');
+    await page.close();
+    console.log('PASS native camera on tap, embedded camera handoff, dream collect, no My Room camera, cancel, catalog rejection and tap prompt instead of the camera page');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

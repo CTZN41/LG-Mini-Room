@@ -3376,14 +3376,15 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
   }}):null;
   if(catalog)$('openCatalog').onclick=()=>{photoPicker.reset();catalog.gallery();$('library').scrollTop=0};
   // 가전 촬영: 버튼을 누른 순간 휴대폰 기본 카메라를 열고, 찍은 사진을 미니룸 안에 띄운 LG 카메라(/scan?embed=1)에 넘긴다.
-  // 브라우저는 사용자가 누른 그 순간에만 기본 카메라를 열 수 있으므로, 누른 순간이 아니면(홈 화면에서 넘어온 경우 등)
-  // 또는 카메라가 응답하지 않으면 예전처럼 카메라 페이지로 이동한다(openScannerPage).
+  // 브라우저는 사용자가 누른 그 순간에만 기본 카메라를 열 수 있으므로, 누른 순간이 아니면(다른 화면에서 넘어온 경우 등)
+  // [카메라 열기]를 한 번 더 누르게 한다. 미니홈 카메라는 홈에서 바로 찍어 사진을 넘긴다(takeHandoffPhoto).
   // 메시지 규칙 (카메라 README 0장): lgcam.ready → lgcam.photo → lgcam.result
   const cameraOrigin=()=>new URL(document.querySelector('meta[name="camera-origin"]').content).origin;
   let cameraInput=null;
   function openScanner(){
     if(space!=='dream')return;
-    if(navigator.userActivation&&!navigator.userActivation.isActive)return void openScannerPage();
+    // Outside a tap the browser refuses the phone camera, so ask for one tap instead of leaving for the camera page.
+    if(navigator.userActivation&&!navigator.userActivation.isActive)return void askForCameraTap();
     if(!cameraInput){
       cameraInput=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});
       cameraInput.setAttribute('capture','environment');
@@ -3392,6 +3393,36 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
     }
     cameraInput.value='';
     cameraInput.click();
+  }
+  // A photo taken on the mini home (see mini-home.js shootFromHome), used once within 10 minutes.
+  function takeHandoffPhoto(){
+    return new Promise(resolve=>{
+      if(!('indexedDB' in window))return resolve(null);
+      const open=indexedDB.open('miniroom-camera',1);
+      open.onupgradeneeded=()=>open.result.createObjectStore('photo');
+      open.onerror=()=>resolve(null);
+      open.onsuccess=()=>{
+        const db=open.result,get=db.transaction('photo').objectStore('photo').get('pending');
+        get.onerror=()=>{db.close();resolve(null)};
+        get.onsuccess=()=>{
+          // Remove the handed-over photo and wait for that to commit before using it.
+          const value=get.result,tx=db.transaction('photo','readwrite');
+          tx.objectStore('photo').delete('pending');
+          tx.oncomplete=tx.onabort=()=>{db.close();resolve(value?.file instanceof Blob&&Date.now()-value.at<600000?value.file:null)};
+        };
+      };
+    });
+  }
+  function askForCameraTap(){
+    document.querySelector('dialog.camera-ask')?.remove();
+    const dialog=document.createElement('dialog');dialog.className='camera-ask';dialog.setAttribute('aria-label','가전 촬영');
+    const title=Object.assign(document.createElement('p'),{textContent:'가전 라벨을 찍어 볼까요?'});
+    const open=Object.assign(document.createElement('button'),{type:'button',className:'primary',textContent:'📷 카메라 열기'});
+    const cancel=Object.assign(document.createElement('button'),{type:'button',textContent:'취소'});
+    const close=()=>{if(dialog.open)dialog.close();dialog.remove()};
+    open.onclick=()=>{close();openScanner()};cancel.onclick=close;
+    dialog.addEventListener('cancel',close);
+    dialog.append(title,open,cancel);document.body.append(dialog);dialog.showModal();
   }
   function scanInFrame(file){
     const origin=cameraOrigin();
@@ -3408,8 +3439,8 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       done=true;clearTimeout(slow);removeEventListener('message',onMessage);
       if(dialog.open)dialog.close();dialog.remove();
     };
-    // 카메라가 늦게 뜨면(연결 문제 등) 예전 방식으로 연다
-    const slow=setTimeout(()=>{if(!ready){finish();notice('카메라 연결이 늦어 카메라 화면으로 이동해요.');void openScannerPage()}},15000);
+    // 카메라 창이 늦게 떠도 카메라 페이지로 넘기지 않고 기다린다 (처음 쓰는 폰은 카메라 앱을 받느라 느릴 수 있다). ✕로 닫을 수 있다.
+    const slow=setTimeout(()=>{if(!ready&&!done)notice('카메라 연결이 늦어요. 잠시 기다리거나 ✕로 닫고 다시 찍어 주세요.')},15000);
     dialog.addEventListener('cancel',e=>{e.preventDefault();finish();void receiveCamera(null)});
     function onMessage(e){
       if(done||e.origin!==origin||e.source!==frame.contentWindow)return;
@@ -3424,26 +3455,6 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       void receiveCamera(record);
     }
     addEventListener('message',onMessage);
-  }
-  async function openScannerPage(){
-    const back=new URL(route(my?'my':'dream'));
-    back.searchParams.set('camera',my?'register':'collect');
-    const account=document.getElementById('account-data');
-    if(account){
-      try{
-        await roomStorage.whenSynced();
-        const ticket=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
-        sessionStorage.setItem('miniroom.camera.return',JSON.stringify({
-          ticket,owner:JSON.parse(account.textContent).user.id,path:back.pathname+back.search
-        }));
-        back.searchParams.delete('app');back.searchParams.set('camera','resume');back.searchParams.set('ticket',ticket);
-      }catch{notice('계정 저장 상태를 확인한 뒤 카메라를 다시 열어 주세요.');return}
-    }
-    const scan=new URL('/scan',document.querySelector('meta[name="camera-origin"]').content);
-    scan.searchParams.set('returnTo',back.href);
-    scan.searchParams.set('view','miniroom');
-    if(space==='dream')scan.searchParams.set('catalogSearch','1');
-    location.assign(scan.href);
   }
   function placementLabel(d){
     return placedRoom(d.id)?'방에서 보기':'방에 놓기';
@@ -4319,6 +4330,7 @@ function createLivingRoom({model,conditions,showApplianceDrawer,space,compareWas
       const action=params.get('homeAction'),key=params.get('product');
       const clean=new URL(location.href);clean.searchParams.delete('homeAction');clean.searchParams.delete('product');clean.searchParams.delete('deviceId');history.replaceState(history.state,'',clean);
       if(action==='scan'&&space==='dream')void openScanner();
+      if(action==='scanPhoto'&&space==='dream')void takeHandoffPhoto().then(file=>file?scanInFrame(file):openScanner());
       if(action==='shop'){
         openShop(['sale','finish'].includes(params.get('shopTab'))?params.get('shopTab'):'decor');
         const message=sessionStorage.getItem(pendingKey+'.notice');

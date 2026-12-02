@@ -8,6 +8,34 @@ const previews=new Map(), readers=new Map();
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
+// The browser opens the phone camera only during the tap, so the home camera button
+// takes the photo here and hands it to the Dream Room through IndexedDB.
+function cameraHandoff(store){
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('miniroom-camera',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('photo');
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('photo','readwrite');
+      tx.objectStore('photo').put({file:store,at:Date.now()},'pending');
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};
+    };
+  });
+}
+let homeCamera=null;
+function shootFromHome(link){
+  if(!homeCamera){
+    homeCamera=Object.assign(document.createElement('input'),{type:'file',accept:'image/*',hidden:true});
+    homeCamera.setAttribute('capture','environment');
+    homeCamera.onchange=async()=>{
+      const file=homeCamera.files[0];if(!file)return;
+      try{await cameraHandoff(file);location.assign(editor('dream',{homeAction:'scanPhoto'}))}
+      catch{location.assign(link.href)} // No storage: fall back to the camera page.
+    };
+    document.body.append(homeCamera);
+  }
+  homeCamera.value='';homeCamera.click();
+}
 function textRow(message){
   const p=document.createElement('p');p.className='empty';p.textContent=message;return p;
 }
@@ -84,6 +112,7 @@ async function showRoom(){
   else if(!byId('shoot')){
     const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
     link.href=editor('dream',{homeAction:'scan'});template.before(link);
+    if('indexedDB' in window)link.onclick=e=>{e.preventDefault();shootFromHome(link)};
   }
   byId('listTitle').textContent=my?'등록 가전 상태':'수집한 가전';
   byId('badgeLabel').textContent='장착 루틴';
