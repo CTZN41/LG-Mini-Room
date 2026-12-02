@@ -69,6 +69,9 @@ const headers={'X-Miniroom':'1'};
       assert.equal((await act(host,owner,visitor,'accept')).status(),200);
       await userRow('friends',owner).getByRole('button').tap();
       await p.locator('#friendDetail:modal').getByRole('button',{name:'친구 삭제'}).tap();
+      const ask=p.locator('#removeFriendDialog:modal');await ask.getByText('친구를 삭제할까요?').waitFor();
+      await ask.getByRole('button',{name:'취소',exact:true}).tap();assert.ok(await p.locator('#friendDetail:modal').isVisible(),'취소하면 친구 유지');
+      await p.locator('#friendDetail:modal').getByRole('button',{name:'친구 삭제'}).tap();await ask.getByRole('button',{name:'삭제',exact:true}).tap();
       await p.getByText('아직 추가한 친구가 없어요.').waitFor();
       assert.equal((await lists(host)).members.length,0);
       async function befriend(ctx,id){
