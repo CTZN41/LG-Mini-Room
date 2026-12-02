@@ -44,7 +44,8 @@ withServer(async base=>{
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});
       await page.locator('body.personal-browse #roomList').waitFor();
       assert.equal(new URL(page.url()).searchParams.get('space'),space);
-      await page.locator('#rooms button[data-room=B]').tap();await page.evaluate(()=>roomStorage.whenSynced());
+      // One room per space: no room switch, the editor stays on A 롱 스튜디오.
+      assert.equal(await page.locator('#rooms button').count(),0);await page.evaluate(()=>roomStorage.whenSynced());
       await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
       await page.locator('#overviewAdd').tap();
       const bag=page.locator('#routineBag:modal');
@@ -55,14 +56,14 @@ withServer(async base=>{
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);
       await page.locator('#roomImage').waitFor();await page.locator('#roomTab').tap();
-      await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
-      console.log('PASS slow entry, menu return and saved room:',space);
+      await page.waitForFunction(()=>document.querySelector('#overviewLocation')?.textContent.startsWith('A '));
+      console.log('PASS slow entry, menu return and one room:',space);
     }
     await page.route('**/api/catalog/models*',route=>route.fulfill({status:503,body:'unavailable'}));
     await page.reload();await page.getByRole('button',{name:'다시 시도'}).waitFor();
     assert.equal(await page.locator('#drawer').isVisible(),false);
     await page.unroute('**/api/catalog/models*');await page.getByRole('button',{name:'다시 시도'}).tap();
-    await page.locator('#rooms [data-room=B][aria-pressed=true]').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#overviewLocation')?.textContent.startsWith('A '));
     console.log('PASS catalog error and retry');
     await page.goto(base+'/editor?space=dream&app=thinq&observe=1');
     await page.locator('body.personal-browse #view').waitFor();

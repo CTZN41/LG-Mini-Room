@@ -134,7 +134,7 @@ withServer(async base=>{
       await p.locator('#enter[data-weather=rain]').waitFor();
       assert.equal(await p.locator('#enter').getAttribute('href'),await p.locator('#full').getAttribute('href'));
       await p.locator(width===360?'#full':'#enter').tap();await p.locator('body.room-overview').waitFor();
-      assert.equal(await p.locator('#rooms [data-room]').count(),3);
+      assert.equal(await p.locator('#rooms [data-room]').count(),0,'방은 A 롱 스튜디오 하나');
       await p.locator('#overview').tap();await p.waitForURL(roomHomeUrl);
       await p.locator('#roomTab').tap();
       await p.locator('body.personal-browse:not(.room-overview) #roomList').waitFor();
@@ -157,8 +157,8 @@ withServer(async base=>{
       assert.equal(await toggle.locator('#myLink use').getAttribute('href'),'/home-icons.svg#home');
       assert.equal(await toggle.locator('#dreamLink use').getAttribute('href'),'/home-icons.svg#sparkles');
       assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(255, 121, 171)');
-      const roomButton=r=>p.locator('#rooms button[data-room='+r+']');
-      const current=r=>p.locator('#rooms button[data-room='+r+'][aria-pressed=true]').waitFor();
+      // One room per space: the editor always shows A 롱 스튜디오 and has no room switch.
+      const current=r=>p.waitForFunction(r=>document.querySelector('#overviewLocation')?.textContent.startsWith(r+' '),r);
       async function returnFromEditorNotes(space,layout){
         await p.locator('#roomNotesLink').tap();await p.locator('[data-view=guestbook]:not([hidden])').waitFor();
         const origin=new URL(p.url()).searchParams;
@@ -171,41 +171,24 @@ withServer(async base=>{
         await p.locator('#overviewEdit').tap();await p.locator('body.personal-browse:not(.room-overview)').waitFor();
         assert.equal(ctx.pages().length,1);
       }
-      for(const r of ['C','A','B']){
-        await roomButton(r).tap();await current(r);
+      {
+        const r='A';await current(r);
+        assert.equal(await p.locator('#rooms button').count(),0);
         myPreview.set(r,await p.locator('#view').boundingBox());
         assert.equal(await p.locator('#roomBelow').getByRole('heading',{name:'수집한 가전'}).count(),0);
         assert.ok(await p.locator('#roomShortcuts').isHidden());
-        if(r==='C'&&width===360){
-          const point=await p.evaluate(()=>{
-            const layout=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));
-            const tv=layout.layouts.C.find(o=>o.deviceId==='my-tv-1');
-            const box=DotScene.place('C',layout.theme,tv);
-            const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect();
-            const paint=DotScene.paint;
-            DotScene.paint=function(...args){
-              const fx=args[5];
-              if(fx?.tv===tv.id&&fx.walking)window.sawCatApproach=true;
-              return paint.apply(this,args);
-            };
-            return [rect.x+(box.x+box.s.w/2)*rect.width/canvas.width,rect.y+(box.y+box.s.h/2)*rect.height/canvas.height];
-          });
-          await p.touchscreen.tap(...point);await p.waitForFunction(()=>window.sawCatApproach);
-          assert.equal(await p.locator('body.room-overview').count(),0);
-        }
-        if(r==='A'){
-          if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
-          await p.locator('#view').press('ArrowRight');await p.locator('#view').press('Enter');
-          await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
-          const sheet=p.locator('#sofaRoutines');
-          await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
-          await sheet.waitFor({state:'hidden'});
-        }
+        if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
+        await p.locator('#view').press('ArrowRight');await p.locator('#view').press('Enter');
+        await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
+        const sheet=p.locator('#sofaRoutines');
+        await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
+        await sheet.waitFor({state:'hidden'});
       }
       await p.evaluate(()=>roomStorage.whenSynced());
-      await p.reload();await current('B');
-      if(width===360)await returnFromEditorNotes('my','B');
-      assert.deepEqual(await p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.C),inactive);
+      await p.reload();await current('A');
+      if(width===360)await returnFromEditorNotes('my','A');
+      // The TV saved in the old C room is no longer placed: saving keeps only room A.
+      assert.equal(await p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.C),undefined);
       await p.goto(base+'/miniroom/home?space=my');await shot.waitFor();
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
@@ -214,16 +197,13 @@ withServer(async base=>{
       await p.locator('#noteBack').tap();await shot.waitFor();
       assert.equal(p.url(),base+'/miniroom/home?space=my');assert.equal(ctx.pages().length,1);
       await p.locator('#bookTab').tap();await p.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();await p.goBack();
-      await p.locator('#roomTab').tap();await current('B');await p.goBack();
-      await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
+      await p.locator('#roomTab').tap();await current('A');await p.goBack();
+      await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('A');
       assert.ok(await p.locator('#more').isHidden());
       assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(141, 214, 177)');
       assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
-      if(width===360)await returnFromEditorNotes('dream','C');
-      for(const r of ['A','B','C']){
-        await roomButton(r).tap();await current(r);
-        assert.deepEqual(await p.locator('#view').boundingBox(),myPreview.get(r),'same preview bounds in room '+r);
-      }
+      if(width===360)await returnFromEditorNotes('dream','A');
+      assert.deepEqual(await p.locator('#view').boundingBox(),myPreview.get('A'),'same preview bounds in both spaces');
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B02.png')});
       await p.locator('#sideInventory').tap();await p.locator('#bagItems [data-family="TV"]').tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();
@@ -255,56 +235,23 @@ withServer(async base=>{
       assert.equal(await homeShot.element().getAttribute('capture'),'environment');
       assert.ok(new URL(p.url()).pathname.startsWith('/miniroom/home'));
       if(width===360){
-        const roomKey='lg-miniroom.dot.my';
-        async function accountEntries(){
-          const html=await (await ctx.request.get(base+'/editor?space=my')).text();
-          return JSON.parse(html.match(/id="account-data">([^<]+)</)[1]).entries;
-        }
-        const before=(await accountEntries())[roomKey],legacy=JSON.parse(before);
-        legacy.room='A';legacy.layouts.A.push({...inactive[0],id:91});
-        const original=JSON.stringify(legacy);
-        assert.equal((await api('save',{owner,key:roomKey,before,value:original})).status(),200);
-        await p.goto(base+'/editor?space=my&room=C');await current('C');
+        // An old link to room C opens room A, and saving drops the old C layout.
+        await p.goto(base+'/editor?space=my&room=C');await current('A');
         await p.evaluate(()=>roomStorage.whenSynced());
-        const entries=await accountEntries(),restored=JSON.parse(entries[roomKey]);
-        assert.equal(entries[roomKey+'.before-unit-limit'],original);
-        assert.equal(restored.layouts.A.filter(o=>o.deviceId==='my-tv-1').length,1);
-        assert.ok(!restored.layouts.C.some(o=>o.deviceId==='my-tv-1'));
+        const html=await (await ctx.request.get(base+'/editor?space=my')).text();
+        const restored=JSON.parse(JSON.parse(html.match(/id="account-data">([^<]+)</)[1]).entries['lg-miniroom.dot.my']);
+        assert.equal(restored.room,'A');assert.equal(restored.layouts.C,undefined);
       }
-      // 대표 방은 미니룸 첫 화면에서 고르고, 홈은 고른 방을 보여 준다
-      const picker=p.getByRole('combobox',{name:'홈에 표시할 대표 방'});
-      const image=(page,space,layout)=>page.getByRole('img',{name:space+' '+layout+'룸의 현재 배치'}).waitFor();
-      const roomPage=async space=>{await p.goto(base+'/editor?space='+space+'&app=thinq');await p.locator('body.personal-browse').waitFor()};
-      await p.goto(base+'/miniroom/home?space=dream');
-      await image(p,'드림룸','A');assert.equal(await picker.count(),0,'홈에는 대표 방 선택이 없다');
-      const initial=await shot.getAttribute('src');
-      await roomPage('dream');assert.equal(await picker.inputValue(),'A');
-      if(width===320){
-        await p.route('**/api/members/appearance',r=>r.fulfill({status:503}),{times:1});
-        await picker.selectOption('C');
-        await p.getByText('대표 방을 저장하지 못했어요. 다시 선택해 주세요.').waitFor();
-        assert.equal(await picker.inputValue(),'A');
-      }
-      await picker.selectOption('C');await p.getByText('대표 방을 C 현관 투존으로 바꿨어요. 홈에 이 방이 보여요.').waitFor();
-      await p.goto(base+'/miniroom/home?space=dream');await image(p,'드림룸','C');
-      assert.notEqual(await shot.getAttribute('src'),initial);
-      await roomPage('my');assert.equal(await picker.inputValue(),'A');
-      await picker.selectOption('B');await p.getByText('대표 방을 B L자 거실로 바꿨어요. 홈에 이 방이 보여요.').waitFor();
-      await p.reload();await p.locator('body.personal-browse').waitFor();assert.equal(await picker.inputValue(),'B');
-      await p.goto(base+'/miniroom/home?space=my');await image(p,'마이룸','B');
-      await p.locator('#enter').tap();await p.locator('body.room-overview').waitFor();
-      assert.equal(await p.locator('#rooms [data-room=B]').getAttribute('aria-pressed'),'true');
-      await p.locator('#overview').tap();await image(p,'마이룸','B');
-      const fresh=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
-      const login=await fresh.request.post(base+'/api/members/login',{headers:{'X-Miniroom':'1'},
-        data:{username:'home-'+width,password:'123456'}});
-      assert.equal(login.status(),200);
-      const again=await fresh.newPage();await again.goto(base+'/miniroom/home?space=dream');
-      await image(again,'드림룸','C');await again.locator('#full').tap();
-      await again.locator('body.room-overview').waitFor();
-      assert.equal(await again.locator('#rooms [data-room=C]').getAttribute('aria-pressed'),'true');
-      await fresh.close();
-      assert.deepEqual(errors,[]);await ctx.close();console.log('PASS H01/H03 studio preview, B01/B02 three layouts, cards and navigation',width,height);
+      // Home always shows room A; there is no 대표 방 choice on home or on the room page.
+      const image=(page,space)=>page.getByRole('img',{name:space+' A룸의 현재 배치'}).waitFor();
+      await p.goto(base+'/miniroom/home?space=dream');await image(p,'드림룸');
+      assert.equal(await p.getByRole('combobox',{name:'홈에 표시할 대표 방'}).count(),0);
+      await p.goto(base+'/editor?space=dream&app=thinq');await p.locator('body.personal-browse').waitFor();
+      assert.equal(await p.getByRole('combobox',{name:'홈에 표시할 대표 방'}).count(),0);
+      await p.goto(base+'/miniroom/home?space=my');await image(p,'마이룸');
+      await p.locator('#enter').tap();await p.locator('body.room-overview').waitFor();await current('A');
+      assert.ok(await p.locator('#overviewRoom').isHidden(),'전체 보기에도 방 전환이 없다');
+      assert.deepEqual(errors,[]);await ctx.close();console.log('PASS H01/H03 studio preview, B01/B02 one room, cards and navigation',width,height);
     }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

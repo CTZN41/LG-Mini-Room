@@ -131,8 +131,8 @@ withServer(async (base,file)=>{
     // Visitors receive the larger room with the owner's layout.
     const visit=await (await other.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'A'}))).json();
     assert.equal(visit.expanded,true);
-    const plain=await (await other.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'B'}))).json();
-    assert.equal(plain.expanded,false);
+    // Members have one room; the old B and C layouts are not served any more.
+    assert.equal((await other.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'B'}))).status(),400);
     await other.close();
     assert.deepEqual(errors,[]);
     console.log('PASS room expansion: preview cancel, short balance, single charge, new floor placement, fresh login');

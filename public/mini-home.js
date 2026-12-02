@@ -5,8 +5,6 @@ const spaceFromURL=()=>new URLSearchParams(location.search).get('space')==='my'?
 let stopPower=()=>{};
 let statusMessage,space,loadNumber=0;
 const previews=new Map(), readers=new Map();
-const picker=byId('featuredLayout');
-const featured={my:picker.dataset.my||'A',dream:picker.dataset.dream||'A'};
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
@@ -84,7 +82,7 @@ function loadPreview(target){
     if(target===space&&!previews.has(target))previewFailure();
   },20000);
   readers.set(target,{frame,finish});
-  frame.src=editor(target,{homePreview:'1',room:featured[target]});document.body.append(frame);
+  frame.src=editor(target,{homePreview:'1'});document.body.append(frame);
 }
 let homeWeatherPlace;
 void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
@@ -126,7 +124,7 @@ async function showRoom(){
   document.querySelectorAll('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.space===space)));
   byId('roomTab').href=editor(space);
   byId('enter').setAttribute('aria-label',roomName[space]+' 전체 보기');
-  byId('enter').href=byId('full').href=editor(space,{homeAction:'overview',featured:featured[space]});
+  byId('enter').href=byId('full').href=editor(space,{homeAction:'overview'});
   byId('all').href=editor(space,{homeAction:my?'registered':'products'});
   byId('bookTab').href='/inventory?'+new URLSearchParams({space,app:'thinq'});
   if(my)byId('shoot')?.remove();
@@ -169,7 +167,6 @@ async function showRoom(){
     byId('noteTotal').textContent='NEW '+unread;
   }catch{if(sequence===loadNumber)byId('notes').textContent='계정 정보를 불러오지 못했어요. 새로고침해 주세요.'}
 }
-// The 대표 방 picker lives on the room page (dot-editor.js); home only shows the chosen rooms.
 for(const button of document.querySelectorAll('.switch button'))button.onclick=()=>{
   if(button.dataset.space===space)return;
   const url=new URL(location.href);url.searchParams.set('space',button.dataset.space);
