@@ -65,9 +65,10 @@
 .social #notes{gap:0}
 .social #notes li.note{display:block;padding:10px 0 12px;border:0;border-bottom:1px dashed #cdbdc7;border-radius:0}
 .social #notes li.note:first-child{padding-top:2px}
-.social #notes .note-top{display:flex;align-items:flex-start;gap:4px}
-.social #notes .note-top header{flex:1;min-width:0}
-.social #sheet #notes .note-post-delete{flex:none;min-height:30px;padding:3px 7px;border-width:1px;font-size:12px;color:#903459}
+.social #notes .note > header.note-top{flex-wrap:nowrap;align-items:flex-start}
+.social #notes .note-meta{flex:1;min-width:0;align-self:center;display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px}
+.social #sheet #notes .note-post-delete{flex:none;display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:0;background:transparent;box-shadow:none;color:#211d26}
+.social #sheet #notes .note-post-delete:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .social #deleteNote form{display:flex;justify-content:flex-end;gap:8px}
 .social #deleteNote h2{font-size:17px}
 .social #notes .note header{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;min-height:24px;padding:2px 8px;background:#f8eff4;border-radius:5px;font-size:12px}
