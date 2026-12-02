@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" fill="none">
+  <symbol id="trash" viewBox="0 0 24 24" fill="currentColor">
+    <path fill-rule="evenodd" d="M9 3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1h4a1 1 0 0 1 1 1v2H4V5a1 1 0 0 1 1-1h4V3ZM5.5 9h13l-.8 11a2 2 0 0 1-2 2H8.3a2 2 0 0 1-2-2L5.5 9Zm3.8 2 .4 8h1.4l-.4-8H9.3Zm4 0-.4 8h1.4l.4-8h-1.4Z"/>
+  </symbol>
   <symbol id="night" viewBox="265.5 104.5 30 30" fill="none">
     <path d="M280.5 104.5H276.75V108.25H280.5V104.5Z" fill="#1A1C2C" />
     <path d="M284.25 104.5H280.5V108.25H284.25V104.5Z" fill="#1A1C2C" />

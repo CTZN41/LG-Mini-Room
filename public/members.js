@@ -179,17 +179,21 @@ function showNotes(rows){
     home.className='note-home';home.setAttribute('aria-label',row.nickname+'의 드림룸 가기');
     home.innerHTML='<svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#home"></use></svg>';
     const room=element('small',roomNames[row.space]||'');room.className='note-room';room.dataset.space=row.space;
-    head.append(element('small','No.'+row.id),element('strong',row.nickname),home,room,element('small','('+stamp(row.created)+')'));
-    if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';head.append(fresh)}
+    head.className='note-top';
+    const metadata=element('span','');metadata.className='note-meta';
+    metadata.append(element('small','No.'+row.id),element('strong',row.nickname),home,room,element('small','('+stamp(row.created)+')'));
+    if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';metadata.append(fresh)}
+    head.append(metadata);
     const body=element('div','');body.className='note-body';
     const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
     body.append(frame,element('p',row.message));
-    const top=element('div','');top.className='note-top';top.append(head);
     if(visiting?.owner.id===current.id){
-      const remove=button('글 삭제',()=>askToDeleteNote(row,li));
-      remove.className='note-post-delete';top.append(remove);
+      const remove=button('',()=>askToDeleteNote(row,li));
+      remove.className='note-post-delete';remove.setAttribute('aria-label','글 삭제');remove.title='글 삭제';
+      remove.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="/home-icons.svg#trash"/></svg>';
+      head.append(remove);
     }
-    li.append(top,body,commentThread(row));return li;
+    li.append(head,body,commentThread(row));return li;
   }));
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }

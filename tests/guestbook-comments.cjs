@@ -115,6 +115,12 @@ withServer(async (base,dbFile)=>{
       await hp.goto(book.replace('space=dream','space=my'));
       const original=hp.locator('li.note').filter({hasText:'놀러왔어요'});
       const remove=original.getByRole('button',{name:'글 삭제',exact:true});
+      const header=original.locator('header.note-top');
+      assert.equal(await header.locator('button svg use').getAttribute('href'),'/home-icons.svg#trash');
+      assert.equal(await remove.innerText(),'');
+      const [bar,icon]=await Promise.all([header.boundingBox(),remove.boundingBox()]);
+      assert.ok(icon.x>=bar.x+bar.width/2 && icon.x+icon.width<=bar.x+bar.width+1);
+      assert.ok(icon.y>=bar.y && icon.y+icon.height<=bar.y+bar.height+1);
       await remove.tap();
       const dialog=hp.getByRole('dialog',{name:'작성자 님이 남긴 방명록 글을 삭제할까요?'});
       assert.equal(await dialog.locator('p').innerText(),'이 글에 달린 댓글 2개도 함께 삭제돼요.');
