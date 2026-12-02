@@ -206,9 +206,10 @@ withServer(async base=>{
       assert.equal(pixelDifference.different,0,JSON.stringify(pixelDifference));
       await p.locator('.unit').first().tap();
       await p.locator('#routineBag[open] .bag-unit').first().waitFor();await p.goBack();
-      await p.route('https://lg-camera-lab.pages.dev/scan?**',r=>r.fulfill({body:'camera'}));
-      await p.locator('#shoot').tap();await p.waitForURL('https://lg-camera-lab.pages.dev/scan?**');
-      assert.equal(new URL(new URL(p.url()).searchParams.get('returnTo')).searchParams.get('space'),'dream');
+      // 홈 카메라도 누른 순간 휴대폰 기본 카메라를 연다 (카메라 페이지로 이동하지 않음)
+      const [homeShot]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#shoot').tap()]);
+      assert.equal(await homeShot.element().getAttribute('capture'),'environment');
+      assert.ok(new URL(p.url()).pathname.startsWith('/miniroom/home'));
       if(width===360){
         const roomKey='lg-miniroom.dot.my';
         async function accountEntries(){
