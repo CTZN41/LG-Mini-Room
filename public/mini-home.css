@@ -62,7 +62,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen[data-space=dream] .unit{border-color:#b99af2}
 .home-screen[data-space=dream] .unit img{background:#f1eaff}
 .home-screen .unit.placed small{color:#5b3fa0;background:#ede4ff}
-.home-screen .guest{min-height:108px;padding:12px 36px 14px 13px;background:#fff1f6;border-color:#ffb3cf;border-radius:14px}
+.home-screen .guest{min-height:108px;margin-bottom:12px;padding:12px 36px 14px 13px;background:#fff1f6;border-color:#ffb3cf;border-radius:14px}
 .home-screen .guest header{min-height:20px;margin-bottom:6px}
 .home-screen .guest header b{font-size:15px}
 .home-screen .guest #notes{display:grid;gap:6px;font-size:13px;line-height:1.55}
