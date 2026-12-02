@@ -87,6 +87,8 @@ const headers={'X-Miniroom':'1'};
       const [msg,control,tabs]=await Promise.all(['#visitorStatus','#visitFriend','#roomTabs'].map(s=>p.locator(s).boundingBox()));
       assert.ok(control.x>=msg.x+msg.width-1 && control.x+control.width<=width && tabs.y>=control.y+control.height-1);
       const relation=text=>p.locator('#visitFriend').getByText(text,{exact:true});
+      const [icon,label]=await Promise.all(['svg','span'].map(s=>p.locator('#visitFriend '+s).boundingBox()));
+      assert.ok(icon.x+icon.width<=label.x && Math.abs(icon.y+icon.height/2-label.y-label.height/2)<2);
       await relation('친구 추가').tap();await relation('요청 보냄').waitFor();
       assert.ok(await p.locator('#visitFriend').isDisabled());
       assert.equal((await lists(guest)).outgoing.filter(m=>m.id===peer).length,1);
