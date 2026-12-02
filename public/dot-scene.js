@@ -272,6 +272,7 @@ const DotScene = (() => {
       const other=products[p.k];
       if(product.layer!==other.layer||!footprintsOverlap(o,p))return false;
       if(!product.layer)return true;
+      if(restsOn(room,o,p)||restsOn(room,p,o))return false;
       const otherBottom=elevation(room,p);
       return bottom===otherBottom||(bottom<topElevation(room,p)&&otherBottom<topElevation(room,o));
     });
@@ -293,6 +294,44 @@ const DotScene = (() => {
     return 0;
   }
   const elevation=(r,o)=>products[o.k].elev+(o.e??0)+(products[o.k].wall?0:zone(r,o));
+  // Monitors and small decor rest on furniture tops. Heights are the flat top in elevation
+  // units; null uses the drawn height (desk and table props are left out of their tops).
+  const surfaceTops={dresser:null,decor_dresser:null,bookshelf:null,nightstand:9,desk:12,dining:11,
+    coffee:null,decor_coffee:null,island:null,counter:null,stool:null,decor_stool:null,bench:null,wardrobe:null};
+  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'))}
+  function surfaceHeight(room,p){
+    const fixed=surfaceTops[p.k];
+    return fixed??topElevation(room,p)-elevation(room,p);
+  }
+  function footprintHolds(p,x,y){const {w,d}=dims(p);return x>=p.x&&x<p.x+w&&y>=p.y&&y<p.y+d}
+  function centerOf(o){const {w,d}=dims(o);return [o.x+w/2,o.y+d/2]}
+  // The highest furniture top under the item's center, or null on the floor.
+  function surfaceUnder(room,o,items){
+    if(!restsOnFurniture(products[o.k]))return null;
+    const [cx,cy]=centerOf(o);let best=null;
+    for(const p of items){
+      if(p===o||(o.id!=null&&p.id===o.id)||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,cx,cy))continue;
+      const top=elevation(room,p)+surfaceHeight(room,p);
+      if(!best||top>best.top)best={item:p,top};
+    }
+    return best;
+  }
+  // Put a resting item on the furniture under it (or back on the floor). Returns true if raised.
+  function settleOnFurniture(room,o,items){
+    if(!restsOnFurniture(products[o.k]))return false;
+    const surface=surfaceUnder(room,o,items);
+    o.e=surface?surface.top-products[o.k].elev-zone(room,o):0;
+    return !!surface;
+  }
+  // Items sitting on this piece of furniture, so they can move along with it.
+  function restsOn(room,o,p){
+    if(!restsOnFurniture(products[o.k])||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,...centerOf(o)))return false;
+    return Math.abs(elevation(room,o)-(elevation(room,p)+surfaceHeight(room,p)))<0.5;
+  }
+  function restingOn(room,p,items){
+    if(!Object.hasOwn(surfaceTops,p.k))return [];
+    return items.filter(o=>o!==p&&restsOn(room,o,p));
+  }
   function project(room,x,y,z) {
     const {ox,oy}=roomData(room);
     return [Math.round(ox+2*(x-y)),Math.round(oy+x+y-z*data.zf)];
@@ -321,6 +360,8 @@ const DotScene = (() => {
     const rest=list.filter(o=>products[o.k].layer)
       .sort((a,b)=>Number(products[b.k].wall)-Number(products[a.k].wall)||a.x+a.y-b.x-b.y||elevation(room,a)-elevation(room,b));
     const behind=(a,b)=>{
+      if(restsOn(room,b,a))return true;
+      if(restsOn(room,a,b))return false;
       if(footprintsOverlap(a,b)){
         if(elevation(room,a)<elevation(room,b)&&topElevation(room,a)<=elevation(room,b))return true;
         if(elevation(room,b)<elevation(room,a)&&topElevation(room,b)<=elevation(room,a))return false;
@@ -898,5 +939,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,adjustableHeight,placementBlocker,zone,elevation,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();
