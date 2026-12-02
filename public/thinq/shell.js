@@ -56,12 +56,11 @@
     nav.append(link);
   }
   const deviceEntry=!inRoom&&active==='devices';
-  if(deviceEntry||document.body.classList.contains('home-screen')){
-    nav.querySelectorAll('svg').forEach((slot,i)=>{
-      const img=document.createElement('img');img.alt='';img.width=22;img.height=22;
-      img.src='/onboarding/nav-'+['home','grid','room','care','menu'][i]+'.svg';slot.replaceWith(img);
-    });
-  }
+  // Every tab shows the same icons as the room tab. They are masks, so the icon follows the tab's text color.
+  nav.querySelectorAll('svg').forEach((slot,i)=>{
+    const icon=document.createElement('i');icon.className='tab-icon';icon.setAttribute('aria-hidden','true');
+    icon.style.setProperty('--icon','url(/onboarding/nav-'+['home','grid','room','care','menu'][i]+'.svg)');slot.replaceWith(icon);
+  });
   if(deviceEntry){
     const entry=nav.querySelectorAll('a')[2];
     const tip=document.createElement('span');tip.className='entry-tip';tip.setAttribute('aria-hidden','true');
@@ -72,4 +71,62 @@
   }
   footer.append(nav);
   document.body.append(footer);
+
+  // Each tab is its own page, so the highlight cannot simply move. It is a separate element: tapping another tab
+  // slides it there (and fades its color) before the page changes, and the next page draws it where it ended up.
+  const current = nav.querySelector('[aria-current="page"]');
+  if (current) {
+    const links = [...nav.querySelectorAll('a')];
+    const pill = document.createElement('i');
+    pill.className = 'tab-pill';
+    pill.setAttribute('aria-hidden','true');
+    nav.prepend(pill);
+    const look = getComputedStyle(current);
+    const pillColor = look.backgroundColor;   // read before the tab itself turns transparent
+    pill.style.background = pillColor;
+    pill.style.borderRadius = look.borderRadius;
+    current.classList.add('on-pill');
+    const place = (link, animate) => {
+      if (!animate) pill.style.transition = 'none';
+      pill.style.left = link.offsetLeft+'px';
+      pill.style.top = link.offsetTop+'px';
+      pill.style.width = link.offsetWidth+'px';
+      pill.style.height = link.offsetHeight+'px';
+      if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+    };
+    place(current, false);
+    let leaving = false, destination = '', timer = 0, colors;
+    // The bar can be hidden when this script runs (the room editor shows it later) or change size on resize:
+    // keep the highlight on the current tab whenever the bar's size changes.
+    new ResizeObserver(() => { if (!leaving) place(current, false); }).observe(nav);
+    // Coming back through the browser's back button restores this page as it was left, pill and all.
+    addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      leaving = false; destination = ''; clearTimeout(timer);
+      for (const link of links) link.style.color = '';
+      pill.style.background = pillColor;
+      place(current, false);
+    });
+    nav.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (link === current && !leaving) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      event.preventDefault();
+      // Remember the two label colors before any are overridden: the current tab's is the highlighted one.
+      colors ??= { active: getComputedStyle(current).color, idle: getComputedStyle(links.find(a => a !== current)).color };
+      // The latest tap wins, so tapping two tabs quickly opens the second one (tapping the current tab again cancels).
+      leaving = true;
+      destination = link === current ? '' : link.href;
+      for (const other of links) other.style.color = other === link ? colors.active : colors.idle;
+      // The room tab is highlighted with the theme color, the others with gray.
+      pill.style.background = link === current ? pillColor : links.indexOf(link) === 2
+        ? (getComputedStyle(document.documentElement).getPropertyValue('--notebook-tone').trim() || '#ff77a8')
+        : '#3c3e40';
+      place(link, true);
+      clearTimeout(timer);
+      if (destination) timer = setTimeout(() => { location.href = destination; }, 200);
+      else leaving = false;
+    });
+  }
 })();
