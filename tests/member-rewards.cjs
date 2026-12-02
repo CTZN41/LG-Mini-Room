@@ -112,7 +112,7 @@ withServer(async base=>{
     await page.locator('#sideInventory').tap();
     await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();
     await checkHeader(page,'#roomPoints',492);
-    await page.locator('#roomNotesLink').tap();await page.locator('#guestbook').waitFor();await checkHeader(page,'#coins',492);
+    await page.locator('#roomNotesLink').tap();await page.locator('[data-view=guestbook]:not([hidden])').waitFor();await checkHeader(page,'#coins',492);
     await page.locator('.side a[href="/members#search"]').tap();await page.locator('[data-view=search]:visible').waitFor();await checkHeader(page,'#coins',492);
     await page.locator('.side .settings-tab').tap();await page.locator('[data-view=profile]:visible').waitFor();await checkHeader(page,'#coins',492);
     await page.locator('#coins').tap();await checkQuestPage(page,492);

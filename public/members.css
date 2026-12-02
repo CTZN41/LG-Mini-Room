@@ -68,6 +68,29 @@
 .social #notes .note header{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;min-height:24px;padding:2px 8px;background:#f8eff4;border-radius:5px;font-size:12px}
 .social #notes .note header small{display:inline;color:#7d7079;font-size:11px}
 .social #notes .note header strong{color:#3d3347;font-weight:700;overflow-wrap:anywhere}
+.social #notes .note header .note-room{padding:0 6px;border-radius:9px;background:#e8ddf7;color:#5b3fa0;font-size:10px;line-height:17px}
+.social #notes .note header .note-room[data-space=my]{background:#d9eee3;color:#2f6b4f}
+.social #noteRoom{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.social #noteOwner{min-width:0;overflow-wrap:anywhere;font-size:15px}
+.social #noteTarget{flex:0 0 auto}
+.social #sheet #noteTarget button{padding:5px 9px;white-space:nowrap;font-size:13px}
+.social #guestbook[hidden],.social #sheet #noteTarget[hidden]{display:none}
+.social #notes .note header .note-new{padding:0 6px;border-radius:9px;background:#ff85b7;color:#fff;font-size:10px;line-height:17px;font-weight:700}
+.social #notes .note-comments{display:grid;gap:6px;margin:8px 4px 0 18px}
+.social #notes .note-comment{padding:7px 9px;border-radius:8px;background:#f6f3f8;font-size:12px}
+.social #notes .note-comment[data-fresh]{background:#fff0f6;box-shadow:inset 3px 0 #ff85b7}
+.social #notes .note-comment[data-hidden]{background:#f1eff1;color:#6e6573}
+.social #notes .note .note-comment header{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-height:0;padding:0;background:none;border-radius:0;font-size:12px}
+.social #notes .note-comment header small{display:inline;color:#7d7079;font-size:11px}
+.social #notes .note-comment header .note-lock{color:#6a4f8f}
+.social #notes .note-comment p{margin:3px 0 0;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.social #sheet #notes .note-delete{min-height:24px;margin-left:auto;padding:0 8px;border-width:1px;border-radius:7px;font-size:11px;color:#9b3a5c}
+.social #notes .note-reply summary{display:inline-block;cursor:pointer;padding:3px 2px;color:#7244b2;font-size:12px}
+.social #notes .note-reply form{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px}
+.social #notes .note-reply input[name=message]{flex:1 1 100%}
+.social #notes .note-private{display:flex;align-items:center;gap:4px;margin-right:auto;font-size:12px}
+.social #notes .note-private input{width:auto;min-height:0}
+.social #sheet #notes .note-reply button{min-height:34px;padding:3px 14px}
 .social #sheet #notes .note-home{display:inline-grid;place-items:center;width:20px;min-height:20px;padding:0;border:0;background:none}
 .social #notes .note-home svg{width:16px;height:16px;image-rendering:pixelated}
 .social #notes .note-body{display:flex;align-items:center;gap:12px;margin-top:9px;padding:0 4px}
