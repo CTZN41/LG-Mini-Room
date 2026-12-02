@@ -62,7 +62,6 @@ const pages = new Map([
   ["/mini-music.css", ["mini-music.css","text/css; charset=utf-8"]],
   ["/mini-music-loops.js", ["mini-music-loops.js","text/javascript; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
-  ["/inventory-overlay.js", ["inventory-overlay.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
   ["/home-icons.svg", ["home-icons.svg","image/svg+xml"]],
   ["/profile.css", ["profile.css","text/css; charset=utf-8"]],

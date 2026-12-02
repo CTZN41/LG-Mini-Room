@@ -30,7 +30,7 @@ async function exercise(browser,width,height){
     await tap('인벤토리에 보관');await tap('인벤토리 보기');await page.locator('#bagItems li').waitFor();
     assert.equal(await page.locator('#bagItems li').count(),1);assert.equal(await page.locator('#bagItems .bag-unit').count(),1);
     assert.deepEqual(await layout(),original);
-    await page.locator('#bookConfirm').tap();await scan(tv);
+    await page.locator('#sideMiniroom').tap();await page.waitForURL(dream);await scan(tv);
     await page.locator('#scanBadge').getByText('이미 수집',{exact:true}).waitFor();
     await tap('드림룸에 놓기');await tap('여기에 놓기');await page.locator('#scanPlaced').waitFor();await page.reload();
     const saved=await state(),room=await layout();

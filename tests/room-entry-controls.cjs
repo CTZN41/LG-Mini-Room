@@ -44,8 +44,8 @@ withServer(async base=>{
     assert.equal(await page.locator('#roomBelow').getByRole('button',{name:/전체 보기/}).count(),0);
     assert.ok(await page.locator('#living').isHidden());
     assert.equal(await page.locator('.room-stage #routineBagButton, .room-stage #editMode').count(),0);
-    await page.locator('#sideInventory').tap();await page.locator('#routineBag:modal').waitFor();
-    await page.getByRole('button',{name:'인벤토리 닫기'}).tap();
+    await page.locator('#sideInventory').tap();await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();
+    await page.locator('#sideMiniroom').tap();
     await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
     await page.locator('body.room-overview.personal-edit').waitFor();
     await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();

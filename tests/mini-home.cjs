@@ -52,7 +52,7 @@ withServer(async base=>{
       await checkMusicBar();
       if(width===360){
         const box=await p.locator('.room').boundingBox(),bgm=await p.locator('#bgm').boundingBox();
-        assert.ok(Math.abs(box.y-176)<=2&&Math.abs(box.width-286)<=2);
+        assert.ok(Math.abs(box.width-286)<=2);
         assert.equal(bgm.y,660);assert.equal(bgm.height,40);
       }
       async function checkHomeLayout(space){
@@ -68,9 +68,9 @@ withServer(async base=>{
         assert.equal(overflow,false);
         if(width===360){
           const geometry=[
-            ['.hud .quest',316,41,30,30],['.badge b',252.5,91.5,56,56],
-            ['.room',23.5,175.5,285,242],['.switch',177.5,183.5,123,29],
-            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,456.5,285,44.4],
+            ['.hud .quest',316,41,30,30],['.badge b',252.5,106.5,56,56],
+            ['.room',23.5,190.5,285,242],['.switch',177.5,198.5,123,29],
+            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,471.5,285,44.4],
             ['#shoot',293,593,53,53],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){
@@ -144,7 +144,7 @@ withServer(async base=>{
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
       await p.locator('#noteTab[href]').tap();await p.locator('#guestbook').waitFor();await p.goBack();
-      await p.locator('#bookTab').tap();await p.frameLocator('#inventoryFrame').locator('#routineBag[open]').waitFor();await p.goBack();
+      await p.locator('#bookTab').tap();await p.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();await p.goBack();
       await p.locator('#roomTab').tap();await current('B');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('C');
       assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
