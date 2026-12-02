@@ -10,7 +10,7 @@ const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 import {setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
-import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomExpansions} from './rewards.mjs';
+import {setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -105,7 +105,7 @@ function entries(id){
 }
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),bgm:user.bgm,featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},expansions:roomExpansions(database(),user.id),
+  return user?{user:profile(user),bgm:user.bgm,featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},floors:roomFloors(database(),user.id),
     decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
@@ -151,8 +151,8 @@ function roomPreview(id,space,viewer,room='A'){
     (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
   }));
-  const expanded=space==='dream'&&roomExpansions(database(),id).includes(room);
-  return {owner:profile(row),bgm:row.bgm,space,room,theme,expanded,items,notes:notes(database(),id,space),
+  const floor=space==='dream'?roomFloors(database(),id)[room]||null:null;
+  return {owner:profile(row),bgm:row.bgm,space,room,theme,floor,items,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
@@ -449,5 +449,5 @@ export async function serveMembers(request,response,url){
       return send(200,result);
     }
     fail(404,'경로를 찾을 수 없어요.');
-  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined,need:error.status?error.need:undefined})}
+  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined,need:error.status?error.need:undefined,floor:error.status?error.floor:undefined})}
 }
