@@ -98,10 +98,22 @@ $('claim').onclick=async()=>{
   }
   catch(e){report(e)}finally{$('claim').disabled=false}
 };
+// "2026.12.02 12:24" in Korea time, the way an old mini-homepage guestbook stamps each entry.
+function stamp(ms){
+  const part=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(ms).map(p=>[p.type,p.value]));
+  return part.year+'.'+part.month+'.'+part.day+' '+part.hour+':'+part.minute;
+}
 function showNotes(rows){
   $('notes').replaceChildren(...rows.map(row=>{
-    const li=element('li',''),who=element('strong',row.nickname),time=element('small',date(row.created));
-    li.append(who,time,element('p',row.message));return li;
+    const li=element('li','');li.className='note';
+    const head=element('header',''),home=link('','/members?'+new URLSearchParams({visit:row.writerId,space:'dream'}));
+    home.className='note-home';home.setAttribute('aria-label',row.nickname+'의 드림룸 가기');
+    home.innerHTML='<svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#home"></use></svg>';
+    head.append(element('small','No.'+row.id),element('strong',row.nickname),home,element('small','('+stamp(row.created)+')'));
+    const body=element('div','');body.className='note-body';
+    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
+    body.append(frame,element('p',row.message));
+    li.append(head,body);return li;
   }));
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
