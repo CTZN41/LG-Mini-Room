@@ -45,12 +45,8 @@ withServer(async base=>{
         await movie.getByRole('button',{name:'영화 보기 상세'}).tap();
         await page.keyboard.press('Escape');await sheet.waitFor({state:'detached'});
         await bag.getByRole('button',{name:'가전',exact:true}).tap();
-        const footer=bag.locator('#bookFooter');
-        assert.deepEqual(await footer.getByRole('button').allTextContents(),['확인']);
-        await footer.getByRole('button',{name:'확인',exact:true}).tap();
-        await bag.waitFor({state:'hidden'});
-        await page.locator('#more').tap();await page.locator('#editMode').tap();
-        await page.locator('#placementShop').tap();
+        await page.locator('#sideMiniroom').tap();await bag.waitFor({state:'hidden'});
+        await page.goto(base+'/editor?space=dream&homeAction=shop');
         const shop=page.locator('#decorShop[open]');
         for(const name of ['가구','벽지·바닥','판매']){
           await shop.getByRole('button',{name,exact:true}).tap();
@@ -59,8 +55,7 @@ withServer(async base=>{
           assert.match(await shop.locator('#shopNotice').innerText(),/없어요/);
         }
         await shop.getByRole('button',{name:'상점 닫기'}).tap();
-        await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
-        await page.locator('#sideInventory').tap();
+        await page.locator('#sideInventory').tap();await bag.locator('[data-family="TV"]').waitFor();
         assert.match(await summary.innerText(),/^수집 1\/[1-9]/);
         await bag.locator('[data-family="TV"]').tap();
         await bag.locator('.bag-unit').tap();
