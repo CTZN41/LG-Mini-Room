@@ -38,7 +38,7 @@ withServer(async base=>{
       // 미니룸에서도 BGM 바를 누르면 그 자리에서 시트가 올라오고, 뒤로 가기는 시트만 닫는다
       const roomUrl=page.url();
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
-      assert.equal(await page.locator('#music .track').count(),4);assert.equal(page.url(),roomUrl);
+      await page.waitForFunction(n=>document.querySelectorAll('#music .track').length===n,require('../data/bgm-tracks.json').length);assert.equal(page.url(),roomUrl);
       await page.goBack();await page.locator('#music').waitFor({state:'hidden'});assert.equal(page.url(),roomUrl);
       await page.locator('#bgm .pick').tap();await page.locator('#music[open]').waitFor();
       await page.getByRole('button',{name:'BGM 닫기'}).tap();await page.locator('#music').waitFor({state:'hidden'});

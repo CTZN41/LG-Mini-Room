@@ -6,7 +6,7 @@
 
 운영 서비스는 root 소유 파일 `/etc/lg-miniroom/media-s3.env`에서 자격을 전달받는다. 키 교체 시 새 키로 사진 API를 조회한 다음 기존 키를 폐기한다. 시연 종료 후에도 운영을 계속할지 확인하고, 종료하면 이 사용자의 키를 폐기한다. 제품 사진 두 조회 방식의 응답 헤더 `X-Miniroom-Photo-Source`에서 `s3` 또는 `sqlite`를 확인할 수 있다. 촬영 결과와 등록 가전 상세는 실제 사진을 불러오면 도트 썸네일을 사진으로 교체한다.
 
-앱에서 사용 중인 원곡 4개의 같은 음표와 음색을 MP3로 내보냈다. 파일 목록과 체크섬은 [BGM 목록](../data/bgm-tracks.json)에 있다. 운영자 자격과 버킷 환경 변수를 설정한 뒤 FFmpeg를 PATH 또는 `FFMPEG`에 지정하고 `node scripts/publish-bgm.mjs`를 실행하면 된다. 같은 파일은 덮어쓰지 않고 S3에서 다시 받아 디코딩한다. 서버 키의 읽기 범위는 `catalog/photos/*`이며 BGM 재생은 기존 브라우저 합성 방식을 사용한다.
+BGM은 CC0 음원 133곡을 96kbps MP3로 줄여 `data/bgm/`에 두고, 곡 목록은 [BGM 목록](../data/bgm-tracks.json)에 있다. 음원 파일은 용량이 커서 Git에 올리지 않는다(`.gitignore`). 만드는 법과 서버 반영은 [deploy/README.md](../deploy/README.md)의 "BGM 음원"을 따른다. 이전에 S3에 올렸던 합성 원곡 4개는 더 쓰지 않는다.
 
 ## 2026-11-30 중단 지점 — Phase 1 완료, 운영 전환 보류
 

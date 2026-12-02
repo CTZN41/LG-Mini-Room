@@ -102,7 +102,7 @@ withServer(async base=>{
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H03.png')});
       // 하단 BGM 바를 누르면 설정으로 가지 않고 이 화면에서 BGM 시트가 올라온다
       const homeUrl=p.url();
-      await p.locator('#bgm .pick').tap();await p.locator('#music[open]').waitFor();assert.equal(await p.locator('.track').count(),4);
+      await p.locator('#bgm .pick').tap();await p.locator('#music[open]').waitFor();await p.waitForFunction(n=>document.querySelectorAll('.track').length===n,require('../data/bgm-tracks.json').length);
       assert.equal(p.url(),homeUrl);
       await p.locator('.track').nth(2).tap();assert.equal(await p.locator('.apply').isEnabled(),true);
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H02.png')});
