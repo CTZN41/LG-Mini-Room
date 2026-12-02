@@ -1,6 +1,7 @@
+@font-face{font-family:Jua;src:url('/fonts/jua.woff') format('woff');font-display:swap}
 .thinq, .thinq-footer { font-family: "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
-html:has(.thinq) { background:#202125; }
-body.thinq { margin:0 auto; display:flex; flex-direction:column; width:100%; max-width:440px; height:100dvh; color:#fff; background:#000; color-scheme:dark; }
+html:has(.thinq) { background:#24232b; }
+body.thinq { margin:0 auto; display:flex; flex-direction:column; width:100%; max-width:440px; height:100dvh; color:#fff; background:#000; color-scheme:dark; --phone-corner:28px; border-radius:var(--phone-corner); clip-path:inset(0 round var(--phone-corner)); }
 .thinq *, .thinq-footer * { box-sizing:border-box; }
 .thinq a, .thinq-tabs a { text-decoration:none; color:inherit; }
 .thinq [hidden] { display:none!important; }
@@ -39,11 +40,17 @@ body.thinq { margin:0 auto; display:flex; flex-direction:column; width:100%; max
 .group > * + *::before { content:""; position:absolute; left:38px; right:0; top:0; height:1px; background:#45484f; }
 .group i { color:#a79afa; }.group i[data-icon=diagnose],.group i[data-icon=play] { color:#ff665e; }.group i[data-icon=book] { color:#48bfba; }
 .group a b { margin-left:auto; color:#c9c8d4; }
-.thinq-footer { box-sizing:border-box; flex:none; background:#000; color:#fff; padding:6px 12px max(8px,env(safe-area-inset-bottom)); }
-.thinq-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:0; padding:3px; margin:0; border:1px solid #383a3c; border-radius:40px; background:#1c1d1f; }
-.thinq-tabs a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:48px; border-radius:32px; color:#a8aaae; font-size:11px; font-weight:600; line-height:1.15; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
-.thinq-tabs svg { display:block; width:21px; height:21px; }
+.thinq-footer { box-sizing:border-box; flex:none; height:max(80px,calc(70px + env(safe-area-inset-bottom))); background:#0e0e10; color:#fff; padding:10px 12px max(10px,env(safe-area-inset-bottom)); }
+.thinq-tabs { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:0; height:100%; padding:4px; margin:0; border:1px solid #383a3c; border-radius:40px; background:#1f1f22; }
+.thinq-tabs a { position:relative; z-index:1; transition:color .2s; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:0; border-radius:32px; color:#8e8e93; font:11px/1.15 Jua,sans-serif; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+/* Every tab uses the room tab's artwork. The icon is a mask, so it takes the tab's text color (gray, white when current). */
+.thinq-tabs .tab-icon { display:block; flex:none; width:22px; height:22px; background:currentColor; -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat; }
 .thinq-tabs a[aria-current=page] { background:#3c3e40; color:#fff; }
+/* The highlight is its own element so it can slide to the tapped tab (see thinq/shell.js). */
+.tab-pill { position:absolute; z-index:0; pointer-events:none; border-radius:32px; transition:left .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),background-color .24s; }
+.thinq-tabs a.on-pill { background:transparent!important; }
+@media (prefers-reduced-motion:reduce) { .tab-pill,.thinq-tabs a { transition:none; } }
+@media (max-height:660px) { .thinq-footer { height:max(63px,calc(54px + env(safe-area-inset-bottom))); padding:4px 12px max(5px,env(safe-area-inset-bottom)); } }
 .thinq-tabs a:focus-visible,.thinq a:focus-visible { outline:2px solid #adbcff; outline-offset:-2px; }
 @media (min-width:501px) and (min-height:570px) {
   body.thinq { width:390px; max-height:844px; }
@@ -66,9 +73,5 @@ body.thinq { margin:0 auto; display:flex; flex-direction:column; width:100%; max
 .device-examples li {background:white;border:1px solid #dedbe1;border-radius:15px;padding:12px;display:flex;align-items:center;gap:12px;font-weight:700}
 .device-examples i {background:#f2f1f6;color:#6674a4;border-radius:11px;display:grid;place-items:center;width:38px;height:38px;font:20px system-ui}
 .device-examples small {color:#625e6c;font-size:12px;font-weight:500}
-.thinq:has(#devices:not([hidden])) .thinq-footer {padding:4px 5px max(5px,env(safe-area-inset-bottom));background:#0e0e10;border-top:1px solid #28282c}
-.thinq:has(#devices:not([hidden])) .thinq-tabs {border:0;background:#0e0e10}
-.thinq:has(#devices:not([hidden])) .thinq-tabs a {position:relative;color:#c6c3cb}
-.thinq:has(#devices:not([hidden])) .thinq-tabs a[aria-current] {background:#3b3840;color:white}
-.entry-tip {position:absolute;bottom:calc(100% + 7px);white-space:nowrap;border-radius:8px;padding:6px 10px;background:#312935;color:white;pointer-events:none;font-size:10px}
+.entry-tip {font:600 10px/1.15 "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;position:absolute;bottom:calc(100% + 7px);white-space:nowrap;border-radius:8px;padding:6px 10px;background:#312935;color:white;pointer-events:none;font-size:10px}
 .entry-tip::after {content:'';position:absolute;left:50%;bottom:-7px;width:12px;height:8px;transform:translateX(-50%);background:url(/onboarding/pointer.svg) center/contain no-repeat}

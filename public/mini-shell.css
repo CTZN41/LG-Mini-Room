@@ -97,8 +97,7 @@
 .settings-tab svg { display: block; }
 
 .personal-browse :is(#personalRoomName,#roomSide,#spaces a),.personal-browse .top #rooms button{font-family:Jua,sans-serif;font-weight:400}
-.hompy .thinq-footer,.personal-browse .thinq-footer{height:max(80px,calc(67px + env(safe-area-inset-bottom)));padding:6px 12px max(13px,env(safe-area-inset-bottom));background:#101013}
-:is(.hompy,.personal-browse) .thinq-tabs{height:100%;padding:4px}
+.hompy .thinq-footer,.personal-browse .thinq-footer{background:#101013}
 :is(.hompy,.personal-browse) .thinq-tabs a{font:11px/1.15 Jua,sans-serif;min-height:0}
 :is(.hompy,.personal-browse) .thinq-tabs a[aria-current=page]{color:white;background:#ff77a8}
 :is(.hompy,.personal-browse) #bgm{height:40px;padding:5px 16px;gap:10px}
