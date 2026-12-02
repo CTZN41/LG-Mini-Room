@@ -893,12 +893,8 @@ dialog.camera-ask{display:grid;gap:10px;width:min(300px,86vw);padding:18px;borde
 dialog.camera-ask p{margin:0 0 4px;font:16px Jua,sans-serif;color:#262231}
 dialog.camera-ask button{min-height:44px;border:1px solid #b3c5dd;border-radius:12px;background:#fff;font-weight:700;color:#2b2f3a}
 dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
-/* 대표 방 picker on the room page (moved from the mini home card). */
-.featured-room{display:none}
-.personal-browse:not(.room-overview,.scan-placed) .room-stage .featured-room:not([hidden]){position:absolute;left:8px;bottom:8px;z-index:2;display:flex;align-items:center;gap:4px;min-height:32px;padding:0 5px 0 8px;border:1px solid #b3c5dd;border-radius:8px;background:#fff;color:#262231;font:12px/1 Jua,sans-serif}
-.personal-browse .featured-room span{color:#675770}
-.personal-browse .featured-room select{min-height:30px;max-width:112px;margin:0;padding:0 2px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.personal-browse .featured-room:focus-within{outline:2px solid #262231;outline-offset:1px}
+/* One room per space: the room switches stay hidden. */
+#rooms[hidden],#overviewRoom[hidden]{display:none!important}
 
 .room-overview.placing-from-bag #overviewTools>div:not(#bagPlacement),
 .room-overview.placing-from-bag #overviewHint,

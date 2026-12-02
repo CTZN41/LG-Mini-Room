@@ -361,7 +361,7 @@ $('visitFriend').onclick=async()=>{
 };
 async function loadRoom(view,request){
   const id=params.get('visit')||current.id,space=params.get('space')==='my'?'my':'dream';
-  const layout=['A','B','C'].includes(params.get('layout'))?params.get('layout'):null;
+  const layout=params.get('layout')==='A'?'A':null;
   const room=await api('room?'+new URLSearchParams({id,space,...(layout?{layout}:{})}));
   if(request!==version)return;
   visiting=room;

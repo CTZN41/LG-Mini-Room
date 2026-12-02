@@ -62,12 +62,11 @@ withServer(async base=>{
           await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:width/2+dx,y:height/2,id:1}]});
         }
         assert.notEqual(await left(),previousLeft,'drag pans the zoomed room');
-        await page.locator('#overviewRoom [data-room=C]').tap();
-        assert.equal(await page.locator('#overviewRoom [aria-pressed=true]').getAttribute('data-room'),'C');
-        assert.match(await page.locator('#overviewLocation').innerText(),/C 현관 투존/);
-        assert.equal(await view.getAttribute('data-zoom'),'1');
-        await button.tap();await page.locator('#overviewTools').waitFor({state:'hidden'});assert.equal(await view.getAttribute('data-zoom'),'1');
-        assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'C');
+        // One room per space: no room switch in the full view, it shows A 롱 스튜디오.
+        assert.ok(await page.locator('#overviewRoom').isHidden());
+        assert.match(await page.locator('#overviewLocation').innerText(),/A 롱 스튜디오/);
+        await button.tap();await page.locator('#overviewTools').waitFor({state:'hidden'});
+        assert.equal(await page.locator('#rooms button').count(),0);
         await button.tap();await page.locator('#in').tap();
         const beforeEdit=await page.evaluate(()=>({url:location.href,length:history.length,zoom:document.querySelector('#view').dataset.zoom,left:document.querySelector('#scene').offsetLeft}));
         await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
@@ -77,17 +76,17 @@ withServer(async base=>{
         await page.locator('#bookConfirm').tap();
         const position=()=>page.evaluate(()=>{
           const state=JSON.parse(roomStorage.getItem('dotroom'));
-          const sofa=state.layouts.C.filter(o=>o.k==='sofa').at(-1);
+          const sofa=state.layouts.A.filter(o=>o.k==='sofa').at(-1);
           return {id:sofa.id,x:sofa.x,y:sofa.y,turn:DotScene.heading(sofa)};
         });
         const initial=await position();
         const hit=await page.evaluate(({id})=>{
-          const state=JSON.parse(roomStorage.getItem('dotroom')),items=DotScene.sorted('C',state.layouts.C);
-          const tone=state.theme,o=items.find(o=>o.id===id),box=DotScene.place('C',tone,o);
+          const state=JSON.parse(roomStorage.getItem('dotroom')),items=DotScene.sorted('A',state.layouts.A);
+          const tone=state.theme,o=items.find(o=>o.id===id),box=DotScene.place('A',tone,o);
           const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect(),k=rect.width/canvas.width;
           for(let y=box.y+2;y<box.y+box.s.h-2;y++)for(let x=box.x+2;x<box.x+box.s.w-2;x++){
             const px=rect.x+(x+.5)*k,py=rect.y+(y+.5)*k;
-            if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('C',tone,items,x,y)[0]?.id===id)return {px,py,k};
+            if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('A',tone,items,x,y)[0]?.id===id)return {px,py,k};
           }
           throw Error('전체 보기에서 소파를 터치할 수 없어요.');
         },initial);
@@ -97,7 +96,7 @@ withServer(async base=>{
         const moved=await position();assert.notEqual(moved.x,initial.x);
         await page.locator('#flip').tap();
         const placed=await position();assert.notEqual(placed.turn,moved.turn);
-        assert.equal(await page.locator('#rooms [aria-pressed=true]').getAttribute('data-room'),'C');
+        assert.equal(await page.locator('#rooms button').count(),0);
         await page.locator('#overviewEdit').tap();
         await page.locator('body.personal-browse').waitFor();
         await page.locator('body:not(.room-overview)').waitFor();

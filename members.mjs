@@ -47,7 +47,7 @@ function database(){
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
     if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
-    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on'],['featured_my','A'],['featured_dream','A']]){
+    for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['skin','sky'],['tone','pink'],['note_alert','on']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
     }
     conn.exec('COMMIT');
@@ -105,7 +105,7 @@ function entries(id){
 }
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),bgm:user.bgm,featured:{my:user.featured_my||'A',dream:user.featured_dream||'A'},
+  return user?{user:profile(user),bgm:user.bgm,
     decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
@@ -139,7 +139,7 @@ function nextGuestbookId(conn,kind){
   return conn.prepare('UPDATE guestbook_ids SET last_id=last_id+1 WHERE kind=? RETURNING last_id').get(kind).last_id;
 }
 function roomPreview(id,space,viewer,room='A'){
-  if(!['A','B','C'].includes(room))fail(400,'방 구조를 확인해 주세요.');
+  if(room!=='A')fail(400,'방 구조를 확인해 주세요.');
   const row=database().prepare('SELECT * FROM members WHERE id=?').get(id);
   if(!row||!['my','dream'].includes(space)||(space==='my'&&viewer!==id&&!row.my_public))fail(404,'방을 열 수 없어요.');
   const saves=entries(id);
@@ -276,7 +276,7 @@ export async function serveMembers(request,response,url){
       return send(200,{ok:true});
     }
     if(path==='appearance'){
-      const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off'],featured_my:['A','B','C'],featured_dream:['A','B','C']};
+      const choices={skin:['sky','sunset','night','blossom'],tone:['pink','blue','purple','gold','green'],note_alert:['on','off']};
       if(!Object.hasOwn(choices,data.key)||!choices[data.key].includes(data.value))fail(400,'설정값을 다시 선택하세요.');
       conn.prepare('UPDATE members SET '+data.key+'=? WHERE id=?').run(data.value,user.id);
       return send(200,{ok:true});
