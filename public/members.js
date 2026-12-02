@@ -483,6 +483,17 @@ function friendTile(m){
   });
   opener.append(portraitFor(m),element('strong',m.nickname),element('small',m.statusMessage||'#'+m.id));row.append(opener);return row;
 }
+// Removing a friend asks once, so a stray tap on 친구 삭제 does not drop the friendship.
+function confirmRemoveFriend(m){
+  const dialog=$('removeFriendDialog');
+  $('removeFriendMessage').textContent=m.nickname+'님이 친구 목록에서 사라져요.';
+  return new Promise(resolve=>{
+    const done=value=>{dialog.onclose=null;if(dialog.open)dialog.close();resolve(value)};
+    for(const choice of dialog.querySelectorAll('button'))choice.onclick=()=>done(choice.value==='remove');
+    dialog.onclose=()=>done(false);
+    dialog.showModal();dialog.querySelector('button[value=cancel]').focus();
+  });
+}
 function memberCard(m,inList){
   const row=element('article',''),portrait=portraitFor(m);
   row.dataset.uid=m.id;
@@ -493,6 +504,7 @@ function memberCard(m,inList){
     const addControl=(label,action)=>{
       const control=button(label,async()=>{
         if(changingFriends.has(m.id))return;
+        if(action==='remove'&&!await confirmRemoveFriend(m))return;
         changingFriends.add(m.id);renderPeople();
         try{
           const result=await api('friend',{friend:m.id,action});
