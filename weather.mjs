@@ -19,9 +19,11 @@ async function openMeteo(place,request){
   if(!Number.isFinite(current?.time))throw Error('missing time');
   const code=numeric(current.weather_code,0,99);
   const rain=[51,53,55,56,57,61,63,65,66,67,80,81,82];
-  const dry=[0,1,2,3,45,48,71,73,75,77,85,86];
+  const snow=[71,73,75,77,85,86];
+  const dry=[0,1,2,3,45,48];
+  const precipitation=rain.includes(code)?'rain':snow.includes(code)?'snow':dry.includes(code)?'none':null;
   return {observedAt:new Date(current.time*1000).toISOString(),temperature:numeric(current.temperature_2m,-80,65),
-    raining:rain.includes(code)?true:dry.includes(code)?false:null};
+    precipitation,raining:precipitation===null?null:precipitation==='rain'};
 }
 async function kma(place,key,now,request){
   const interval=10*minute;
@@ -40,7 +42,8 @@ async function kma(place,key,now,request){
     const value=name=>observations.find(i=>i.category===name)?.obsrValue;
     const temperature=numeric(value('T1H'),-80,65),pty=numeric(value('PTY'),0,7);
     const raining=[1,2,4,5,6].includes(pty)?true:[0,3,7].includes(pty)?false:null;
-    if(temperature!==null||raining!==null)return {observedAt:new Date(instant).toISOString(),temperature,raining};
+    const precipitation=({0:'none',1:'rain',2:'mixed',3:'snow',4:'rain',5:'rain',6:'mixed',7:'snow'})[pty]??null;
+    if(temperature!==null||raining!==null)return {observedAt:new Date(instant).toISOString(),temperature,raining,precipitation};
   }
   throw Error('no observation');
 }

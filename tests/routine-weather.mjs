@@ -14,16 +14,24 @@ const request=async url=>{
 };
 const kma=weatherService({clock,key:'test+key',provider:'kma',request});
 const [a,b]=await Promise.all([kma('seoul-jongno'),kma('seoul-jongno')]);
-assert.deepEqual(a,b);assert.deepEqual(a.weather,{temperature:28,raining:false,observedAt:'2026-11-27T14:50:00.000Z'});
+assert.deepEqual(a,b);assert.deepEqual(a.weather,{temperature:28,raining:false,precipitation:'snow',observedAt:'2026-11-27T14:50:00.000Z'});
 await kma('seoul-jongno');assert.equal(calls.length,2);assert.equal(calls[1].searchParams.get('base_date'),'20261127');
 assert.equal(calls[1].searchParams.get('serviceKey'),'test+key');
 assert.deepEqual(calls.map(url=>url.searchParams.get('base_time')),['0000','2350']);
 const recent=weatherService({clock:()=>Date.parse('2026-11-27T01:45:00Z'),key:'test',provider:'kma',request});
 assert.equal((await recent('seoul-jongno')).weather.observedAt,'2026-11-27T01:40:00.000Z');
+for(const [code,expected,raining] of [[0,'none',false],[1,'rain',true],[2,'mixed',true],[3,'snow',false],[5,'rain',true],[6,'mixed',true],[7,'snow',false]]){
+ const service=weatherService({clock,key:'test',request:async url=>{
+  const response=await (await request(url)).json();
+  response.response.body.items.item.find(i=>i.category==='PTY').obsrValue=String(code);
+  return Response.json(response);
+ }});
+ const result=await service('seoul-jongno');assert.equal(result.weather.precipitation,expected);assert.equal(result.weather.raining,raining);
+}
 const broken=weatherService({clock,key:'test',request:async()=>{throw Error('offline')},provider:'kma'});
 assert.equal((await broken('busan-yeonje')).weather,null);
 for(const [code,rain] of [[61,true],[73,false],[null,null]]){
  const service=weatherService({clock,provider:'open-meteo',request:async()=>Response.json({current:{time:clock()/1000,temperature_2m:0,weather_code:code}})});
- const result=await service('jeju-si');assert.equal(result.weather.raining,rain);assert.equal(result.weather.temperature,0);
+ const result=await service('jeju-si');assert.equal(result.weather.raining,rain);assert.equal(result.weather.precipitation,code===61?'rain':code===73?'snow':null);assert.equal(result.weather.temperature,0);
 }
 console.log('PASS API key absence, concurrent requests, cache, previous day fallback, rain/snow, missing data and provider failure');

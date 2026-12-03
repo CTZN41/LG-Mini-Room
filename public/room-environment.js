@@ -1,5 +1,6 @@
 'use strict';
 async function startRoomEnvironment(view,getPlace,online,label){
+  const showPrecipitation=roomPrecipitation(view);
   let places=[];
   let result=null,lastPlace='',lastAttempt=0,busy=false;
   function apply(){
@@ -10,6 +11,8 @@ async function startRoomEnvironment(view,getPlace,online,label){
     const sample=result?.placeId===place?.id?result?.weather:null;
     const age=now-Date.parse(sample?.observedAt),fresh=age>=0&&age<=90*60000;
     const rain=fresh&&typeof sample.raining==='boolean'?(sample.raining?'rain':'dry'):'unknown';
+    const precipitation=fresh?(sample.precipitation??(rain==='rain'?'rain':'none')):'none';
+    showPrecipitation(precipitation);
     const temperature=fresh&&Number.isFinite(sample.temperature)?String(sample.temperature):'';
     const changed=view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature;
     view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
@@ -18,7 +21,7 @@ async function startRoomEnvironment(view,getPlace,online,label){
     const time=local.toISOString().slice(11,16);
     if(label.textContent!==time)label.textContent=time;
     label.title=(place?.label||'한국')+' · '+({dawn:'아침',day:'낮',dusk:'저녁',night:'밤'})[period]+
-      (rain==='unknown'?' · 날씨 확인 대기':rain==='rain'?' · 비':' · 비 없음');
+      (rain==='unknown'?' · 날씨 확인 대기':precipitation==='mixed'?' · 비와 눈':precipitation==='snow'?' · 눈':rain==='rain'?' · 비':' · 비 없음');
     label.setAttribute('aria-label',label.title+' · '+time);
     return place?.id;
   }
@@ -51,4 +54,96 @@ async function startRoomEnvironment(view,getPlace,online,label){
     catch{return} // The clock and time-of-day sky still work offline.
     void update();
   }
+}
+
+// Precipitation is a transparent sibling behind the room artwork. Sizes are in CSS pixels.
+function roomPrecipitation(view){
+  const canvas=document.createElement('canvas');
+  canvas.className='room-precipitation';
+  canvas.setAttribute('aria-hidden','true');
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return ()=>{};
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  let kind='none',width=0,height=0,particles=[],splashes=[];
+  let visible=false,pageActive=true,frame=0,last=null,time=0;
+  const wrap=(v,range)=>(v%range+range)%range;
+
+  function resize(){
+    width=view.clientWidth;height=view.clientHeight;
+    const ratio=Math.min(devicePixelRatio||1,2);
+    canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    const count=Math.min(400,Math.ceil(width*height/850));
+    particles=Array.from({length:count},(_,i)=>{
+      const z=Math.random()**1.7;
+      return {snow:kind==='snow'||(kind==='mixed'&&i%2===0),z,
+        x:Math.random()*(width+48),y:Math.random()*(height+56),
+        phase:Math.random()*Math.PI*2,swing:.65+Math.random()*.9,
+        aspect:.43+Math.random()*.4,brightness:.76+Math.random()*.36};
+    });
+    splashes=Array.from({length:Math.ceil(count*.24)},()=>({
+      x:Math.random()*width,depth:Math.random(),phase:Math.random(),speed:.5+Math.random()*.5
+    }));
+  }
+  function draw(){
+    ctx.clearRect(0,0,width,height);
+    ctx.lineCap='round';
+    if(kind!=='snow')for(const p of splashes){
+      const age=(time*p.speed+p.phase)%1;
+      if(age>.4)continue;
+      const progress=age/.4,y=height*(.73+.27*p.depth);
+      ctx.strokeStyle='rgba(221,236,237,'+((1-progress)*(.12+.24*p.depth))+')';
+      ctx.lineWidth=.55;ctx.beginPath();
+      ctx.ellipse(p.x,y,.25+progress*(2+4*p.depth),.16+progress*(.5+p.depth),0,0,Math.PI*2);ctx.stroke();
+    }
+    for(const p of particles){
+      const z=p.z,gust=Math.sin(time*.78+p.phase*.23);
+      const fall=p.snow?42+66*z:210+490*z;
+      const y=wrap(p.y+time*fall,height+56)-28;
+      const sway=Math.sin(time*p.swing+p.phase);
+      const x=wrap(p.x+(p.snow ? .09 : -.11)*y+(p.snow?(6+12*z)*sway+(2+7*z)*gust:2.4*gust),width+48)-24;
+      if(p.snow){
+        const radius=.5+1.9*z;
+        if(z>.78){
+          const glow=ctx.createRadialGradient(x,y,0,x,y,radius*1.8);
+          glow.addColorStop(0,'rgba(255,255,252,.65)');glow.addColorStop(.48,'rgba(246,251,255,.36)');glow.addColorStop(1,'rgba(246,251,255,0)');
+          ctx.fillStyle=glow;ctx.fillRect(x-radius*1.8,y-radius*1.8,radius*3.6,radius*3.6);
+        }
+        ctx.fillStyle='rgba(249,252,252,'+((.38+z*.43)*p.brightness)+')';ctx.beginPath();
+        ctx.ellipse(x,y,radius*(.75+.25*Math.cos(time*1.6+p.phase)),radius*p.aspect,.5*sway,0,Math.PI*2);ctx.fill();
+      }else{
+        const length=3+12*z,slant=.13+gust*.055,alpha=(.12+.42*z)*p.brightness;
+        ctx.lineWidth=.38+.65*z;ctx.strokeStyle='rgba(224,237,241,'+alpha*.52+')';ctx.beginPath();
+        ctx.moveTo(x+length*slant,y-length);ctx.lineTo(x,y);ctx.stroke();
+        ctx.strokeStyle='rgba(229,240,243,'+alpha+')';ctx.beginPath();
+        ctx.moveTo(x+length*.56*slant,y-length*.56);ctx.lineTo(x,y);ctx.stroke();
+      }
+    }
+  }
+  function tick(now){
+    if(last===null||now-last>=32){
+      if(last!==null)time+=Math.min((now-last)/1000,.1);
+      last=now;draw();
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  function sync(){
+    cancelAnimationFrame(frame);last=null;
+    if(kind==='none'||!visible||!pageActive||document.hidden)return;
+    if(width!==view.clientWidth||height!==view.clientHeight||!particles.length)resize();
+    draw();
+    if(!reduce.matches)frame=requestAnimationFrame(tick);
+  }
+  const size=new ResizeObserver(sync);
+  const visibility=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()});
+  reduce.addEventListener('change',sync);document.addEventListener('visibilitychange',sync);
+  window.addEventListener('pagehide',()=>{pageActive=false;sync()});
+  window.addEventListener('pageshow',()=>{pageActive=true;sync()});
+  return next=>{
+    if(next===kind)return;
+    kind=next;particles=[];canvas.dataset.precipitation=next;
+    if(kind==='none'){canvas.remove();size.disconnect();visibility.disconnect();visible=false}
+    else if(!canvas.parentNode){view.prepend(canvas);size.observe(view);visibility.observe(view)}
+    sync();
+  };
 }
