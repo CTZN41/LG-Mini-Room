@@ -679,7 +679,7 @@
     const cells=[...owned.cells,...chosen],limit=M.loftLimit(room),room2=plan.blockPyeong;
     const open=owned.cells.length<limit?M.loftGrowth(room,owned.cells,loftItems()):[];
     M.setLoft(room,{cells,stair:owned.stair},{valid:true,grow:{choices:open,chosen:loftGrow.chosen}});paintFrame();
-    $('loftGrowSize').textContent='복층 '+cells.length*room2+'평 / 최대 '+limit*room2+'평';
+    $('loftGrowSize').textContent='복층 '+owned.cells.length*room2+'평'+(chosen.length?' → '+cells.length*room2+'평':'')+' / 최대 '+limit*room2+'평';
     const note=$('loftGrowNote');
     if(owned.cells.length>limit)note.textContent='예전 기준으로 지은 복층이라 지금 한도보다 넓어요. 그대로 둘게요.';
     else if(owned.cells.length>=limit)note.textContent='최대 넓이예요. 2평 더 넓히려면 1층이 '+Math.ceil((owned.cells.length+1)/.4)*room2+'평 이상이어야 해요.';
