@@ -949,3 +949,10 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
 body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
 #overviewHint[hidden]{display:none!important}
+/* 방 크기: 넓히기 / 줄이기 and the floor to shrink, then what changes before it is confirmed. */
+.room-overview #expandPanel>#sizeModes,.room-overview #expandPanel>#shrinkLayers:not([hidden]){display:flex;gap:4px;padding:3px;background:#f3eff3;border-radius:10px}
+.room-overview #expandPanel>#shrinkLayers[hidden]{display:none}
+.room-overview #overviewTools #expandPanel :is(#sizeModes,#shrinkLayers) button{flex:1;min-height:32px;border:1px solid transparent;background:transparent;box-shadow:none;border-radius:8px;font-size:13px;color:#5f5566}
+.room-overview #overviewTools #expandPanel :is(#sizeModes,#shrinkLayers) button[aria-pressed=true]{border-color:#302735;background:#ff8db8;color:#1a1c2c;font-weight:700}
+#shrinkDetail:not([hidden]){display:grid;gap:2px;margin:0;padding:0;list-style:none;font-size:12px;color:#3d3443}
+#shrinkDetail .bad{color:#c2304b;font-weight:600}

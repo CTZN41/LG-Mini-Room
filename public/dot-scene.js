@@ -1427,6 +1427,47 @@ const catWatching=raster(23,27,c=>{
     }
     ctx.restore();
   }
+  // 줄이기: a − on every block that can be picked (on the ground, or on the loft deck at its height). The chosen block
+  // turns red, a block that cannot go yet turns grey with what is in the way outlined in orange (loft blocks or the
+  // stair), and the furniture that would go back to the inventory is tinted red.
+  const shrinks=new Map(),redCache=new WeakMap();
+  function setShrink(room,plan){if(plan)shrinks.set(room,plan);else shrinks.delete(room)}
+  function redSilhouette(s,flip){
+    let pair=redCache.get(s);if(!pair){pair={};redCache.set(s,pair)}
+    const k=flip?'f':'n';
+    if(!pair[k]){
+      const c=canvas(s.w,s.h).getContext('2d');c.drawImage(flip?s.flipped:s.im,0,0);
+      c.globalCompositeOperation='source-atop';c.fillStyle='rgba(232,58,82,.55)';c.fillRect(0,0,s.w,s.h);pair[k]=c.canvas;
+    }
+    return pair[k];
+  }
+  function drawShrinkPlan(ctx,room,tone,ordered){
+    const P=shrinks.get(room),L=lofts.get(room),{w:bw,d:bd}=blockSize(room),z=P.layer==='loft'?L?.z||0:0;
+    for(const o of ordered)if(P.doomed?.has(o.id)){const {s,x,y}=place(room,tone,o);ctx.drawImage(redSilhouette(s,o.f),x,y)}
+    const quad=(x0,y0,x1,y1,zz)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>project(room,x,y,zz));
+    const path=pts=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));ctx.closePath()};
+    ctx.save();ctx.lineWidth=1;
+    for(const [cx,cy] of P.choices){
+      const k=cellKey(cx,cy),chosen=P.chosen===k,blocked=P.blocked===k;
+      path(quad(cx*bw,cy*bd,(cx+1)*bw,(cy+1)*bd,z));ctx.setLineDash(chosen?[]:[3,2]);
+      ctx.fillStyle=chosen?'rgba(240,70,96,.42)':blocked?'rgba(110,100,120,.38)':'rgba(255,158,197,.2)';
+      ctx.strokeStyle=chosen?'#d8304d':blocked?'#6b6274':'#ff77a8';ctx.fill();ctx.stroke();
+      const [mx,my]=project(room,(cx+.5)*bw,(cy+.5)*bd,z);
+      rect(ctx,mx-6,my-6,13,13,'#302735');rect(ctx,mx-5,my-5,11,11,chosen?'#ff9aae':blocked?'#d9d4de':'#ffffff');
+      rect(ctx,mx-3,my-1,7,3,chosen?'#ffffff':blocked?'#6b6274':'#e0405a');
+    }
+    ctx.setLineDash([]);ctx.lineWidth=2;ctx.strokeStyle='#ff9a1f';
+    for(const [cx,cy] of P.blockers?.cells||[]){path(quad(cx*bw,cy*bd,(cx+1)*bw,(cy+1)*bd,L?.z||0));ctx.stroke()}
+    if(P.blockers?.stair&&L?.stair){const s=L.stair;path(quad(s.x0,s.y0,s.x1,s.y1,0));ctx.stroke()}
+    ctx.restore();
+  }
+  // The block under a canvas point on the plane being shrunk, or null.
+  function shrinkChoiceAt(room,px,py){
+    const P=shrinks.get(room);if(!P)return null;
+    const z=P.layer==='loft'?lofts.get(room)?.z||0:0,R=roomData(room),a=(px-R.ox)/2,b=py-R.oy+z*data.zf,x=(a+b)/2,y=(b-a)/2,{w:bw,d:bd}=blockSize(room);
+    const hit=P.choices.find(([cx,cy])=>x>=cx*bw&&x<=(cx+1)*bw&&y>=cy*bd&&y<=(cy+1)*bd);
+    return hit?cellKey(...hit):null;
+  }
   // The growth block under a canvas point (read on the deck plane), or null.
   function loftGrowthAt(room,px,py){
     const L=lofts.get(room),g=L?.preview?.grow;if(!g)return null;
@@ -1519,6 +1560,7 @@ const catWatching=raster(23,27,c=>{
     }
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
+    if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);
     if(selected&&(!fx||fx.focusedProduct!==selected.id)){
       mark(ctx,room,tone,selected,blocked);
       if(!fx&&directionGuideProducts.has(products[selected.k].behaviorKey||selected.k))markFront(ctx,room,selected);
@@ -1533,5 +1575,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();
