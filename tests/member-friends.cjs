@@ -115,7 +115,7 @@ withServer(async base=>{
     assert.equal(firstSave.counts.friend,1);
     assert.deepEqual(firstSave.history.filter(e=>e.kind==='friend').map(e=>e.points),[10]);
     await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).waitFor();
-    await page.waitForFunction(()=>document.getElementById('accountSaveStatus').textContent==='계정에 저장됨');
+    await page.evaluate(()=>roomStorage.whenSynced());
     await page.reload();await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).click();
     await page.getByRole('button',{name:'재생 종료'}).waitFor();
     const state=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')));

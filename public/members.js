@@ -671,9 +671,6 @@ $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/memb
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function init(){
-  const sync=$('accountSaveStatus');
-  const syncStatus=()=>{sync.hidden=!sync.textContent||sync.textContent==='계정에 저장됨'};
-  new MutationObserver(syncStatus).observe(sync,{childList:true,characterData:true,subtree:true});syncStatus();
   const me=await api('me');if(!me.user){location.replace('/login');return}
   profile(me);
   const view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');

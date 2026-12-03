@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/miniroom-members.sqlite',import.meta.url));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
-const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+const fail=(status,message,code)=>{throw Object.assign(new Error(message),{status,code})};
 import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
@@ -454,7 +454,7 @@ export async function serveMembers(request,response,url){
       if(data.value!==null)validateEntry(data.key,data.value);
       const result=atomic(conn,()=>{
         const prior=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,data.key)?.value??null;
-        if(prior!==data.value&&prior!==data.before)fail(409,'다른 세션에서 변경했어요. 새로고침해 서버 저장본을 확인하세요.');
+        if(prior!==data.value&&prior!==data.before)fail(409,'더 최근에 저장된 변경이 있어요.','save_conflict');
         const collectionState=data.key==='lg-miniroom.state'||data.key==='lg-miniroom.state.thinq';
         if(collectionState)settleOldCollection(conn,user.id);
         let firstPlacement=false;
