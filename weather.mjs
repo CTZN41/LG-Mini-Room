@@ -63,7 +63,8 @@ export function weatherService({key=process.env.MINIROOM_KMA_KEY,provider=proces
         if(!pending.has(place.id)){
           const lookup=source==='kma'?kma(place,key,now,request):openMeteo(place,request);
           pending.set(place.id,lookup.catch(()=>null).then(value=>{
-            cache.set(place.id,{weather:value,expires:clock()+(value?5*minute:30_000)});return value;
+            // Start the success window at request time so a slow response doesn't skip the next poll.
+            cache.set(place.id,{weather:value,expires:value?now+minute:clock()+30_000});return value;
           }).finally(()=>pending.delete(place.id)));
         }
         weather=await pending.get(place.id);

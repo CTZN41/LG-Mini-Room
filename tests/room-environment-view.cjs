@@ -26,7 +26,11 @@ withServer(async base=>{
         assert.equal(await label.innerText(),'12:00');
         await page.clock.fastForward(2000);
         assert.equal(await label.innerText(),'12:00');
+        const nextWeather=page.waitForResponse(r=>r.url().includes('/api/routine-context?'));
+        rain=true;
         await page.clock.fastForward(60000);
+        await nextWeather;await ready('day','rain');
+        assert.equal(await view.locator('canvas.room-precipitation').getAttribute('data-precipitation'),'rain');
         assert.equal(await label.innerText(),'12:01');
         assert.equal(await view.getAttribute('data-zoom'),'1');
         assert.equal(await page.locator('[data-tone],#wallView,#scale').count(),0);

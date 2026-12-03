@@ -28,6 +28,19 @@ for(const [code,expected,raining] of [[0,'none',false],[1,'rain',true],[2,'mixed
  }});
  const result=await service('seoul-jongno');assert.equal(result.weather.precipitation,expected);assert.equal(result.weather.raining,raining);
 }
+let nowMs=clock(),upstreamCalls=0;
+const shared=weatherService({clock:()=>nowMs,provider:'open-meteo',request:async()=>{
+  upstreamCalls++;nowMs+=1200;
+  return Response.json({current:{time:nowMs/1000,temperature_2m:8,weather_code:upstreamCalls===1?61:73}});
+}});
+const first=await shared('seoul-jongno');
+nowMs=clock()+59_999;
+assert.deepEqual((await shared('seoul-jongno')).weather,first.weather);
+assert.equal(upstreamCalls,1);
+nowMs=clock()+60_000;
+const next=await Promise.all([shared('seoul-jongno'),shared('seoul-jongno')]);
+assert.equal(upstreamCalls,2);
+assert.ok(next.every(context=>context.weather.precipitation==='snow'));
 const broken=weatherService({clock,key:'test',request:async()=>{throw Error('offline')},provider:'kma'});
 assert.equal((await broken('busan-yeonje')).weather,null);
 for(const [code,rain] of [[61,true],[73,false],[null,null]]){

@@ -1,6 +1,7 @@
 'use strict';
 async function startRoomEnvironment(view,getPlace,online,label){
   const showPrecipitation=roomPrecipitation(view);
+  const refreshIntervalMs=60_000;
   let places=[];
   let result=null,lastPlace='',lastAttempt=0,busy=false;
   function apply(){
@@ -27,7 +28,7 @@ async function startRoomEnvironment(view,getPlace,online,label){
   }
   async function update(){
     const place=apply();
-    if(!online||document.hidden||busy||!place||(lastPlace===place&&Date.now()-lastAttempt<300000))return;
+    if(!online||document.hidden||busy||!place||(lastPlace===place&&Date.now()-lastAttempt<refreshIntervalMs))return;
     lastAttempt=Date.now();lastPlace=place;busy=true;
     try{
       const response=await fetch('/api/routine-context?'+new URLSearchParams({place}),{cache:'no-store',signal:AbortSignal.timeout(15000)});
