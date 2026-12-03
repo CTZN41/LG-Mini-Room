@@ -241,6 +241,11 @@
   function updateTools(){
     $('overviewExpand').hidden=!life?.editing()||!!bagDraft||!expansionOffer();
     if(expansionPlan&&(!life?.editing()||expansionPlan.room!==room))cancelExpansion();
+    $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
+    $('overviewLoft').textContent=roomLofts[room]?'복층 넓히기':'복층 만들기';
+    $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan);
+    if(loftGrow&&(!life?.editing()||loftGrow.room!==room))closeLoftGrow();
+    if(loftPlan&&(!life?.editing()||loftPlan.room!==room))closeLoft();
     const myEditor=space==='my'&&life?.editing()&&!bagDraft;
     document.body.classList.toggle('my-placement-editor',!!myEditor);
     const showTools=!!(myEditor&&selected);
@@ -417,6 +422,9 @@
   function newPlacement(k){
     const it=M.products[k],{W,D}=M.roomData(room);
     const o={id:id(),k,f:0,e:0,x:Math.round((W-it.w)/2),y:it.wall?0:Math.round((D-it.d)/2)};
+    // In the 복층 view new things go on the loft deck, starting from its first block.
+    const loft=M.loftOf(room);
+    if(floorView==='loft'&&loft&&!it.wall){const {w:bw,d:bd}=M.blockSize(room),[cx,cy]=loft.list[0];o.lv=2;o.x=cx*bw+2;o.y=cy*bd+2}
     if(it.previousFootprint)o.artVersion=1;
     if(space==='my'&&k==='sofa')o.routineIds=[];
     if(!findSpace(o))return;
@@ -574,11 +582,161 @@
     const plan=expansionFor(target);
     notice('방이 '+(plan.basePyeong+plan.blockPyeong*result.floor.cells.length)+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
   }
+  // Loft (복층): choose a suggested size, move the stair if furniture is in the way, then buy.
+  // The loft and its stair show over the room while planning; buying is possible only with a free stair spot.
+  const roomLofts=space==='dream'&&accountData?{...(accountData.lofts||{})}:{};
+  let loftPlan=null,loftTicket=null,loftBusy=false,loftPoints=null;
+  function loftOffer(){
+    const plan=expansionFor(room);
+    return !!(plan?.loft&&plan.loft.enabled!==false&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
+  }
+  function showLoftPlan(){
+    const plan=expansionFor(loftPlan.room),preset=loftPlan.presets[loftPlan.preset],spot=loftPlan.spots[loftPlan.spot];
+    const issue=spot?M.stairIssue(room,preset.cells,spot,list().filter(o=>!life||life.visible(o))):'계단을 놓을 자리가 없어요.';
+    loftPlan.valid=!issue;
+    M.setLoft(room,{cells:preset.cells,stair:spot||null},{valid:!issue});paintFrame();
+    $('loftSize').textContent=preset.name+' '+preset.pyeong+'평';
+    for(const b of $('loftPresets').children)b.setAttribute('aria-pressed',String(Number(b.dataset.index)===loftPlan.preset));
+    const note=$('loftNote');note.textContent=issue||'계단 입구가 비어 있어요. 이대로 만들 수 있어요.';note.classList.toggle('bad',!!issue);
+    $('loftPrev').disabled=$('loftNext').disabled=loftPlan.spots.length<2;
+    const cost=preset.cells.length*plan.loft.price,buy=$('loftBuy'),line=$('loftWallet');
+    buy.textContent='복층 '+preset.pyeong+'평 · '+cost+'코인';
+    if(loftPoints==null){line.textContent='보유 코인 확인 중…';line.classList.remove('short');buy.disabled=true;return}
+    const need=cost-loftPoints;
+    line.textContent='보유 코인 '+loftPoints+(need>0?' · '+need+'코인이 더 필요해요':'');line.classList.toggle('short',need>0);
+    buy.disabled=loftBusy||!!issue||need>0;
+  }
+  // The first stair spot that is free, so the design's stair along the left wall wins unless something blocks it.
+  function pickStair(){
+    const preset=loftPlan.presets[loftPlan.preset],items=list().filter(o=>!life||life.visible(o));
+    loftPlan.spots=M.stairSpots(room,preset.cells);
+    const free=loftPlan.spots.findIndex(s=>!M.stairIssue(room,preset.cells,s,items));
+    loftPlan.spot=free<0?0:free;
+  }
+  function openLoft(){
+    if(!loftOffer()||roomLofts[room]||loftPlan||expansionPlan||bagDraft)return;
+    const presets=M.loftPresets(room).filter(p=>p.cells.length<=M.loftLimit(room));
+    if(!presets.length){notice('복층을 만들려면 방이 조금 더 넓어야 해요. 먼저 방을 넓혀 주세요.');return}
+    loftPlan={room,presets,preset:presets.length-1,spots:[],spot:0,valid:false};loftPoints=null;loftTicket=null;
+    $('loftPresets').replaceChildren(...presets.map((p,i)=>{
+      const b=document.createElement('button');b.type='button';b.dataset.index=String(i);b.textContent=p.name+' '+p.pyeong+'평';
+      bindTapButton(b,()=>{if(loftBusy)return;loftPlan.preset=i;loftTicket=null;pickStair();showLoftPlan()});return b;
+    }));
+    pickStair();select();
+    document.body.classList.add('building-loft');$('loftPanel').hidden=false;
+    showLoftPlan();
+    fetch('/api/members/wallet',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(w=>{loftPoints=w.points;if(loftPlan)showLoftPlan()})
+      .catch(()=>{$('loftWallet').textContent='보유 코인을 불러오지 못했어요. 다시 열어 주세요.'});
+  }
+  function moveStair(step){
+    if(!loftPlan||loftBusy||!loftPlan.spots.length)return;
+    loftPlan.spot=(loftPlan.spot+step+loftPlan.spots.length)%loftPlan.spots.length;loftTicket=null;showLoftPlan();
+  }
+  function closeLoft(){
+    if(!loftPlan||loftBusy)return;
+    const target=loftPlan.room;loftPlan=null;document.body.classList.remove('building-loft');$('loftPanel').hidden=true;
+    M.setLoft(target,roomLofts[target]||null);if(target===room){paintFrame();refresh()}
+  }
+  async function buyLoft(){
+    if(!loftPlan||loftBusy||!loftPlan.valid)return;
+    const target=loftPlan.room,preset=loftPlan.presets[loftPlan.preset],stair=loftPlan.spots[loftPlan.spot];
+    loftBusy=true;$('loftBuy').disabled=true;$('loftCancel').disabled=true;
+    loftTicket??=crypto.randomUUID();
+    let result=null,error='';
+    try{
+      const response=await fetch('/api/members/loft-build',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:loftTicket,cells:preset.cells,stair}),signal:AbortSignal.timeout(10000)});
+      const body=await response.json().catch(()=>({}));
+      if(response.ok)result=body;
+      else{loftTicket=null;error=body.error||'복층을 만들지 못했어요. 다시 시도해 주세요.';if(body.code==='not-enough')loftPoints=preset.cells.length*expansionFor(target).loft.price-body.need}
+    }catch{error='구매를 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}
+    loftBusy=false;$('loftCancel').disabled=false;
+    if(!result){if(loftPlan){showLoftPlan();notice(error)}return}
+    roomLofts[target]=result.loft;loftTicket=null;loftPlan=null;
+    document.body.classList.remove('building-loft');$('loftPanel').hidden=true;
+    M.setLoft(target,result.loft);paintFrame();refresh();
+    window.dispatchEvent(new Event('miniroom-wallet-changed'));
+    notice('복층 '+preset.pyeong+'평을 만들었어요. 계단으로 위층과 이어져요.');
+  }
+  // Floor views: 1층 lifts the loft away so what stands under it can be picked; 복층 furnishes the deck.
+  let floorView='all';
+  function setFloorView(view){
+    floorView=roomLofts[room]?view:'all';M.setLoftView(room,floorView);select();
+    for(const b of $('loftViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===floorView));
+    paintFrame();refresh();
+  }
+  for(const b of $('loftViews').children)bindTapButton(b,()=>setFloorView(b.dataset.view));
+  // 복층 넓히기: open blocks next to the loft along the back walls show a pink +; the loft may reach 40% of the floor.
+  let loftGrow=null,growTicket=null,growBusy=false,growPoints=null;
+  function showLoftGrow(){
+    const plan=expansionFor(loftGrow.room),owned=roomLofts[loftGrow.room],chosen=[...loftGrow.chosen].map(k=>k.split(',').map(Number));
+    const cells=[...owned.cells,...chosen],limit=M.loftLimit(room),room2=plan.blockPyeong;
+    const open=cells.length<limit?M.loftGrowth(room,cells):[];
+    M.setLoft(room,{cells,stair:owned.stair},{valid:true,grow:{choices:[...chosen,...open],chosen:loftGrow.chosen}});paintFrame();
+    $('loftGrowSize').textContent='복층 '+cells.length*room2+'평 / 최대 '+limit*room2+'평';
+    const note=$('loftGrowNote');
+    if(owned.cells.length>limit)note.textContent='예전 기준으로 지은 복층이라 지금 한도보다 넓어요. 그대로 둘게요.';
+    else if(cells.length>=limit)note.textContent='최대 넓이예요. 2평 더 넓히려면 1층이 '+Math.ceil((cells.length+1)/.4)*room2+'평 이상이어야 해요.';
+    else note.textContent=open.length?'분홍 +를 눌러 이어 붙일 곳을 고르세요.':'더 넓힐 수 있는 바닥이 없어요.';
+    note.classList.toggle('bad',cells.length>=limit);
+    const n=chosen.length,cost=n*plan.loft.price,buy=$('loftGrowBuy'),line=$('loftGrowWallet');
+    buy.textContent=n?n*room2+'평 확장 · '+cost+'코인':'+를 눌러 넓힐 곳을 고르세요';$('loftGrowCancel').textContent=n?'취소':'닫기';
+    if(growPoints==null){line.textContent='보유 코인 확인 중…';buy.disabled=true;return}
+    const need=cost-growPoints;
+    line.textContent='보유 코인 '+growPoints+(need>0?' · '+need+'코인이 더 필요해요':'');line.classList.toggle('short',need>0);
+    buy.disabled=growBusy||!n||need>0;
+  }
+  function openLoftGrow(){
+    if(!roomLofts[room]||loftGrow||loftPlan||expansionPlan||bagDraft)return;
+    setFloorView('all');
+    loftGrow={room,chosen:new Set()};growTicket=null;growPoints=null;
+    document.body.classList.add('growing-loft');$('loftGrowPanel').hidden=false;showLoftGrow();
+    fetch('/api/members/wallet',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(w=>{growPoints=w.points;if(loftGrow)showLoftGrow()})
+      .catch(()=>{$('loftGrowWallet').textContent='보유 코인을 불러오지 못했어요. 다시 열어 주세요.'});
+  }
+  function chooseLoftBlock(key){
+    if(!loftGrow||growBusy||!key)return;
+    if(loftGrow.chosen.has(key))loftGrow.chosen.delete(key);else loftGrow.chosen.add(key);
+    growTicket=null;showLoftGrow();
+  }
+  function closeLoftGrow(){
+    if(!loftGrow||growBusy)return;
+    const target=loftGrow.room;loftGrow=null;document.body.classList.remove('growing-loft');$('loftGrowPanel').hidden=true;
+    M.setLoft(target,roomLofts[target]);if(target===room){paintFrame();refresh()}
+  }
+  async function buyLoftGrow(){
+    if(!loftGrow||growBusy||!loftGrow.chosen.size)return;
+    const target=loftGrow.room,owned=roomLofts[target],add=[...loftGrow.chosen].map(k=>k.split(',').map(Number));
+    growBusy=true;$('loftGrowBuy').disabled=true;$('loftGrowCancel').disabled=true;
+    growTicket??=crypto.randomUUID();
+    let result=null,error='';
+    try{
+      const response=await fetch('/api/members/loft-expand',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:growTicket,add,from:owned.cells}),signal:AbortSignal.timeout(10000)});
+      const body=await response.json().catch(()=>({}));
+      if(response.ok)result=body;
+      else{growTicket=null;error=body.error||'복층을 넓히지 못했어요. 다시 시도해 주세요.';if(body.code==='not-enough')growPoints=add.length*expansionFor(target).loft.price-body.need}
+    }catch{error='구매를 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}
+    growBusy=false;$('loftGrowCancel').disabled=false;
+    if(!result){if(loftGrow){showLoftGrow();notice(error)}return}
+    roomLofts[target]=result.loft;growTicket=null;growPoints=result.points;loftGrow.chosen.clear();
+    showLoftGrow();window.dispatchEvent(new Event('miniroom-wallet-changed'));
+    notice('복층이 '+result.loft.cells.length*expansionFor(target).blockPyeong+'평으로 넓어졌어요. 새 바닥은 비어 있어요.');
+  }
+  bindTapButton($('loftGrowCancel'),closeLoftGrow);
+  bindTapButton($('loftGrowBuy'),()=>void buyLoftGrow());
+  bindTapButton($('overviewLoft'),()=>roomLofts[room]?openLoftGrow():openLoft());
+  bindTapButton($('loftPrev'),()=>moveStair(-1));
+  bindTapButton($('loftNext'),()=>moveStair(1));
+  bindTapButton($('loftCancel'),closeLoft);
+  bindTapButton($('loftBuy'),()=>void buyLoft());
   bindTapButton($('overviewExpand'),openExpansion);
   bindTapButton($('expandCancel'),cancelExpansion);
   bindTapButton($('expandBuy'),()=>void buyExpansion());
   function placementIssue(o,items){
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
+    if(M.loftObstacle(room,o))return '계단 자리에는 놓을 수 없어요';
+    if(M.hitsLoftDeck(room,o))return '복층 아래에는 키 큰 가구를 놓을 수 없어요';
     const blocker=M.placementBlocker(o,items,room);
     return blocker?M.products[blocker.k].n+' · 겹쳐서 놓을 수 없어요':'';
   }
@@ -795,18 +953,20 @@
       $('placementHint').textContent='';paintFrame();return;
     }
     if(pointers.size!==1)return;
-    const editTouch=personalRoom&&life?.editing()&&e.pointerType==='touch'&&!expansionPlan;
+    const editTouch=personalRoom&&life?.editing()&&e.pointerType==='touch'&&!expansionPlan&&!loftPlan&&!loftGrow;
     const bounds=editTouch?cv.getBoundingClientRect():null;
     const scale=bounds?bounds.width/cv.width:camera.k;
     const n=bounds?{x:(e.clientX-bounds.left)/scale,y:(e.clientY-bounds.top)/scale}:native(p);
-    const stack=M.hits(room,tone,displayed,n.x,n.y);
+    // Only what the floor view shows can be picked (things on a hidden or switched-off loft cannot).
+    const pickable=o=>(o.lv!==2||M.loftOf(room))&&(floorView==='all'||(floorView==='loft')===(o.lv===2));
+    const stack=M.hits(room,tone,displayed,n.x,n.y).filter(pickable);
     if(editTouch&&!stack.length){
       const grabMarginCssPx=8;
       const near=M.nearbyTarget(room,tone,displayed,n.x,n.y,grabMarginCssPx/scale,null,true);
-      if(near)stack.push(near);
+      if(near&&pickable(near))stack.push(near);
     }
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
-    if(expansionPlan){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
+    if(expansionPlan||loftPlan||loftGrow){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
     if(document.body.classList.contains('room-overview')&&!life?.editing()){
       // A short tap on an appliance in the full view still sends the cat to it; dragging pans.
       if(finger&&(!stack.length||!M.products[stack[0].k].layer)){
@@ -890,6 +1050,8 @@
         if(g.move.issue)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
       }else if(!cancelled&&!bagDraft)select(g.stack[0],g.stack);
+    }else if(g?.type==='pan'&&!g.moved&&!cancelled&&loftGrow){
+      const n=native(local(e.clientX,e.clientY));chooseLoftBlock(M.loftGrowthAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&expansionPlan){
       const n=native(local(e.clientX,e.clientY));chooseBlock(M.expansionChoiceAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&!bagDraft)select();
@@ -1124,6 +1286,7 @@
       entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
     }
     for(const [r,blocks] of Object.entries(floorBlocks))M.setExpansion(r,blocks);
+    for(const [r,loft] of Object.entries(roomLofts))M.setLoft(r,loft);
     if(online){
       if(compareWashers){
         const link=$('washerShelf'),nextShelf=washerShelf===1?2:1,url=new URL(location.href);

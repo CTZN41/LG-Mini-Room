@@ -13,7 +13,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
+import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -120,7 +120,7 @@ function entries(id){
 export const notebookBalance=id=>walletSummary(database(),id);
 export function bootstrap(request){
   const user=memberFor(request);
-  return user?{user:profile(user),bgm:bgmOf(user),floors:roomFloors(database(),user.id),
+  return user?{user:profile(user),bgm:bgmOf(user),floors:roomFloors(database(),user.id),lofts:roomLofts(database(),user.id),
     decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
@@ -164,10 +164,10 @@ function roomPreview(id,space,viewer,room='A'){
   const owned=new Set(ownedDecor(database(),id));
   const items=(layout?.layouts?.[room]??starter).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
     (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
-    id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
+    id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0,...(o.lv===2?{lv:2}:{})
   }));
-  const floor=space==='dream'?roomFloors(database(),id)[room]||null:null;
-  return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,items,notes:notes(database(),id,space),
+  const floor=space==='dream'?roomFloors(database(),id)[room]||null:null,loft=space==='dream'?roomLofts(database(),id)[room]||null:null;
+  return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
@@ -279,6 +279,8 @@ export async function serveMembers(request,response,url){
     if(path==='trade')return send(200,trade(conn,user.id,data));
     if(path==='dream-photo')return send(200,receiveDreamPhoto(conn,user.id,data));
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
+    if(path==='loft-build')return send(200,buildLoft(conn,user.id,data));
+    if(path==='loft-expand')return send(200,expandLoft(conn,user.id,data));
     if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
     if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
     if(path==='routine-experience')return send(200,routineExperience(conn,user.id,data));
