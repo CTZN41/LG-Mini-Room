@@ -3727,24 +3727,17 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       pic.width=48;pic.height=42;pic.setAttribute('aria-hidden','true');M.thumbnail(pic,d.k,tone());
       ProductCatalog.labelItem(label,item,d.from==='my'?d:null,hints);
       const location=d.from==='my'?homeLocation(d):null;
+      const owned=basicFurniture?furnitureQuantity(d.k):d.from==='dream'?model.ownedCount(dreamState,d.k):1;
+      const quantity=document.createElement('strong');
+      quantity.className='bag-quantity';quantity.textContent='×'+owned;
+      label.prepend(quantity);
       if(d.from==='my'){
         status.textContent=(applianceScope==='all'?'마이룸 · ':'')+(location?location+'룸에 배치됨':'미배치');
-      }else{
-        const source=basicFurniture?(purchasedDecor.has(d.k)?'구매한 가구':'보유 가구'):'드림룸 수집품';
-        status.textContent=d.from==='dream'&&my?source:source+' · '+(count?'이 방에 '+count+'개 배치':'이 방에 미배치');
+        label.append(status);
+      }else if(d.from==='dream'&&applianceScope==='all'){
+        status.textContent='드림룸 수집품';label.append(status);
       }
       row.classList.toggle('in-room',!!(count||location));
-      if(d.from==='dream'){
-        const amount=model.ownedCount(dreamState,d.k),used=dreamPlaced.get(model.stockKey(d.k))||0;
-        const quantity=document.createElement('strong');quantity.textContent=' ×'+amount;
-        quantity.className='bag-quantity';label.prepend(quantity);
-        status.textContent='보유 '+amount+'대 · 배치 '+used+'대 · 놓을 수 있는 수량 '+Math.max(0,amount-used)+'대';
-      }
-      if(basicFurniture&&RoomShop.goods[d.k]?.w){
-        const quantity=furnitureQuantity(d.k),used=furnitureInUse(d.k);
-        status.textContent='보유 '+quantity+'개 · 배치 '+used+'개 · 남은 수량 '+Math.max(0,quantity-used)+'개';
-      }
-      label.append(status);
       const group=my&&d.from==='my'?modelGroups.get(d.k):null;
       if(group?.length>1&&group[0]===d){
         const summary=document.createElement('strong');
@@ -3758,6 +3751,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const otherSpace=d.from&&d.from!==space;
       content.disabled=otherSpace?(d.from==='my'?!!location:(dreamPlaced.get(model.stockKey(d.k))||0)>=model.ownedCount(dreamState,d.k)):!canAdd(d.k,d.id);
       content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' 배치 완료');
+      content.setAttribute('aria-description','보유 '+owned+(basicFurniture?'개':'대'));
       content.onclick=()=>{
         if(otherSpace){locationAssignInventory(d);return}
         startBagPlacement(d,()=>{$('routineBag').close();if(!editMode)toggleEdit()});

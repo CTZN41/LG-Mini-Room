@@ -79,7 +79,7 @@ async function run(){
         await go();await open();
         await row.locator('.bag-unit').tap();
         await tap('bagPlaceConfirm');
-        await tap('overviewEdit');await sync();
+        await tap('overviewEdit');await tap('overview');await sync();
       };
       const counts=()=>['A','B','C'].map(r=>(saved('dotroom')?.layouts[r]||[]).filter(o=>o.k===key).length);
       await page.goto(base+'/miniroom/home?space=dream');
@@ -102,7 +102,7 @@ async function run(){
       assert.deepEqual({...balance()},{points:40,xp:40});
       await put();await put();assert.deepEqual(counts(),[2,0,0]);
       await go();await open();
-      assert.match(await row.innerText(),/×2/);assert.match(await row.innerText(),/보유 2대 · 배치 2대 · 놓을 수 있는 수량 0대/);
+      assert.equal(await row.locator('.bag-quantity').innerText(),'×2');assert.doesNotMatch(await row.innerText(),/보유|놓을 수 있는 수량/);
       assert.ok(await row.locator('.bag-unit').isDisabled());assert.ok(await page.locator('#bagPlaceConfirm').isHidden());
       const layouts=saved('dotroom'),before=JSON.stringify(layouts);layouts.layouts.A.push({...layouts.layouts.A.find(o=>o.k===key),id:'overflow'});
       assert.equal((await post('save',{key:'dotroom',before,value:JSON.stringify(layouts)})).status(),409);
@@ -117,7 +117,7 @@ async function run(){
         }
         throw Error('배치한 모니터가 보이지 않아요.');
       },key);
-      await page.touchscreen.tap(point.px,point.py);await tap('remove');await tap('overviewEdit');await sync();
+      await page.touchscreen.tap(point.px,point.py);await tap('remove');await tap('overviewEdit');await tap('overview');await sync();
       assert.deepEqual(counts(),[1,0,0]);
       await put();await page.reload();await open();assert.deepEqual(counts(),[2,0,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
       console.log('PASS home/dream camera, KST midnight, duplicate tickets, concurrent scans, first-only rewards, A-room capacity, store and reload');
