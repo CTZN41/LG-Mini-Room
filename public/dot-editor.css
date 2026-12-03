@@ -943,3 +943,6 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 #loftGrowNote,#loftGrowWallet{font-size:12px;color:#5f5566}#loftGrowNote.bad,#loftGrowWallet.short{color:#b3264f;font-weight:700}
 .room-overview #loftGrowPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #loftGrowBuy{background:#ff9ec5}
+/* A robot cleaner on its rounds: time left and a stop button over the room. */
+#robotCleaning:not([hidden]){position:absolute;z-index:2;top:40px;left:8px;display:flex;align-items:center;gap:6px;padding:3px 3px 3px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735}
+#robotCleaning button{min-height:28px;padding:0 8px;border:1.5px solid #302735;border-radius:8px;background:#ff9ec5;font-size:11px}
