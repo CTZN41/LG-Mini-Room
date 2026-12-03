@@ -29,7 +29,7 @@ withServer(async base=>{
     const {user}=await get(host,'me'),id=user.id;
     await p.locator('#nickname').getByText('의 방').waitFor();
     assert.equal(await p.locator('#homeUid').count(),0);
-    assert.ok(!(await p.locator('body').innerText()).includes(id),'the UID is only shown on the profile, not on the home');
+    assert.ok(!(await p.locator('body').innerText()).includes(id),'home does not print the UID');
     assert.equal(user.avatar,'neutral');assert.equal(user.myPublic,false);
     const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
     await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');

@@ -1,5 +1,4 @@
-// The UID is visible on the member profile and beside the visited room owner.
-// Every other screen must not show it: home, friend search, requests, friend list, the sign-up note.
+// Members can copy their UID from home. The member profile and social lists omit it.
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
@@ -84,7 +83,7 @@ withServer(async base=>{
     assert.match(await note.innerText(),/내 프로필/);
     await noUid('sign-up note');
 
-    // --- the profile is the one place that shows it ---
+    // --- the editable profile opens without a separate nickname and UID line ---
     await page.locator('.thinq-tabs').getByRole('link',{name:'메뉴',exact:true}).tap();
     const profileLink=page.getByRole('link',{name:'프로필',exact:true});
     await profileLink.locator('.framed-portrait').waitFor();
@@ -92,7 +91,8 @@ withServer(async base=>{
     const cards=await page.locator('#menu .quick > *').evaluateAll(nodes=>nodes.map(n=>[n.offsetWidth,n.offsetHeight]));
     assert.ok(Math.abs(cards[0][0]-cards[1][0])<=1 && cards[0][1]===cards[1][1]);
     await profileLink.tap();
-    await page.locator('#identity').getByText('UID '+guestId).waitFor();
+    await page.locator('#profileHeading').waitFor();
+    await noUid('profile');
     assert.equal(await page.locator('#profileForm [name=nickname]').inputValue(),'손님');
     const heading=await page.locator('#profileHeading').boundingBox();
     assert.ok(heading && heading.y>=0 && heading.y<page.viewportSize().height/2);
@@ -107,9 +107,18 @@ withServer(async base=>{
     await login.locator('#login [name=username]').fill('주인');
     await login.locator('#login [name=password]').fill('012345');
     await login.locator('#login').getByRole('button',{name:'로그인',exact:true}).tap();
-    await login.locator('#identity').getByText('UID '+hostId).waitFor();
+    await login.locator('#profileHeading').waitFor();
+    const nickname=login.locator('#profileForm [name=nickname]');
+    assert.equal(await nickname.inputValue(),'주인');
+    await nickname.fill('새별명');
+    const saved=login.waitForResponse(r=>r.url()===base+'/api/members/profile'&&r.request().method()==='POST');
+    await login.locator('#profileForm button[type=submit],#profileForm button.primary').tap();
+    assert.ok((await saved).ok());
+    await login.reload();await login.locator('#profileHeading').waitFor();
+    assert.equal(await nickname.inputValue(),'새별명');
+    assert.ok(!(await login.locator('.account-forms').innerText()).includes(hostId));
     await anonymous.close();
     assert.deepEqual(errors,[]);
-    console.log('PASS UID visibility on own profile and visited room, hidden in search and lists');
+    console.log('PASS UID copy, profile entry and edit without UID display, social lists');
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

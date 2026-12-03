@@ -113,13 +113,13 @@ withServer(async base => {
             await loginPage.goto(base+'/editor?space='+space+'&app=thinq');
             await loginPage.locator('#roomSide a[href$="#profile"]').tap();
             await loginPage.locator('#accountDetails summary').tap();
-            await loginPage.locator('#identity').waitFor();
+            await loginPage.locator('#profileHeading').waitFor();
           }
           await loginPage.goto(base+'/miniroom/home?space=dream');
           await settings.tap();
           await loginPage.locator('.side a[aria-current="page"][href$="#profile"]').waitFor();
           await loginPage.locator('#accountDetails summary').tap();
-          await loginPage.getByRole('heading',{name:'내 프로필'}).waitFor();
+          await loginPage.getByRole('heading',{name:'프로필 꾸미기',exact:true}).waitFor();
           await loginPage.locator('#settingsMusic').tap();
           await loginPage.locator('#music:modal').waitFor();
           await loginPage.goBack();
