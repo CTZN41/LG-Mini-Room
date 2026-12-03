@@ -993,18 +993,23 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-overview.personal-edit .studio{
   --edit-foot:calc(112px + env(safe-area-inset-bottom,0px));
   --edit-dock-bottom:calc(var(--edit-foot) + 12px);
+  --edit-action-width:calc((100% - 12px) / 3);
+  --edit-action-height:44px;
 }
 .room-overview.personal-edit .room-stage:has(#overviewTools:not([hidden])){--overview-foot:var(--edit-foot)}
 .room-overview.personal-edit .map-zoom{display:none}
 .room-overview.personal-edit .studio>.selection{display:contents}
 .room-overview.personal-edit .selection-info{
-  position:absolute;z-index:2;left:14px;right:14px;bottom:calc(58px + env(safe-area-inset-bottom,0px));
+  position:absolute;z-index:2;left:12px;right:12px;bottom:calc(60px + env(safe-area-inset-bottom,0px));
   min-height:42px;display:flex;align-items:center;gap:8px;pointer-events:none;color:#302735;
 }
-.room-overview.personal-edit .selection .selectedName{flex:0 1 auto;min-width:0;max-width:100%;padding:0}
+.room-overview.personal-edit .selection .selectedName{flex:0 1 auto;min-width:0;max-width:100%;padding-left:2px}
 .room-overview.personal-edit .selectedName>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .room-overview.personal-edit .selection #unknownEditModel{display:none}
-.room-overview.personal-edit #selectedColor{pointer-events:auto;flex:none;min-height:40px;padding:4px 8px}
+.room-overview.personal-edit #overviewTools #overviewEdit,.room-overview.personal-edit #selectedColor{
+  box-sizing:border-box;flex:0 0 var(--edit-action-width);height:var(--edit-action-height);margin-inline-start:auto;
+}
+.room-overview.personal-edit #selectedColor{pointer-events:auto;padding:4px 8px}
 .room-overview.personal-edit #overviewAdd:not([hidden]),.room-overview.personal-edit .selection:has(#actions:not([hidden])) .selection-tools{
   position:absolute;z-index:2;left:50%;bottom:var(--edit-dock-bottom);transform:translateX(-50%);
 }
