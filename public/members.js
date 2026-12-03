@@ -421,7 +421,9 @@ async function loadRoom(view,request){
   $('visitLayout').textContent=layout?room.room+' '+DotScene.names[room.room]:'';
   $('visitorStatus').textContent=room.owner.statusMessage;
   renderVisitFriend(room);
-  $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
+  const visibility=$('visibility');
+  visibility.textContent=space==='dream'?'드림룸은 항상 공개돼요.':own?'실시간 가전 상태는 비공개예요.':'';
+  visibility.parentElement.hidden=!visibility.textContent&&!$('visitLayout').textContent;
   $('roomTabs').replaceChildren();
   for(const [key,label] of [['dream','드림룸'],['my','마이룸']]){
     const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key)+(params.get('random')==='1'?'&random=1':''));
