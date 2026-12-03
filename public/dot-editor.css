@@ -30,8 +30,7 @@ main{flex:1;min-height:0;display:grid;gap:14px;padding:12px 16px max(14px,env(sa
 #keyboardTarget,.visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{position:absolute;left:8px;bottom:8px;padding:5px 8px;background:var(--paper);color:var(--ink);border:1px solid var(--line);pointer-events:none}
 .visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{content:'← → 제품 선택 · Enter로 열기'}
 #scene{position:absolute;display:block;max-width:none;pointer-events:none}
-#placementHint:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:5px 9px;background:#fff1ef;color:#74283c;border:2px solid #74283c;pointer-events:none;text-align:center}
-#placementHint.snap:not(:empty){background:#f3ecff;color:#4d3a78;border-color:#4d3a78}
+#placementHint:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);pointer-events:none}
 .room-overview #placementHint:not(:empty){top:44px}
 .camera{flex:none;align-self:center;padding:4px 6px 12px;gap:7px}.zoom{background:var(--deep);color:var(--title);border:2px solid var(--line);gap:0}.zoom button{min-width:36px;min-height:32px;border:0;box-shadow:none;font-size:17px}.zoom output{min-width:48px;text-align:center;font:700 12px monospace}
 .selection{color:var(--title);background:var(--deep);border:2px solid var(--line);padding:9px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;min-height:62px}
@@ -47,7 +46,6 @@ dialog{margin:auto;width:min(360px,calc(var(--phone-w) - 28px));max-height:calc(
 dialog::backdrop{background:#150f20a8}dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}dialog h2{font-size:20px}dialog .close{min-width:38px;font-size:20px}
 #menu>button,#menu>a{display:block;text-align:left;width:100%;margin:8px 0;padding:10px}dialog a{text-decoration:none;display:inline-block;padding:8px 14px}#menu #clear{color:#8d3544}
 #picture{width:max-content;max-width:calc(var(--phone-w) * .95)}#exportImage{display:block;max-height:calc(var(--phone-h) * .65);max-width:100%;object-fit:contain;margin-bottom:12px}
-#notice:not(:empty){position:absolute;top:82px;left:50%;transform:translateX(-50%);background:var(--card);border:2px solid var(--line);padding:8px;z-index:2;text-align:center}
 .top{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px 8px;padding:max(7px,env(safe-area-inset-top)) 9px 8px}
 .top h1{width:min(174px,100%)}#logo{width:100%}#rooms{grid-row:2;grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .top button{min-height:34px;padding:4px 6px;font-size:13px}.tones{gap:4px}#more{min-width:34px}
@@ -263,8 +261,7 @@ body.placing-from-bag #drawer,body.placing-from-bag .selection{display:none}
 #bagPlaceConfirm{background:var(--accent)}
 #bagItems small{display:block;margin-top:4px;color:var(--muted)}
 #bagRows article{padding:12px 0;border-top:1px solid var(--edge)}
-#comboHint:empty{display:none}
-#comboHint:not(:empty){padding:5px 10px;background:var(--paper);color:var(--ink);border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+#comboHint:not(:empty){width:fit-content;max-width:100%;margin:4px auto}
 #bagRows p,#collectedUse{font-size:14px;line-height:1.45;margin:4px 0 10px}
 #bagRows button{min-height:40px;margin:0 6px 4px 0}
 #bagRows .routine-card{width:100%;display:flex;align-items:center;text-align:left;gap:18px;padding:4px 5px;background:transparent;border:0;box-shadow:none;color:var(--ink)}

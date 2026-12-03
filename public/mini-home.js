@@ -11,10 +11,10 @@ async function copyUid(uid){
     field.remove();
   }
   const button=byId('copyUid');
-  byId('copyStatus').textContent=copied?'UID를 복사했어요':'복사하지 못했어요. 내 프로필에서 확인해 주세요';
+  showStatusNotice(byId('copyStatus'),copied?'UID를 복사했어요':'복사하지 못했어요. 내 프로필에서 확인해 주세요');
   button.classList.toggle('copied',copied);
   clearTimeout(copyUid.timer);
-  copyUid.timer=setTimeout(()=>{button.classList.remove('copied');byId('copyStatus').textContent=''},1600);
+  copyUid.timer=setTimeout(()=>button.classList.remove('copied'),1600);
 }
 const roomName={my:'마이룸',dream:'드림룸'};
 // ?visit=<id>: the same home, showing a friend's room. Nothing here is saved; the friend's data only comes through the server.
@@ -274,8 +274,8 @@ async function changeFriend(){
   try{
     const result=await memberRequest('friend',{friend:visitId,action:relation==='incoming'?'accept':'request'});
     relation=result.state;
-    byId('copyStatus').textContent=relation==='friends'?'서로 친구가 되었어요.':relation==='outgoing'?'친구 신청을 보냈어요.':'';
-  }catch(error){byId('copyStatus').textContent=error.message}
+    showStatusNotice(byId('copyStatus'),relation==='friends'?'서로 친구가 되었어요.':relation==='outgoing'?'친구 신청을 보냈어요.':'');
+  }catch(error){showStatusNotice(byId('copyStatus'),error.message)}
   finally{renderFriendButton()}
 }
 let visitedRoom;
@@ -344,18 +344,18 @@ async function startVisit(){
   document.body.classList.add('visiting');
   const routines=createVisitorRoutineBook({
     api:memberRequest,myId:()=>meId,currentRoom:()=>visitedRoom?.space===requestedSpace?visitedRoom:null,prepareDevices:prepareVisitDevices,onCount:visitRoutineCount,
-    report:error=>{byId('copyStatus').textContent=error.message},
+    report:error=>{showStatusNotice(byId('copyStatus'),error.message)},
     async onImport(copy,target,wallet){
       byId('coins').querySelector('span').textContent=wallet.points;
       byId('coins').setAttribute('aria-label','상점 열기 · 보유 '+wallet.points+'코인');
       byId('level').textContent='LV.'+wallet.level;
       byId('xp').value=wallet.level>=99?10:wallet.xp%10;
       byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
-      byId('copyStatus').textContent='내 계정에 보관했어요.';
+      showStatusNotice(byId('copyStatus'),'내 계정에 보관했어요.');
       await questReady;
     }
   });
-  byId('visitRoutines').onclick=()=>routines.openBook().catch(error=>{byId('copyStatus').textContent=error.message});
+  byId('visitRoutines').onclick=()=>routines.openBook().catch(error=>{showStatusNotice(byId('copyStatus'),error.message)});
 
   const avatar=document.querySelector('.avatar');
   avatar.disabled=true;avatar.removeAttribute('aria-haspopup');avatar.removeAttribute('title');avatar.setAttribute('aria-label','방 주인 프로필');

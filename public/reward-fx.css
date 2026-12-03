@@ -4,17 +4,17 @@
 /* EXP card: a bar that fills while the numbers climb. */
 .fx-chip{--fx-tone:var(--notebook-tone,#ff79ab);position:fixed;inset:auto;top:calc(env(safe-area-inset-top,0px) + 74px);left:50%;margin:0;width:min(92vw,330px);box-sizing:border-box;
   display:grid;grid-template-columns:auto 1fr;grid-template-areas:"lv track" "gains gains";align-items:center;gap:6px 10px;padding:10px 14px 9px;
-  border:2px solid rgba(255,255,255,.85);border-radius:18px;background:#2a2230;color:#fff;box-shadow:0 8px 26px rgba(20,10,30,.45),0 0 0 3px color-mix(in srgb,var(--fx-tone) 45%,transparent);
+
   transform:translateX(-50%);animation:fx-chip-in .38s cubic-bezier(.2,1.3,.4,1) both;pointer-events:none;overflow:visible}
 .fx-chip.leaving{animation:fx-chip-out .4s ease forwards}
 .fx-chip.wrap{animation:fx-chip-wrap .5s ease}
-.fx-lv{grid-area:lv;font:20px/1 Jua,sans-serif;letter-spacing:.5px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35)}
-.fx-track{grid-area:track;position:relative;display:block;height:16px;border-radius:9px;background:rgba(255,255,255,.18);box-shadow:inset 0 2px 4px rgba(0,0,0,.4);overflow:hidden}
+.fx-lv{grid-area:lv;font:inherit;white-space:nowrap}
+.fx-track{grid-area:track;position:relative;display:block;height:16px;border-radius:9px;background:#eee9ef;box-shadow:inset 0 2px 4px rgba(0,0,0,.4);overflow:hidden}
 .fx-fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:9px;background:linear-gradient(90deg,var(--fx-tone),color-mix(in srgb,var(--fx-tone) 40%,#fff));box-shadow:0 0 12px var(--fx-tone)}
 .fx-shine{position:absolute;inset:0 auto 0 -40%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:fx-shine 1.1s ease-in-out infinite}
-.fx-gains{grid-area:gains;display:flex;gap:12px;justify-content:center;font:15px/1.2 Jua,sans-serif}
-.fx-exp{color:color-mix(in srgb,var(--fx-tone) 55%,#fff);animation:fx-bounce .6s ease .15s both}
-.fx-coin{color:#ffd34d;animation:fx-bounce .6s ease .35s both}
+.fx-gains{grid-area:gains;display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:center;font:inherit}
+.fx-exp{color:#533f66;animation:fx-bounce .6s ease .15s both}
+.fx-coin{color:#735421;animation:fx-bounce .6s ease .35s both}
 .fx-coin[hidden]{display:none}
 
 /* The HUD itself glows while it fills, and its numbers float up. */
@@ -32,12 +32,12 @@
 .fx-level-pop{display:inline-block;animation:fx-level-pop .7s cubic-bezier(.2,1.6,.4,1)}
 
 /* A new appliance: a starburst badge. */
-.fx-collected{position:fixed;inset:auto;top:28%;left:50%;margin:0;padding:0;width:min(86vw,300px);border:0;background:transparent;color:#fff;text-align:center;
+.fx-collected{position:fixed;inset:auto;top:28%;left:50%;margin:0;width:max-content;max-width:min(300px,calc(100vw - 32px));
   transform:translate(-50%,-50%);overflow:visible;pointer-events:none;animation:fx-pop .55s cubic-bezier(.2,1.5,.4,1) both;display:grid;gap:4px}
 .fx-collected.leaving{animation:fx-chip-out .42s ease forwards}
-.fx-collected strong{font:44px/1 Jua,sans-serif;letter-spacing:2px;color:#ffe066;-webkit-text-stroke:2px #5a2a00;paint-order:stroke fill;text-shadow:0 5px 0 #5a2a00,0 0 18px rgba(255,210,80,.9);animation:fx-wiggle 1s ease-in-out infinite}
-.fx-collected b{font:17px/1.3 Jua,sans-serif;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 8px rgba(0,0,0,.4)}
-.fx-collected small{font:15px/1.3 Jua,sans-serif;color:#ffe9a8;text-shadow:0 2px 0 rgba(0,0,0,.55)}
+.fx-collected strong{font-size:18px;color:#694e24;animation:fx-wiggle 1s ease-in-out infinite}
+.fx-collected b{font:inherit}
+.fx-collected small{font:inherit;color:#53495d;text-shadow:0 2px 0 rgba(0,0,0,.55)}
 .fx-rays{position:absolute;left:50%;top:50%;width:360px;height:360px;margin:-180px 0 0 -180px;z-index:-1;border-radius:50%;pointer-events:none;
   background:repeating-conic-gradient(from 0deg,rgba(255,226,120,.55) 0 10deg,transparent 10deg 20deg);
   -webkit-mask:radial-gradient(circle,#000 18%,transparent 68%);mask:radial-gradient(circle,#000 18%,transparent 68%);animation:fx-spin 6s linear infinite}
@@ -47,19 +47,19 @@
   background:radial-gradient(circle at 50% 40%,rgba(255,236,160,.35),rgba(30,16,44,.82) 62%);color:#fff;overflow:hidden;animation:fx-fade .3s ease both}
 .fx-level.leaving{animation:fx-fade-out .3s ease forwards}
 .fx-level .fx-rays{width:640px;height:640px;margin:-320px 0 0 -320px;top:42%;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,120,.42) 0 8deg,transparent 8deg 16deg)}
-.fx-card{position:relative;z-index:1;display:grid;justify-items:center;gap:8px;width:min(86vw,320px);box-sizing:border-box;padding:26px 20px 20px;border:3px solid #fff;border-radius:26px;
-  background:linear-gradient(180deg,#3a2c52,#241a35);box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 0 5px color-mix(in srgb,var(--notebook-tone,#ff79ab) 55%,transparent);animation:fx-pop .6s cubic-bezier(.2,1.5,.4,1) both;text-align:center}
-.fx-up{font:700 14px/1 Silkscreen,Jua,sans-serif;letter-spacing:3px;color:#ffe066;animation:fx-wiggle 1s ease-in-out infinite}
-.fx-card strong{font:60px/1 Jua,sans-serif;color:#fff;-webkit-text-stroke:2px var(--notebook-tone,#ff79ab);paint-order:stroke fill;text-shadow:0 5px 0 rgba(0,0,0,.4),0 0 22px var(--notebook-tone,#ff79ab);animation:fx-level-pop .9s cubic-bezier(.2,1.6,.4,1) .15s both}
-.fx-from{font:15px/1.3 Jua,sans-serif;color:#e7dcf5}
-.fx-unlock{margin:4px 0 0;font:15px/1.4 Jua,sans-serif;color:#ffe9a8}
+.fx-card{position:relative;z-index:1;display:grid;justify-items:center;gap:8px;width:min(86vw,320px);box-sizing:border-box;padding:20px;max-height:calc(100dvh - 32px);overflow:auto;
+  animation:fx-pop .6s cubic-bezier(.2,1.5,.4,1) both;text-align:center}
+.fx-up{font:inherit;color:#694e24;animation:fx-wiggle 1s ease-in-out infinite}
+.fx-card strong{font-size:32px;line-height:1.15;animation:fx-level-pop .9s cubic-bezier(.2,1.6,.4,1) .15s both}
+.fx-from{font:inherit;color:inherit}
+.fx-unlock{margin:4px 0 0;font:inherit;color:inherit}
 .fx-frame{width:92px;height:92px;image-rendering:pixelated;object-fit:contain;background:rgba(255,255,255,.12);border-radius:16px;padding:6px;animation:fx-bounce .8s ease .4s both}
 .fx-frame[hidden]{display:none}
 .fx-actions{display:flex;flex-direction:column;gap:8px;margin-top:8px;width:100%}
-.fx-actions>*{display:grid;place-items:center;min-height:44px;padding:0 12px;border-radius:12px;font:15px Jua,sans-serif;text-decoration:none;cursor:pointer;border:2px solid #fff;background:transparent;color:#fff}
+.fx-actions>*{display:grid;place-items:center;min-height:44px;padding:0 12px;border-radius:12px;font:inherit;text-decoration:none;cursor:pointer;border:1px solid #262436;background:white;color:inherit}
 .fx-go{background:var(--notebook-tone,#ff79ab)!important;border-color:var(--notebook-tone,#ff79ab)!important;color:#1a1c2c!important}
 .fx-go[hidden]{display:none}
-.fx-actions>*{white-space:nowrap}
+.fx-actions>*{white-space:normal}
 .fx-actions>:focus-visible{outline:3px solid #ffe066;outline-offset:2px}
 
 @keyframes fx-chip-in{from{opacity:0;transform:translate(-50%,-16px) scale(.85)}to{opacity:1;transform:translate(-50%,0) scale(1)}}

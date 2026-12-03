@@ -104,6 +104,5 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .visiting .badge{display:none}
 .switch button:disabled{opacity:.4;cursor:default}
 .next-room{flex:none;align-self:center;margin-left:auto;height:32px;padding:0 12px;border:1.5px solid var(--edge);border-radius:18px;background:white;box-shadow:0 3px var(--edge);color:var(--edge);font:12px/1 Jua,sans-serif}
-.copy-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 .visiting #visitRoutines:not([hidden]){display:block;padding:8px 10px;border:1px solid #b5c7d7;border-radius:8px;text-align:center;font-weight:bold;color:inherit;text-decoration:none}

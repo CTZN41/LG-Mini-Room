@@ -10,12 +10,8 @@ function link(label,href){const node=element('a',label);node.href=href;return no
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
 function report(error){$('status').textContent=error.message}
 // Settings sit far below the page status line, so their results pop up where the user is looking.
-let toastTimer;
 function toast(text){
-  let box=$('toast');
-  if(!box){box=element('p','');box.id='toast';box.setAttribute('role','status');document.body.append(box)}
-  box.textContent=text;box.hidden=false;
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{box.hidden=true},2400);
+  showStatusNotice($('toast'),text,2400);
 }
 async function api(path,data){
   if(data&&['claim','import'].includes(path))await globalThis.miniroomStorage?.whenSynced?.();

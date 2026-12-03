@@ -72,7 +72,9 @@ withServer(async base=>{
     await p.locator('#noteTotal').getByText('NEW 0').waitFor();
     await p.goto(base+'/members#guestbook');await p.locator('#noteBack').tap();
     await p.waitForURL(base+'/miniroom/home?space=dream');
-    await p.locator('.avatar').tap();await p.locator('#closeFrames').tap();await p.locator('#profileForm .avatars label').filter({hasText:'여성'}).tap();
+    await p.locator('.avatar').tap();await p.locator('#closeFrames').tap();
+    await p.locator('.settings-tab').tap();await p.locator('#accountDetails summary').tap();
+    await p.locator('#profileForm .avatars label').filter({hasText:'여성'}).tap();
     await p.locator('#profileForm button').tap();await p.locator('#toast').getByText('설정을 저장했어요.').waitFor();
     await p.locator('#logout').tap();await p.waitForURL('**/login');
     await p.locator('#login [name=username]').fill('p2-owner');await p.locator('#login [name=password]').fill('123456');

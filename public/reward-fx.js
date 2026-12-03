@@ -147,7 +147,7 @@
 
   function fillBar(from, to, gain, coins, collected) {
     const start = expOf(from), reducedMotion = reduced.matches;
-    const chip = layer('div', 'fx-chip', '<b class="fx-lv"></b><span class="fx-track"><i class="fx-fill"></i><em class="fx-shine"></em></span>' +
+    const chip = layer('div', 'fx-chip mini-notice', '<b class="fx-lv"></b><span class="fx-track"><i class="fx-fill"></i><em class="fx-shine"></em></span>' +
       '<span class="fx-gains"><b class="fx-exp"></b><b class="fx-coin"></b></span>');
     chip.setAttribute('role', 'status');
     const lv = chip.querySelector('.fx-lv'), fill = chip.querySelector('.fx-fill'), exp = chip.querySelector('.fx-exp'), coin = chip.querySelector('.fx-coin');
@@ -206,7 +206,7 @@
 
   // ---- a newly collected appliance ----
   function showCollected(gain, coins) {
-    const el = layer('div', 'fx-collected', '<span class="fx-rays" aria-hidden="true"></span><strong>NEW!</strong><b>새 가전을 수집했어요</b>' +
+    const el = layer('div', 'fx-collected mini-notice', '<span class="fx-rays" aria-hidden="true"></span><strong>NEW!</strong><b>새 가전을 수집했어요</b>' +
       '<small>' + (gain ? '+' + gain + ' EXP' : '') + (gain && coins ? ' · ' : '') + (coins ? '+' + coins + ' 코인' : '') + '</small>');
     el.setAttribute('role', 'status');
     open(el);
@@ -230,7 +230,7 @@
     if (document.querySelector('.fx-level')) return;
     const opened = info?.frames.filter(f => f.level > fromLevel && f.level <= toLevel).at(-1);
     const next = info?.frames.find(f => f.level > toLevel);
-    const el = layer('div', 'fx-level', '<span class="fx-rays" aria-hidden="true"></span><div class="fx-card" role="alertdialog" aria-modal="true" aria-labelledby="fxLevelTitle">' +
+    const el = layer('div', 'fx-level', '<span class="fx-rays" aria-hidden="true"></span><div class="fx-card mini-notice" role="alertdialog" aria-modal="true" aria-labelledby="fxLevelTitle">' +
       '<small class="fx-up">LEVEL UP!</small><strong id="fxLevelTitle"></strong><span class="fx-from"></span>' +
       '<p class="fx-unlock"></p><img class="fx-frame" alt="" hidden><div class="fx-actions"><a class="fx-go" hidden></a><button type="button" class="fx-close">닫기</button></div></div>');
     el.querySelector('strong').textContent = 'Lv.' + toLevel;
