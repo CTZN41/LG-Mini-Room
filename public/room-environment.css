@@ -41,14 +41,10 @@ html[data-skin=blossom] .personal-landscape {
     url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 0 62 48%22 shape-rendering=%22crispEdges%22%3E%3Cg transform=%22translate(62 0) scale(-1 1)%22%3E%3Cpath fill=%22%23987383%22 d=%22M0 4h8v4h8v3h10v4h10v4h9v3h-10v-3h-9v-3h-9v-2H8v-3H0zM14 9V4h3v6zm12 7v6h-3v-7z%22/%3E%3Cpath fill=%22%23dc8eaa%22 d=%22M0 0h14v4h8v4h-7v4H7V9H0zm23 8h6V5h6v4h5v5h-8v3h-8zm-9 12h7v-3h5v6h-4v3h-8z%22/%3E%3Cpath fill=%22%23fff3f6%22 d=%22M4 1h4v3h4v3H5zm22 8h4V7h4v4h-4v3h-4zm-10 12h4v3h-4z%22/%3E%3Cpath fill=%22%23e897b3%22 d=%22M40 29h4v3h-2v2h-3v-3h1zM8 42h3v4H7v-2h1zM56 17h3v3h-3z%22/%3E%3C/g%3E%3C/svg%3E") right 0 top 12% / 76px 59px no-repeat;
 }
 
-/* Rain sits in front of the sky and behind the room, including its white appliances. */
-:is(#view,#enter).room-sky::before {content:"";position:absolute;inset:0;pointer-events:none}
-:is(#view,#enter).room-sky[data-weather=rain]::before {
-  background-image:linear-gradient(112deg,transparent 48%,#e5f1f480 49% 51%,transparent 52%);
-  background-size:34px 24px;mask-image:repeating-linear-gradient(180deg,#000 0 7px,transparent 7px 22px);
-  animation:room-rain 1.3s linear infinite;
+/* The room artwork and its input surface stay in front of the weather. */
+.room-sky > canvas.room-precipitation {
+  position:absolute;inset:0;width:100%;height:100%;
+  display:block;pointer-events:none;image-rendering:auto;
 }
-@keyframes room-rain{to{background-position:-34px 24px}}
-@media(prefers-reduced-motion:reduce){:is(#view,#enter).room-sky::before{animation:none!important}}
 .room-sky.picture{position:relative;isolation:isolate}
 .room-sky.picture img{position:relative}

@@ -15,7 +15,7 @@ withServer(async base=>{
     await page.route('**/api/routine-context?**',route=>{
       if(weather==='unknown')return route.fulfill({status:503,body:''});
       return route.fulfill({json:{placeId:new URL(route.request().url()).searchParams.get('place'),
-        weather:{observedAt:time,raining:weather==='rain',temperature:10}}});
+        weather:{observedAt:time,raining:weather==='rain'||weather==='mixed',precipitation:weather==='dry'?'none':weather,temperature:10}}});
     });
     const api=(op,data)=>context.request.post(base+'/api/members/'+op,{headers:{'X-Miniroom':'1'},data});
     const account={name:'검수',username:'room-skins',nickname:'구름',password:'123456'};
@@ -40,7 +40,8 @@ withServer(async base=>{
       const el=page.locator(id+'[data-period='+period+'][data-weather='+weather+']');
       await el.waitFor();
       return el.evaluate(node=>({image:getComputedStyle(node).backgroundImage,
-        rain:getComputedStyle(node,'::before').backgroundImage,pointer:getComputedStyle(node,'::before').pointerEvents}));
+        rain:node.querySelector('.room-precipitation')?.dataset.precipitation??'none',
+        pointer:node.querySelector('.room-precipitation')&&getComputedStyle(node.querySelector('.room-precipitation')).pointerEvents}));
     }
     const shots=process.env.ROOM_SKIN_SHOTS;
     if(shots)await fs.mkdir(shots,{recursive:true});
@@ -49,7 +50,7 @@ withServer(async base=>{
     for(const value of ['sky','sunset','night','blossom']){
       await skin(value);await home();
       const bg=await backdrop('#enter','day');
-      assert.notEqual(bg.image,'none');assert.equal(bg.rain,'none');assert.equal(bg.pointer,'none');
+      assert.notEqual(bg.image,'none');assert.equal(bg.rain,'none');
       const img=page.locator('#roomImage');await img.evaluate(el=>el.decode());
       const src=await img.getAttribute('src'),rect=await img.boundingBox();
       if(artwork){assert.equal(src,artwork,'same transparent room pixels including the TV');assert.deepEqual(rect,position)}
@@ -74,8 +75,22 @@ withServer(async base=>{
 
     time='2026-12-02T09:00:00Z';weather='rain';await page.clock.setFixedTime(new Date(time));await home();
     const dusk=await backdrop('#enter','dusk');
-    assert.notEqual(dusk.rain,'none');assert.notEqual(dusk.image,images.get('blossom'));
+    assert.equal(dusk.rain,'rain');assert.equal(dusk.pointer,'none');assert.notEqual(dusk.image,images.get('blossom'));
     assert.ok(dusk.image.includes('rgb(237, 180, 206)')&&dusk.image.includes('image/svg+xml'));
+    const layer=page.locator('#enter .room-precipitation');
+    async function pixels(){return layer.evaluate(canvas=>canvas.toDataURL())}
+    const frozen=await pixels();
+    await page.waitForTimeout(100);assert.equal(await pixels(),frozen,'reduced motion freezes rain');
+    for(const kind of ['snow','mixed']){
+      weather=kind;await home();
+      await page.locator('#enter .room-precipitation[data-precipitation='+kind+']').waitFor();
+      assert.equal(await page.locator('#enter').evaluate(el=>getComputedStyle(el).backgroundImage),dusk.image);
+      assert.equal(await page.locator('#roomImage').getAttribute('src'),artwork);
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      const first=await pixels();
+      await page.waitForFunction(first=>document.querySelector('#enter .room-precipitation').toDataURL()!==first,first);
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }
     const response=page.waitForResponse(r=>r.url().includes('/api/routine-context?')&&r.status()===503);
     weather='unknown';await page.reload();await response;
     const failed=await backdrop('#enter','dusk');assert.equal(failed.image,dusk.image);assert.equal(failed.rain,'none');
@@ -100,6 +115,6 @@ withServer(async base=>{
     await page.evaluate(()=>document.documentElement.removeAttribute('data-skin'));
     assert.equal((await backdrop('#enter','day')).image,images.get('sky'));
     assert.deepEqual(errors,[]);
-    console.log('PASS 360×780 four account skins, identical artwork and position, overview, editing, My Room, tone, weather and account restoration');
+    console.log('PASS 360×780 rain, snow, mixed motion, reduced motion, four account skins, identical artwork and position, overview, editing, My Room, tone, weather and account restoration');
   }finally{await browser.close()}
 }).catch(error=>{console.error(error);process.exitCode=1});
