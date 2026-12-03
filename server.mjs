@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -175,6 +176,31 @@ const server = createServer(async (request, response) => {
       return redirect(next&&/^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(file==='index.html' && isMember?.intro_seen){
+      body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
+    }
+    if(file==='mini-home.html' && /^\d{8}$/.test(isMember.id)){
+      body=Buffer.from(body.toString().replace('id="sheet"',`id="sheet" data-owner="${isMember.id}"`));
+    }
+    // Revalidate shared code on navigation so a deployment takes effect immediately.
+    // HTML embeds the member's current snapshot and must always be served fresh.
+    if (/\.(?:m?js|css)$/.test(file) && file !== 'dot-assets.js') {
+      const etag='"'+createHash('sha256').update(body).digest('base64url')+'"';
+      response.setHeader('ETag',etag);
+      response.setHeader('Cache-Control','private, no-cache');
+      if(request.headers['if-none-match']===etag){
+        response.writeHead(304).end();return;
+      }
+    }
+    if(path==='/editor' && ['my','dream'].includes(params.get('space')) && !params.has('camera')){
+      const hints=[
+        '<link rel="modulepreload" href="/state.js">',
+        ...['models?labels=1','bodies','retired-sales'].map(name=>
+          '<link rel="preload" as="fetch" crossorigin href="/api/catalog/'+name+'">')
+      ];
+      if(params.get('space')==='my')hints.push('<link rel="modulepreload" href="/routine-condition-editor.mjs">');
+      body=Buffer.from(body.toString().replace('</head>',()=>hints.join('')+'</head>'));
+    }
     if(isMember && ['members.html','mini-home.html','dot-room.html'].includes(file)){
       const attrs=['skin','tone','note_alert'].map(key=>'data-'+key.replace('_','-')+'="'+String(isMember[key]).replace(/[^a-z]/g,'')+'"').join(' ');
       body=Buffer.from(body.toString().replace('<html ', '<html '+attrs+' '));
@@ -198,7 +224,7 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": body.length,
-      "Cache-Control": file==='dot-assets.js'?'private, max-age=60':'no-store',
+      "Cache-Control": response.getHeader('Cache-Control')??(file==='dot-assets.js'?'private, max-age=60':'no-store'),
     });
     response.end(request.method === "HEAD" ? undefined : body);
   } catch (error) {

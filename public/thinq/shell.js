@@ -50,7 +50,7 @@
   nav.setAttribute('aria-label','ThinQ 하단 메뉴');
   for (const [id,label,url] of tabs) {
     const link = document.createElement('a');
-    link.href = id === 'my' && !inRoom ? '/miniroom/start' : url;
+    link.href = id === 'my' && !inRoom ? document.querySelector('.room-invite').getAttribute('href') : url;
     if (id === active) link.setAttribute('aria-current','page');
     link.innerHTML = icon(id)+'<span>'+label+'</span>';
     nav.append(link);

@@ -276,7 +276,7 @@ const DotScene = (() => {
     for(const s of R.floor)if(x0<s.x1&&x1>s.x0)limit=Math.min(limit,s.depth);
     return limit===Infinity?R.D:limit;
   }
-  async function load() {
+  async function load(rooms=Object.keys(data.rooms)) {
     const icon=canvas(20,24),brush=icon.getContext('2d');
     brush.fillStyle='#463749';brush.fillRect(1,1,18,22);
     brush.fillStyle='#aebfc1';brush.fillRect(3,3,14,18);
@@ -314,7 +314,8 @@ const DotScene = (() => {
         }
       })());
     }
-    for (const [room,tones] of Object.entries(data.rooms)){
+    for (const room of rooms){
+      const tones=data.rooms[room];
       const overlay=loadPNG(tones.pink.woodOverlay);
       for (const [tone,entry] of Object.entries(tones)) jobs.push((async()=>{
         const im=await loadPNG(entry.src),wood=await overlay;

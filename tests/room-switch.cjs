@@ -105,6 +105,24 @@ withServer(async base => {
     }finally{releaseDream()}
     await page.locator('html:not([data-room-entry]) body.room-overview[data-space="dream"] #view').waitFor();
     assert.ok((await page.evaluate(()=>window.lastDrawnItems)).includes(tv),'overview actually painted the TV placed only in Dream Room');
+    // On a return from Devices, the last scene can appear while the fresh renderer is still loading.
+    await page.goto(base+'/?tab=devices');
+    const entry=page.locator('.thinq-tabs a').filter({hasText:'마이룸'});
+    assert.equal(await entry.getAttribute('href'),'/miniroom/home?space=dream');
+    const snapshot=await page.evaluate(id=>JSON.parse(sessionStorage.getItem('miniroom.poster.'+id+'.dream')),owner);
+    assert.equal(snapshot.owner,owner);
+    let releaseFrame;
+    const frameGate=new Promise(resolve=>{releaseFrame=resolve});
+    await page.route(previewRoute,async route=>{await frameGate;await route.continue()});
+    try{
+      await entry.tap();
+      await page.locator('#roomPoster:visible').waitFor();
+      assert.equal(await page.locator('#roomPoster').getAttribute('src'),snapshot.image);
+      assert.equal(await page.locator('#roomImage').isVisible(),false);
+    }finally{releaseFrame()}
+    await page.locator('#roomImage:visible').waitFor();
+    assert.equal(await page.locator('#roomPoster').count(),0);
+    await page.unroute(previewRoute);
     assert.deepEqual(errors,[]);
     console.log('PASS home and editor switches including delayed catalog without an entry card');
   } finally { await browser.close() }
