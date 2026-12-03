@@ -28,6 +28,9 @@ const previews=new Map(), readers=new Map();
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
+function inventory(target,extras={}){
+  return '/inventory?'+new URLSearchParams({space:target,app:'thinq',...extras});
+}
 // The full-room view (pinch to zoom, tap appliances). A friend's room opens the same view, read-only.
 const overviewHref=target=>editor(target,{homeAction:'overview',...(visitId?{visit:visitId,...(new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{})}:{})});
 // The browser opens the phone camera only during the tap, so the home camera button
@@ -131,7 +134,7 @@ function renderPreview(data){
   const powerLabels=new Map();
   const rows=data.rows.map(unit=>{
     const a=document.createElement(visitId?'div':'a');a.className='unit';
-    if(!visitId)a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):editor(space,{homeAction:'products',product:unit.key});
+    if(!visitId)a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):inventory(space,{product:unit.key});
     const img=document.createElement('img');img.src=unit.image;img.alt='';
     const name=document.createElement('strong');name.textContent=unit.name;
     const tag=document.createElement('small');
@@ -160,14 +163,19 @@ async function showRoom(target,failed=false){
   const sequence=++loadNumber;
   space=target;const my=space==='my'&&!visitId;
   document.body.dataset.space=space;
-  byId('all').href=visitId?overviewHref(space):editor(space,{homeAction:my?'registered':'products'});
+  byId('all').href=visitId?overviewHref(space):my?editor(space,{homeAction:'registered'}):inventory(space);
   if(my||visitId)byId('shoot')?.remove();
   else if(!byId('shoot')){
     const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
     link.href=editor('dream',{homeAction:'scan'});template.before(link);
     if('indexedDB' in window)link.onclick=e=>{e.preventDefault();shootFromHome(link)};
   }
-  byId('listTitle').textContent=visitId?'방 안의 가전':my?'등록 가전 상태':'수집한 가전';
+  const title=byId('listTitle');
+  if(visitId||my)title.textContent=visitId?'방 안의 가전':'등록 가전 상태';
+  else{
+    const link=document.createElement('a');link.href=inventory(space);link.textContent='수집한 가전';
+    title.replaceChildren(link);
+  }
   byId('badgeLabel').textContent='장착 루틴';
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
   const cached=previews.get(space);
@@ -216,7 +224,7 @@ function requestRoom(target){
   byId('roomTab').href=editor(target);
   byId('enter').setAttribute('aria-label',roomName[target]+' 전체 보기');
   byId('enter').href=byId('full').href=overviewHref(target);
-  byId('bookTab').href='/inventory?'+new URLSearchParams({space:target,app:'thinq'});
+  byId('bookTab').href=inventory(target);
   if(space===target&&previews.has(target)){
     byId('enter').removeAttribute('aria-busy');return;
   }

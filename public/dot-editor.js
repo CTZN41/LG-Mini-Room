@@ -3780,8 +3780,15 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       host.append(row);
     }
   }
+  function openProductInventory(key){
+    const item=key&&(M.products[key]||ProductCatalog.restore(M.products,key));
+    openBag('appliance',item?bagFamily(item):'',item?.k);
+    const unit=params.get('deviceId');
+    if(unit)$('bagItems').querySelector('[data-unit="'+CSS.escape(unit)+'"] button')?.focus();
+  }
   function locationAssignInventory(d){
-    location.assign(inventoryUrl(d.from,{homeAction:'products',product:d.k,...(d.id?{deviceId:d.id}:{})}));
+    const url=inventoryUrl(d.from,{product:d.k,...(d.id?{deviceId:d.id}:{})});
+    url.pathname='/inventory';location.assign(url);
   }
   let dismissRoutineSheet=null;
   function showRoutineSheet(section,details,toggle,title){
@@ -5362,11 +5369,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       if(action==='equipped')openBag('routine','',model.state.equippedRoutines?.[space]?.templateId);
       if(action==='registered'&&my)openLibrary();
       if(action==='device'&&my)showRegistered(params.get('deviceId'));
-      if(action==='products'){
-        const item=key&&(M.products[key]||ProductCatalog.restore(M.products,key));openBag('appliance',item?bagFamily(item):'',item?.k);
-        const unit=params.get('deviceId');
-        if(unit)$('bagItems').querySelector('[data-unit="'+CSS.escape(unit)+'"] button')?.focus();
-      }
+      if(action==='products'&&!inventoryLanding)openProductInventory(key);
     }
     if(!readOnly&&(inventoryLanding||params.get('inventory')==='1')){
       const url=new URL(location.href);url.searchParams.delete('inventory');history.replaceState(history.state,'',url);
@@ -5376,7 +5379,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       if(requested){
         routineMode='mine';openBag('routine');
         $('savedRoutineList').querySelector('[data-routine-id="'+CSS.escape(requested)+'"] button')?.focus();
-      }else openBag('appliance');
+      }else openProductInventory(params.get('product'));
       if(location.pathname==='/inventory')document.documentElement.dataset.inventoryEntry='ready';
     }
     if(my&&params.has('inventoryImport')){

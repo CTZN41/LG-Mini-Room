@@ -232,8 +232,19 @@ withServer(async base=>{
           fs.writeFileSync(path.join(tmpdir(),'miniroom-preview-'+width+'-'+name+'.png'),Buffer.from(url.split(',')[1],'base64'));
       }
       assert.equal(pixelDifference.different,0,JSON.stringify(pixelDifference));
-      await p.locator('.unit').first().tap();
-      await p.locator('#routineBag[open] .bag-unit').first().waitFor();await p.goBack();
+      for(const selector of ['#listTitle a','#all','#rows .unit:first-child']){
+        const link=p.locator(selector),url=new URL(await link.getAttribute('href'),base);
+        assert.equal(url.pathname,'/inventory');
+        const navigated=[];
+        const track=request=>{if(request.isNavigationRequest()&&request.frame()===p.mainFrame())navigated.push(new URL(request.url()).pathname)};
+        p.on('request',track);await link.tap();
+        const bag=p.locator('html[data-inventory-entry=ready] #routineBag[open]');
+        await bag.waitFor();p.off('request',track);assert.deepEqual(navigated,['/inventory']);
+        if(url.searchParams.has('product'))await bag.locator('.bag-unit').first().waitFor();
+        else await bag.locator('[data-family]').first().waitFor();
+        assert.equal(await bag.locator('header').getByText('INVENTORY',{exact:true}).count(),0);
+        await p.goBack();await shot.waitFor();
+      }
       // 홈 카메라도 누른 순간 휴대폰 기본 카메라를 연다 (카메라 페이지로 이동하지 않음)
       const [homeShot]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#shoot').tap()]);
       assert.equal(await homeShot.element().getAttribute('capture'),'environment');

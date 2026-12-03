@@ -190,7 +190,7 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #routineBag[open]{inset-block-end:min(48px,6dvh)}
 #routineBag header{gap:8px;margin:0 0 6px}#routineBag header .close,.sheet-close{border:0;box-shadow:none;background:transparent;min-width:44px;min-height:44px}
 #bookLegend{font-size:11px;color:#675c69;margin:2px 0 8px}
-.book-wordmark{margin-left:auto;letter-spacing:.18em;font:bold 11px monospace;color:#9c3461}
+#routineBag>header .close{margin-left:auto}
 .book-progress{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;background:#fff1f7;border:1px solid #423541;border-radius:10px;font-size:12px}
 .book-progress progress{flex:1;min-width:20px;height:10px;accent-color:#ec669b}
 .book-progress a{font-size:11px;min-height:32px;padding:7px 2px;background:transparent;box-shadow:none;border:0;text-decoration:underline}
