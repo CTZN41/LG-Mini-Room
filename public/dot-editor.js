@@ -118,6 +118,12 @@
     next=1;
     for(const r of activeRooms)for(const o of layouts[r]||[]){next=Math.max(next,o.id+1);o.e??=0}
     for(const r of activeRooms)layouts[r]??=defaultLayout(r);
+    // Bedding shows only once bought: a preview that slipped into a save goes back to the plain blanket.
+    const account=!readOnly&&$('account-data');
+    if(account){
+      const bought=new Set(life?life.ownedBedding():JSON.parse(account.textContent).decor||[]);
+      for(const items of Object.values(layouts))for(const o of Array.isArray(items)?items:[])if(o.bedding&&!bought.has(o.bedding))delete o.bedding;
+    }
     if(space==='my')for(const items of Object.values(layouts)){
       // Existing movie routines were reachable through the sofa before individual links existed.
       const first=items.find(o=>o.k==='sofa');
@@ -266,6 +272,7 @@
     $('flip').textContent=wall?'벽 전환':'↻ 90°';
     $('flip').setAttribute('aria-label',wall?'부착 벽 전환':'오른쪽 90도 회전');
     $('ccw').hidden=!!wall;
+    $('bedding').hidden=selected?.k!=='bed'||readOnly||!life;
     $('aim').hidden=selected?.k!=='sofa'||M.facingScreen(selected,ordered)==null;
     if(selected&&!wall)$('name').textContent+=' · '+(M.heading(selected)*90)+'°';
     $('overlap').hidden=overlap.length<2;
@@ -742,6 +749,24 @@
   const rotate=step=>edit(o=>M.turnTo(room,o,M.products[o.k].wall?(o.f?0:3):M.heading(o)+step));
   const flip=()=>rotate(1);
   bindTapButton($('ccw'),()=>rotate(-1));
+  // Edit mode → bed → 침구: put any bought bedding on this bed for free (undo works like a turn).
+  $('bedding').onclick=()=>{
+    if(selected?.k!=='bed'||!life)return;
+    const dialog=$('beddingPicker'),host=$('beddingChoices'),bed=selected;
+    host.replaceChildren();
+    for(const key of [null,...life.ownedBedding().filter(k=>Object.hasOwn(RoomShop.bedding,k))]){
+      const li=document.createElement('li'),button=document.createElement('button'),pic=document.createElement('canvas');
+      pic.width=72;pic.height=58;pic.setAttribute('aria-hidden','true');M.thumbnail(pic,'bed',tone,key?{f:0,bedding:key}:{f:0});
+      const on=(bed.bedding||null)===key;
+      button.append(pic,document.createTextNode(key?RoomShop.bedding[key].name:'기본 이불'));
+      button.setAttribute('aria-pressed',String(on));button.dataset.bedding=key||'';
+      button.onclick=()=>{dialog.close();if(!on)edit(o=>{o.bedding=key||undefined})}; // undefined, not delete: edit() merges with Object.assign
+      li.append(button);host.append(li);
+    }
+    $('beddingShopLink').hidden=space!=='dream';
+    $('beddingShopLink').onclick=()=>{dialog.close();life.openBeddingShop()};
+    dialog.showModal();
+  };
   $('aim').onclick=()=>edit(o=>{const next=M.facingScreen(o,ordered);if(next!=null)M.turnTo(room,o,next)});
   function height(n){
     if(M.adjustableHeight(selected&&M.products[selected.k]))edit(o=>o.e=Math.max(-M.products[o.k].elev,(o.e??0)+n));
@@ -1304,7 +1329,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   let playback=null,previousPanel='idle',bindings={},raf=0,lastFrame=-100,offer=null;
   const litLamps=new Set();
   let poweredTV=null,sceneBeforeMovie=null;
-  let sleepBed=null;
+  let openBeddingShop=null,listOwnedBedding=()=>ownedDecor.filter(k=>Object.hasOwn(RoomShop.bedding,k));
+  let sleepBed=null,napping=false; // napping: the cat went to bed by a tap, not by a bedtime routine
   let reaction=null,perchDescent=null;
   let productTapTime=-Infinity;
   let previewFurniture=[];
@@ -1535,7 +1561,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     if(!raf)raf=requestAnimationFrame(function tick(now){
       raf=0;
       if(now-lastFrame>=60){lastFrame=now;draw()}
-      if(walking||perchDescent||((playback||reaction||poweredTV)&&!still()))animate();
+      if(walking||perchDescent||((playback||reaction||poweredTV||sleepBed)&&!still()))animate();
     });
   }
   function nearbySofa(tv){
@@ -1603,8 +1629,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const {w,d}=M.dims(item),{W,D}=M.roomData(room());
     // Let the cat observe the cleaner from beside its forward lane.
     const side=kind==='robot_vacuum'||kind==='cleaning';
-    const [nx,ny]=M.frontStep((M.heading(item)+(side?1:0))%4);
-    const cx=item.x+w/2,cy=item.y+d/2,gap=kind==='washer'?4:kind==='cleaning'?15:8;
+    // Beside a bed: the long side nearer the viewer, so the cat is seen getting in and out.
+    const [nx,ny]=kind==='bed'?(item.f?[0,1]:[1,0]):M.frontStep((M.heading(item)+(side?1:0))%4);
+    const cx=item.x+w/2,cy=item.y+d/2,gap=kind==='washer'?4:kind==='cleaning'?15:kind==='bed'?5:8;
     const frontX=cx+nx*(w/2+gap),frontY=cy+ny*(d/2+gap);
     const level=M.zone(room(),item);
     const watchFromSide=patrol||kind==='humidifier'||kind==='dehumidifier';
@@ -1789,7 +1816,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       curtain:!!movie&&!my};
   }
   function clearScene(){
-    sleepBed=perchDescent=null;
+    sleepBed=perchDescent=null;napping=false;
     furniture=composerFurniture=movieFurniture=null;
     cleaningRuns=[];
     if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=seat=target=playback=reaction=null;
@@ -1995,6 +2022,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     productTapTime=performance.now();
     if(panel==='product'&&reaction&&reaction.itemId===o?.id)return;
     stopReaction();
+    if(o?.k==='bed'&&!my&&!friend){nap(o);furniture=null;setPanel('idle');return}
+    if(napping){sleepBed=null;napping=false}
     poweredTV=isTV(o)?o:null;
     const kind=tapKind(baseKey(o?.k))||groupFor(o?.k)||(o?.k==='floor_lamp'?'lamp':null);
     if(kind){
@@ -2026,6 +2055,19 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       setPanel('furniture');return;
     }
     furniture=null;setPanel('idle');
+  }
+  // One tap on a bed: walk to its side and lie down. The same bed again: get up on the floor beside it.
+  function nap(bed){
+    const now=performance.now();
+    if(napping&&sleepBed===bed){
+      sleepBed=null;napping=false;walking=false;target=null;seat=null;
+      standing=standingPoint(bed,'bed');draw();return;
+    }
+    const current=position(now);
+    napping=true;sleepBed=bed;seat=null;target=bed;reaction=null;
+    start=current;started=now;standing=standingPoint(bed,'bed');
+    walking=!still()&&Math.hypot(current.x-standing.x,current.y-standing.y)>1;
+    draw();animate();
   }
   function beginRepair(){
     bindings={...saved().bindings};delete bindings['tv-on'];setPanel('repair');
@@ -4539,7 +4581,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       $('shopConfirm').hidden=true;
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab));
       const collection=sale?JSON.parse(roomStorage.getItem('lg-miniroom.state')||'null')?.collection||[]:[];
-      const keys=sale?RoomShop.listings.sell.filter(k=>collection.includes(k)&&model.isCollectibleProduct(k)):
+      const bedding=tab==='bedding';
+      const keys=bedding?[]:sale?RoomShop.listings.sell.filter(k=>collection.includes(k)&&model.isCollectibleProduct(k)):
         RoomShop.listings.buy.filter(k=>k==='retro-set'?!finish:M.products[k]&&finish===['벽','바닥'].includes(M.products[k].c));
       status.textContent=keys.length
         ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'장식을 구매하면 두 공간에서 사용할 수 있어요.')
@@ -4575,7 +4618,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       }
       let shown=0;
       function more(){keys.slice(shown,shown+24).forEach(card);shown+=24;$('shopMore').hidden=shown>=keys.length}
-      $('shopMore').onclick=more;more();
+      $('shopMore').onclick=more;
+      if(bedding)beddingCards(gallery);else more();
       $('shopBalance').textContent=balance===null?'':'보유 '+balance+'P';
       if(accountSnapshot){
         fetch('/api/members/wallet',{cache:'no-store'}).then(async response=>{
@@ -4585,7 +4629,79 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         if(pendingTrade())resumeTrade(pendingTrade());
       }
     }
-    function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.showModal()}
+    function openShop(tab='decor'){endBeddingTrial(false);showShop(tab);if(!shop.open)shop.showModal()}
+    // ---- Bedding: put a print on my own bed first, then buy and apply it in one step.
+    const ownedBedding=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.bedding,k)));
+    let beddingTrial=null;
+    const myBed=()=>list().find(o=>o.k==='bed'&&visible(o));
+    function beddingCards(gallery){
+      const bed=myBed();
+      status.textContent=bed?'이불을 골라 내 침대에 먼저 씌워 볼 수 있어요.':'방에 침대를 놓으면 이불을 미리 씌워 볼 수 있어요.';
+      if(!accountSnapshot)status.textContent+=' · 로그인 후 구매 가능';
+      for(const [key,info] of Object.entries(RoomShop.bedding)){
+        const row=document.createElement('li'),pic=document.createElement('canvas'),text=document.createElement('span');
+        pic.width=88;pic.height=72;pic.setAttribute('aria-hidden','true');M.thumbnail(pic,'bed',tone(),{f:0,bedding:key});
+        const title=document.createElement('strong'),detail=document.createElement('small');
+        title.textContent=info.name;detail.textContent=info.detail+' · '+info.price+'P';text.append(title,detail);
+        const owned=ownedBedding.has(key),on=bed?.bedding===key,button=document.createElement('button');
+        button.textContent=on?'적용 중':owned?'내 침대에 적용':'내 침대에 미리보기';
+        button.disabled=!bed||on||!accountSnapshot;
+        button.onclick=()=>owned?applyBedding(bed,key):previewBedding(bed,key);
+        row.dataset.sku=key;row.append(pic,text,button);gallery.append(row);
+      }
+    }
+    function applyBedding(bed,key){
+      const before=bed.bedding;bed.bedding=key;
+      if(!save({retryable:true})){
+        if(before)bed.bedding=before;else delete bed.bedding;
+        notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');return;
+      }
+      shop.close();draw();notice(RoomShop.bedding[key].name+' 이불로 바꿨어요.');
+    }
+    function previewBedding(bed,key){
+      const info=RoomShop.bedding[key],short=balance==null?0:info.price-balance;
+      beddingTrial={bed,key,before:bed.bedding};
+      bed.bedding=key;shop.close();draw();
+      $('beddingPreviewText').textContent=info.name+' 미리보기 · '+info.price+'P';
+      $('beddingNeed').textContent=short>0?'코인이 '+short+'개 더 필요해요. 퀘스트로 모아 보세요.':'보유 '+balance+'P';
+      $('beddingBuy').textContent=short>0?short+'P 부족':'구매하고 적용';
+      $('beddingBuy').disabled=short>0;
+      $('beddingPreview').hidden=false;
+    }
+    // Cancel puts the bed's own bedding back; nothing is saved while previewing.
+    function endBeddingTrial(keep){
+      const trial=beddingTrial;if(!trial)return;
+      beddingTrial=null;$('beddingPreview').hidden=true;
+      if(!keep){if(trial.before)trial.bed.bedding=trial.before;else delete trial.bed.bedding}
+      draw();
+    }
+    $('beddingCancel').onclick=()=>{if(!processing){endBeddingTrial(false);openShop('bedding')}};
+    $('beddingBuy').onclick=async()=>{
+      const trial=beddingTrial;
+      if(!trial||processing||!accountSnapshot)return;
+      const pending=pendingTrade();
+      if(pending&&(pending.kind!=='buy'||pending.item!==trial.key)){endBeddingTrial(false);openShop(pending.kind==='sell'?'sale':'decor');return}
+      // One ticket per purchase: repeated taps and retries are charged once on the server.
+      const request={kind:'buy',item:trial.key,ticket:pending?.ticket||transactionId(),owner:accountSnapshot.user.id};
+      processing=true;$('beddingBuy').disabled=$('beddingCancel').disabled=true;$('beddingBuy').textContent='구매하는 중…';
+      try{
+        await roomStorage.whenSynced();
+        sessionStorage.setItem(pendingKey,JSON.stringify(request));
+        const response=await fetch('/api/members/trade',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify(request)});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok&&result.code!=='already-owned'){
+          if(response.status<500)sessionStorage.removeItem(pendingKey);
+          throw Error(result.error||'구매를 확인하지 못했어요.');
+        }
+        sessionStorage.removeItem(pendingKey);
+        ownedBedding.add(trial.key);endBeddingTrial(true);
+        if(!save({retryable:true}))notice('구매했지만 침대에 저장하지 못했어요. 배치 편집 → 침대 → 침구에서 다시 적용해 주세요.');
+        else notice(RoomShop.bedding[trial.key].name+' 이불을 구매해서 씌웠어요.');
+        window.dispatchEvent(new Event('miniroom-wallet-changed'));
+      }catch(e){
+        notice(e.message);$('beddingBuy').textContent='다시 시도';
+      }finally{processing=false;$('beddingBuy').disabled=$('beddingCancel').disabled=false}
+    };
     if(space==='dream'&&location.pathname==='/editor'){
       $('roomPoints').onclick=event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -4614,7 +4730,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     };
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
-    $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?finishEditing():toggleEdit()};
+    $('editMode').onclick=()=>{if($('menu').open)$('menu').close();endBeddingTrial(false);editMode?finishEditing():toggleEdit()};
+    openBeddingShop=()=>{if(editMode)finishEditing();if(!editMode)openShop('bedding')};listOwnedBedding=()=>[...ownedBedding];
     $('manageTVs').onclick=manageTVs;
     $('libraryButton').onclick=()=>{if($('menu').open)$('menu').close();openLibrary()};
     $('myRoomRoutines').onclick=()=>{$('menu').close();setPanel('manageRoutines')};
@@ -4697,8 +4814,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     if(model.storageMessage)notice(model.storageMessage);
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
-  const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o)));
-  return {enter,openPlacementInventory,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
+  const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o))||(!my&&!friend&&o.k==='bed'));
+  return {enter,openPlacementInventory,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
+    openBeddingShop:()=>openBeddingShop?.(),ownedBedding:()=>listOwnedBedding(),idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 
 function createPhotoPicker({$,showProducts,isCollectible,recognizePhoto,provider}){

@@ -252,13 +252,14 @@ export function trade(db,id,{ticket,kind,item}){
       if(receipt.item!==item||receipt.kind!==kind)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return receipt;
     }
-    if(!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
+    const bedding=kind==='buy'&&Object.hasOwn(shop.bedding,item);
+    if(!bedding&&!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
     let points;
     if(kind==='buy'){
-      const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];
-      if(!bundle&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
+      const bundle=item==='retro-set',goods=bedding?shop.bedding[item]:bundle?shop.set:shop.goods[item];
+      if(!bundle&&!bedding&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
       const items=bundle?shop.set.items:[item],owned=ownedDecor(db,id);
-      if(items.some(k=>owned.includes(k)))problem(409,'이미 보유한 장식이 포함돼 있어요.');
+      if(items.some(k=>owned.includes(k)))problem(409,bedding?'이미 보유한 이불이에요.':'이미 보유한 장식이 포함돼 있어요.','already-owned');
       points=-goods.price;
       const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
       if(balance+points<0)problem(409,'포인트가 부족해요.');

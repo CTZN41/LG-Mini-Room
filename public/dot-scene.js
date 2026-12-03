@@ -390,6 +390,7 @@ const DotScene = (() => {
   const directionGuideProducts=new Set(['vacuum','robot_vacuum','puri_p','puri_m','puri_b','tower_ac']);
   const rear=o=>heading(o)===1||heading(o)===2;
   function orientedSprite(o,t){
+    if(o.k==='bed')return bedSprite(o,t);
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
     const key=(item.spriteKey||o.k)+part;
     if(item.body&&!item.nativeWasher){
@@ -1136,18 +1137,156 @@ const catWatching=raster(23,27,c=>{
     if(kind==='fridge')drawHearts(ctx,progress,ease);
   }
 
-  function bedPoint(room,tone,o){
-    const loc=place(room,tone,o),back=rear(o),x=back?63:80;
-    return {x:loc.x+(o.f?loc.s.w-x:x),y:loc.y+(back?71:37),depth:o.x+o.y};
+  // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper
+  // can lie between the pillow and the blanket. Floor footprint and headboard side match the old sprite:
+  // 26 x 41 cells, headboard along the y=0 edge (top right on screen), foot toward the lower left.
+  const BED_D=41,bedHumps=[0,2,3];
+  const bedMaterials={
+    wood:{top:'#ddad74',left:'#c9925a',right:'#ad7944',line:'#6f4b2e'},
+    mattress:{top:'#fbf7ee',left:'#ece4d6',right:'#dcd2c2',line:'#a39584'},
+    pillow:{top:'#ffffff',left:'#f1ede6',right:'#e0dad1',line:'#a29a90'},
+    yellow:{top:'#ffe983',left:'#f6d65f',right:'#e6c04b',line:'#a7832f'}
+  };
+  // Bedding prints use blanket coordinates: u across the bed (0-26) and w from the folded edge to the foot.
+  // Every print has a large shape or a strong contrast so it still reads on a phone at 1x.
+  const beddingArt={
+    pink:{base:'#f7a9c4',fold:'#ffe3ec',line:'#b9637f'},
+    lime:{base:'#c7d98f',fold:'#f1f6d8',line:'#7d8f4e'},
+    bedding_hotel:{base:'#f8f2e4',fold:'#ffffff',line:'#8f8676',
+      top:(u,w,L)=>{const e=Math.min(u,26-u,L-w);return e>=1.4&&e<2.6||e>=3.6&&e<4.8?'#22336e':null},
+      side:(c,z,z0)=>z<z0+2.2?'#22336e':null},
+    bedding_denim:{base:'#7d9ec7',fold:'#f3ebd7',line:'#3f5779',
+      top:u=>(u+1)%6.5<2.4?'#f3ebd7':null,side:(c,z,z0,face)=>face===2&&(c+1)%6.5<2.4?'#f3ebd7':null},
+    bedding_gingham:{base:'#fff5d6',fold:'#fffbea',line:'#b08a2c',
+      top:(u,w)=>{const a=Math.floor(u/3)%2,b=Math.floor(w/3)%2;return a&&b?'#e8b543':a||b?'#f6d878':null},
+      side:(c,z)=>{const a=Math.floor(c/3)%2,b=Math.floor(z/2)%2;return a&&b?'#e8b543':a||b?'#f6d878':null}},
+    bedding_plum:{base:'#7b3762',fold:'#f8c6d6',line:'#4a1d3b',
+      top:(u,w)=>(u+w)%5<.9||(u-w+100)%5<.9?'#b4679a':null,side:(c,z,z0)=>z<z0+1.4?'#f8c6d6':null},
+    bedding_star:{base:'#1d2654',fold:'#34407c',line:'#0e1433',
+      top:(u,w)=>((u*7+w*13)|0)%23===0?'#46528c':null,
+      stars:[[4,4],[11,15],[21,6],[5,23],[17,25],[23,17],[13,6],[8,9]],moon:[5,13]}
+  };
+  const bedHex=hex=>{const n=parseInt(hex.slice(1),16);return [n>>16&255,n>>8&255,n&255]};
+  const bedShade=(hex,k)=>bedHex(hex).map(c=>Math.round(c*k));
+  function bedBoxes(back,hump){
+    const mirror=b=>back?{...b,y0:BED_D-b.y1,y1:BED_D-b.y0}:b;
+    const head={x0:0,x1:26,y0:0,y1:2,z0:0,z1:17,m:'wood',grain:true}; // low enough to show the face when it faces the room
+    const frame={x0:0,x1:26,y0:2,y1:41,z0:0,z1:5,m:'wood'};
+    const mattress={x0:1,x1:25,y0:2,y1:40,z0:5,z1:10,m:'mattress'};
+    const spare={x0:2,x1:12,y0:3,y1:10,z0:10,z1:14,m:'pillow'};
+    const pillow={x0:14,x1:24,y0:3,y1:10,z0:10,z1:14,m:'yellow'};
+    const blanket={x0:0,x1:26,y0:12,y1:41,z0:3,z1:12,m:'blanket'};
+    const fold={x0:0,x1:26,y0:12,y1:15,z0:12,z1:13,m:'fold'};
+    const body=hump?[{x0:15,x1:24,y0:15,y1:33,z0:12,z1:12+hump,m:'blanket',soft:true}]:[];
+    // Painter's order: farther boxes first. The sleeper's head goes between the two lists.
+    const layers=back?[[frame,mattress,blanket,...body,fold,spare,pillow],[head]]:[[head,frame,mattress,spare,pillow],[blanket,fold,...body]];
+    return layers.map(list=>list.map(mirror));
   }
-  function drawBedSleeper(ctx,p,o,tone,tucked){
-    ctx.save();ctx.translate(p.x,p.y);if(o.f)ctx.scale(-1,1);
-    ctx.drawImage(sleepingCoat,-13,-6);ctx.drawImage(sleepingHead,-8,-17);
-    const y=2-Math.round(5*tucked),lime=tone==='lime';
-    steps(ctx,-14,y,27,8,3,lime?'#89946b':'#bd8396');
-    steps(ctx,-13,y,25,6,2,lime?'#d4dfa7':'#f3b5c9');
-    rect(ctx,-10,y,19,1,lime?'#edf2d0':'#ffe5ed');
-    ctx.restore();
+  const bedCache=new Map();
+  function bedArt(back,bedding,tone,hump=0){
+    const id=beddingArt[bedding]&&bedding.startsWith('bedding_')?bedding:tone==='lime'?'lime':'pink';
+    const key=[back,id,hump].join(':');
+    if(bedCache.has(key))return bedCache.get(key);
+    const print=beddingArt[id],layers=bedBoxes(back,hump),all=bedBoxes(back,3).flat(),pad=1;
+    const minX=Math.min(...all.map(b=>2*(b.x0-b.y1))),maxX=Math.max(...all.map(b=>2*(b.x1-b.y0)));
+    const minY=Math.min(...all.map(b=>b.x0+b.y0-b.z1)),maxY=Math.max(...all.map(b=>b.x1+b.y1-b.z0));
+    const ax=pad-minX,ay=pad-minY,W=maxX-minX+2*pad,H=maxY-minY+2*pad;
+    const frontV=v=>back?BED_D-v:v,L=BED_D-12;
+    function paint(b,face,u,v,edge){
+      if(b.m==='blanket'||b.m==='fold'){
+        // The body under the blanket is a soft rise: its edges are a shade of the print, not a seam.
+        if(edge)return b.soft?bedShade(print.base,face===1?.86:.74):bedHex(print.line);
+        if(b.m==='fold')return bedShade(print.fold,face===1?1:face===2?.94:.84);
+        let c;
+        if(face===1)c=print.top?.(u,frontV(v)-12,L)||print.base;
+        else c=print.side?.(u,v,b.z0,face)||print.base;
+        return bedShade(c,face===1?1:face===2?.9:.78);
+      }
+      const m=bedMaterials[b.m];
+      if(edge)return bedHex(m.line);
+      if(b.grain&&face>1&&Math.floor(v)%6===3)return bedHex(m.right);
+      return bedHex(face===1?m.top:face===2?m.left:m.right);
+    }
+    const out={ax,ay,w:W,h:H,layers:[],
+      pillow:{x:ax+2*(19-(back?BED_D-6.5:6.5)),y:ay+19+(back?BED_D-6.5:6.5)-14}};
+    for(const list of layers){
+      const c=canvas(W,H).getContext('2d'),img=c.createImageData(W,H),a=img.data,printed=new Uint8Array(W*H);
+      for(const b of list){
+        const face=new Uint8Array(W*H),U=new Float32Array(W*H),V=new Float32Array(W*H);
+        for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+          const s=(px+.5-ax)/2,cy=py+.5-ay,i=py*W+px;
+          let x=(s+cy+b.z1)/2,y=(cy+b.z1-s)/2;
+          if(x>=b.x0&&x<b.x1&&y>=b.y0&&y<b.y1){face[i]=1;U[i]=x;V[i]=y;continue}
+          x=s+b.y1;let z=x+b.y1-cy;
+          if(x>=b.x0&&x<b.x1&&z>=b.z0&&z<b.z1){face[i]=2;U[i]=x;V[i]=z;continue}
+          y=b.x1-s;z=b.x1+y-cy;
+          if(y>=b.y0&&y<b.y1&&z>=b.z0&&z<b.z1){face[i]=3;U[i]=y;V[i]=z}
+        }
+        for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+          const i=py*W+px,f=face[i];if(!f)continue;
+          const edge=!px||!py||px===W-1||py===H-1||!face[i-1]||!face[i+1]||!face[i-W]||!face[i+W]||
+            f>1&&face[i-W]===1||f===2&&face[i+1]===3;
+          a.set(paint(b,f,U[i],V[i],edge),i*4);a[i*4+3]=255;
+          printed[i]=b.m==='blanket'&&f===1&&!edge?1:0;
+        }
+      }
+      // Stars and the moon are stamped in screen pixels so they stay crisp on the slanted blanket.
+      if(print.stars&&list.some(b=>b.m==='blanket')){
+        const at=(u,w,top=12)=>{const v=back?BED_D-(w+12):w+12;return [Math.round(ax+2*(u-v)),Math.round(ay+u+v-top)]};
+        const dot=(x,y,col)=>{if(x>=0&&y>=0&&x<W&&y<H&&printed[y*W+x])a.set(bedHex(col),(y*W+x)*4)};
+        for(const [u,w] of print.stars){
+          const [x,y]=at(u,w,hump&&u>=15&&u<24&&w>=3&&w<21?12+hump:12);
+          dot(x,y,'#fffbe6');for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])dot(x+dx,y+dy,'#ffd95e');
+        }
+        const [mx,my]=at(...print.moon);
+        ['.###','##..','#...','#...','##..','.###'].forEach((row,j)=>[...row].forEach((ch,k)=>{if(ch==='#')dot(mx+k-2,my+j-3,'#ffd95e')}));
+      }
+      c.putImageData(img,0,0);out.layers.push(c.canvas);
+    }
+    const whole=canvas(W,H).getContext('2d');for(const layer of out.layers)whole.drawImage(layer,0,0);
+    out.all=whole.canvas;bedCache.set(key,out);return out;
+  }
+  function bedSprite(o,t){
+    const back=rear(o),id=beddingArt[o.bedding]&&o.bedding?.startsWith('bedding_')?o.bedding:t;
+    const key='bed:'+id+(back?':rear':'');
+    if(!images.has(key)){const art=bedArt(back,o.bedding,t);images.set(key,prepareSprite(art.all,art,false))}
+    return images.get(key);
+  }
+  // The point on the yellow pillow, in front of the headboard, where the sleeper's face rests.
+  function bedPoint(room,tone,o){
+    const loc=place(room,tone,o),p=bedArt(rear(o),o.bedding,tone).pillow;
+    return {x:loc.x+(o.f?loc.s.w-p.x:p.x),y:loc.y+p.y,depth:o.x+o.y};
+  }
+  // A closed-eyed face from the room character; the body stays under the blanket.
+  const sleepingFace=raster(23,17,c=>{
+    c.drawImage(catImage,0,0,23,17,0,0,23,17);
+    rect(c,8,10,2,2,'#ffe1b0');rect(c,16,10,2,2,'#ffe1b0');
+    rect(c,7,11,1,1,ink);rect(c,8,12,2,1,ink);rect(c,10,11,1,1,ink);
+    rect(c,15,11,1,1,ink);rect(c,16,12,2,1,ink);rect(c,18,11,1,1,ink);
+    rect(c,6,13,2,1,'#f7b9a8');rect(c,18,13,2,1,'#f7b9a8');
+  });
+  const sleepFaces={cat:sleepingFace};
+  function drawSleepingBed(ctx,room,tone,o,fx){
+    const loc=place(room,tone,o),still=!fx.time,phase=still?0:Math.floor(fx.time/1500)%2;
+    const art=bedArt(rear(o),o.bedding,tone,still?2:bedHumps[1+phase]);
+    const layer=im=>{
+      if(!o.f){ctx.drawImage(im,loc.x,loc.y);return}
+      ctx.save();ctx.translate(loc.x+art.w,loc.y);ctx.scale(-1,1);ctx.drawImage(im,0,0);ctx.restore();
+    };
+    layer(art.layers[0]);
+    const x=Math.round(loc.x+(o.f?art.w-art.pillow.x:art.pillow.x)),y=Math.round(loc.y+art.pillow.y);
+    ctx.drawImage(sleepFaces[fx.avatar]||sleepingFace,x-11,y-13);
+    layer(art.layers[1]);
+    if(!still){
+      // Two small z's drift up from the pillow.
+      const t=(fx.time%3000)/3000;ctx.fillStyle=ink;
+      for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
+        const r=(t+k)%1,zx=x+8+Math.round(4*r),zy=y-17-Math.round(10*r);
+        ctx.globalAlpha=Math.min(1,2*(1-r));
+        glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
+      }
+      ctx.globalAlpha=1;
+    }
   }
   // Expansion mode: every open block next to the floor shows as a dashed floor with a +; a chosen block
   // turns translucent purple, and where it continues the left or back wall that wall rises with it.
@@ -1212,11 +1351,11 @@ const catWatching=raster(23,27,c=>{
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
       if(glow){ctx.save();ctx.filter='brightness('+(1+0.25*fx.tapGlow)+')'}
-      ctx.drawImage(o.f?s.flipped:s.im,x,y);
+      if(fx&&o.id===fx.sleepBed&&o.k==='bed')drawSleepingBed(ctx,room,tone,o,fx);
+      else ctx.drawImage(o.f?s.flipped:s.im,x,y);
       if(glow)ctx.restore();
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
-        if(o.id===fx.sleepBed)drawBedSleeper(ctx,bedPoint(room,tone,o),o,tone,fx.tucked);
         if(o===catLayer||o.id===perchId){
           drawCat(ctx,fx.cat,fx);catPainted=true;
           if(sofa&&rear(sofa)){
@@ -1241,5 +1380,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

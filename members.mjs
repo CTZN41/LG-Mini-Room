@@ -164,7 +164,9 @@ function roomPreview(id,space,viewer,room='A'){
   const owned=new Set(ownedDecor(database(),id));
   const items=(layout?.layouts?.[room]??starter).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
     (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
-    id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0
+    id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0,
+    // A bed shows the bedding its owner bought; anything else falls back to the plain blanket.
+    ...(o.k==='bed'&&Object.hasOwn(shop.bedding,o.bedding)&&owned.has(o.bedding)?{bedding:o.bedding}:{})
   }));
   const floor=space==='dream'?roomFloors(database(),id)[room]||null:null;
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,items,notes:notes(database(),id,space),
