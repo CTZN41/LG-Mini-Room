@@ -37,6 +37,18 @@ withServer(async(base,file)=>{
       await select.selectOption(color);
       await page.locator(save?'#bagPlaceConfirm':'#bagPlaceCancel').tap();
       await page.locator('#bagPlacement').waitFor({state:'hidden'});
+      if(save){
+        for(const [width,height] of [[320,568],[390,844],[360,780]]){
+          await page.setViewportSize({width,height});
+          const colorButton=await page.locator('#selectedColor').boundingBox();
+          const done=await page.locator('#overviewEdit').boundingBox();
+          assert.ok(colorButton&&done, '색상 변경과 배치 완료 표시');
+          assert.ok(Math.abs(colorButton.x-done.x)<1&&Math.abs(colorButton.width-done.width)<1);
+          assert.equal(colorButton.height,done.height);
+          const gap=done.y-colorButton.y-colorButton.height;
+          assert.ok(gap>=4&&gap<=8,'두 버튼 사이 간격 '+gap);
+        }
+      }
       if(save&&color==='mint'){
         const view=await page.locator('#view').boundingBox();
         assert.ok(await page.locator('#overviewAdd').isHidden());
