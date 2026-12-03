@@ -550,7 +550,7 @@ async function savePreference(key,value){
 for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
 $('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
 function profile(me){
-  current=me.user;MiniPortrait.draw($('equippedPortrait'),current);$('identity').textContent=current.nickname+' · UID '+current.id;
+  current=me.user;MiniPortrait.draw($('equippedPortrait'),current);
   $('messageForm').elements.message.value=current.statusMessage||'';
   $('profileForm').elements.avatar.value=current.avatar;
   $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
