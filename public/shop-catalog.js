@@ -25,4 +25,12 @@ for(const [sku,info] of Object.entries(furnitureData)){
   RoomShop.listings.buy.push(sku);
   if(info.w)RoomShop.inventoryFurniture.push(sku);
 }
+// Only freestanding shop furniture consumes a copy. Finishes and blankets are reusable.
+RoomShop.placedFurniture=function(layouts){
+  const counts={};
+  for(const item of layouts?.A||[]){
+    if(item&&!item.exhibit&&RoomShop.goods[item.k]?.w)counts[item.k]=(counts[item.k]||0)+1;
+  }
+  return counts;
+};
 if(typeof module!=='undefined')module.exports=RoomShop;

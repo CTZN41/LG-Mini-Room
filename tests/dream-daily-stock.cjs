@@ -75,12 +75,9 @@ async function run(){
       const open=()=>page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();
       const tap=id=>page.locator('#'+id).tap();
       const sync=()=>page.evaluate(()=>roomStorage.whenSynced());
-      const put=async(another=false)=>{
+      const put=async()=>{
         await go();await open();
-        if(another){
-          await row.locator('.bag-info').tap();
-          await row.getByRole('button',{name:'하나 더 놓기'}).tap();
-        }else await row.locator('.bag-unit').tap();
+        await row.locator('.bag-unit').tap();
         await tap('bagPlaceConfirm');
         await tap('overviewEdit');await sync();
       };
@@ -103,15 +100,26 @@ async function run(){
       const fridge='M876GBC472',responses=await Promise.all([photo(randomUUID(),fridge,'catalog:fridge:'+fridge),photo(randomUUID(),fridge,'catalog:fridge:'+fridge)]);
       const results=await Promise.all(responses.map(r=>r.json()));assert.equal(results.filter(r=>r.added).length,1);
       assert.deepEqual({...balance()},{points:40,xp:40});
-      await put();await put(true);assert.deepEqual(counts(),[2,0,0]);
+      await put();await put();assert.deepEqual(counts(),[2,0,0]);
       await go();await open();
       assert.match(await row.innerText(),/×2/);assert.match(await row.innerText(),/보유 2대 · 배치 2대 · 놓을 수 있는 수량 0대/);
-      await row.locator('.bag-unit').tap();assert.ok(await page.locator('#bagPlaceConfirm').isHidden());
+      assert.ok(await row.locator('.bag-unit').isDisabled());assert.ok(await page.locator('#bagPlaceConfirm').isHidden());
       const layouts=saved('dotroom'),before=JSON.stringify(layouts);layouts.layouts.A.push({...layouts.layouts.A.find(o=>o.k===key),id:'overflow'});
       assert.equal((await post('save',{key:'dotroom',before,value:JSON.stringify(layouts)})).status(),409);
-      await row.getByRole('button',{name:'A룸에서 보기 2'}).tap();await tap('remove');await tap('overviewEdit');await sync();
+      await go();await tap('overview');await tap('overviewEdit');
+      const point=await page.evaluate(key=>{
+        const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect();
+        const state=JSON.parse(roomStorage.getItem('dotroom')),items=state.layouts.A;
+        const item=items.filter(o=>o.k===key).at(-1),box=DotScene.place('A',state.theme,item);
+        for(let y=box.y;y<box.y+box.s.h;y++)for(let x=box.x;x<box.x+box.s.w;x++){
+          const px=rect.x+(x+.5)*rect.width/canvas.width,py=rect.y+(y+.5)*rect.height/canvas.height;
+          if(document.elementFromPoint(px,py)?.id==='view'&&DotScene.hits('A',state.theme,[item],x,y).length)return {px,py};
+        }
+        throw Error('배치한 모니터가 보이지 않아요.');
+      },key);
+      await page.touchscreen.tap(point.px,point.py);await tap('remove');await tap('overviewEdit');await sync();
       assert.deepEqual(counts(),[1,0,0]);
-      await put(true);await page.reload();await open();assert.deepEqual(counts(),[2,0,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
+      await put();await page.reload();await open();assert.deepEqual(counts(),[2,0,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
       console.log('PASS home/dream camera, KST midnight, duplicate tickets, concurrent scans, first-only rewards, A-room capacity, store and reload');
     }finally{db.close();await browser.close()}
   },{nodeArgs:['--require',loader]})}finally{fs.rmSync(dir,{recursive:true,force:true})}

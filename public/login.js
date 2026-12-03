@@ -2,7 +2,7 @@
 const params = new URLSearchParams(location.search);
 const next = params.get('next');
 const room = '/miniroom/home?space=dream';
-const destination = next && /^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next) ? next : params.get('from') === 'miniroom' ? room : '/';
+const destination = next && /^\/(?:shop|inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next) ? next : params.get('from') === 'miniroom' ? room : '/';
 if (next && destination === next) document.querySelector('.replay').href += '&' + new URLSearchParams({next});
 const forms = [...document.querySelectorAll('form')];
 const statusText = document.querySelector('#status');
