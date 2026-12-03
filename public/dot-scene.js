@@ -397,9 +397,12 @@ const DotScene = (() => {
     const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),total=floor.size,plan=plansFor(room),out=[];
     const corner=[[0,0],[1,0],[0,1],[1,1]];
     if(total>=12&&corner.every(([x,y])=>floor.has(cellKey(x,y))))out.push({name:'침실형',cells:corner});
-    const arm=[];for(let x=0;x<cols;x++)arm.push([x,0]);for(let y=1;y<rows-1;y++)arm.push([0,y]);
-    if(rows>2&&arm.length<total*.4&&floor.has('1,1'))arm.push([1,1]);
-    if(arm.length>=2&&arm.length<=total*.6)out.push({name:rows>2?'ㄱ자형':'라운지형',cells:arm});
+    // ㄱ: the whole back row, then the right half reaches forward (lounge) until about 40% of the floor,
+    // keeping the front row open for the living room; the stair comes down along the left wall.
+    const arm=[];for(let x=0;x<cols;x++)arm.push([x,0]);
+    const target=Math.max(2,Math.round(total*.4));
+    for(let y=1;y<rows-1&&arm.length<target;y++)for(let x=cols-1;x>=Math.ceil(cols/2)&&arm.length<target;x--)if(floor.has(cellKey(x,y)))arm.push([x,y]);
+    if(arm.length>=2&&arm.length<=total*.6)out.push({name:arm.some(([,y])=>y>0)?'ㄱ자형':'라운지형',cells:arm});
     return out.map(p=>({...p,pyeong:p.cells.length*plan.blockPyeong}));
   }
   // Ground pieces the loft adds, for placement: the stair blocks the floor it stands on.
@@ -1267,21 +1270,40 @@ const catWatching=raster(23,27,c=>{
   function fillPoly(ctx,pts,color){
     ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=color;ctx.fill();
   }
-  const WOOD={front:'#a0714b',right:'#8b5a36',edge:'#5a3a28',ink:'#22182a',rail:'#d8a467',railDark:'#9c6a3e',
-    spindle:'#ecc89a',spindleDark:'#b07a48',post:'#c48c58',postDark:'#8f5d35',tread:'#e2b07a',riser:'#c48a55',string:'#9b6a42'};
-  // A run of railing between two floor points at height z, with spindles every 3 grid units and gaps left open.
+  const WOOD={front:'#b07c4f',frontLight:'#c99561',right:'#8b5a36',edge:'#6b4529',ink:'#22182a',
+    rail:'#e3b57e',railMid:'#c48c58',railDark:'#8f5d35',spindle:'#e8c091',spindleDark:'#a8733f',
+    post:'#d09a62',postDark:'#9a663b',tread:'#e2b07a',riser:'#c48a55',string:'#9b6a42'};
+  // A square wooden beam standing from z0 up to z1 at a floor point: lit face, shaded face, dark outline.
+  function drawBeam(ctx,room,x,y,z0,z1,width=4){
+    const [bx,by]=project(room,x,y,z0),[,ty]=project(room,x,y,z1),h=by-ty,half=width/2;
+    rect(ctx,bx-half-1,ty-1,width+2,h+2,WOOD.ink);
+    rect(ctx,bx-half,ty,half,h,WOOD.post);rect(ctx,bx,ty,width-half,h,WOOD.postDark);
+    rect(ctx,bx-half,ty,width,1,WOOD.rail);
+  }
+  // A run of railing between two floor points at height z: chunky top and bottom rails, spindles every
+  // 4 grid units and newel posts at the ends; the stair opening is left free.
   function drawRail(ctx,room,from,to,z,gaps){
     const p=(x,y,zz)=>project(room,x,y,zz),[x0,y0]=from,[x1,y1]=to,len=Math.hypot(x1-x0,y1-y0);
     const at=t=>[x0+(x1-x0)*t,y0+(y1-y0)*t],open=t=>{const [x,y]=at(t);return gaps.some(g=>x>=g.x0-.01&&x<=g.x1+.01&&y>=g.y0-.01&&y<=g.y1+.01)};
-    const steps=Math.max(1,Math.round(len/3));
-    for(let i=0;i<=steps;i++){
-      const t=i/steps;if(open(t))continue;const [x,y]=at(t);
-      pxLine(ctx,p(x,y,z),p(x,y,z+LOFT_RAIL),i===0||i===steps?WOOD.railDark:WOOD.spindle);
+    const steps=Math.max(1,Math.round(len/4));
+    for(let i=1;i<steps;i++){
+      const t=i/steps;if(open(t))continue;const [x,y]=at(t),[sx,sy]=p(x,y,z),[,ty]=p(x,y,z+LOFT_RAIL);
+      rect(ctx,sx-1,ty,2,sy-ty,WOOD.spindle);rect(ctx,sx,ty,1,sy-ty,WOOD.spindleDark);
     }
     for(let i=0;i<steps;i++){
       const a=i/steps,b=(i+1)/steps;if(open(a)||open(b)||open((a+b)/2))continue;
-      const [ax,ay]=at(a),[bx,by]=at(b),pa=p(ax,ay,z+LOFT_RAIL),pb=p(bx,by,z+LOFT_RAIL);
-      pxLine(ctx,pa,pb,WOOD.rail);pxLine(ctx,[pa[0],pa[1]+1],[pb[0],pb[1]+1],WOOD.railDark);
+      const [ax,ay]=at(a),[bx,by]=at(b);
+      const top=[p(ax,ay,z+LOFT_RAIL),p(bx,by,z+LOFT_RAIL)],low=[p(ax,ay,z+1.5),p(bx,by,z+1.5)];
+      pxLine(ctx,[top[0][0],top[0][1]-1],[top[1][0],top[1][1]-1],WOOD.ink);
+      pxLine(ctx,top[0],top[1],WOOD.rail);pxLine(ctx,[top[0][0],top[0][1]+1],[top[1][0],top[1][1]+1],WOOD.railMid);
+      pxLine(ctx,[top[0][0],top[0][1]+2],[top[1][0],top[1][1]+2],WOOD.railDark);
+      pxLine(ctx,low[0],low[1],WOOD.railMid);pxLine(ctx,[low[0][0],low[0][1]+1],[low[1][0],low[1][1]+1],WOOD.railDark);
+    }
+    // Newel posts where the railing starts and ends (and on both sides of the stair opening).
+    for(const t of [0,1]){if(!open(t)){const [x,y]=at(t);drawBeam(ctx,room,x,y,z,z+LOFT_RAIL+1,3)}}
+    for(const g of gaps)for(const [x,y] of [[g.x0,g.y0],[g.x1,g.y1]]){
+      const t=Math.abs(x1-x0)>Math.abs(y1-y0)?(x-x0)/(x1-x0):(y-y0)/(y1-y0);
+      if(t>0.01&&t<0.99&&Math.abs((y1-y0)*(x-x0)-(x1-x0)*(y-y0))<.01)drawBeam(ctx,room,x,y,z,z+LOFT_RAIL+1,3);
     }
   }
   // One loft block: posts underneath, the deck edge faces, the deck (floor art lifted), and railings on open sides.
@@ -1293,16 +1315,20 @@ const catWatching=raster(23,27,c=>{
     if(openFront||openRight)posts.push([x1,y1]);
     if(openFront&&x0>0&&!has(cx-1,cy))posts.push([x0,y1]);
     if(openRight&&y0>0&&!has(cx,cy-1))posts.push([x1,y0]);
-    for(const [px,py] of posts){
-      const [bx,by]=p(px,py,0),[,ty]=p(px,py,z-LOFT_SLAB);
-      rect(ctx,bx-1,ty,2,by-ty,WOOD.post);rect(ctx,bx+1,ty,1,by-ty,WOOD.postDark);rect(ctx,bx-1,by,3,1,WOOD.ink);
+    for(const [px,py] of posts)drawBeam(ctx,room,px,py,0,z-LOFT_SLAB,4);
+    if(openFront){
+      fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
+      pxLine(ctx,p(x0,y1,z-.5),p(x1,y1,z-.5),WOOD.frontLight);
     }
-    if(openFront)fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
     if(openRight)fillPoly(ctx,[p(x1,y0,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x1,y0,z-LOFT_SLAB)],WOOD.right);
     ctx.save();ctx.beginPath();[p(x0,y0,z),p(x1,y0,z),p(x1,y1,z),p(x0,y1,z)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
     ctx.closePath();ctx.clip();ctx.drawImage(floorArt,0,-Math.round(z*data.zf));ctx.restore();
     if(openFront){pxLine(ctx,p(x0,y1,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x0,y1,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
     if(openRight){pxLine(ctx,p(x1,y0,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x1,y0,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
+    // Open edges facing away (the inner side of the ㄱ): no face shows, only the deck edge and its railing.
+    const openLeft=cx>0&&!has(cx-1,cy),openBack=cy>0&&!has(cx,cy-1);
+    if(openLeft){pxLine(ctx,p(x0,y0,z),p(x0,y1,z),WOOD.edge);drawRail(ctx,room,[x0,y0],[x0,y1],z,gaps)}
+    if(openBack){pxLine(ctx,p(x0,y0,z),p(x1,y0,z),WOOD.edge);drawRail(ctx,room,[x0,y0],[x1,y0],z,gaps)}
     if(openFront)drawRail(ctx,room,[x0,y1],[x1,y1],z,gaps);
     if(openRight)drawRail(ctx,room,[x1,y0],[x1,y1],z,gaps);
   }
@@ -1383,18 +1409,6 @@ const catWatching=raster(23,27,c=>{
       }
     }
     const loft=lofts.get(room);
-    // A soft shade on the floor and the wall under the loft deck.
-    if(loft){
-      const {w:cw,d:cd}=blockSize(room),p=(x,y,zz)=>project(room,x,y,zz),z=loft.z-LOFT_SLAB;
-      ctx.save();ctx.globalAlpha=loft.preview?.12:.2;
-      for(const [cx,cy] of loft.list){
-        const x0=cx*cw,x1=x0+cw,y0=cy*cd,y1=y0+cd;
-        fillPoly(ctx,[p(x0,y0,0),p(x1,y0,0),p(x1,y1,0),p(x0,y1,0)],'#3a2240');
-        if(cy===0)fillPoly(ctx,[p(x0,0,0),p(x1,0,0),p(x1,0,z),p(x0,0,z)],'#3a2240');
-        if(cx===0)fillPoly(ctx,[p(0,y0,0),p(0,y1,0),p(0,y1,z),p(0,y0,z)],'#3a2240');
-      }
-      ctx.restore();
-    }
     for(const o of withLoft(room,ordered)){
       if(o.loft){
         ctx.save();if(loft.preview)ctx.globalAlpha=.85;

@@ -24,7 +24,7 @@ withServer(async (base,file)=>{
     const cells=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)cells.push([x,y]);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(owner,'A',JSON.stringify(cells));
     assert.ok((await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[fridge],dreamLayout:{},myLayout:{},savedRoutines:[]})).ok());
-    const items=[{id:1,k:fridge,x:0,y:100,f:0,e:0},{id:2,k:'sofa',x:130,y:96,f:0,e:0},{id:3,k:'desk',x:150,y:40,f:0,e:0}];
+    const items=[{id:1,k:fridge,x:0,y:40,f:0,e:0},{id:2,k:'sofa',x:130,y:96,f:0,e:0},{id:3,k:'desk',x:150,y:40,f:0,e:0}];
     assert.ok((await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:items}})).ok());
     const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
     db.prepare("INSERT INTO rewards VALUES(?,'test','top',?,0,?)").run(owner,2000-await wallet(),Date.now());
@@ -39,7 +39,7 @@ withServer(async (base,file)=>{
     assert.equal(await page.locator('#loftBuy').innerText(),'복층 16평 · 1200코인');
     const stair=()=>page.evaluate(()=>DotScene.loftOf('A').stair);
     const first=await stair();
-    assert.deepEqual([first.dir,first.y],['front',96],'왼쪽 벽 쪽 계단');
+    assert.deepEqual([first.dir,first.y],['front',32],'왼쪽 벽 쪽 계단');
     assert.ok(first.x0>=15,'냉장고를 피해 옮겨진 계단: x='+first.x0);
     assert.ok(await page.locator('#loftBuy').isEnabled());
     // Move back onto the refrigerator: the stair turns invalid and buying stops.
