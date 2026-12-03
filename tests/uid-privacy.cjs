@@ -69,10 +69,11 @@ withServer(async base=>{
     await noUid('friend list (no status message)');
 
     // --- a friend's room ---
-    await page.goto(base+'/members?visit='+hostId+'&space=dream');await page.locator('#visitTitle').waitFor();
-    assert.equal(await page.locator('#visitUid').innerText(),'#'+hostId);
-    assert.ok(!(await page.locator('#visit').innerText()).includes(guestId));
-    await page.locator('#visitNotes').tap();await page.locator('#guestbook:visible').waitFor();
+    await page.goto(base+'/miniroom/home?visit='+hostId+'&space=dream');await page.locator('#nickname').filter({hasText:'의 방'}).waitFor();
+    await page.locator('#guest[href]').waitFor();
+    const homeText=await page.locator('body').innerText();
+    assert.ok(!homeText.includes(hostId)&&!homeText.includes(guestId),'no UID on the visited room');
+    await page.locator('#guest').tap();await page.locator('#guestbook:visible').waitFor();
     await noUid('visited guestbook');
 
     // --- sign-up note on the ThinQ home tab ---

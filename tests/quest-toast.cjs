@@ -23,10 +23,10 @@ withServer(async (base,file)=>{
     if(process.env.QUEST_SHOT){await page.waitForTimeout(500);await page.screenshot({path:process.env.QUEST_SHOT})}
     assert.equal(await toast.getByRole('link',{name:'보상 받기'}).getAttribute('href'),'/members#quests');
     // 같은 날 다시 와도 또 알리지 않는다
-    await page.reload();await page.locator('#visitTitle').waitFor();await page.waitForTimeout(800);
+    await page.reload();await page.locator('#nickname').filter({hasText:'의 방'}).waitFor();await page.waitForTimeout(800);
     assert.equal(await toast.count(),0,'already done today');
     // 친구 방명록 남기기
-    await page.locator('#visitNotes').tap();
+    await page.locator('#guest[href]').tap();
     await page.getByLabel('방명록',{exact:true}).fill('놀러 왔어요');await page.getByRole('button',{name:'글 남기기'}).tap();
     await toast.getByText('친구 방명록 남기기 · +20P').waitFor();
     assert.match(await toast.innerText(),/2\/4/);
@@ -50,7 +50,7 @@ withServer(async (base,file)=>{
         assert.ok((await post(others,'friend',friend,{friend:guestId,action:'accept'})).ok());
       }
       const view=apply?await guest.newPage():page;
-      await view.goto(base+'/members?visit='+friend+'&space=my');
+      await view.goto(base+'/members?visit='+friend+'&space=my#visit');
       await view.locator('#openBook').tap();
       await view.locator('#recipeGrid button').filter({hasText:'테스트 영화'}).tap();
       await view.locator('#detailActions').getByRole('button',{name:apply?'내 방에 적용':'가져가기'}).tap();

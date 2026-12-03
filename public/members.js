@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 let current,visiting,wallet,version=0;
 const roomURL=(id,space,layout)=>'/members?'+new URLSearchParams({visit:id,space,...(layout?{layout}:{})});
+// Visiting a room opens that member's room in the home layout.
+const homeURL=(id,space)=>'/miniroom/home?'+new URLSearchParams({visit:id,space});
 function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
 function link(label,href){const node=element('a',label);node.href=href;return node}
 function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
@@ -379,8 +381,8 @@ async function loadRoom(view,request){
   const path=roomURL(id,space,layout)+(params.get('random')==='1'?'&random=1':'');
   const own=id===current.id,from=params.get('from');
   const origin=own && (from==='home'||from==='editor')?'&from='+from:'';
-  $('sideNotes').href=$('visitNotes').href=path+origin+'#guestbook';
-  if(!own)$('noteBack').href=path;
+  $('sideNotes').href=$('visitNotes').href=path+origin+(view==='visit'&&!own?'&from=visit':'')+'#guestbook';
+  if(!own)$('noteBack').href=path+(from==='visit'?'#visit':'');
   else if(from==='editor'){
     const target=new URLSearchParams({space,app:'thinq'});
     if(layout)target.set('room',layout);
@@ -454,6 +456,12 @@ async function route(){
   if(!current||location.hash==='#bgm')return;
   const request=++version;visiting=null;$('status').textContent='';
   let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
+  // A link to a room lands on the home layout. This page keeps the guestbook, and the routine book that is
+  // not part of the home layout yet (#visit written out).
+  if(view==='visit'&&params.has('visit')&&!location.hash){
+    location.replace('/miniroom/home?'+new URLSearchParams({visit:params.get('visit'),space:params.get('space')==='my'?'my':'dream',...(params.get('random')==='1'?{random:'1'}:{})}));
+    return;
+  }
   const allowed=Array.from(document.querySelectorAll('[data-view]'));
   if(!allowed.some(p=>p.dataset.view===view))view='search';
   // Only the room views start music; any other tab ends the visit's music.
@@ -525,8 +533,7 @@ function memberCard(m,inList){
   const row=element('article',''),portrait=portraitFor(m);
   row.dataset.uid=m.id;
   const who=element('div','');who.append(element('strong',m.nickname));if(m.statusMessage)who.append(element('small',m.statusMessage));
-  row.append(portrait,who,link('드림룸 방문',roomURL(m.id,'dream')));
-  if(m.myPublic)row.append(link('마이룸 방문',roomURL(m.id,'my')));
+  row.append(portrait,who,link('미니룸 방문',homeURL(m.id,'dream')));
   if(m.id!==current.id){
     const addControl=(label,action)=>{
       const control=button(label,async()=>{
@@ -587,7 +594,7 @@ async function loadFriends(){
   $('visitorFaces').replaceChildren(...visits.visitors.map(m=>{const face=portraitFor(m);face.title=m.nickname;face.removeAttribute('aria-hidden');face.setAttribute('aria-label',m.nickname);return face}));
   $('clearNews').hidden=!news.length;newestNews=news[0]?.created??0;
   $('friendNews').replaceChildren(...(news.length?news.map(m=>{
-    const row=link('',roomURL(m.id,'dream')),body=element('span','');
+    const row=link('',homeURL(m.id,'dream')),body=element('span','');
     const message=m.kind==='friend'?'친구 루틴을 가져왔어요.':(m.family?'드림룸 가전 수집 · '+m.family:'드림룸 가전을 수집했어요.');
     body.append(element('strong',m.nickname),element('small',message));
     const time=element('time',newsTime(m.created));time.dateTime=new Date(m.created).toISOString();
@@ -608,7 +615,7 @@ async function randomVisit(button,exclude=''){
   try{
     const {id}=await api('random-room?'+new URLSearchParams({exclude}));if(request!==version)return;
     if(id){
-      const next=roomURL(id,'dream')+'&random=1';
+      const next=homeURL(id,'dream')+'&random=1';
       if(exclude)location.replace(next);else location.assign(next);
     }
     else $('status').textContent='지금 구경할 새로운 드림룸이 없어요.';

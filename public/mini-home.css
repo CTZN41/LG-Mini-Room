@@ -98,4 +98,10 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .copy-uid svg,.copy-uid.copied::after{transform:translateY(-2px)}
 .copy-uid.copied svg{display:none}
 .copy-uid.copied::after{content:'✓';font:700 14px/1 system-ui,sans-serif}
+.copy-uid[hidden]{display:none}
+.copy-uid:disabled{cursor:default}
+/* Visiting a friend: no equipped-routine badge, the room switch can dim one room, a random visit has a next button. */
+.visiting .badge{display:none}
+.switch button:disabled{opacity:.4;cursor:default}
+.next-room{flex:none;align-self:center;margin-left:auto;height:32px;padding:0 12px;border:1.5px solid var(--edge);border-radius:18px;background:white;box-shadow:0 3px var(--edge);color:var(--edge);font:12px/1 Jua,sans-serif}
 .copy-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

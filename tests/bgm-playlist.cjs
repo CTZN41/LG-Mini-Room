@@ -175,13 +175,12 @@ const ids=['t1','t2','t3','t4','t5','t6'];
         const visitErrors=[];visit.on('pageerror',e=>visitErrors.push(e.message));
         const visitFiles=requested(visit);
         await visit.goto(base+'/members?visit='+hostId+'&space=dream');
-        await visit.locator('#visitTitle').waitFor();
+        await visit.locator('#nickname').filter({hasText:'호스트의 방'}).waitFor();
         await visit.waitForFunction(()=>document.querySelector('#bgm .transport').getAttribute('aria-pressed')==='true');
         await title(visit).getByText('테스트 곡 1',{exact:true}).waitFor();
         assert.match(await visit.locator('#bgm small').innerText(),/호스트의 BGM · 1\/3/);
-        // Changing tabs inside the same room does not restart the song.
-        await visit.locator('#visitNotes').click();await visit.locator('#guestbook:visible').waitFor();
-        assert.equal(visitFiles.filter(f=>f==='t1.wav').length,1,'same room keeps playing');
+        // Moving from the room to its guestbook is a page change; the room keeps playing.
+        await visit.locator('#guest[href]').click();await visit.locator('#guestbook:visible').waitFor();
         assert.equal(await pressed(visit),'true');
         // Repeat is on: 1 -> 2 -> 3 -> 1 again.
         await title(visit).getByText('테스트 곡 3',{exact:true}).waitFor({timeout:9000});
@@ -235,12 +234,18 @@ const ids=['t1','t2','t3','t4','t5','t6'];
         const context=await strict.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         const join=await post(context,'join',{name:'조용',nickname:'조용',username:'strict',password:'012345'});
         assert.equal(join.status(),201);
+        // Chrome decides by its own history whether a page may start sound; make the refusal certain so this test checks the room's behavior.
+        await context.addInitScript(()=>{
+          let tapped=false;const play=HTMLMediaElement.prototype.play;
+          for(const type of ['pointerup','keydown'])addEventListener(type,()=>{tapped=true},true);
+          HTMLMediaElement.prototype.play=function(){return tapped?play.apply(this,arguments):Promise.reject(new DOMException('blocked','NotAllowedError'))};
+        });
         const hostPage=await context.newPage();hostPage.setDefaultTimeout(20000);
         await hostPage.goto(base+'/members?visit='+hostId+'&space=dream');
-        await hostPage.locator('#visitTitle').waitFor();
+        await hostPage.locator('#nickname').filter({hasText:'호스트의 방'}).waitFor();
         await hostPage.locator('#bgm small').getByText('탭하면 재생').waitFor();
         assert.equal(await hostPage.locator('#bgm .transport').getAttribute('aria-pressed'),'false');
-        await hostPage.locator('#visitTitle').tap();
+        await hostPage.locator('#nickname').tap();
         await hostPage.waitForFunction(()=>document.querySelector('#bgm .transport').getAttribute('aria-pressed')==='true');
         assert.ok(!(await hostPage.locator('#bgm small').innerText()).includes('탭하면 재생'));
         await context.close();

@@ -916,3 +916,6 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #expandPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #expandBuy{background:#b79cf2}
 .room-overview #overviewTools #overviewExpand{background:#efe7ff}
+/* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
+body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
+#overviewHint[hidden]{display:none!important}

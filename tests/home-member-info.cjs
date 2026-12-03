@@ -53,13 +53,13 @@ withServer(async base=>{
     assert.equal((await post(visitor,'status',{owner:id,message:'잘못된 회원'})).status(),409);
     assert.equal((await post(visitor,'visit',{owner:guest,source:id,space:'my'})).status(),404);
     assert.equal((await get(host,'home?space=dream')).visits.total,0);
-    const dest=base+'/members?visit='+id+'&space=dream';
+    const dest=base+'/miniroom/home?visit='+id+'&space=dream';
     assert.deepEqual((await get(visitor,'room?id='+id+'&space=dream')).visits,{today:0,total:0});
-    await v.goto(dest);await v.locator('#visitCounts').getByText('TODAY 1 · TOTAL 1',{exact:true}).waitFor();await v.locator('#visitorStatus').getByText('주말의 미니룸').waitFor();
+    await v.goto(dest);await v.locator('#visits').getByText('TODAY 1 · TOTAL 1',{exact:true}).waitFor();await v.locator('#editMessage').getByText('주말의 미니룸').waitFor();
     await v.locator('#bgm small').filter({hasText:'의 BGM'}).waitFor();   // the visitor hears the owner's playlist, not their own
     await v.locator('#bgm strong').filter({hasText:named}).waitFor();
     assert.deepEqual((await get(visitor,'music')).bgm,silent);
-    await v.reload();await v.locator('#visitNotes').tap();
+    await v.reload();await v.locator('#guest[href]').waitFor();await v.locator('#guest').tap();
     await v.locator('#guestbook input').fill('반가워요');await v.locator('#guestbook button').tap();
     await v.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
     await p.reload();await p.locator('#noteTotal').getByText('NEW 1').waitFor();

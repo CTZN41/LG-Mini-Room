@@ -25,7 +25,7 @@ withServer(async base=>{
     await post(host,'profile',{owner:source,nickname:'주인',myPublic:true});
     const page=await guest.newPage();page.setDefaultTimeout(20000);
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
-    const url=base+'/members?visit='+source+'&space=my';
+    const url=base+'/members?visit='+source+'&space=my#visit';   // the routine pages still live on the members page
     await page.goto(base+'/members#search');
     await page.locator('#wallClock').filter({hasText:/^\d{2}:\d{2}$/}).waitFor();
     assert.equal(await page.getByRole('link',{name:'가전 촬영'}).count(),0);
@@ -33,11 +33,14 @@ withServer(async base=>{
     await page.locator('#results article[data-uid="'+source+'"]').waitFor();
     assert.ok(!(await page.locator('#results').innerText()).includes(source),'search results do not print the UID');
     await page.getByLabel('닉네임 또는 회원 ID').fill(source);await page.getByRole('button',{name:'검색',exact:true}).tap();
-    await page.getByRole('link',{name:'드림룸 방문'}).tap();await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).waitFor();
-    const dreamPreview=await page.locator('#preview').boundingBox();
-    assert.ok(dreamPreview.width>width*.65&&dreamPreview.height>height*.36,'드림룸은 친구 방 카드 안에서 넓게 표시');
-    assert.equal(await page.locator('.shoot').isVisible(),false);
-    await page.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).tap();
+    await page.getByRole('link',{name:'미니룸 방문'}).tap();
+    await page.locator('#roomImage:not([hidden])').waitFor();
+    const dreamPreview=await page.locator('#roomImage').boundingBox();
+    assert.ok(dreamPreview.width>width*.65,'드림룸은 친구 방 카드 안에서 넓게 표시');
+    assert.equal(await page.locator('#shoot').count(),0);
+    await page.locator('.switch [data-space=my]').tap();await page.locator('body[data-space=my]').waitFor();
+    assert.match(await page.locator('#nickname').innerText(),/주인의 방/);
+    await page.goto(url);
     await page.locator('#visitTitle').waitFor();assert.match(await page.locator('#visitTitle').innerText(),/주인의 마이룸/);
     await page.locator('#visitNotes').tap();await page.getByLabel('방명록',{exact:true}).fill('방 잘 봤어요.');await page.getByRole('button',{name:'글 남기기'}).click();
     await page.locator('#notes li').filter({hasText:'방 잘 봤어요.'}).waitFor();
@@ -154,7 +157,10 @@ withServer(async base=>{
     assert.ok((await post(host,'friend',{owner:source,friend:owner,action:'accept'})).ok());
     await page.goto(base+'/members#search');
     await page.locator('#friends article[data-uid="'+source+'"] button').first().tap();
-    await page.locator('#friendDetail').getByRole('link',{name:'드림룸 방문'}).tap();
+    await page.locator('#friendDetail').getByRole('link',{name:'미니룸 방문'}).tap();
+    await page.locator('#nickname').filter({hasText:'주인의 방'}).waitFor();
+    assert.equal(await page.locator('.switch [data-space=my]').isDisabled(),true,'비공개 마이룸은 흐리게');
+    await page.goto(base+'/members?visit='+source+'&space=dream#visit');
     await page.getByRole('button',{name:'루틴 도감 0개',exact:true}).tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
     await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isHidden());

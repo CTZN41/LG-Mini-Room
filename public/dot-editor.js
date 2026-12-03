@@ -42,9 +42,13 @@
   const online=location.protocol!=="file:";
   const requestedSpace=new URLSearchParams(location.search).get('space');
   const supportedSpaces=location.pathname==='/inventory'?['my']:['menu','example','my'];
-  const space=online&&supportedSpaces.includes(requestedSpace)?requestedSpace:'dream';
+  // A friend's room (?visit=<id>) opens read-only. It runs with the logic of a dream room (no registered devices of
+  // its own), while the page shows whichever room the friend shared.
+  const visitId=online&&location.pathname!=='/inventory'?new URLSearchParams(location.search).get('visit'):null;
+  const visitSpace=visitId&&['my','dream'].includes(requestedSpace)?requestedSpace:null;
+  const space=visitSpace?'dream':online&&supportedSpaces.includes(requestedSpace)?requestedSpace:'dream';
   const drawerCategories=space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조'];
-  const readOnly=space==='menu'||space==='example';
+  const readOnly=space==='menu'||space==='example'||!!visitSpace;
   const compareWashers=space==='example'&&new URLSearchParams(location.search).get('compare')==='washers';
   const params=new URLSearchParams(location.search);
   const homePreview=parent!==window && params.get('homePreview')==='1' && $('account-data');
@@ -489,7 +493,7 @@
   // drop it); several can be bought together. The server charges and records the larger floor together;
   // layouts keep their coordinates.
   const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
-  const floorBlocks=space==='dream'&&accountData?{...(accountData.floors||{})}:{};
+  const floorBlocks=space==='dream'&&accountData&&!visitSpace?{...(accountData.floors||{})}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
   const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
   const ownedBlocks=r=>floorBlocks[r]||{cells:[]};
@@ -1102,7 +1106,7 @@
   }
   function rememberScene(image){
     const account=$('account-data');
-    if(!account||!personalRoom)return;
+    if(!account||!personalRoom||visitSpace)return;
     try{
       const owner=JSON.parse(account.textContent).user.id;
       sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image}));
@@ -1122,6 +1126,17 @@
       })]);
     }catch{
       entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
+    }
+    let visited=null;
+    if(visitSpace){
+      try{
+        const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
+        const body=await response.json().catch(()=>({}));
+        if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
+        visited=body;
+      }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
+      if(visited.floor)floorBlocks.A=visited.floor;
+      document.body.classList.add('visit-room');
     }
     for(const [r,blocks] of Object.entries(floorBlocks))M.setExpansion(r,blocks);
     if(online){
@@ -1154,7 +1169,13 @@
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
-      const old=space==='example'?null:roomStorage.getItem(storeKey);
+      // A visited room is rebuilt from what the server shares; items the catalog no longer knows are left out.
+      const visitedRaw=visited&&{room:'A',theme:visited.theme,layouts:{A:visited.items.filter(o=>ProductCatalog.restore(M.products,o.k)).map(o=>{
+        const item={id:o.id,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f?1:0};
+        if(o.turn!=null&&o.turn%2===item.f)item.turn=o.turn;
+        return item;
+      })}};
+      const old=visitedRaw?JSON.stringify(visitedRaw):space==='example'?null:roomStorage.getItem(storeKey);
       if(old!==null){
         raw=JSON.parse(old);
         if(!valid(raw)||(raw.layoutVersion!=null&&raw.layoutVersion!==layoutVersion))throw Error();
@@ -1191,6 +1212,19 @@
       sizeSceneCanvas();
       redraw();
       const model=await import('./state.js');
+      if(visited){
+        // The friend's home card: the room picture and the appliances standing in it.
+        const found=new Map();
+        for(const o of layouts[room]||[])if(life.isAppliance(o.k)&&!found.has(o.k))found.set(o.k,o);
+        const units=[...found.values()];
+        const rows=units.slice(0,2).map(o=>{
+          const item=ProductCatalog.restore(M.products,o.k),pic=document.createElement('canvas');
+          pic.width=48;pic.height=42;M.thumbnail(pic,o.k,tone);
+          return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:ProductCatalog.listTitle(item.k,item.n),image:pic.toDataURL()};
+        });
+        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image:roomSnapshot(),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
+        return;
+      }
       let equipped;
       if(model.state.equippedRoutines?.[space]){
         // The preview can still display the room if the registry is temporarily offline.
@@ -1253,7 +1287,7 @@
     if(!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
       const ref=document.referrer&&new URL(document.referrer);
       if((ref?.origin===location.origin&&ref.pathname==='/miniroom/home')||history.state?.homeOverview){
-        overviewFromHome='/miniroom/home?space='+space;
+        overviewFromHome='/miniroom/home?'+new URLSearchParams(visitSpace?{visit:visitId,space:visitSpace}:{space});
         history.replaceState({...history.state,homeOverview:true},'');
       }
       overview(true);
@@ -1292,7 +1326,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   // 대표 방: the room the mini home shows for each space, chosen here on the room page.
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
-  const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
+  const friend=space==='example',menu=space==='menu',readOnly=friend||menu||params.has('visit');
+  const visitSpace=params.has('visit')&&['my','dream'].includes(params.get('space'))?params.get('space'):null;
   const samplePreview=friend&&params.has('previewTemplate');
   const source=(friend&&!samplePreview)||params.get('source')==='example_room'?'example_room':'collection';
   const baseKey=k=>M.products[k]?.behaviorKey||k;
@@ -1337,9 +1372,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   const isAppliance=k=>model.isCollectibleProduct(k)||M.products[k]?.cameraArt;
   const owned=k=>model.registeredAppliances().filter(d=>d.k===k);
   function allowed(k){
-    if(Object.hasOwn(RoomShop.goods,k))return friend||purchasedDecor.has(k);
+    if(Object.hasOwn(RoomShop.goods,k))return friend||!!visitSpace||purchasedDecor.has(k);
     if(M.products[k]?.c==='가전'&&!ProductCatalog.hasModel(k)&&!M.products[k].cameraArt)return false;
-    if(friend||!isAppliance(k))return true;
+    if(friend||visitSpace||!isAppliance(k))return true;   // a friend's room shows what is in it, not what I own
     return my?owned(k).length>0:model.collected(k);
   }
   function visible(o){
@@ -4160,7 +4195,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   }
   let usageTimer=null,usageWeight=0,usageQueue=Promise.resolve();
   const transactionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
-  const usageSession=accountSnapshot&&space==='dream'&&!params.has('homePreview')?transactionId():null;
+  const usageSession=accountSnapshot&&space==='dream'&&!visitSpace&&!params.has('homePreview')?transactionId():null;
   function pulseUsage(weight){
     usageQueue=usageQueue.then(()=>fetch('/api/members/dream-usage',{method:'POST',keepalive:true,
       headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner:accountSnapshot.user.id,session:usageSession,weight})})).catch(()=>{});
@@ -4236,9 +4271,11 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       option.setAttribute('aria-pressed',String(option.dataset.room===room()));
     }
     $('overviewLocation').textContent=room()+' '+M.names[room()]+' · 전체 보기';
-    $('overviewSpace').textContent=my?'마이룸':'드림룸';
+    $('overviewSpace').textContent=(visitSpace||(my?'my':'dream'))==='my'?'마이룸':'드림룸';
     $('overviewEdit').textContent=editMode?'배치 완료':'배치 편집';
-    $('overviewHint').textContent=editMode?'가구를 끌어 이동 · 빈 곳을 끌어 둘러보기':'두 손가락으로 확대 · 드래그로 둘러보기';
+    // The gesture hint is only shown while editing.
+    $('overviewHint').textContent='가구를 끌어 이동 · 빈 곳을 끌어 둘러보기';
+    $('overviewHint').hidden=!editMode;
     $('overviewAdd').hidden=!editMode;
     $('shareRoom').hidden=editMode;
     $('overviewRoom').hidden=editMode||$('overviewRoom').children.length<2;
