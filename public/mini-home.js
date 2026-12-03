@@ -182,8 +182,7 @@ async function showRoom(target,failed=false){
     byId('editMessage').disabled=false;byId('editMessage').textContent=statusMessage||'상태 메시지';
     byId('visits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
     const portrait=document.querySelector('.avatar');
-    if(user.avatar!=='cat')portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[user.avatar]||'🐱';
-    else if(!portrait.querySelector('img')){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.replaceChildren(img)}
+    MiniPortrait.draw(portrait,user);
     byId('nickname').textContent=user.nickname+'의 방';
     // The UID is not printed on the home; one tap copies it.
     byId('copyUid').onclick=()=>void copyUid(user.id);

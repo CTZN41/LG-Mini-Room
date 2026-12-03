@@ -271,12 +271,13 @@ const DotScene = (() => {
     return cells;
   }
   // The open blocks next to the floor that can be added (never behind a wall: cx, cy >= 0).
-  function freeNeighbours(cells){
+  function freeNeighbours(room,cells){
+    const limit=plansFor(room).maxCellCoordinate;
     const out=new Map();
     for(const k of cells){
       const [cx,cy]=k.split(',').map(Number);
       for(const [nx,ny] of [[cx+1,cy],[cx,cy+1],[cx-1,cy],[cx,cy-1]])
-        if(nx>=0&&ny>=0&&!cells.has(cellKey(nx,ny)))out.set(cellKey(nx,ny),[nx,ny]);
+        if(nx>=0&&ny>=0&&nx<=limit&&ny<=limit&&!cells.has(cellKey(nx,ny)))out.set(cellKey(nx,ny),[nx,ny]);
     }
     return [...out.values()].sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
   }
@@ -289,7 +290,7 @@ const DotScene = (() => {
     if(!bought.length&&!plan){expansions.delete(room);return false}
     const R=data.rooms[room].pink;
     let maxX=R.W,maxY=R.D;
-    const reach=[...cells].map(k=>k.split(',').map(Number)).concat(plan?freeNeighbours(cells):[]);
+    const reach=[...cells].map(k=>k.split(',').map(Number)).concat(plan?freeNeighbours(room,cells):[]);
     for(const [cx,cy] of reach){maxX=Math.max(maxX,(cx+1)*size.w);maxY=Math.max(maxY,(cy+1)*size.d)}
     const pad={x:maxX-R.W,y:maxY-R.D},key=room+'|'+[...cells].sort().join(';')+'|'+pad.x+','+pad.y;
     if(!grownData.has(key)){
@@ -729,20 +730,25 @@ const DotScene = (() => {
     }).reverse();
   }
   // Only visible pixels count toward a near miss, even when two appliances overlap.
-  function nearbyTarget(room,tone,ordered,x,y,radius,interactive){
-    let best=radius*radius, target=null;
+  function nearbyTarget(room,tone,ordered,x,y,radius,interactive,includePixelEdges=false){
+    const halfPixel=includePixelEdges?0.5:0;
+    const limit=radius*radius;
+    let best=includePixelEdges?Infinity:limit, target=null;
     for(let i=ordered.length-1;i>=0;i--){
       const item=ordered[i];
-      if(!interactive(item))continue;
+      if(interactive&&!interactive(item))continue;
       const loc=place(room,tone,item),{s}=loc;
-      const left=Math.max(0,Math.ceil(x-radius-loc.x-.5)),right=Math.min(s.w-1,Math.floor(x+radius-loc.x-.5));
-      const top=Math.max(0,Math.ceil(y-radius-loc.y-.5)),bottom=Math.min(s.h-1,Math.floor(y+radius-loc.y-.5));
+      const left=Math.max(0,Math.ceil(x-radius-halfPixel-loc.x-.5)),right=Math.min(s.w-1,Math.floor(x+radius+halfPixel-loc.x-.5));
+      const top=Math.max(0,Math.ceil(y-radius-halfPixel-loc.y-.5)),bottom=Math.min(s.h-1,Math.floor(y+radius+halfPixel-loc.y-.5));
       for(let py=top;py<=bottom;py++)for(let px=left;px<=right;px++){
         const sx=item.f?s.w-1-px:px;
         if(s.pixels[(py*s.w+sx)*4+3]<=10)continue;
         const xx=loc.x+px+.5,yy=loc.y+py+.5;
-        const dist=(xx-x)**2+(yy-y)**2;
-        if(dist>=best||hits(room,tone,ordered,xx,yy)[0]!==item)continue;
+        const dist=Math.max(0,Math.abs(xx-x)-halfPixel)**2+Math.max(0,Math.abs(yy-y)-halfPixel)**2;
+        if(dist>limit||dist>=best)continue;
+        // With a filter, an ineligible foreground item may hide this pixel.
+        // Without one, front-to-back traversal already breaks equal-distance ties.
+        if(interactive&&hits(room,tone,ordered,xx,yy)[0]!==item)continue;
         best=dist;target=item;
       }
     }
@@ -1274,7 +1280,7 @@ const catWatching=raster(23,27,c=>{
     if(!R.plan)return [];
     const {w,d}=R.block;
     // A block that joins the floor on its left side widens the room (right side); otherwise it deepens it (front).
-    return freeNeighbours(R.cells).map(([cx,cy])=>({key:cellKey(cx,cy),cx,cy,x0:cx*w,x1:(cx+1)*w,y0:cy*d,y1:(cy+1)*d,
+    return freeNeighbours(room,R.cells).map(([cx,cy])=>({key:cellKey(cx,cy),cx,cy,x0:cx*w,x1:(cx+1)*w,y0:cy*d,y1:(cy+1)*d,
       side:R.cells.has(cellKey(cx-1,cy))?'right':'front',chosen:R.plan.has(cellKey(cx,cy))}));
   }
   function drawExpansionPlan(ctx,room){

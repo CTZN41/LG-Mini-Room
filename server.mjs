@@ -1,3 +1,4 @@
+import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -55,6 +56,12 @@ const guestPages = new Map([
 ]);
 const guestAssets = new Set(["/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
+  ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
+  ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],
+  ...Array.from(frames.keys(),level=>{
+    const path='profile-frames/'+level+'.png';
+    return ['/'+path,[path,'image/png']];
+  }),
   ["/shop-catalog.js",["shop-catalog.js","text/javascript; charset=utf-8"]],
   ["/room-expansion.js",["room-expansion.js","text/javascript; charset=utf-8"]],
   ...guestPages,

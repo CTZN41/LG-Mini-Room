@@ -192,7 +192,7 @@ function showNotes(rows){
     if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';metadata.append(fresh)}
     head.append(metadata);
     const body=element('div','');body.className='note-body';
-    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar}));
+    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar,frameLevel:row.frameLevel}));
     body.append(frame,element('p',row.message));
     if(visiting?.owner.id===current.id){
       head.append(trashButton('글 삭제','note-post-delete',()=>askToDeleteNote(row,li)));
@@ -421,7 +421,9 @@ async function loadRoom(view,request){
   $('visitLayout').textContent=layout?room.room+' '+DotScene.names[room.room]:'';
   $('visitorStatus').textContent=room.owner.statusMessage;
   renderVisitFriend(room);
-  $('visibility').textContent=space==='my'?'실시간 가전 상태는 비공개예요.':'드림룸은 항상 공개돼요.';
+  const visibility=$('visibility');
+  visibility.textContent=space==='dream'?'드림룸은 항상 공개돼요.':own?'실시간 가전 상태는 비공개예요.':'';
+  visibility.parentElement.hidden=!visibility.textContent&&!$('visitLayout').textContent;
   $('roomTabs').replaceChildren();
   for(const [key,label] of [['dream','드림룸'],['my','마이룸']]){
     const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key)+(params.get('random')==='1'?'&random=1':''));
@@ -470,7 +472,7 @@ async function route(){
     if(view==='search')await loadFriends();
     if(view==='profile'){
       renderPreferences();
-      if(['profile','status'].includes(params.get('edit')))$('accountDetails').open=true;
+      if(['profile','status','frames'].includes(params.get('edit')))$('accountDetails').open=true;
       void setupWeather().catch(report);
     }
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
@@ -492,9 +494,7 @@ let friends=[],incoming=[],outgoing=[],foundMembers=[],searchVersion=0;
 const changingFriends=new Set();
 function portraitFor(m){
   const portrait=element('span','');portrait.className='result-avatar';portrait.setAttribute('aria-hidden','true');
-  portrait.style.setProperty('--avatar-tone',['#81cbb5','#9bc6fc','#ffbe76','#bd9ce9'][Number(m.id)%4]);
-  if(m.avatar==='cat'){const img=new Image();img.src='/onboarding/door-cat.svg';img.alt='';portrait.append(img)}
-  else portrait.textContent=({man:'👨',woman:'👩',neutral:'🙂'})[m.avatar]||'🐱';
+  MiniPortrait.draw(portrait,m);
   return portrait;
 }
 let selectedFriend='';
@@ -638,12 +638,48 @@ async function savePreference(key,value){
 for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
 $('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
 function profile(me){
-  current=me.user;$('identity').textContent=current.nickname+' · UID '+current.id;
+  current=me.user;MiniPortrait.draw($('equippedPortrait'),current);$('identity').textContent=current.nickname+' · UID '+current.id;
   $('messageForm').elements.message.value=current.statusMessage||'';
   $('profileForm').elements.avatar.value=current.avatar;
   $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
+let selectedFrame;
+$('chooseFrame').onclick=async()=>{
+  try{
+    const data=await api('profile-frames');
+    const grid=$('frameChoices');
+    $('frameAccountLevel').textContent='내 레벨 · Lv.'+data.level;
+    $('frameError').textContent='';
+    grid.replaceChildren();
+    function preview(frame){
+      selectedFrame=frame.level;
+      MiniPortrait.draw($('framePreview'),{...current,frameLevel:selectedFrame});
+      $('frameName').textContent=frame.name;
+      for(const option of grid.children)option.setAttribute('aria-pressed',String(Number(option.value)===selectedFrame));
+    }
+    for(const frame of data.frames){
+      const option=button('',()=>preview(frame));
+      option.value=frame.level;option.disabled=data.level<frame.level;
+      const img=new Image();img.src='/profile-frames/'+frame.level+'.png';img.alt='';
+      const label=option.disabled?'Lv.'+frame.level+'에 열려요':'Lv.'+frame.level;
+      option.append(img,element('b',frame.name),element('small',label));grid.append(option);
+    }
+    preview(data.frames.find(f=>f.level===data.equipped));
+    $('frameDialog').showModal();
+  }catch(error){toast(error.message)}
+};
+$('closeFrames').onclick=()=>$('frameDialog').close();
+$('applyFrame').onclick=async()=>{
+  const apply=$('applyFrame');
+  apply.disabled=true;
+  try{
+    const result=await api('profile-frame',{level:selectedFrame});
+    current.frameLevel=result.equipped;MiniPortrait.draw($('equippedPortrait'),current);
+    $('frameDialog').close();toast('테두리를 적용했어요.');
+  }catch(error){$('frameError').textContent=error.message}
+  finally{apply.disabled=false}
+};
 form('messageForm',async data=>{
   const result=await api('status',{message:data.get('message')});
   current.statusMessage=result.message;$('messageForm').elements.message.value=result.message;
@@ -670,14 +706,12 @@ $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/memb
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function init(){
-  const sync=$('accountSaveStatus');
-  const syncStatus=()=>{sync.hidden=!sync.textContent||sync.textContent==='계정에 저장됨'};
-  new MutationObserver(syncStatus).observe(sync,{childList:true,characterData:true,subtree:true});syncStatus();
   const me=await api('me');if(!me.user){location.replace('/login');return}
   profile(me);
   const view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
   if(['quests','balance','coupons'].includes(view))await route();
   else await Promise.all([route(),api('wallet').then(showWallet)]);
+  if(view==='profile'&&params.get('edit')==='frames')await $('chooseFrame').onclick();
   const tick=()=>$('wallClock').textContent=new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour12:false,hour:'2-digit',minute:'2-digit'});
   tick();setInterval(tick,30000);
 }

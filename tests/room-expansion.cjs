@@ -122,6 +122,31 @@ withServer(async (base,file)=>{
     await old.page.reload();await old.page.locator('body.personal-browse').waitFor();
     assert.deepEqual(await old.cells(),['0,2','0,3','1,2']);
     assert.deepEqual((await old.items()).map(o=>[o.id,o.x,o.y]),[[1,90,20],[2,20,20]],'예전 방 가구 그대로');
+    db.prepare('UPDATE room_floors SET left_blocks=40,right_blocks=0 WHERE owner=? AND room=?').run(old.owner,'A');
+    await old.setCoins(4000);
+    const readFloor=async()=>(await (await old.page.request.get(base+'/api/members/room?id='+old.owner+'&space=dream')).json()).floor.cells;
+    const previous=await readFloor();
+    assert.deepEqual(previous,Array.from({length:40},(_,i)=>[0,i+2]));
+    const purchase=(ticket,add,from)=>old.page.request.post(base+'/api/members/room-expand',{headers:H,data:{owner:old.owner,room:'A',ticket,add,from}});
+    const denied=await purchase('legacy-grid-out-of-range',[[0,42]],previous);
+    assert.equal(denied.status(),400);assert.equal(await old.wallet(),4000);
+    const staleFloor=await purchase('legacy-grid-stale-from',[[2,0]],previous.slice(0,-1));
+    assert.equal(staleFloor.status(),409);assert.equal(await old.wallet(),4000);
+    await old.openEditor();
+    await old.page.locator('#overviewExpand').tap();
+    const choices=await old.offered();
+    assert.ok(choices.includes('2,0:right'));
+    assert.ok(!choices.some(k=>k.startsWith('0,42:')));
+    await old.choose('2,0');
+    const [paid]=await Promise.all([
+      old.page.waitForResponse(r=>new URL(r.url()).pathname==='/api/members/room-expand'),
+      buy(old).filter({hasText:'2평 확장 · 150코인'}).tap()
+    ]);
+    assert.equal(paid.status(),200);assert.equal((await paid.json()).charged,150);
+    const retry=await purchase(paid.request().postDataJSON().ticket,[[2,0]],previous);
+    assert.equal(retry.status(),200);assert.equal((await retry.json()).charged,0);
+    assert.equal(await old.wallet(),3850);
+    assert.deepEqual(await readFloor(),[...previous,[2,0]]);
     assert.deepEqual([...one.errors,...two.errors,...old.errors],[]);
     console.log('PASS 바닥 칸 확장: 취소·잔액 부족·한 번 차감·12평 L자·12평 직사각형·오른쪽 16평·친구 화면·예전 계정');
   }finally{db?.close();await browser.close()}

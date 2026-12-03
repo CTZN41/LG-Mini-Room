@@ -32,7 +32,7 @@ withServer(async base=>{
     await p.getByRole('button',{name:'배치 편집'}).waitFor();
     await p.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')||'{}').room==='A');
     await p.getByRole('button',{name:'배치 편집'}).click();await p.locator('#more').click();await p.locator('#clear').click();
-    await p.waitForFunction(()=>document.getElementById('accountSaveStatus').textContent==='계정에 저장됨');
+    await p.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.dotroom)),original);
 
     const other=await browser.newContext(),remote=await other.newPage();

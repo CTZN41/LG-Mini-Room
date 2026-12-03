@@ -1,3 +1,4 @@
+import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -6,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/miniroom-members.sqlite',import.meta.url));
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const derive=promisify(scrypt);
-const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
+const fail=(status,message,code)=>{throw Object.assign(new Error(message),{status,code})};
 import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
@@ -49,6 +50,7 @@ function database(){
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
+    if(!columns.has('frame_level'))conn.exec('ALTER TABLE members ADD COLUMN frame_level INTEGER NOT NULL DEFAULT 1');
     if(!columns.has('intro_seen'))conn.exec('ALTER TABLE members ADD COLUMN intro_seen INTEGER NOT NULL DEFAULT 0');
     for(const [name,initial] of [['avatar','cat'],['status_message',''],['bgm',''],['bgm_playlist','[]'],['bgm_repeat','on'],['bgm_shuffle','off'],['skin','sky'],['tone','pink'],['note_alert','on']]){
       if(!columns.has(name))conn.exec(`ALTER TABLE members ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${initial}'`);
@@ -68,7 +70,7 @@ function bgmOf(row){
   const shuffle=row.bgm_shuffle==='on';
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,statusMessage:row.status_message});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,frameLevel:row.frame_level,statusMessage:row.status_message});
 const avatars=['cat','man','woman','neutral'];
 function avatar(value){
   if(!avatars.includes(value))fail(400,'아바타를 다시 선택하세요.');
@@ -178,6 +180,7 @@ export async function serveMembers(request,response,url){
     if(method==='GET'){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
+      if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
       if(path==='device-status'){
         return send(200,{owner:user.id,source:'demo',readings:demoReadings(conn,user.id)});
@@ -188,8 +191,8 @@ export async function serveMembers(request,response,url){
         const outgoing=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.recipient WHERE r.sender=? ORDER BY m.nickname,m.id').all(user.id);
         const day=koreaDay();
         const counts=visitCounts(conn,user.id,day);
-        const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
-        const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,r.kind,r.created,
+        const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar,m.frame_level AS frameLevel FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
+        const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,m.frame_level AS frameLevel,r.kind,r.created,
           CASE WHEN r.kind='collection' AND instr(r.event,'/')>1 THEN substr(r.event,1,instr(r.event,'/')-1) END AS family
           FROM member_friends f
           JOIN members m ON m.id=f.friend JOIN rewards r ON r.owner=f.friend
@@ -446,6 +449,12 @@ export async function serveMembers(request,response,url){
       response.setHeader('Set-Cookie',sessionCookie(request,'',0));
       return send(200,{ok:true});
     }
+    if(path==='profile-frame'){
+      if(!frames.has(data.level))fail(400,'테두리를 다시 선택해 주세요.');
+      if(data.level>walletSummary(conn,user.id).level)fail(403,'Lv.'+data.level+'에 열려요.');
+      conn.prepare('UPDATE members SET frame_level=? WHERE id=?').run(data.level,user.id);
+      return send(200,{equipped:data.level});
+    }
     if(path==='profile'){
       if(typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
       conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar) WHERE id=?').run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),user.id);
@@ -456,7 +465,7 @@ export async function serveMembers(request,response,url){
       if(data.value!==null)validateEntry(data.key,data.value);
       const result=atomic(conn,()=>{
         const prior=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,data.key)?.value??null;
-        if(prior!==data.value&&prior!==data.before)fail(409,'다른 세션에서 변경했어요. 새로고침해 서버 저장본을 확인하세요.');
+        if(prior!==data.value&&prior!==data.before)fail(409,'더 최근에 저장된 변경이 있어요.','save_conflict');
         const collectionState=data.key==='lg-miniroom.state'||data.key==='lg-miniroom.state.thinq';
         if(collectionState)settleOldCollection(conn,user.id);
         let firstPlacement=false;

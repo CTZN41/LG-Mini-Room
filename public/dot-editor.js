@@ -953,7 +953,18 @@
       $('placementHint').textContent='';paintFrame();return;
     }
     if(pointers.size!==1)return;
-    const n=native(p), stack=M.hits(room,tone,displayed,n.x,n.y).filter(o=>(o.lv!==2||M.loftOf(room))&&(floorView==='all'||(floorView==='loft')===(o.lv===2)));
+    const editTouch=personalRoom&&life?.editing()&&e.pointerType==='touch'&&!expansionPlan&&!loftPlan&&!loftGrow;
+    const bounds=editTouch?cv.getBoundingClientRect():null;
+    const scale=bounds?bounds.width/cv.width:camera.k;
+    const n=bounds?{x:(e.clientX-bounds.left)/scale,y:(e.clientY-bounds.top)/scale}:native(p);
+    // Only what the floor view shows can be picked (things on a hidden or switched-off loft cannot).
+    const pickable=o=>(o.lv!==2||M.loftOf(room))&&(floorView==='all'||(floorView==='loft')===(o.lv===2));
+    const stack=M.hits(room,tone,displayed,n.x,n.y).filter(pickable);
+    if(editTouch&&!stack.length){
+      const grabMarginCssPx=8;
+      const near=M.nearbyTarget(room,tone,displayed,n.x,n.y,grabMarginCssPx/scale,null,true);
+      if(near&&pickable(near))stack.push(near);
+    }
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
     if(expansionPlan||loftPlan||loftGrow){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
     if(document.body.classList.contains('room-overview')&&!life?.editing()){
@@ -971,8 +982,10 @@
       if(near)stack.unshift(near);
     }
     if(displayed!==ordered)for(let i=0;i<stack.length;i++)stack[i]=ordered.find(o=>o.id===stack[i].id);
-    // After explicitly picking a covered object, dragging that same overlap moves it.
-    const o=bagDraft?(stack.includes(bagDraft)?bagDraft:null):overlap.length>1&&stack.includes(selected)?selected:stack[0];
+    // Touch editing grabs the visible foreground. Other inputs keep explicit overlap selection.
+    let o=stack[0];
+    if(!editTouch&&overlap.length>1&&stack.includes(selected))o=selected;
+    if(bagDraft)o=(editTouch?o===bagDraft:stack.includes(bagDraft))?bagDraft:null;
     gesture=visiting?{type:'visit',p,o,started:performance.now(),slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k}:o?{type:'move',o,stack,p,k:camera.k}:
       {type:'pan',p,x:camera.x,y:camera.y,k:camera.k};
   };

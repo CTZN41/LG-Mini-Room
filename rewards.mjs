@@ -310,20 +310,23 @@ export function roomFloors(db,id){
 // of or to the right of the walls. The client sends the floor it saw (`from`); if the room changed meanwhile
 // nothing is charged. Retrying with the same ticket returns the first result without charging again.
 export function expandRoom(db,id,{ticket,room,add,from}){
-  const cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  const cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isSafeInteger(v)&&v>=0);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room)||
-    !Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||!Array.isArray(from)||from.length>400||!from.every(cell))
+    !Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||!Array.isArray(from)||!from.every(cell))
     problem(400,'넓힐 곳을 확인해 주세요.');
-  const {price}=expansions[room],cost=price*add.length;
+  const {price,maxCellCoordinate}=expansions[room],cost=price*add.length;
+  if(add.some(([x,y])=>x>maxCellCoordinate||y>maxCellCoordinate))problem(400,'넓힐 곳을 확인해 주세요.');
   const result=atomic(db,()=>{
-    const item=room+':'+cellsKey(from)+'+'+cellsKey(add);
+    const current=roomFloors(db,id)[room]||{cells:[]};
     const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    // A receipt can refer to an earlier, smaller floor. A new purchase must match the current floor.
+    if(from.length>current.cells.length||(!receipt&&(from.length!==current.cells.length||cellsKey(current.cells)!==cellsKey(from))))
+      problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
+    const item=room+':'+cellsKey(from)+'+'+cellsKey(add);
     if(receipt){
       if(receipt.kind!=='expand'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return {charged:0};
     }
-    const current=roomFloors(db,id)[room]||{cells:[]};
-    if(cellsKey(current.cells)!==cellsKey(from))problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
     const have=new Set(['0,0','1,0','0,1','1,1',...current.cells.map(([x,y])=>x+','+y)]),wanted=new Map(add.map(([x,y])=>[x+','+y,[x,y]]));
     if(wanted.size!==add.length||[...wanted.keys()].some(k=>have.has(k)))problem(400,'이미 있는 바닥이에요.');
     // Every chosen block has to join the floor through its neighbours.
