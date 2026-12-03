@@ -102,7 +102,7 @@ withServer(async base=>{
         const placed=await position();assert.notEqual(placed.turn,moved.turn);
         assert.equal(await page.locator('#rooms button').count(),0);
         await page.locator('#overviewEdit').tap();
-        await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
+        await page.locator('body.room-overview:not(.personal-edit) #shareRoom').waitFor();
         assert.ok(await page.locator('#flip').isHidden());
         assert.equal(await page.locator('#placementSaved').innerText(),'배치를 저장했어요.');
         assert.deepEqual(await position(),placed);
