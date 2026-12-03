@@ -82,7 +82,8 @@
   const camera={zoom:1,k:1,x:0,y:0,left:0,top:0};
   const bounds={A:[12,8,410,346],B:[12,8,404,313],C:[12,8,400,327]};
   // A larger (or previewed) room moves the art right and adds depth at the bottom-left.
-  const roomBounds=r=>{const [l,t,right,b]=bounds[r],extra=M.expansionOf(r);return [l,t,right+2*extra,b+extra]};
+  // A larger (or previewed) room adds canvas on the left (deeper floor), the right (wider floor) and below.
+  const roomBounds=r=>{const [l,t,right,b]=bounds[r],{x,y}=M.expansionOf(r);return [l,t,right+2*x+2*y,b+x+y]};
   function notice(text){
     clearTimeout(noticeTimer);$('notice').textContent=text;
     noticeTimer=setTimeout(()=>$('notice').textContent='',3600);
@@ -483,23 +484,24 @@
     view.focus({preventScroll:true});
     return placed;
   }
-  // Room expansion (room-expansion.js): in 방 넓히기 mode each half of the front edge offers its next block
-  // with a +. Tapping a block chooses it (tap again to drop it); both can be chosen and bought together.
-  // The server charges and records the larger floor together; layouts keep their coordinates.
+  // Room expansion (room-expansion.js): the floor is a grid of 2평 blocks. In 방 넓히기 mode every open
+  // block next to the floor (in front or to the right) shows a +. Tapping a block chooses it (tap again to
+  // drop it); several can be bought together. The server charges and records the larger floor together;
+  // layouts keep their coordinates.
   const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
   const floorBlocks=space==='dream'&&accountData?{...(accountData.floors||{})}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
   const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
-  const ownedBlocks=r=>floorBlocks[r]||{left:0,right:0};
+  const ownedBlocks=r=>floorBlocks[r]||{cells:[]};
+  const ownedCount=r=>(ownedBlocks(r).cells||[]).length;
   function expansionOffer(){
     const plan=expansionFor(room);
     return !!(plan&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
   }
-  const chosenBlocks=()=>expansionPlan?Number(expansionPlan.left)+Number(expansionPlan.right):0;
+  const chosenBlocks=()=>expansionPlan?expansionPlan.chosen.size:0;
   function showExpansionWallet(){
-    const plan=expansionFor(expansionPlan.room),line=$('expandWallet'),buy=$('expandBuy'),blocks=chosenBlocks();
-    const owned=ownedBlocks(expansionPlan.room),cost=blocks*plan.price;
-    $('expandArea').textContent='지금 '+(plan.basePyeong+plan.blockPyeong*(owned.left+owned.right))+'평';
+    const plan=expansionFor(expansionPlan.room),line=$('expandWallet'),buy=$('expandBuy'),blocks=chosenBlocks(),cost=blocks*plan.price;
+    $('expandArea').textContent='지금 '+(plan.basePyeong+plan.blockPyeong*ownedCount(expansionPlan.room))+'평';
     buy.textContent=blocks?blocks*plan.blockPyeong+'평 확장 · '+cost+'코인':'+를 눌러 넓힐 곳을 고르세요';
     $('expandCancel').textContent=blocks?'취소':'닫기';
     if(expansionPoints==null){line.textContent='보유 코인 확인 중…';line.classList.remove('short');buy.disabled=true;return}
@@ -517,21 +519,21 @@
   }
   // Rebuild the room for the bought floor (and the choices while planning); refit only when the size changes.
   function showFloor(refit){
-    const plan=expansionPlan&&expansionPlan.room===room?{left:expansionPlan.left,right:expansionPlan.right}:null;
+    const plan=expansionPlan&&expansionPlan.room===room?[...expansionPlan.chosen]:null;
     M.setExpansion(room,ownedBlocks(room),plan);
     if(refit){sizeSceneCanvas();select();home();refresh()}else paintFrame();
   }
   function openExpansion(){
     if(!expansionOffer()||expansionPlan||bagDraft)return;
-    expansionPlan={room,left:false,right:false};expansionPoints=null;expansionTicket=null;
+    expansionPlan={room,chosen:new Set()};expansionPoints=null;expansionTicket=null;
     showFloor(true);
     document.body.classList.add('expanding-room');$('expandPanel').hidden=false;
     showExpansionWallet();void loadExpansionWallet();
   }
-  function chooseBlock(side){
-    if(!expansionPlan||expansionBusy||!side)return;
-    expansionPlan[side]=!expansionPlan[side];expansionTicket=null;
-    showFloor(false);showExpansionWallet();
+  function chooseBlock(key){
+    if(!expansionPlan||expansionBusy||!key)return;
+    const chosen=expansionPlan.chosen;if(chosen.has(key))chosen.delete(key);else chosen.add(key);
+    expansionTicket=null;showFloor(false);showExpansionWallet();
   }
   function closeExpansionPanel(){
     expansionPlan=null;document.body.classList.remove('expanding-room');$('expandPanel').hidden=true;
@@ -543,14 +545,15 @@
   }
   async function buyExpansion(){
     if(!expansionPlan||expansionBusy||!chosenBlocks())return;
-    const target=expansionPlan.room,from=ownedBlocks(target),choice={left:Number(expansionPlan.left),right:Number(expansionPlan.right)};
+    const target=expansionPlan.room,from=ownedBlocks(target);
+    const add=[...expansionPlan.chosen].map(k=>k.split(',').map(Number));
     expansionBusy=true;$('expandBuy').disabled=true;$('expandCancel').disabled=true;
     // The same ticket is resent after a failure, so a retry can never charge twice.
     expansionTicket??=crypto.randomUUID();
     let result=null,error='';
     try{
       const response=await fetch('/api/members/room-expand',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket,...choice,from}),signal:AbortSignal.timeout(10000)});
+        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket,add,from:from.cells||[]}),signal:AbortSignal.timeout(10000)});
       const body=await response.json().catch(()=>({}));
       if(response.ok)result=body;
       else if(body.code==='not-enough'){expansionTicket=null;expansionPoints=chosenBlocks()*expansionFor(target).price-body.need;error=body.error}
@@ -559,17 +562,17 @@
     }catch{error='구매를 확인하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}
     expansionBusy=false;$('expandCancel').disabled=false;
     if(!result){
-      if(expansionPlan){if(floorBlocks[target]!==from){expansionPlan.left=expansionPlan.right=false;showFloor(true)}showExpansionWallet();notice(error)}
+      if(expansionPlan){if(floorBlocks[target]!==from){expansionPlan.chosen.clear();showFloor(true)}showExpansionWallet();notice(error)}
       return;
     }
     floorBlocks[target]=result.floor;expansionTicket=null;expansionPoints=result.points;
-    // Stay in 방 넓히기 with both next blocks offered; 닫기 returns to 배치 편집.
-    expansionPlan={room:target,left:false,right:false};
+    // Stay in 방 넓히기 with every next block offered; 닫기 returns to 배치 편집.
+    expansionPlan={room:target,chosen:new Set()};
     if(target===room)showFloor(true);else M.setExpansion(target,result.floor);
     showExpansionWallet();
     window.dispatchEvent(new Event('miniroom-wallet-changed'));
     const plan=expansionFor(target);
-    notice('방이 '+(plan.basePyeong+plan.blockPyeong*(result.floor.left+result.floor.right))+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
+    notice('방이 '+(plan.basePyeong+plan.blockPyeong*result.floor.cells.length)+'평으로 넓어졌어요. 새 바닥에 가구와 가전을 놓아 보세요.');
   }
   bindTapButton($('overviewExpand'),openExpansion);
   bindTapButton($('expandCancel'),cancelExpansion);
@@ -1569,7 +1572,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const {W,D}=M.roomData(room());
     for(let x=2;x<=W-2;x+=2)for(let y=2;y<=D-2;y+=2){
       if(room()==='B'&&x+2>52&&y+2>48)continue;
-      if(y>M.depthAt(room(),x)-2)continue; // an L-shaped room has no floor there
+      if(!M.onFloor(room(),x,y))continue; // an enlarged room can have notches with no floor
       yield [x,y];
     }
   }
