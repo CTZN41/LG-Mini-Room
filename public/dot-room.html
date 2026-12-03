@@ -230,6 +230,14 @@
     clock.textContent=headerClock.textContent;
     headerClock.replaceWith(clock);
   }else headerClock?.remove();
+  if(root.dataset.roomEntry==='dream' && location.pathname==='/editor' && entryParams.get('app')==='thinq'){
+    const coin=document.getElementById('roomPoints');
+    coin.onclick=event=>{
+      if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!document.getElementById('roomEntryError').hidden)return;
+      event.preventDefault();
+      coin.dataset.openShop='pending';
+    };
+  }
   const cameraReturn=root.classList.contains('camera-return');
   if(root.dataset.roomEntry||cameraReturn){
     let target=root.dataset.roomEntry;

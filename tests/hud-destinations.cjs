@@ -13,20 +13,32 @@ async function check(page,base,id){
   ];
   for(const [path,level,quest] of routes){
     for(const [action,title] of [['coin','상점'],[level,'내 레벨'],[quest,'퀘스트']]){
-      await page.goto(base+path);
+      const earlyCoin=action==='coin'&&path.startsWith('/editor');
+      let resume;
+      const ready=new Promise(resolve=>{resume=resolve});
+      const route='**/api/catalog/models*';
+      if(earlyCoin)await page.route(route,async r=>{await ready;await r.continue()});
+      await page.goto(base+path,{waitUntil:earlyCoin?'domcontentloaded':'load'});
       if(action==='coin'){
         const coin=page.getByRole('link',{name:shopName,exact:true});
         await coin.waitFor();
         const inRoom=path.startsWith('/editor');
-        const before=page.url();
-        if(inRoom)await page.evaluate(()=>{window.hudTestLayout=roomStorage.getItem('dotroom')});
-        await coin.locator(inRoom?'span':'svg').tap();
+        const destination=new URL(page.url());
+        if(inRoom)destination.searchParams.delete('room'); // Older layout links resolve to the single studio.
+        if(inRoom)await page.evaluate(()=>{window.hudTestDocument=document});
+        try{
+          await coin.locator(inRoom?'span':'svg').tap();
+          if(earlyCoin)assert.equal(await coin.getAttribute('data-open-shop'),'pending');
+        }finally{resume()}
         await page.getByRole('dialog',{name:title,exact:true}).waitFor();
+        if(earlyCoin)await page.unroute(route);
         assert.equal(await page.locator('#shopTitle').innerText(),title);
+        const layout=inRoom?await page.evaluate(()=>roomStorage.getItem('dotroom')):null;
         await page.getByRole('button',{name:'상점 닫기'}).tap();
         if(inRoom){
-          assert.equal(page.url(),before);
-          assert.equal(await page.evaluate(()=>Object.hasOwn(window,'hudTestLayout')&&window.hudTestLayout===roomStorage.getItem('dotroom')),true);
+          assert.equal(page.url(),destination.href);
+          assert.equal(await page.evaluate(()=>window.hudTestDocument===document),true);
+          assert.equal(await page.evaluate(()=>roomStorage.getItem('dotroom')),layout);
           await page.locator('#overview').tap();
           assert.match(await page.locator('#overviewLocation').innerText(),/^A 롱 스튜디오/);
         }
