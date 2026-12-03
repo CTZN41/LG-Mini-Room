@@ -50,9 +50,9 @@ withServer(async base=>{
         const shop=page.locator('#decorShop[open]');
         for(const name of ['가구','벽지·바닥','판매']){
           await shop.getByRole('button',{name,exact:true}).tap();
-          assert.equal(await shop.locator('#shopGallery li').count(),0);
+          assert.equal(await shop.locator('#shopGallery li').count(),name==='판매'?0:name==='벽지·바닥'?6:17);
           assert.ok(await shop.locator('#shopConfirm').isHidden());
-          assert.match(await shop.locator('#shopNotice').innerText(),/없어요/);
+          if(name==='판매')assert.match(await shop.locator('#shopNotice').innerText(),/없어요/);
         }
         await shop.getByRole('button',{name:'상점 닫기'}).tap();
         await page.locator('#sideInventory').tap();await bag.locator('[data-family="TV"]').waitFor();

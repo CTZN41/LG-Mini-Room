@@ -3,7 +3,32 @@ const DotScene = (() => {
   const data = DOT_ASSETS;
   const products = Object.fromEntries(data.items.map(item => [item.k, item]));
   const decor=typeof RoomShop==='undefined'?{}:RoomShop.goods;
-  for(const [k,g] of Object.entries(decor))products[k]={...products[g.base],k,n:g.name};
+  for(const [k,g] of Object.entries(decor)){
+    if(g.base)products[k]={...products[g.base],k,n:g.name};
+    else if(g.w)products[k]={k,n:g.name,c:'가구',w:g.w,d:g.d,wall:0,elev:0,layer:g.category==='러그'?0:1};
+  }
+  let furnitureAtlas;
+  const furnitureSprites=new Map(),surfaceTextures=new Map(),roomFinishes=new Map();
+  function cropFurniture(rect,mirror=false){
+    const tile=canvas(rect.width,rect.height),brush=tile.getContext('2d');
+    if(mirror){brush.translate(tile.width,0);brush.scale(-1,1)}
+    brush.drawImage(furnitureAtlas,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
+    return tile;
+  }
+  function artSprite(o,info){
+    const color=Object.hasOwn(info.variants,o.variant)?o.variant:'base';
+    const direction=[0,3,2,1][heading(o)],key=o.k+':'+color+':'+direction;
+    if(!furnitureSprites.has(key)){
+      const rect=info.variants[color].views[direction],mirror=Boolean(o.f);
+      furnitureSprites.set(key,prepareSprite(cropFurniture(rect,mirror),{ax:mirror?rect.width-rect.ax:rect.ax,ay:rect.ay},false));
+    }
+    return furnitureSprites.get(key);
+  }
+  function surfaceTexture(key,color='base'){
+    const info=decor[key],id=key+':'+color;
+    if(!surfaceTextures.has(id))surfaceTextures.set(id,cropFurniture((info.variants[color]||info.variants.base).views[0]));
+    return surfaceTextures.get(id);
+  }
   const names = {A:'롱 스튜디오', B:'L자 거실', C:'현관 투존'};
   const images = new Map();
   const wallDisplay = [
@@ -459,6 +484,10 @@ const DotScene = (() => {
     brush.fillStyle='#54666c';brush.fillRect(7,16,6,2);
     images.set('appl:camera_generic',prepareSprite(icon,{ax:10,ay:21},false));
     const jobs=[];
+    if(Object.values(decor).some(g=>g.variants)&&!furnitureAtlas){
+      furnitureAtlas=new Image();furnitureAtlas.src='/furniture-atlas.png';
+      jobs.push(furnitureAtlas.decode().catch(error=>{furnitureAtlas=null;throw error}));
+    }else if(furnitureAtlas)jobs.push(furnitureAtlas.decode());
     for (const [group,entries] of Object.entries(data.sprites)) {
       for (const key of Object.keys(entries)) jobs.push((async()=>{
         if(Object.getOwnPropertyDescriptor(entries,key).get){
@@ -512,6 +541,7 @@ const DotScene = (() => {
   const directionGuideProducts=new Set(['vacuum','robot_vacuum','puri_p','puri_m','puri_b','tower_ac']);
   const rear=o=>heading(o)===1||heading(o)===2;
   function orientedSprite(o,t){
+    if(decor[o.k]?.variants)return artSprite(o,decor[o.k]);
     if(o.k==='bed')return bedSprite(o,t);
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
     const key=(item.spriteKey||o.k)+part;
@@ -1643,11 +1673,45 @@ const catWatching=raster(23,27,c=>{
     }
     return merged;
   }
+  const finishedBackgrounds=new WeakMap();
+  function applySurfaceArt(background,room){
+    const choices=roomFinishes.get(room);
+    const texture=group=>{
+      const choice=choices?.[group],good=choice&&decor[choice.sku];
+      return good?.category===group&&Object.hasOwn(good.variants,choice.variant)?surfaceTexture(choice.sku,choice.variant):null;
+    };
+    const wall=texture('벽지'),floor=texture('바닥');
+    if(!wall&&!floor)return background;
+    const previous=finishedBackgrounds.get(background);
+    if(previous?.wall===wall&&previous.floor===floor)return previous.art;
+    const R=roomData(room),art=canvas(background.width,background.height),ctx=art.getContext('2d');
+    ctx.drawImage(background,0,0);ctx.imageSmoothingEnabled=false;
+    if(wall){
+      const height=Math.max(0,(R.wall??wallHeight(room))*data.zf-2);
+      for(const [sign,run] of [[-1,R.walls?.left??R.D],[1,R.walls?.back??R.W]]){
+        ctx.save();ctx.transform(sign,0.5,0,1,R.ox,R.oy);
+        ctx.fillStyle=ctx.createPattern(wall,'repeat');ctx.fillRect(0,-height,run*2-1,height);
+        if(sign<0){ctx.fillStyle='rgba(45,30,24,.12)';ctx.fillRect(0,-height,run*2-1,height)}
+        ctx.restore();
+      }
+    }
+    if(floor){
+      ctx.save();ctx.transform(2,1,-2,1,R.ox,R.oy);ctx.fillStyle=ctx.createPattern(floor,'repeat');
+      if(R.cells){
+        ctx.beginPath();
+        for(const cell of R.cells){const [x,y]=cell.split(',').map(Number);ctx.rect(x*R.block.w,y*R.block.d,R.block.w,R.block.d)}
+        ctx.fill();
+      }else ctx.fillRect(0,0,R.W,R.D);
+      ctx.restore();
+    }
+    finishedBackgrounds.set(background,{wall,floor,art});return art;
+  }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     if(outdoors)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
     const view=viewKey(room);
-    const background=outdoors?imageFor('outside:'+(wood?'wood':'room')+':'+view+':'+tone):wood?images.get('wood:'+view+':'+tone):bg(room,tone);
+    const base=outdoors?imageFor('outside:'+(wood?'wood':'room')+':'+view+':'+tone):wood?images.get('wood:'+view+':'+tone):bg(room,tone);
+    const background=applySurfaceArt(base,room);
     ctx.drawImage(background,0,0);
     if(fx?.dim) ctx.drawImage(images.get('shade:'+view+':'+tone),0,0);
     if(roomData(room).plan)drawExpansionPlan(ctx,room);
@@ -1714,5 +1778,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

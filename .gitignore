@@ -22,6 +22,7 @@ Thumbs.db
 *.sqlite.gz
 *.sqlite3.gz
 !/data/dev-catalog/catalog.sqlite.gz
+!/data/furniture.sqlite
 
 # Private research, customer originals and credentials
 private/

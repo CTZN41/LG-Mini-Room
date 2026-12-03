@@ -345,6 +345,7 @@ async function loadRoom(view,request){
   try{await Promise.all(art)}finally{if(request===version)canvas.removeAttribute('aria-busy')}
   if(request!==version)return;
   const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
+  DotScene.setFinishes(room.room,room.finishes);
   DotScene.setExpansion(room.room,room.floor);
   DotScene.setLoft(room.room,room.loft);
   const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;

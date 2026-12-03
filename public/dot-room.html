@@ -88,6 +88,7 @@
       </div>
       <div id="bagPlacement" hidden>
         <strong id="bagPlacementName"></strong><span id="bagPlacementHint">제품을 끌어 위치를 정하세요.</span>
+        <label id="placementColor" hidden>색상 <select id="placementVariant"></select></label>
         <div><button id="bagPlaceCancel">취소</button><button id="bagPlaceConfirm">여기에 놓기</button></div>
       </div>
     </section>
@@ -326,9 +327,12 @@
   <header><h2 id="beddingPickerTitle">침구 바꾸기</h2><button class="close" aria-label="침구 닫기">×</button></header>
   <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul><button id="beddingShopLink" hidden>상점에서 이불 보기</button>
 </dialog>
+<dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
 <dialog id="decorShop" aria-labelledby="shopTitle">
   <header><h2 id="shopTitle">상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
-  <nav aria-label="상점 분류"><button data-shop="decor">가구</button><button data-shop="bedding">침구</button><button data-shop="finish">벽지·바닥</button><button data-shop="sale">판매</button></nav>
+  <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
+  <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="bedding">침구</button><button data-shop="finish">벽지·바닥</button></nav>
+  <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
   <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
 <dialog id="menu"><header><h2>방 메뉴</h2><button class="close" aria-label="메뉴 닫기">×</button></header>

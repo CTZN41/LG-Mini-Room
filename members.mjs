@@ -166,10 +166,17 @@ function roomPreview(id,space,viewer,room='A'){
     (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0,...(o.lv===2?{lv:2}:{}),
     // A bed shows the bedding its owner bought; anything else falls back to the plain blanket.
+    ...(shop.goods[o.k]?.variants&&Object.hasOwn(shop.goods[o.k].variants,o.variant)?{variant:o.variant}:{}),
     ...(o.k==='bed'&&Object.hasOwn(shop.bedding,o.bedding)&&owned.has(o.bedding)?{bedding:o.bedding}:{})
   }));
   const floor=space==='dream'?roomFloors(database(),id)[room]||null:null,loft=space==='dream'?roomLofts(database(),id)[room]||null:null;
-  return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,notes:notes(database(),id,space),
+  const finishes={};
+  for(const group of ['벽지','바닥']){
+    const choice=layout?.finishes?.[room]?.[group],good=choice&&shop.goods[choice.sku];
+    if(good?.category===group&&owned.has(choice.sku)&&Object.hasOwn(good.variants,choice.variant))
+      finishes[group]={sku:choice.sku,variant:choice.variant};
+  }
+  return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
