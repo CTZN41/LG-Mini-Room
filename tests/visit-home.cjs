@@ -16,7 +16,7 @@ withServer(async base=>{
       const join=async(ctx,name,nickname)=>{const r=await post(ctx,'join',{username:name+width,nickname,name,password:'012345'});assert.equal(r.status(),201);return (await r.json()).id};
       const hostId=await join(host,'vh','주인'),guestId=await join(guest,'vg','손님');
       const layout={layoutVersion:1,room:'A',theme:'lime',layouts:{A:[{id:1,k:'sofa',x:46,y:26,turn:1,f:1,e:0},{id:2,k:fridge,x:30,y:20,f:0,e:0},{id:3,k:ac,x:56,y:44,f:0,e:0}]}};
-      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[],dreamLayout:{},myLayout:{}};
+      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'host-tv'}}],dreamLayout:{},myLayout:{}};
       for(const [key,value] of [['lg-miniroom.state',state],['dotroom',layout]])assert.ok((await post(host,'save',{owner:hostId,key,before:null,value:JSON.stringify(value)})).ok(),key);
       assert.ok((await post(host,'status',{owner:hostId,message:'놀러 오세요'})).ok());
       const ownLayout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:1,k:'sofa',x:20,y:20,turn:1,f:1,e:0}]}};
@@ -49,7 +49,20 @@ withServer(async base=>{
 
       await page.locator('#visitRoutines').tap();
       await page.locator('#friendBook[open]').waitFor();assert.match(await page.locator('#bookTitle').innerText(),/루틴 도감/);
-      await page.goBack();await page.locator('#roomImage:not([hidden])').waitFor();
+      const sheet=page.locator('#friendBook'),url=page.url();
+      assert.equal(url,home);await sheet.getByText('아직 발견한 루틴이 없어요.').waitFor();
+      await sheet.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+      const bounds=await sheet.boundingBox();assert.ok(Math.abs(bounds.y+bounds.height-height)<2,'sheet at bottom: '+JSON.stringify(bounds)+' / '+height);
+      await sheet.locator('[data-close]').tap();
+      assert.equal(await page.locator('#roomImage').getAttribute('src'),picture);
+      assert.ok((await post(host,'save',{owner:hostId,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+      assert.ok((await post(host,'save',{owner:hostId,key:'lg-miniroom.discovered.room-comfort',before:null,value:'collection'})).ok());
+      await page.locator('#visitRoutines').tap();await sheet.getByRole('button',{name:/쾌적한 방/}).waitFor();
+      assert.equal(await page.locator('#bookCount').textContent(),'2개');
+      await sheet.getByRole('button',{name:/영화 보기/}).tap();
+      await page.locator('#recipeDetail[open] #detailTitle').getByText('영화 보기').waitFor();
+      await page.locator('#recipeDetail [data-close]').tap();await sheet.locator('[data-close]').tap();
+      assert.equal(page.url(),home);
       // --- the UID button is the add-friend button ---
       const add=page.locator('#copyUid');
       assert.equal(await add.getAttribute('aria-label'),'친구 추가');
@@ -84,6 +97,15 @@ withServer(async base=>{
       await page.waitForURL(u=>new URL(u).pathname==='/miniroom/home'&&new URL(u).searchParams.get('visit')===hostId);
       await page.locator('#nickname').filter({hasText:'주인의 방'}).waitFor();
 
+      assert.ok((await post(host,'profile',{owner:hostId,nickname:'주인',myPublic:true})).ok());
+      await page.goto(home+'&random=1');await page.locator('.next-room').waitFor();
+      await page.locator('.switch [data-space=my]').tap();
+      const trigger=page.locator('#visitRoutines');await trigger.getByText('설정한 루틴 1개').waitFor();
+      const myUrl=page.url();await trigger.tap();await sheet.getByRole('button',{name:/영화 보기/}).tap();
+      await page.locator('#recipeDetail[open] #detailActions').getByRole('button',{name:'가져가기'}).waitFor();
+      await page.keyboard.press('Escape');await sheet.locator('[data-close]').tap();
+      assert.equal(page.url(),myUrl);assert.equal(await page.locator('[data-space=my][aria-pressed=true]').count(),1);
+      assert.equal(await page.locator('.next-room').isVisible(),true);
       // --- my own room is unchanged ---
       const mine=await (await guest.request.get(base+'/api/members/room?id='+guestId+'&space=dream')).json();
       assert.deepEqual(mine.items.map(o=>o.k),['sofa']);
@@ -92,6 +114,13 @@ withServer(async base=>{
       assert.equal(await page.locator('.badge').isVisible(),true,'my own home still has its equipped-routine button');
       assert.equal(await page.locator('#copyUid').getAttribute('aria-label'),'UID 복사');
       assert.deepEqual(writes,[]);
+      await page.goto(base+'/members?visit='+hostId+'&space=my&book=1#visit');
+      await page.waitForURL(u=>u.pathname==='/miniroom/home' && u.searchParams.get('space')==='my');
+      await sheet.getByRole('button',{name:/영화 보기/}).tap();
+      await page.locator('#recipeDetail').getByRole('button',{name:'가져가기',exact:true}).tap();
+      await page.waitForFunction(()=>!document.querySelector('#recipeDetail').open);
+      assert.deepEqual(writes,['/api/members/import']);
+      assert.equal((await (await guest.request.get(base+'/api/members/imports')).json()).imports.length,1);
       assert.deepEqual(errors,[]);
       await host.close();await guest.close();
       console.log('PASS visit home: layout, add-friend button, read-only full view, nothing written',width,height);

@@ -92,6 +92,7 @@ const pages = new Map([
   ["/reward-fx.css", ["reward-fx.css", "text/css; charset=utf-8"]],
   ["/reward-fx.js", ["reward-fx.js", "text/javascript; charset=utf-8"]],
   ["/quest-toast.js", ["quest-toast.js", "text/javascript; charset=utf-8"]],
+  ["/visitor-routines.js", ["visitor-routines.js","text/javascript; charset=utf-8"]],
   ["/members.css", ["members.css", "text/css; charset=utf-8"]],
   ["/members.js", ["members.js", "text/javascript; charset=utf-8"]],
   ["/device-status.js",["device-status.js","text/javascript; charset=utf-8"]],
@@ -224,7 +225,9 @@ const server = createServer(async (request, response) => {
       const entry=params.get('audience')==='judges'?'/experience/start':'/miniroom/start';
       body=Buffer.from(body.toString().replace('data-entry="/experience"','data-entry="'+entry+'"').replace('href="/experience"','href="'+entry+'"'));
     }
-    const snapshot=file==='dot-room.html'||file==='members.html'?bootstrap(request):null;
+    const visitHome=file==='mini-home.html' && params.has('visit');
+    if(visitHome)body=Buffer.from(body.toString().replace('<script defer src="/mini-home.js">','<link rel="stylesheet" href="/members.css"><script defer src="/visitor-routines.js"></script><script defer src="/mini-home.js">'));
+    const snapshot=file==='dot-room.html'||file==='members.html'||visitHome?bootstrap(request):null;
     if(file==='dot-room.html'||file==='members.html'||file==='mini-home.html'){
       const owner=snapshot?.user.id||isMember?.id;
       const header=notebookHud(file,owner?notebookBalance(owner):null,owner||'');

@@ -221,129 +221,26 @@ let spritesReady;
 function roomSprites(){
   return spritesReady??=DotScene.load().catch(error=>{spritesReady=null;throw error});
 }
-async function myOperations(){
-  try{
-    await Promise.all([roomSprites(),ProductCatalog.loadModels()]);
-    const model=await import('/state.js'),home=await model.inventoryHome();
-    return home.registered.map(unit=>{
-      ProductCatalog.restore(DotScene.products,unit.k);
-      return {unit,operations:new Set(model.customOptions(unit).map(op=>op.actionId))};
-    });
-  }catch{return null}
-}
-function compatibility(recipe,units){
-  const remaining=units?.slice();
-  const result=[];
-  for(const step of recipe.steps){
-    const index=remaining?.findIndex(d=>d.operations.has(step.operation));
-    result.push(remaining?(index>=0?remaining.splice(index,1)[0].unit:false):null);
+const {openBook,myOperations,showDetail}=createVisitorRoutineBook({
+  api,myId:()=>current.id,currentRoom:()=>visiting,prepareDevices:roomSprites,onCount:showBookCount,report,
+  async onImport(copy,target,wallet){
+    await loadCopies();showWallet(wallet);
+    if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
+    $('status').textContent='내 계정에 보관했어요.';
   }
-  return result;
-}
-function dismiss(dialog){if(dialog.open)dialog.close()}
-for(const dialog of [$('friendBook'),$('recipeDetail'),$('couponDialog'),$('tutorialReward')]){
-  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-  dialog.addEventListener('click',event=>{
-    const r=dialog.getBoundingClientRect();
-    if(event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))dialog.close();
-  });
-}
-const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
-function routineSymbol(step){
-  const icon=element('span',stepIcons[step?.operation]||'✦');
-  icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
-}
-function showDetail(room,recipe,units){
-  const matching=compatibility(recipe,units);
-  $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
-  $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
-  $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
-  $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
-    const unit=matching[i],li=element('li','');
-    li.dataset.available=unit===null?'unknown':unit?'yes':'no';
-    if(unit&&DotScene.products[unit.k]){
-      const pic=document.createElement('canvas');pic.width=pic.height=48;DotScene.thumbnail(pic,unit.k,'pink');li.append(pic);
-    }else li.append(routineSymbol(s));
-    const info=element('div','');
-    info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
-    li.append(info);
-    if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
-  }));
-  $('detailActions').replaceChildren();
-  if(recipe.share&&room.owner.id!==current.id){
-    let busy=false;
-    async function keep(apply){
-      if(busy)return;busy=true;
-      const host=$('detailActions');for(const b of host.children)b.disabled=true;
-      try{
-        const copy=await api('import',{source:room.owner.id,share:recipe.share});
-        const target=matchLink({...copy,name:recipe.name});
-        await loadCopies();showWallet(await api('wallet'));
-        dismiss($('recipeDetail'));dismiss($('friendBook'));
-        const coupons=wallet.coupons.filter(c=>c.importId===copy.id);
-        if(coupons.length){
-          $('couponMessage').textContent=coupons.map(c=>c.family).join(' · ')+' 체험용 쿠폰을 보관했어요.';
-          const cards=coupons.filter(c=>c.product).map(c=>{
-            const card=link(c.product.name,'/members#coupons'),img=new Image(44,44);
-            img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
-            card.prepend(img);return card;
-          });
-          $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
-          const dialog=$('couponDialog');
-          let destination=null;
-          dialog.returnValue='';
-          dialog.querySelector('[data-close]').onclick=()=>dialog.close('confirm');
-          for(const anchor of $('couponNext').querySelectorAll('a')){
-            anchor.onclick=event=>{
-              if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
-              event.preventDefault();destination=anchor.href;dialog.close();
-            };
-          }
-          dialog.addEventListener('close',()=>{
-            if(apply&&dialog.returnValue==='confirm')destination=target.href;
-            if(destination)QuestToast.go(destination,current.id,copy.quest);
-            else QuestToast.show(copy.quest);
-          },{once:true});
-          dialog.showModal();
-        }else if(apply){QuestToast.go(target.href,current.id,copy.quest);return}
-        else QuestToast.show(copy.quest);
-        if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
-        $('status').textContent='내 계정에 보관했어요.';
-      }catch(e){$('detailStatus').textContent=e.message}
-      finally{busy=false;for(const b of host.children)b.disabled=false}
-    }
-    $('detailActions').append(button('내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
-  }
-  $('recipeDetail').showModal();
-}
+});
+const tutorialDialog=$('tutorialReward');
+tutorialDialog.querySelector('[data-close]').onclick=()=>tutorialDialog.close();
+tutorialDialog.addEventListener('click',event=>{
+  const r=tutorialDialog.getBoundingClientRect();
+  if(event.target===tutorialDialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))tutorialDialog.close();
+});
 function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
 function showVisitCounts({today,total}){
   $('visitCounts').textContent='TODAY '+today+' · TOTAL '+total;
 }
 function showBookCount(space,count){
   $('openBook').textContent=roomRoutineLabel(space)+' '+count+'개';
-}
-async function openBook(){
-  const room=visiting;if(!room)return;
-  const dream=room.space==='dream';
-  // Re-check publication when opening the book. Dream entries need no device lookup.
-  const [published,units]=await Promise.all([api('room?'+new URLSearchParams({id:room.owner.id,space:room.space})),dream?null:myOperations()]);
-  if(visiting!==room)return;
-  const label=roomRoutineLabel(room.space);
-  $('bookTitle').textContent=room.owner.nickname+'의 '+label;
-  $('friendBook').querySelector('[data-close]').setAttribute('aria-label',label+' 닫기');
-  $('bookLegend').hidden=dream;
-  const recipes=dream?published.discoveries:published.recipes;
-  showBookCount(room.space,recipes.length);
-  $('bookCount').textContent=recipes.length+'개';
-  $('recipeGrid').replaceChildren(...recipes.map(r=>{
-    const b=button(r.name,()=>showDetail(room,r,units));
-    const ready=dream||compatibility(r,units).every(Boolean);
-    b.prepend(routineSymbol(r.steps[0]));
-    b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
-  }));
-  if(!recipes.length)$('recipeGrid').textContent=dream?'아직 발견한 루틴이 없어요.':'아직 설정한 루틴이 없어요.';
-  $('friendBook').showModal();
 }
 $('openBook').onclick=()=>openBook().catch(report);
 const visitFriendLabels={none:'친구 추가',outgoing:'요청 보냄',incoming:'신청 수락',friends:'✓ 친구'};
@@ -457,10 +354,12 @@ async function route(){
   if(!current||location.hash==='#bgm')return;
   const request=++version;visiting=null;$('status').textContent='';
   let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
-  // A link to a room lands on the home layout. This page keeps the guestbook, and the routine book that is
-  // not part of the home layout yet (#visit written out).
-  if(view==='visit'&&params.has('visit')&&!location.hash){
-    location.replace('/miniroom/home?'+new URLSearchParams({visit:params.get('visit'),space:params.get('space')==='my'?'my':'dream',...(params.get('random')==='1'?{random:'1'}:{})}));
+  // Old routine-book links now open the sheet on the visitor's home too.
+  if(view==='visit'&&params.has('visit')&&(!location.hash||params.get('book')==='1')){
+    const query=new URLSearchParams({visit:params.get('visit'),space:params.get('space')==='my'?'my':'dream'});
+    if(params.get('random')==='1')query.set('random','1');
+    if(params.get('book')==='1')query.set('book','1');
+    location.replace('/miniroom/home?'+query);
     return;
   }
   const allowed=Array.from(document.querySelectorAll('[data-view]'));
@@ -486,7 +385,6 @@ async function route(){
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
-    if(view==='visit'&&params.get('book')==='1')await openBook();
     if(view==='coupons')QuestToast.arrive(current.id,location.href);
     if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
