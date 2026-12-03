@@ -328,7 +328,7 @@ const DotScene = (() => {
     if(products[o.k].wall)return o.f?y+d<=R.walls.left:x+w<=R.walls.back;
     return true;
   }
-  async function load() {
+  async function load(rooms=Object.keys(data.rooms)) {
     const icon=canvas(20,24),brush=icon.getContext('2d');
     brush.fillStyle='#463749';brush.fillRect(1,1,18,22);
     brush.fillStyle='#aebfc1';brush.fillRect(3,3,14,18);
@@ -366,7 +366,8 @@ const DotScene = (() => {
         }
       })());
     }
-    for (const [room,tones] of Object.entries(data.rooms)){
+    for (const room of rooms){
+      const tones=data.rooms[room];
       const overlay=loadPNG(tones.pink.woodOverlay);
       for (const [tone,entry] of Object.entries(tones)) jobs.push((async()=>{
         const im=await loadPNG(entry.src),wood=await overlay;

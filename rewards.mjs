@@ -167,15 +167,19 @@ export function claim(db,id){
   return firstPlacement;
 }
 export function levelFor(xp){return Math.min(99,1+Math.floor(xp/10))}
-export function wallet(db,id){
+export function walletSummary(db,id){
   settleOldCollection(db,id);
   const totals=db.prepare('SELECT coalesce(sum(points),0) points,coalesce(sum(half_xp),0) half FROM rewards WHERE owner=?').get(id);
-  const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const xp=totals.half/2;
+  return {points:totals.points,xp,level:levelFor(xp)};
+}
+export function wallet(db,id){
+  const summary=walletSummary(db,id);
+  const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const coupons=db.prepare('SELECT c.family,c.import_id AS importId,c.created,t.model AS applied FROM coupons c LEFT JOIN coupon_trials t USING(owner,family) WHERE c.owner=? ORDER BY c.created,c.family').all(id);
   const owned=coupons.length?ownedFamilies(states(db,id)):new Set();
   const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
-  return {points:totals.points,xp,level:levelFor(xp),counts,coupons:coupons.map(c=>couponCard(c,owned)),history,
+  return {...summary,counts,coupons:coupons.map(c=>couponCard(c,owned)),history,
     daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((db.prepare('SELECT weighted_ms FROM dream_usage WHERE owner=?').get(id)?.weighted_ms||0)/60000)};
 }
 

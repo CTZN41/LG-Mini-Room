@@ -1105,7 +1105,7 @@
       const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
         catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
       });
-      await Promise.all([models,M.load(),online&&ProductCatalog.loadBodies().catch(error=>{
+      await Promise.all([models,M.load(activeRooms),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
@@ -4580,6 +4580,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         event.preventDefault();openShop();
       };
+      if($('roomPoints').dataset.openShop==='pending'){
+        delete $('roomPoints').dataset.openShop;
+        openShop();
+      }
     }
     const finishEditing=()=>{
       if(!editMode||gestureActive())return;

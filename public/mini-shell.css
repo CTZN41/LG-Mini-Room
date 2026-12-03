@@ -120,17 +120,17 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
   body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
 }
 /* Home and room browsing share the same two header rows at every viewport size. */
-:is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:7px 14px 0}
+:is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:7px 14px 0}
 :is(.hompy .status,.personal-browse .room-status){display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;font:750 14px/1.35 "Malgun Gothic",system-ui,sans-serif;color:#1a1c2c}
 :is(.hompy .status,.personal-browse .room-status) img{width:62px;height:12px}
 .personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}
 :is(.hompy .hud,.personal-browse .room-wallet){height:58px}
-:is(.hompy.home-screen #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
-:is(.home-screen .hud,.personal-browse .room-wallet) progress{height:12px}
-:is(.home-screen .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
+:is(.hompy #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
+:is(.hompy .hud,.personal-browse .room-wallet) progress{height:12px}
+:is(.hompy .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
 .personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
 @media(max-height:660px){
-  :is(.home-screen .sky-top,.personal-browse:not(.room-overview) #roomHud){padding-top:2px}
+  :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){padding-top:2px}
   :is(.hompy .hud,.personal-browse .room-wallet){height:36px}
 }
 

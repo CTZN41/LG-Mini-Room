@@ -12,7 +12,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
+import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -115,6 +115,7 @@ function markIntroSeen(conn,id){
 function entries(id){
   return Object.fromEntries(database().prepare('SELECT key,value FROM saves WHERE owner=?').all(id).map(r=>[r.key,r.value]));
 }
+export const notebookBalance=id=>walletSummary(database(),id);
 export function bootstrap(request){
   const user=memberFor(request);
   return user?{user:profile(user),bgm:bgmOf(user),floors:roomFloors(database(),user.id),
