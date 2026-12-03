@@ -139,16 +139,19 @@ export function setupCollectionBackfill(db){
     INSERT INTO pending_collection_rewards SELECT DISTINCT owner FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq');
     UPDATE rewards SET half_xp=1 WHERE kind='collection' AND half_xp=0;`);
 }
-export function creditCollection(db,id,keys,halfXp=4){
+// A newly collected model pays 20 coins and 10 EXP (half_xp counts half points, so 20). The old backfill below
+// passes its small amounts, so accounts migrated from the first version keep what they were promised.
+export const collectionReward={points:20,halfXp:20};
+export function creditCollection(db,id,keys,halfXp=collectionReward.halfXp,points=collectionReward.points){
   for(const key of new Set(keys)){
     const model=identity(key);
-    if(model)grant(db,id,'collection',model,1,halfXp);
+    if(model)grant(db,id,'collection',model,points,halfXp);
   }
 }
 export function settleOldCollection(db,id){
   if(!db.prepare('SELECT 1 FROM pending_collection_rewards WHERE owner=?').get(id))return;
   const settle=()=>{
-    for(const home of states(db,id))creditCollection(db,id,home.collection||[],1);
+    for(const home of states(db,id))creditCollection(db,id,home.collection||[],1,1);
     db.prepare('DELETE FROM pending_collection_rewards WHERE owner=?').run(id);
   };
   if(db.isTransaction)settle();else atomic(db,settle);
@@ -190,8 +193,10 @@ export function atomic(db,fn){
   db.exec('BEGIN IMMEDIATE');
   try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}
 }
-const tasks=[['friend-visit','친구 드림룸 방문하기',30],['note','친구 방명록 남기기',20],
-  ['stranger','모르는 사람 드림룸 구경하기',30],['import','친구 루틴 가져오기',50]];
+// [key, name, coins, EXP]. A quest pays its coins and EXP together when the day's rewards are claimed.
+const tasks=[['friend-visit','친구 드림룸 방문하기',30,5],['note','친구 방명록 남기기',20,5],
+  ['stranger','모르는 사람 드림룸 구경하기',30,5],['import','친구 루틴 가져오기',50,10]];
+const dailyBonus={points:50,xp:15};
 const dayAt=now=>new Date(now+9*3600000).toISOString().slice(0,10);
 // A discovery is persisted by the existing placement/preview flow. Custom routines must be saved.
 export function routineExperience(db,id,{action,templateId,space,product},now=Date.now()){
@@ -216,18 +221,19 @@ export function markDaily(db,id,task,now=Date.now()){
   if(!db.prepare('INSERT OR IGNORE INTO daily_activity VALUES(?,?,?)').run(id,day,task).changes)return null;
   const quest=tasks.find(([key])=>key===task);if(!quest)return null;
   const done=db.prepare('SELECT COUNT(*) AS n FROM daily_activity WHERE owner=? AND day=?').get(id,day).n;
-  return {key:quest[0],name:quest[1],points:quest[2],done:Math.min(done,tasks.length),total:tasks.length};
+  return {key:quest[0],name:quest[1],points:quest[2],xp:quest[3],done:Math.min(done,tasks.length),total:tasks.length};
 }
 function dailyStatus(db,id,now=Date.now()){
   const day=dayAt(now);
   const done=new Set(db.prepare('SELECT task FROM daily_activity WHERE owner=? AND day=?').all(id,day).map(r=>r.task));
   const paid=new Set(db.prepare("SELECT event FROM rewards WHERE owner=? AND kind='daily' AND event LIKE ?").all(id,day+'/%').map(r=>r.event));
-  return {day,bonus:50,bonusPaid:paid.has(day+'/bonus'),tasks:tasks.map(([key,name,points])=>({key,name,points,done:done.has(key),paid:paid.has(day+'/'+key)}))};
+  return {day,bonus:dailyBonus.points,bonusXp:dailyBonus.xp,bonusPaid:paid.has(day+'/bonus'),
+    tasks:tasks.map(([key,name,points,xp])=>({key,name,points,xp,done:done.has(key),paid:paid.has(day+'/'+key)}))};
 }
 export function claimDaily(db,id,now=Date.now()){
   const daily=dailyStatus(db,id,now);
-  for(const task of daily.tasks)if(task.done)grant(db,id,'daily',daily.day+'/'+task.key,task.points,0);
-  if(daily.tasks.every(t=>t.done))grant(db,id,'daily',daily.day+'/bonus',daily.bonus,0);
+  for(const task of daily.tasks)if(task.done)grant(db,id,'daily',daily.day+'/'+task.key,task.points,task.xp*2);
+  if(daily.tasks.every(t=>t.done))grant(db,id,'daily',daily.day+'/bonus',daily.bonus,daily.bonusXp*2);
 }
 export function ownedDecor(db,id){return db.prepare('SELECT sku FROM decor_owned WHERE owner=?').all(id).map(r=>r.sku)}
 function couponCard(c,families){

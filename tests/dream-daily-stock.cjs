@@ -99,10 +99,10 @@ async function run(){
       await go();await capture(page,item);await page.getByText('추가 수집',{exact:true}).waitFor();
       await tap('keepScanned');await page.locator('#scanStored:modal').waitFor();
       assert.equal(saved('lg-miniroom.state').stock[key],2);
-      assert.deepEqual({...balance()},{points:1,xp:4});
+      assert.deepEqual({...balance()},{points:20,xp:20});
       const fridge='M876GBC472',responses=await Promise.all([photo(randomUUID(),fridge,'catalog:fridge:'+fridge),photo(randomUUID(),fridge,'catalog:fridge:'+fridge)]);
       const results=await Promise.all(responses.map(r=>r.json()));assert.equal(results.filter(r=>r.added).length,1);
-      assert.deepEqual({...balance()},{points:2,xp:8});
+      assert.deepEqual({...balance()},{points:40,xp:40});
       await put();await put(true);assert.deepEqual(counts(),[2,0,0]);
       await go();await open();
       assert.match(await row.innerText(),/×2/);assert.match(await row.innerText(),/보유 2대 · 배치 2대 · 놓을 수 있는 수량 0대/);
