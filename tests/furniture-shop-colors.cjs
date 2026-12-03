@@ -40,6 +40,15 @@ withServer(async(base,file)=>{
       await row(sofa).filter({hasText:'방에 놓기'}).tap();const select=page.locator('#placementVariant');
       assert.equal(await select.locator('option').count(),4);
       await select.selectOption(color);
+      for(const [width,height] of [[320,568],[390,844],[360,780]]){
+        await page.setViewportSize({width,height});
+        const view=await page.locator('#view').boundingBox();
+        const name=await page.locator('#bagPlacementName').boundingBox();
+        const confirm=await page.locator('#bagPlaceConfirm').boundingBox();
+        assert.ok(name.y>=view.y+view.height+6,'방 테두리와 가구 이름 사이 여백');
+        assert.ok(confirm.y+confirm.height<=height,'배치 버튼이 화면 안에 표시');
+        assert.equal(await page.getByText('제품을 끌어 위치를 정하세요.',{exact:true}).count(),0);
+      }
       await page.locator(save?'#bagPlaceConfirm':'#bagPlaceCancel').tap();
       await page.locator('#bagPlacement').waitFor({state:'hidden'});
       if(save){
