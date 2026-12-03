@@ -138,13 +138,15 @@ withServer(async(base,file)=>{
     assert.equal(await card.locator('button').count(),1);
     const placeButton=card.getByRole('button',{name:/배치 완료/});
     assert.ok(await placeButton.isDisabled());
-    assert.match(await card.innerText(),/보유 3개 · 배치 3개 · 남은 수량 0개/);
+    assert.equal(await card.locator('.bag-quantity').innerText(),'×3');
+    assert.doesNotMatch(await card.innerText(),/보유|남은 수량/);
     const saved=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value;
     const packed=JSON.parse(saved);packed.layouts.A.splice(packed.layouts.A.findIndex(o=>o.k===sofa),1);
     assert.ok((await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{
       owner:id,key:'dotroom',before:saved,value:JSON.stringify(packed)}})).ok());
     await page.reload();await page.locator('#bagFilters [data-bag=furniture]').tap();
-    assert.match(await card.innerText(),/보유 3개 · 배치 2개 · 남은 수량 1개/);
+    assert.equal(await card.locator('.bag-quantity').innerText(),'×3');
+    assert.ok(await placeButton.isEnabled());
     await placeButton.tap();
     const colors=await page.locator('#placementColor').boundingBox(),confirm=await page.locator('#bagPlaceConfirm').boundingBox();
     assert.ok(colors&&confirm&&colors.y+colors.height<confirm.y);

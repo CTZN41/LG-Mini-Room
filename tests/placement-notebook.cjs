@@ -68,7 +68,8 @@ async function check(browser,base,width,height){
     await tap('#overviewAdd');await tap('#bagItems [data-family="모니터"]');
     assert.ok(await page.locator(monitorRow+' .bag-unit').isDisabled());
     assert.equal(await page.getByRole('button',{name:'하나 더 놓기',exact:true}).count(),0);
-    assert.match(await page.locator(monitorRow).innerText(),/보유 1대 · 배치 1대 · 놓을 수 있는 수량 0대/);
+    assert.equal(await page.locator(monitorRow+' .bag-quantity').innerText(),'×1');
+    assert.doesNotMatch(await page.locator(monitorRow).innerText(),/보유|놓을 수 있는 수량/);
     await page.locator('#routineBag .close').first().tap();
     await tap('#overviewEdit');await edit();
     assert.equal(await page.locator('#notice').innerText(),'배치를 저장했어요.');
@@ -81,6 +82,7 @@ async function check(browser,base,width,height){
     await page.goto(base+'/editor?space=my&app=thinq');
     await tap('#overview');await tap('#overviewEdit');await edit();
     await tap('#overviewAdd');await tap('#bagItems [data-family="TV"]');
+    assert.deepEqual(await page.locator('#bagItems [data-unit] .bag-quantity').allTextContents(),['×1','×1']);
     await tap('#bagItems [data-unit="tv-1"] .bag-unit');await tap('#bagPlaceConfirm');
     await tap('#overviewEdit');await edit();await tap('#overview');await browse();await page.evaluate(()=>roomStorage.whenSynced());
     await page.reload();await browse();
