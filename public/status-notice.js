@@ -9,7 +9,7 @@ const showStatusNotice=(()=>{
     };
     if(!text){close();return}
     box.textContent=text;box.hidden=false;
-    if(box.showPopover){
+    if(box.showPopover&&box.classList.contains('float-notice')){
       box.setAttribute('popover','manual');
       // A dialog may have opened above the previous message.
       if(box.matches(':popover-open'))box.hidePopover();

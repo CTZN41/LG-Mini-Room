@@ -431,6 +431,9 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 .room-overview #overviewTools{inset:0;display:block;padding:0;border:0;background:none;pointer-events:none}
 .room-overview #overviewTools header{position:absolute;top:9px;left:66px;display:grid;gap:2px;background:none;color:#2d2534}
 #overviewLocation{font-size:12px}
+.room-overview #overviewTools header{right:10px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#overviewSpace,#overviewLocation{grid-column:1}
+#placementSaved{grid-column:2;grid-row:1/3;max-width:100%;padding:6px 9px;pointer-events:none}
 .room-overview #overviewTools>small{position:absolute;top:76px;left:20px;padding:4px 8px;border-radius:20px;background:#fffc;color:#413744;font-size:11px}
 .room-overview #overviewRoom,.room-overview #overviewTools>div{
   position:absolute;left:12px;right:12px;display:flex;gap:6px;pointer-events:auto;
@@ -743,6 +746,11 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 #shopGallery[data-tab=sale]{grid-template-columns:1fr}
 #shopGallery[data-tab=sale] li{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
+#decorShop>header .close{width:44px;height:44px;min-width:44px;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:24px/1 system-ui}
+#shopGallery:is([data-tab=decor],[data-tab=finish]){grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr))}
+#shopGallery .shop-purchase{align-self:end;min-height:40px;max-width:100%;padding:4px 8px;border:1px solid #302735;border-radius:9px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;font-weight:700;word-break:keep-all}
+#shopGallery .shop-purchase:disabled{background:#eee9ed;color:#635965;box-shadow:none;opacity:1}
+#shopNotice:empty{display:none}
 #shopMore{width:100%;min-height:42px}
 
 /* E01 · the room stays in view behind the active sofa's routine list. */

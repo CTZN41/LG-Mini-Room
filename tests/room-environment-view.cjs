@@ -104,7 +104,7 @@ withServer(async base=>{
         await page.locator('#overviewEdit').tap();
         await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
         assert.ok(await page.locator('#flip').isHidden());
-        assert.equal(await page.locator('#notice').innerText(),'배치를 저장했어요.');
+        assert.equal(await page.locator('#placementSaved').innerText(),'배치를 저장했어요.');
         assert.deepEqual(await position(),placed);
         await page.locator('#overview').tap();
         await page.locator('body.personal-browse').waitFor();
