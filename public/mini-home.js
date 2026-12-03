@@ -75,6 +75,7 @@ function previewFailure(target){
   if(target!==requestedSpace||previews.has(target))return;
   if(space!==target)void showRoom(target,true);
   byId('enter').removeAttribute('aria-busy');
+  byId('roomPoster')?.remove();
   byId('roomStatus').textContent='방을 불러오지 못했어요. 눌러서 방을 열어 보세요.';
   byId('rows').replaceChildren(textRow('목록을 불러오지 못했어요.'));
 }
@@ -107,6 +108,7 @@ function loadPreview(target){
 let homeWeatherPlace;
 void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
 function renderPreview(data){
+  byId('roomPoster')?.remove();
   byId('enter').removeAttribute('aria-busy');
   homeWeatherPlace=data.weatherPlace;
   stopPower();
@@ -135,6 +137,17 @@ function renderPreview(data){
   if(my)stopPower=watchDevicePower(powerLabels,data.homeSource,data.owner);
   byId('rows').replaceChildren(...(rows.length?rows:[textRow(data.unavailable?'등록 가전을 불러오지 못했어요.':my?'등록된 가전이 없어요.':'아직 수집한 가전이 없어요.')]));
 }
+function showLastScene(target){
+  const owner=byId('sheet').dataset.owner;
+  if(!owner)return;
+  try{
+    const previous=JSON.parse(sessionStorage.getItem('miniroom.poster.'+owner+'.'+target));
+    if(previous?.owner!==owner||!previous.image?.startsWith('data:image/png;base64,'))return;
+    const poster=new Image();
+    poster.id='roomPoster';poster.alt=roomName[target]+'의 마지막 배치';poster.src=previous.image;
+    byId('roomImage').before(poster);
+  }catch{/* The live preview also works without session storage. */}
+}
 async function showRoom(target,failed=false){
   stopPower();
   const sequence=++loadNumber;
@@ -153,7 +166,9 @@ async function showRoom(target,failed=false){
   const cached=previews.get(space);
   if(cached)renderPreview(cached.data);
   else{
+    byId('roomPoster')?.remove();
     byId('roomImage').hidden=true;byId('roomStatus').textContent='';
+    if(!failed)showLastScene(target);
     byId('all').textContent='ALL ›';byId('rows').replaceChildren();
   }
   if(!failed&&(!cached||Date.now()-cached.time>15000))loadPreview(space);
