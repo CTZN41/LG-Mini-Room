@@ -6,7 +6,8 @@ const join=require('./support/join.cjs');
 const fridge='catalog:fridge:M876GBC472';
 
 // 복층 넓히기: 40평(2평 칸 4 x 5) 드림룸, 복층 12평 → 14평 → 16평(한도 40%), 18평은 차감 없이 거절.
-// 매번 뒤쪽 벽을 따라 2평씩 붙는지, 새 복층 바닥에 침대를 옮길 수 있는지, 1층 보기에서 복층 아래 가구를 고를 수 있는지.
+// 예전 방식으로 지은 12평 복층이 그대로 남고, 다음부터는 복층과 한 변이 닿은 칸(벽 쪽·거실 쪽)에 한 칸씩 붙는지,
+// 새 복층 바닥에 침대를 옮길 수 있는지, 1층 보기에서 복층 아래 가구를 고를 수 있는지.
 withServer(async (base,file)=>{
   const shots=require('node:path').dirname(file)+require('node:path').sep;
   const browser=await chromium.launch({channel:'chrome'});
@@ -70,7 +71,7 @@ withServer(async (base,file)=>{
     await page.locator('#overviewLoft').filter({hasText:'복층 넓히기'}).tap();await page.locator('#loftGrowPanel').waitFor();
     await page.locator('#loftGrowSize').filter({hasText:'복층 12평 / 최대 16평'}).waitFor();
     await page.locator('#loftGrowWallet').filter({hasText:'보유 코인 1000'}).waitFor();
-    assert.deepEqual(await choices(),['0,3'],'왼쪽 벽을 따라 이어지는 다음 칸');
+    assert.deepEqual(await choices(),['1,1','2,1','1,2','0,3'],'벽을 따라 이어지는 칸과 거실 쪽으로 꺾는 칸 (계단 칸 제외)');
     const tapChoice=async key=>{
       const at=await page.evaluate(key=>{
         const L=DotScene.loftOf('A'),{w,d}=DotScene.blockSize('A'),[cx,cy]=key.split(',').map(Number);
@@ -86,7 +87,7 @@ withServer(async (base,file)=>{
     await page.locator('#loftGrowSize').filter({hasText:'복층 14평 / 최대 16평'}).waitFor();
     assert.equal(await wallet(),850,'14평: 150코인 한 번');
     assert.deepEqual(await loftCells(),['0,0','0,1','0,2','0,3','1,0','2,0','3,0']);
-    assert.deepEqual(await choices(),['0,4'],'다음 +는 새 끝으로');
+    assert.deepEqual(await choices(),['1,1','2,1','1,2','1,3','0,4'],'다음 +는 바뀐 외곽 기준으로');
     await tapChoice('0,4');await page.locator('#loftGrowBuy').filter({hasText:'2평 확장 · 150코인'}).waitFor();await page.locator('#loftGrowBuy').tap();
     await page.locator('#loftGrowSize').filter({hasText:'복층 16평 / 최대 16평'}).waitFor();
     assert.equal(await wallet(),700,'16평: 150코인 한 번');

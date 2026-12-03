@@ -354,13 +354,14 @@ export function roomLofts(db,id){
   for(const r of db.prepare('SELECT room,cells,stair FROM room_lofts WHERE owner=?').all(id))out[r.room]={cells:JSON.parse(r.cells),stair:JSON.parse(r.stair)};
   return out;
 }
-// Build a loft in one purchase. The blocks must be floor, connected, and lean on a back wall (first row or column);
-// some floor stays open. The stair must stand on open ground floor and its top must meet a loft edge.
+// Build a loft: one 2평 block against a back wall (first row or column) and its stair. The stair must stand on open
+// ground floor and its top must meet the block's edge. Lofts bought earlier in other shapes are kept as they are.
 export function buildLoft(db,id,{ticket,room,cells,stair}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
     !stair||!Number.isInteger(stair.x)||!Number.isInteger(stair.y)||!['front','right'].includes(stair.dir))problem(400,'복층 정보를 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 만들 수 없어요.','loft-off');
+  if(cells.length!==1)problem(400,'복층은 2평 한 칸으로 시작해요.','loft-one');
   const cost=plan.loft.price*cells.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft:'+cellsKey(cells)+':'+stair.dir+stair.x+','+stair.y;
@@ -392,7 +393,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
   });
   return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
 }
-// Grow a loft by whole blocks. The new blocks must be ground floor, join the loft, and stay off the stair;
+// Grow a loft by one block per purchase. The block must be ground floor, share a side with the loft, and stay off the stair;
 // the loft may reach 40% of the ground floor (rounded down to blocks). A loft built larger under an earlier
 // rule is kept, but cannot grow until the floor allows it.
 export function expandLoft(db,id,{ticket,room,add,from}){
@@ -400,6 +401,7 @@ export function expandLoft(db,id,{ticket,room,add,from}){
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
     !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 넓힐 수 없어요.','loft-off');
+  if(add.length!==1)problem(400,'복층은 한 번에 2평씩 넓혀요.','loft-one');
   const cost=plan.loft.price*add.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft+:'+cellsKey(from)+'+'+cellsKey(add);
