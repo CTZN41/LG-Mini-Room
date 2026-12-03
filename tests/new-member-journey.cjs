@@ -34,6 +34,8 @@ withServer(async base=>{
   try{
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'});
     const p=await context.newPage();p.setDefaultTimeout(6500);
+    // Collecting appliances raises the level: close the level-up card whenever it covers a control.
+    await p.addLocatorHandler(p.locator('.fx-level .fx-close'),async close=>{await close.tap()});
     const errors=[];p.on('pageerror',e=>errors.push(e.message));
     const tap=name=>p.getByRole('button',{name,exact:true}).tap();
     const miniroom=()=>p.getByRole('navigation',{name:'ThinQ 하단 메뉴'}).getByRole('link',{name:'마이룸',exact:true}).tap();

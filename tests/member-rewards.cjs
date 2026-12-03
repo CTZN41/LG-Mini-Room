@@ -64,20 +64,20 @@ withServer(async (base,filename)=>{
     const imports=await Promise.all(Array.from({length:5},()=>post(guest,'import',{owner,source,share:room.recipes[0].share})));
     assert.equal(new Set(imports.map(r=>r.id)).size,1);
     const first=await wallet(guest);
-    assert.equal(first.points,12);assert.equal(first.xp,6);
+    assert.equal(first.points,50);assert.equal(first.xp,22);   // 2 appliances × (20 coins, 10 EXP) + a friend routine (10 coins, 2 EXP)
     assert.deepEqual(first.coupons.map(c=>c.family).sort(),['공기청정기','에어컨'].sort());
     const exhibit=await post(guest,'claim',{owner});
-    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,12);assert.equal(exhibit.xp,6);
+    assert.deepEqual(exhibit.counts,{collection:2,friend:1});assert.equal(exhibit.points,50);assert.equal(exhibit.xp,22);
     const page=await guest.newPage();
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
-    await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 6 · 12 포인트');
+    await page.goto(base+'/members');await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 3 · 경험치 22 · 50 포인트');
     // Saving the layout awards the tutorial, without visiting quests or claiming it.
     const personal={...layout,layouts:{A:[{k:tv,x:22,y:32}]}};
     await page.evaluate(async value=>{miniroomStorage.setItem('dotroom',JSON.stringify(value));await miniroomStorage.whenSynced()},personal);
-    const placedWallet=await wallet(guest);assert.equal(placedWallet.xp,9);assert.equal(placedWallet.points,312);
+    const placedWallet=await wallet(guest);assert.equal(placedWallet.xp,25);assert.equal(placedWallet.points,350);
     const repeated=await Promise.all(Array.from({length:5},()=>post(guest,'claim',{owner})));
-    for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,312);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
-    await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 1 · 경험치 9 · 312 포인트');
+    for(const w of repeated){assert.equal(w.firstPlacement,false);assert.equal(w.points,350);assert.equal(w.counts.tutorial,1);assert.equal(w.coupons.length,2)}
+    await page.reload();await page.waitForFunction(t=>document.getElementById('balance')?.textContent===t,'레벨 3 · 경험치 25 · 350 포인트');
     await page.goto(base+'/members#coupons');await page.locator('[data-view=coupons]:visible').waitFor();
     assert.equal(await page.locator('#coupons li').count(),2);
     const coupon=(await wallet(guest)).coupons.find(c=>c.family==='공기청정기');
@@ -95,28 +95,30 @@ withServer(async (base,filename)=>{
     assert.equal((await wallet(guest)).coupons.find(c=>c.family===coupon.family).applied,coupon.product.model);
     await page.goto(base+'/members#quests');await page.getByRole('button',{name:'오늘의 보상 받기'}).tap();
     await page.locator('#questDone').filter({hasText:'4/4'}).waitFor();await page.locator('#dailyBonusPaid').waitFor();
-    assert.equal(await page.locator('#dailyBonusValue').innerText(),String((await wallet(guest)).daily.bonus));
+    const dailyNow=(await wallet(guest)).daily;
+    assert.equal(await page.locator('#dailyBonusValue').innerText(),dailyNow.bonus+' · +'+dailyNow.bonusXp+' EXP');
+    assert.equal((await wallet(guest)).xp,65);   // quests 5+5+5+10 and the bonus 15 come with the coins
     assert.equal((await page.locator('#dailyBonusPaid').innerText()).trim(),'· 받음');
     assert.ok(await page.locator('#claimDaily').isHidden(),'받을 보상이 없으면 버튼 숨김');
-    assert.equal((await wallet(guest)).points,492);
+    assert.equal((await wallet(guest)).points,530);
 
-    await checkQuestPage(page,492);
-    await page.reload();await checkQuestPage(page,492);
+    await checkQuestPage(page,530);
+    await page.reload();await checkQuestPage(page,530);
     await page.goto(base+'/miniroom/home');
-    await checkHeader(page,'#coins',492);
-    await page.locator('#roomTab').tap();await checkHeader(page,'#roomPoints',492);
+    await checkHeader(page,'#coins',530);
+    await page.locator('#roomTab').tap();await checkHeader(page,'#roomPoints',530);
     await page.locator('#sideInventory').tap();
     await page.locator('html[data-inventory-entry=ready] #routineBag[open]').waitFor();
-    await checkHeader(page,'#roomPoints',492);
-    await page.locator('#roomNotesLink').tap();await page.locator('[data-view=guestbook]:not([hidden])').waitFor();await checkHeader(page,'#coins',492);
-    await page.locator('.side a[href="/members#search"]').tap();await page.locator('[data-view=search]:visible').waitFor();await checkHeader(page,'#coins',492);
-    await page.locator('.side .settings-tab').tap();await page.locator('[data-view=profile]:visible').waitFor();await checkHeader(page,'#coins',492);
-    await page.locator('.hud .quest').tap();await checkQuestPage(page,492);
+    await checkHeader(page,'#roomPoints',530);
+    await page.locator('#roomNotesLink').tap();await page.locator('[data-view=guestbook]:not([hidden])').waitFor();await checkHeader(page,'#coins',530);
+    await page.locator('.side a[href="/members#search"]').tap();await page.locator('[data-view=search]:visible').waitFor();await checkHeader(page,'#coins',530);
+    await page.locator('.side .settings-tab').tap();await page.locator('[data-view=profile]:visible').waitFor();await checkHeader(page,'#coins',530);
+    await page.locator('.hud .quest').tap();await checkQuestPage(page,530);
     const quests=page.locator('[data-view=quests]');
     await quests.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('[data-view=balance]:visible').waitFor();
     await page.getByRole('link',{name:'오늘의 퀘스트'}).tap();
     await quests.getByRole('link',{name:'상점',exact:true}).tap();await page.locator('#decorShop:modal').waitFor();
-    assert.equal((await post(guest,'daily-claim',{owner})).points,492);
+    assert.equal((await post(guest,'daily-claim',{owner})).points,530);
     assert.equal((await wallet(host)).points,0);
     const newcomer=await context();
     const {id:fresh}=await post(newcomer,'join',{name:'첫 배치',username:'fresh',password:'012345',nickname:'첫 배치'});
@@ -127,8 +129,8 @@ withServer(async (base,filename)=>{
     await post(newcomer,'save',{owner:fresh,key:'dotroom',value:JSON.stringify(personal),before:null});
     const receipts=await Promise.all(Array.from({length:4},()=>post(newcomer,'claim',{owner:fresh})));
     assert.equal(receipts.filter(r=>r.firstPlacement).length,0);
-    assert.ok(receipts.every(r=>r.points===301));
-    assert.ok(receipts.every(r=>r.xp===5));
+    assert.ok(receipts.every(r=>r.points===320));
+    assert.ok(receipts.every(r=>r.xp===13));
     const exp=(action,templateId='movie-night')=>post(newcomer,'routine-experience',{owner:fresh,action,templateId,space:'dream',product:tv});
     assert.equal((await exp('read')).xp,0);
     await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.discovered.movie-night',value:'collection',before:null});
@@ -136,7 +138,7 @@ withServer(async (base,filename)=>{
       const credits=await Promise.all(Array.from({length:4},()=>exp(action)));
       assert.equal(credits.reduce((sum,r)=>sum+r.xp,0),points);
     }
-    const leveled=await wallet(newcomer);assert.equal(leveled.xp,10);assert.equal(leveled.level,2);assert.equal(leveled.points,301);
+    const leveled=await wallet(newcomer);assert.equal(leveled.xp,18);assert.equal(leveled.level,2);assert.equal(leveled.points,320);
     const clockDb=new (require('node:sqlite').DatabaseSync)(filename);
     try{
       const {routineExperience,dreamUsage}=await import('../rewards.mjs');

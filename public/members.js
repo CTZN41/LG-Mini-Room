@@ -52,8 +52,8 @@ function showWallet(data){
   // Each quest row is a checkbox line that opens the screen where the quest is done.
   $('dailyTasks').replaceChildren(...daily.tasks.map(t=>{
     const row=link('',questTargets[t.key]||'#search'),item=element('li','');
-    row.append(element('span',t.name),element('b','+'+t.points));
-    row.setAttribute('aria-label',t.name+' +'+t.points+'P · '+(t.paid?'받음':t.done?'완료':'진행 전'));
+    row.append(element('span',t.name),element('b','+'+t.points+' · +'+t.xp+' EXP'));
+    row.setAttribute('aria-label',t.name+' +'+t.points+'P +'+t.xp+' EXP · '+(t.paid?'받음':t.done?'완료':'진행 전'));
     if(t.done)row.dataset.done='';
     if(t.key==='stranger')row.onclick=e=>{e.preventDefault();randomVisit(row)};
     item.append(row);return item;
@@ -61,7 +61,7 @@ function showWallet(data){
   const completed=daily.tasks.filter(t=>t.done).length,claimable=daily.tasks.some(t=>t.done&&!t.paid);
   $('questDone').textContent=completed+'/'+daily.tasks.length;$('questProgress').max=daily.tasks.length;$('questProgress').value=completed;
   $('questPointsValue').textContent=data.points;
-  $('dailyBonusValue').textContent=daily.bonus;
+  $('dailyBonusValue').textContent=daily.bonus+' · +'+daily.bonusXp+' EXP';
   $('dailyBonusPaid').hidden=!daily.bonusPaid;
   $('dailyBonus').hidden=false;
   $('claimDaily').disabled=$('claimDaily').hidden=!claimable;

@@ -89,6 +89,8 @@ const pages = new Map([
   ...['dream-stock','routine-templates','routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
   ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
+  ["/reward-fx.css", ["reward-fx.css", "text/css; charset=utf-8"]],
+  ["/reward-fx.js", ["reward-fx.js", "text/javascript; charset=utf-8"]],
   ["/quest-toast.js", ["quest-toast.js", "text/javascript; charset=utf-8"]],
   ["/members.css", ["members.css", "text/css; charset=utf-8"]],
   ["/members.js", ["members.js", "text/javascript; charset=utf-8"]],
@@ -225,7 +227,7 @@ const server = createServer(async (request, response) => {
     const snapshot=file==='dot-room.html'||file==='members.html'?bootstrap(request):null;
     if(file==='dot-room.html'||file==='members.html'||file==='mini-home.html'){
       const owner=snapshot?.user.id||isMember?.id;
-      const header=notebookHud(file,owner?notebookBalance(owner):null);
+      const header=notebookHud(file,owner?notebookBalance(owner):null,owner||'');
       body=Buffer.from(body.toString().replace(/<!-- notebook-hud -->(?:<header[\s\S]*?<!-- \/notebook-hud -->)?/,()=>header));
     }
     if(snapshot){
