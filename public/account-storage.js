@@ -6,7 +6,8 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
   const draftKey='miniroom.account.draft.'+user.id;
   const draft=JSON.parse(sessionStorage.getItem(draftKey)||'{}');
   // The home card uses the current editor's renderer; keep preview migrations in memory.
-  if (new URLSearchParams(location.search).get('homePreview')==='1') {
+  // A friend's room opened through ?visit= is only looked at, so it also works on a copy.
+  if (new URLSearchParams(location.search).get('homePreview')==='1' || new URLSearchParams(location.search).has('visit')) {
     const copy=new Map(Object.entries(entries));
     for(const [key,change] of Object.entries(draft))copy.set(key,change.value);
     return {getItem:key=>copy.get(key)??null,setItem:(key,value)=>copy.set(key,String(value)),removeItem:key=>copy.delete(key),whenSynced:async()=>{}};

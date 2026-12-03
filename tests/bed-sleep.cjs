@@ -132,6 +132,53 @@ withServer(async(base,filename)=>{
     assert.equal((await preview()).bedding,undefined);
 
     assert.deepEqual(errors,[]);
-    console.log('PASS bed sleep on tap, bedding preview/buy once/apply, edit-mode bedding, turned bed, reload, coin shortfall');
+    await page.close();
+
+    // A bed on the loft: the face still rests on the pillow up there, and the cat uses the stair's bottom step.
+    const loftPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    const loftErrors=[];loftPage.on('pageerror',e=>loftErrors.push(e.message));loftPage.setDefaultTimeout(15000);
+    await join(loftPage,base,'loft-sleeper');
+    const loftOwner=(await (await loftPage.request.get(base+'/api/members/me')).json()).user.id;
+    const cells=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)cells.push([x,y]);
+    db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(loftOwner,'A',JSON.stringify(cells));
+    db.prepare("INSERT INTO rewards VALUES(?,'tutorial','fixture',2000,0,?)").run(loftOwner,Date.now());
+    const loftSave=(key,value)=>loftPage.request.post(base+'/api/members/save',{headers:H,data:{owner:loftOwner,key,before:null,value:JSON.stringify(value)}});
+    await loftSave('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[]});
+    await loftSave('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:2,k:'sofa',x:130,y:96,f:0,e:0}]}});
+    await loftPage.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{
+      const paint=DotScene.paint;DotScene.paint=function(...a){window.paintedItems=a[3];if(a[5])window.fx=a[5];return paint.apply(this,a)};
+    }));
+    await loftPage.goto(base+'/editor?space=dream');await loftPage.locator('body.personal-browse').waitFor();
+    await loftPage.locator('#overview').tap();await loftPage.locator('#overviewEdit').tap();
+    await loftPage.locator('#overviewLoft').tap();await loftPage.locator('#loftPanel').waitFor();
+    await loftPage.locator('#loftBuy').tap();await loftPage.locator('#loftPanel').waitFor({state:'hidden'});
+    await loftPage.locator('#overviewEdit').tap();await loftPage.locator('#overview[aria-pressed=false]').waitFor();
+    await loftPage.evaluate(async()=>{
+      const [cx,cy]=DotScene.loftOf('A').list[0],v=JSON.parse(roomStorage.getItem('dotroom'));
+      v.layouts.A.push({id:9,k:'bed',x:cx*62+4,y:cy*32+3,turn:3,f:1,e:0,lv:2});
+      roomStorage.setItem('dotroom',JSON.stringify(v));await roomStorage.whenSynced();
+    });
+    await loftPage.reload();await loftPage.locator('body.personal-browse').waitFor();await loftPage.waitForFunction(()=>window.paintedItems?.some(o=>o.id===9));
+    const loftBed=await loftPage.evaluate(()=>{
+      const o=window.paintedItems.find(o=>o.id===9),p=DotScene.bedPoint('A','pink',o),loc=DotScene.place('A','pink',o),s=loc.s;
+      const x=Math.round(p.x-loc.x),y=Math.round(p.y-loc.y)+1,i=(y*s.w+(o.f?s.w-1-x:x))*4;
+      const c=document.querySelector('#scene'),r=c.getBoundingClientRect(),k=r.width/c.width;
+      return {lifted:DotScene.elevation('A',o)>0,pillow:[s.pixels[i],s.pixels[i+1],s.pixels[i+2]],tap:{x:r.x+(loc.x+s.w*.5)*k,y:r.y+(loc.y+s.h*.55)*k}};
+    });
+    assert.ok(loftBed.lifted,'복층 위 침대');
+    assert.ok(loftBed.pillow[0]>220&&loftBed.pillow[1]>190&&loftBed.pillow[2]<150,'복층에서도 베개 위 '+loftBed.pillow);
+    await loftPage.touchscreen.tap(loftBed.tap.x,loftBed.tap.y);
+    await loftPage.waitForFunction(()=>window.fx?.sleepBed===9);
+    await loftPage.waitForTimeout(400);if(shots)await loftPage.screenshot({path:shots+'/bed_8_loft_sleep.png'});
+    await loftPage.touchscreen.tap(loftBed.tap.x,loftBed.tap.y);
+    await loftPage.waitForFunction(()=>window.fx&&window.fx.sleepBed==null);
+    const nearStair=await loftPage.evaluate(()=>{
+      const s=DotScene.loftOf('A').stair,c=window.fx.cat,ends=[[s.x0,s.y0],[s.x1,s.y1],[s.x0,s.y1],[s.x1,s.y0]].map(([x,y])=>DotScene.project('A',x,y,0));
+      return Math.min(...ends.map(([x,y])=>Math.hypot(x-c.x,y-c.y)));
+    });
+    assert.ok(nearStair<40,'계단 아래에서 일어남 '+nearStair);
+    if(shots)await loftPage.screenshot({path:shots+'/bed_9_loft_wake.png'});
+    assert.deepEqual(loftErrors,[]);
+    console.log('PASS bed sleep on tap, bedding preview/buy once/apply, edit-mode bedding, turned bed, reload, coin shortfall, loft bed');
   }finally{await browser.close();db.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

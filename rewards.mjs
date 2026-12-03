@@ -29,6 +29,7 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
+    CREATE TABLE IF NOT EXISTS room_lofts(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,stair TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
@@ -345,6 +346,92 @@ export function expandRoom(db,id,{ticket,room,add,from}){
   });
   const floors=roomFloors(db,id);
   return {...result,room,floor:floors[room],floors,points:wallet(db,id).points};
+}
+// Lofts (복층) per room: {A:{cells:[[cx,cy],...], stair:{x,y,dir}}}.
+export function roomLofts(db,id){
+  const out={};
+  if(Object.values(expansions).every(p=>p.loft?.enabled===false))return out;
+  for(const r of db.prepare('SELECT room,cells,stair FROM room_lofts WHERE owner=?').all(id))out[r.room]={cells:JSON.parse(r.cells),stair:JSON.parse(r.stair)};
+  return out;
+}
+// Build a loft in one purchase. The blocks must be floor, connected, and lean on a back wall (first row or column);
+// some floor stays open. The stair must stand on open ground floor and its top must meet a loft edge.
+export function buildLoft(db,id,{ticket,room,cells,stair}){
+  const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
+    !stair||!Number.isInteger(stair.x)||!Number.isInteger(stair.y)||!['front','right'].includes(stair.dir))problem(400,'복층 정보를 확인해 주세요.');
+  if(plan.loft.enabled===false)problem(409,'지금은 복층을 만들 수 없어요.','loft-off');
+  const cost=plan.loft.price*cells.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
+  const result=atomic(db,()=>{
+    const item=room+':loft:'+cellsKey(cells)+':'+stair.dir+stair.x+','+stair.y;
+    const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    if(receipt){if(receipt.kind!=='loft'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');return {charged:0}}
+    if(db.prepare('SELECT 1 FROM room_lofts WHERE owner=? AND room=?').get(id,room))problem(409,'이미 복층이 있어요.','loft-exists');
+    const floor=new Set(['0,0','1,0','0,1','1,1',...(roomFloors(db,id)[room]?.cells||[]).map(([x,y])=>x+','+y)]);
+    const loft=new Set(cells.map(([x,y])=>x+','+y));
+    if(loft.size!==cells.length||[...loft].some(k=>!floor.has(k)))problem(400,'복층은 1층 바닥 위에만 만들어요.');
+    const limit=Math.floor(floor.size*.4);
+    if(loft.size>limit)problem(409,'복층은 1층 면적의 40%('+limit*plan.blockPyeong+'평)까지 만들 수 있어요.','loft-limit');
+    if(!cells.some(([x,y])=>x===0||y===0))problem(400,'복층은 뒤쪽 벽에 붙여 만들어요.');
+    const seen=new Set([cells[0].join(',')]),todo=[cells[0]];
+    while(todo.length){const [x,y]=todo.pop();for(const [u,v] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]])if(loft.has(u+','+v)&&!seen.has(u+','+v)){seen.add(u+','+v);todo.push([u,v])}}
+    if(seen.size!==loft.size)problem(400,'복층 칸이 서로 이어져야 해요.');
+    const box=stair.dir==='right'?{x0:stair.x,x1:stair.x+run,y0:stair.y,y1:stair.y+c.width}:{x0:stair.x,x1:stair.x+c.width,y0:stair.y,y1:stair.y+run};
+    for(let cx=Math.floor(box.x0/cw);cx*cw<box.x1;cx++)for(let cy=Math.floor(box.y0/cd);cy*cd<box.y1;cy++)
+      if(box.x0<0||box.y0<0||!floor.has(cx+','+cy)||loft.has(cx+','+cy))problem(400,'계단은 복층 아래가 아닌 1층 바닥에 놓여야 해요.');
+    const meets=stair.dir==='front'
+      ?stair.y%cd===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.x+i)/cw)).every(cx=>loft.has(cx+','+(stair.y/cd-1)))
+      :stair.x%cw===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.y+i)/cd)).every(cy=>loft.has((stair.x/cw-1)+','+cy));
+    if(!meets)problem(400,'계단 꼭대기가 복층 가장자리에 닿아야 해요.');
+    const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
+    if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
+    grant(db,id,'loft',ticket,-cost,0);
+    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(id,room,JSON.stringify(cells),JSON.stringify({x:stair.x,y:stair.y,dir:stair.dir}));
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
+    return {charged:cost};
+  });
+  return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
+}
+// Grow a loft by whole blocks. The new blocks must be ground floor, join the loft, and stay off the stair;
+// the loft may reach 40% of the ground floor (rounded down to blocks). A loft built larger under an earlier
+// rule is kept, but cannot grow until the floor allows it.
+export function expandLoft(db,id,{ticket,room,add,from}){
+  const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
+    !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
+  if(plan.loft.enabled===false)problem(409,'지금은 복층을 넓힐 수 없어요.','loft-off');
+  const cost=plan.loft.price*add.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
+  const result=atomic(db,()=>{
+    const item=room+':loft+:'+cellsKey(from)+'+'+cellsKey(add);
+    const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    if(receipt){if(receipt.kind!=='loft'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');return {charged:0}}
+    const current=roomLofts(db,id)[room];
+    if(!current)problem(409,'먼저 복층을 만들어 주세요.','no-loft');
+    if(cellsKey(current.cells)!==cellsKey(from))problem(409,'복층 모양이 바뀌었어요. 다시 골라 주세요.','loft-changed',{loft:current});
+    const floor=new Set(['0,0','1,0','0,1','1,1',...(roomFloors(db,id)[room]?.cells||[]).map(([x,y])=>x+','+y)]);
+    const limit=Math.floor(floor.size*.4),total=current.cells.length+add.length;
+    if(total>limit){
+      const need=Math.ceil(total/.4)*plan.blockPyeong;
+      problem(409,'복층을 '+total*plan.blockPyeong+'평으로 넓히려면 1층이 '+need+'평 이상이어야 해요.','loft-limit',{need});
+    }
+    const have=new Set(current.cells.map(([x,y])=>x+','+y)),wanted=new Map(add.map(([x,y])=>[x+','+y,[x,y]]));
+    const s=current.stair,box=s.dir==='right'?{x0:s.x,x1:s.x+run,y0:s.y,y1:s.y+c.width}:{x0:s.x,x1:s.x+c.width,y0:s.y,y1:s.y+run};
+    const stairCells=new Set();
+    for(let cx=Math.floor(box.x0/cw);cx*cw<box.x1;cx++)for(let cy=Math.floor(box.y0/cd);cy*cd<box.y1;cy++)stairCells.add(cx+','+cy);
+    if(wanted.size!==add.length||[...wanted.keys()].some(k=>have.has(k)||!floor.has(k)||stairCells.has(k)))problem(400,'1층 바닥이 있고 계단이 없는 곳만 넓힐 수 있어요.');
+    for(let grew=true;grew&&wanted.size;){
+      grew=false;
+      for(const [k,[x,y]] of wanted)if([[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([u,v])=>have.has(u+','+v))){have.add(k);wanted.delete(k);grew=true}
+    }
+    if(wanted.size)problem(400,'복층에 붙은 곳만 넓힐 수 있어요.');
+    const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
+    if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
+    grant(db,id,'loft',ticket,-cost,0);
+    db.prepare('UPDATE room_lofts SET cells=? WHERE owner=? AND room=?').run(JSON.stringify([...current.cells,...add]),id,room);
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
+    return {charged:cost};
+  });
+  return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
 }
 // Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
 export function dreamUsage(db,id,{session,weight},now=Date.now()){
