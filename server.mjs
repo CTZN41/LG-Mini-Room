@@ -90,6 +90,8 @@ const pages = new Map([
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
   ...['dream-stock','routine-templates','routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
+  ["/status-notice.js", ["status-notice.js", "text/javascript; charset=utf-8"]],
+  ["/status-notice.css", ["status-notice.css", "text/css; charset=utf-8"]],
   ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
   ["/reward-fx.css", ["reward-fx.css", "text/css; charset=utf-8"]],
   ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json; charset=utf-8"]],

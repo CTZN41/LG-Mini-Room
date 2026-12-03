@@ -5,7 +5,7 @@ const QuestToast=(()=>{
     if(!quest)return;
     let card=document.getElementById('questToast');
     if(!card){
-      card=document.createElement('div');card.id='questToast';card.setAttribute('role','status');
+      card=document.createElement('div');card.id='questToast';card.className='mini-notice';card.setAttribute('role','status');
       card.innerHTML='<b>🎉 미션 성공!</b><span></span><small></small><a href="/members#quests">보상 받기</a><button type="button" aria-label="닫기">×</button>';
       const hide=()=>{card.hidden=true};
       card.querySelector('button').onclick=hide;

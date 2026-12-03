@@ -384,7 +384,7 @@ function bind(id){
   if(ui.bindings[id]===match.id)delete ui.bindings[id];else ui.bindings[id]=match.id;
   sync();render();
 }
-function notify(text){$('#message').textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('#message').textContent='',3000);}
+function notify(text){$('#message').classList.add('mini-notice','float-notice');$('#message').textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('#message').textContent='',3000);}
 function playMovie(from){
   let bindings={};
   if(ui.room==='my'){

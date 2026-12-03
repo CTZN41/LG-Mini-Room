@@ -94,7 +94,7 @@
     for(const o of items)if(!o.exhibit&&M.products[o.k]?.c==='가구')acquiredFurniture.add(o.k);
   }
   const backupKey=()=>storeKey+'.before-wood';
-  let ordered=[],displayed=[], storageOK=!homePreview, noticeTimer, ready=false;
+  let ordered=[],displayed=[], storageOK=!homePreview, ready=false;
   const list=()=>layouts[room], id=()=>next++;
   const camera={zoom:1,k:1,x:0,y:0,left:0,top:0};
   const bounds={A:[12,8,410,346],B:[12,8,404,313],C:[12,8,400,327]};
@@ -102,8 +102,7 @@
   // A larger (or previewed) room adds canvas on the left (deeper floor), the right (wider floor) and below.
   const roomBounds=r=>{const [l,t,right,b]=bounds[r],{x,y}=M.expansionOf(r);return [l,t,right+2*x+2*y,b+x+y]};
   function notice(text){
-    clearTimeout(noticeTimer);$('notice').textContent=text;
-    noticeTimer=setTimeout(()=>$('notice').textContent='',3600);
+    showStatusNotice($('notice'),text);
   }
   function valid(raw){
     if(!raw||!raw.layouts||typeof raw.layouts!=='object'||Array.isArray(raw.layouts))return false;
@@ -1439,7 +1438,7 @@
       if(!valid(raw))throw Error();
       if(!confirm('이 파일의 방과 배치로 바꿀까요? 현재 배치는 방 메뉴에서 파일로 저장할 수 있어요.'))return;
       restore(raw);cleanLayouts();reconcileMyUnits();Object.values(hist).forEach(h=>h.length=0);storageOK=true;save();$('menu').close();renderRoom();
-    }catch{alert('MY DOT ROOM 배치 JSON 파일을 확인해 주세요.')}
+    }catch{notice('MY DOT ROOM 배치 JSON 파일을 확인해 주세요.')}
   };
   addEventListener('keydown',e=>{
     if((document.body.classList.contains('room-overview')&&!life?.editing())||(life&&!life.editing())||!ready||gesture||document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;
@@ -3521,7 +3520,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       if(labels.length)messages.push(t.name+(justOpened?' 가능 · ':'에 추가 · ')+labels.join(', '));
     }
     if(messages.length){
-      $('comboHint').textContent=messages.join(' / ');
+      $('comboHint').textContent=messages.join('\n');
       clearTimeout(clueTimer);clueTimer=setTimeout(()=>$('comboHint').textContent='',4500);
     }
   }
