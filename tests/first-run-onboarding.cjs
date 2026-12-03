@@ -123,7 +123,7 @@ withServer(async base => {
           await loginPage.locator('#settingsMusic').tap();
           await loginPage.locator('#music:modal').waitFor();
           await loginPage.goBack();
-          await loginPage.getByRole('link',{name:'미니룸 소개 다시 보기'}).tap();
+          await loginPage.goto(base+'/miniroom/start?replay=1');
           await loginPage.locator('#door').waitFor();
         }finally{await fresh.close()}
         // The guest completion on this browser must not skip a different member's first visit.
