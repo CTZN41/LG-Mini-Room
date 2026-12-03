@@ -83,7 +83,6 @@
     nav.prepend(pill);
     const pillColor = link => link === links[2] ? 'var(--notebook-tone, #ff77a8)' : '#3c3e40';
     pill.style.background = pillColor(current);
-    pill.style.borderRadius = getComputedStyle(current).borderRadius;
     current.classList.add('on-pill');
     const place = (link, animate) => {
       if (!animate) pill.style.transition = 'none';
