@@ -159,7 +159,8 @@ withServer(async base=>{
       assert.equal((await toggle.boundingBox()).width,123);
       assert.equal(await toggle.locator('#myLink use').getAttribute('href'),'/home-icons.svg#home');
       assert.equal(await toggle.locator('#dreamLink use').getAttribute('href'),'/home-icons.svg#sparkles');
-      assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(255, 121, 171)');
+      // The chosen link is transparent: the sliding highlight under it carries the room color (and sits under it).
+      assert.equal(await toggle.locator('.seg-pill').evaluate(pill=>getComputedStyle(pill).backgroundColor),'rgb(255, 121, 171)');
       // One room per space: the editor always shows A 롱 스튜디오 and has no room switch.
       const current=r=>p.waitForFunction(r=>document.querySelector('#overviewLocation')?.textContent.startsWith(r+' '),r);
       async function returnFromEditorNotes(space,layout){
@@ -203,7 +204,7 @@ withServer(async base=>{
       await p.locator('#roomTab').tap();await current('A');await p.goBack();
       await p.getByRole('button',{name:'드림룸'}).tap();await shot.waitFor();await p.locator('#roomTab').tap();await current('A');
       assert.ok(await p.locator('#more').isHidden());
-      assert.equal(await toggle.locator('[aria-current]').evaluate(a=>getComputedStyle(a).backgroundColor),'rgb(141, 214, 177)');
+      assert.equal(await toggle.locator('.seg-pill').evaluate(pill=>getComputedStyle(pill).backgroundColor),'rgb(141, 214, 177)');
       assert.deepEqual(await p.locator('#scanDream').evaluate(cameraStyle),homeCamera);
       if(width===360)await returnFromEditorNotes('dream','A');
       assert.deepEqual(await p.locator('#view').boundingBox(),myPreview.get('A'),'same preview bounds in both spaces');

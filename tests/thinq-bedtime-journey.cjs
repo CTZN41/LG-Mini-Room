@@ -62,7 +62,7 @@ async function check(base,browser,width,height,account){
     assert.equal(joined.status(),201);
     await page.goto(base);
     await page.getByRole('link',{name:'마이룸',exact:true}).tap();
-    await page.locator('#myLink').tap();
+    await page.locator('#myLink').tap();await page.locator('body[data-space=my]').waitFor();   // the link slides first, then opens
     if(!account)await tap('조명 한 대로 체험');
     await tap('등록 가전');
     assert.deepEqual(await page.locator('#libraryItems [data-product] .list-title').allTextContents(),['침실 조명']);

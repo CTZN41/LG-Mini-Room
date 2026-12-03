@@ -147,7 +147,9 @@ withServer(async base=>{
     const next=await again.newPage();await next.goto(base+'/miniroom/start');await next.getByRole('link',{name:'문 열고 들어가기'}).tap();await next.getByRole('button',{name:'건너뛰기'}).tap();await next.locator('#login').getByLabel('아이디').fill('new-member');
     await next.locator('#login').getByLabel('비밀번호').fill('123456');await next.getByRole('button',{name:'로그인',exact:true}).tap();
     await next.locator('#roomTab').tap();
-    await next.locator('#myLink').tap();await openShelf(next);
+    await next.locator('#myLink').tap();
+    // The room link slides first and opens the page about 0.2s later.
+    await next.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();await openShelf(next);
     await next.getByRole('button',{name:'영화 준비',exact:true}).tap();
     assert.match(await next.locator('#lifeDetail').innerText(),/침실 TV/);assert.deepEqual(errors,[]);
     console.log('PASS fresh signup, camera cancellation and dream collection, registered appliance isolation, placement, custom routine and separate-browser replay');

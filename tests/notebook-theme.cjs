@@ -69,7 +69,9 @@ async function checkAccents(page, tone, tab) {
       const toggle=page.locator(isHome?`.switch button[data-space="${space}"]`:(space==='my'?'#myLink':'#dreamLink'));
       await toggle.tap();
       await page.locator('body[data-space="'+space+'"]').waitFor();
-      const selected=await toggle.evaluate(el=>getComputedStyle(el).backgroundColor);
+      // The chosen item is transparent; the highlight that slides under it carries the color (give the slide time to end).
+      await page.waitForTimeout(400);
+      const selected=await toggle.evaluate(el=>getComputedStyle(el.parentElement.querySelector(':scope>.seg-pill')).backgroundColor);
       const rgb=space==='my'?palette[tone]:'rgb('+dream.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
       assert.equal(selected,rgb,tab+' '+space);
       if(isHome){

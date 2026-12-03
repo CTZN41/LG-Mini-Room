@@ -51,7 +51,7 @@ const guestPages = new Map([
   ["/experience.css", ["experience.css", "text/css; charset=utf-8"]],
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
-const guestAssets = new Set(["/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
+const guestAssets = new Set(["/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
   ["/shop-catalog.js",["shop-catalog.js","text/javascript; charset=utf-8"]],
   ["/room-expansion.js",["room-expansion.js","text/javascript; charset=utf-8"]],
@@ -62,6 +62,8 @@ const pages = new Map([
   ...["jua","silkscreen"].map(name=>[`/fonts/${name}.woff`,[`fonts/${name}.woff`,"font/woff"]]),
   ["/fonts/status.ttf", ["fonts/status.ttf","font/ttf"]],
   ["/mini-music.css", ["mini-music.css","text/css; charset=utf-8"]],
+  ["/slide-segment.js", ["slide-segment.js","text/javascript; charset=utf-8"]],
+  ["/slide-segment.css", ["slide-segment.css","text/css; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
   ["/home-icons.svg", ["home-icons.svg","image/svg+xml"]],

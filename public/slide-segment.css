@@ -1,0 +1,7 @@
+/* Sliding highlight for toggle groups (see slide-segment.js). The chosen item turns transparent; the highlight
+   underneath carries its background, border and corner radius and slides to whichever item is chosen. */
+.seg-pill{position:absolute;z-index:0;box-sizing:border-box;pointer-events:none;
+  transition:left .24s cubic-bezier(.32,.72,0,1),top .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),height .24s cubic-bezier(.32,.72,0,1),background-color .24s,border-color .24s}
+html .seg>:not(.seg-pill){position:relative;z-index:1;background:transparent!important;transition:color .24s}
+html .seg>.on-seg{border-color:transparent!important}
+@media (prefers-reduced-motion:reduce){.seg-pill,html .seg>:not(.seg-pill){transition:none}}
