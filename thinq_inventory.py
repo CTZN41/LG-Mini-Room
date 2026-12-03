@@ -32,9 +32,13 @@ async def inventory():
     for row in rows:
         info = row["deviceInfo"]
         identifier = hashlib.sha256(row["deviceId"].encode()).hexdigest()
+        model = info.get("modelName") or info.get("modelCode")
+        switch_model = next((value.strip().upper().split(".")[0] for value in
+                             (info.get("modelCode"), info.get("modelName")) if isinstance(value, str)
+                             and value.strip().upper().split(".")[0] in {"TMCS2W4W", "TMCS3W4W"}), None)
         devices[identifier] = {"id": "thinq-" + identifier,
-                               "category": CATEGORIES.get(info["deviceType"]),
-                               "modelCode": info.get("modelName") or info.get("modelCode"),
+                               "category": "조명 스위치" if switch_model else CATEGORIES.get(info["deviceType"]),
+                               "modelCode": switch_model or model,
                                "name": info.get("alias") or info["deviceType"]}
     return list(devices.values())
 

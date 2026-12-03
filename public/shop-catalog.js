@@ -30,11 +30,47 @@ for(const [sku,info] of Object.entries(furnitureData)){
   RoomShop.listings.buy.push(sku);
   if(info.w)RoomShop.inventoryFurniture.push(sku);
 }
+// Starter copies belong to their own room. Purchased lights can be used in either room.
+RoomShop.switches={'catalog:switch:TMCS2W4W':2,'catalog:switch:TMCS3W4W':3};
+RoomShop.isLight=k=>k==='wall_light'||k==='floor_lamp';
+for(const [sku,name] of [['wall_light','벽 조명'],['floor_lamp','스탠드 조명']]){
+  RoomShop.goods[sku]={name,category:'조명',price:150,w:1};
+  RoomShop.inventoryFurniture.push(sku);
+  RoomShop.listings.buy.push(sku);
+}
+RoomShop.switchGrant=devices=>{
+  const seen=new Map();
+  for(const device of devices||[]){
+    if(!device.id||device.camera)continue;
+    const model=String(device.modelCode||'').trim().toUpperCase().split('.')[0];
+    const gangs=RoomShop.switches['catalog:switch:'+model]||RoomShop.switches[device.k];
+    if(gangs)seen.set(device.id,gangs);
+  }
+  return [...seen.values()].reduce((sum,n)=>sum+n,0);
+};
+// A physical floor lamp already supplies its own unit; one device ID covers one placement.
+RoomShop.lightUse=(sku,rooms,registered={})=>{
+  const used={dream:0,my:0},seen=new Set();
+  for(const [key,layouts] of Object.entries(rooms)){
+    const ids=registered[key]||[];
+    for(const o of layouts?.A||[]){
+      if(!o||o.k!==sku)continue;
+      if(key!=='dotroom'&&sku==='floor_lamp'&&ids.includes(o.deviceId)&&!seen.has(o.deviceId)){
+        seen.add(o.deviceId);continue;
+      }
+      used[key==='dotroom'?'dream':'my']++;
+    }
+  }
+  return used;
+};
+RoomShop.demoLightIds=state=>state?.myFixtureId==='sample-light-v1'||(state?.myFixtureId==='sample-home-v1'&&state?.myLayout?.['light-slot']==='my-light-1')?['my-light-1']:[];
+RoomShop.lightCapacity=(my,purchased,myGrant,usedElsewhere)=>
+  (my?myGrant:5)+Math.max(0,purchased-Math.max(0,usedElsewhere-(my?5:myGrant)));
 // Only freestanding shop furniture consumes a copy. Finishes and blankets are reusable.
 RoomShop.placedFurniture=function(layouts){
   const counts={};
   for(const item of layouts?.A||[]){
-    if(item&&!item.exhibit&&RoomShop.goods[item.k]?.w)counts[item.k]=(counts[item.k]||0)+1;
+    if(item&&(!item.exhibit||RoomShop.isLight(item.k))&&RoomShop.goods[item.k]?.w)counts[item.k]=(counts[item.k]||0)+1;
   }
   return counts;
 };

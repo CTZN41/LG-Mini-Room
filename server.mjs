@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud} from './notebook-hud.mjs';
-import {bootstrap, notebookBalance, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
+import {bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -30,18 +30,38 @@ if(cameraUrl.protocol!=='https:'&&!(cameraUrl.protocol==='http:'&&['127.0.0.1','
 const cameraOrigin=cameraUrl.origin;
 
 const runFile=promisify(execFile);
-let pendingInventory;
+const pendingInventories=new Map();
 async function sendInventory(request,response){
   const json=(status,body)=>response.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(body));
-  if(memberFor(request)||!process.env.THINQ_PAT)return json(200,{mode:"demo"});
-  const localAddresses=["127.0.0.1","::1","::ffff:127.0.0.1"];
-  if(!localAddresses.includes(request.socket.remoteAddress)||
-    !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(request.headers.host||""))
-    return json(403,{mode:"unavailable"});
+  const user=memberFor(request);
   try{
-    pendingInventory??=runFile(process.env.MINIROOM_PYTHON||"python",[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))],{timeout:20000,windowsHide:true})
-      .then(({stdout})=>JSON.parse(stdout)).finally(()=>{pendingInventory=undefined});
-    return json(200,{mode:"thinq",devices:await pendingInventory});
+    let token;
+    if(user){
+      if(process.env.MINIROOM_THINQ_TOKENS_FILE){
+        const tokens=JSON.parse(await readFile(process.env.MINIROOM_THINQ_TOKENS_FILE,'utf8'));
+        token=tokens[user.id];
+      }
+      if(!token&&user.id===process.env.MINIROOM_THINQ_OWNER_UID)token=process.env.THINQ_PAT;
+    }else if(!process.env.MINIROOM_THINQ_OWNER_UID){
+      token=process.env.THINQ_PAT;
+      if(token&&(!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress)||
+        !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(request.headers.host||"")))
+        return json(403,{mode:"unavailable"});
+    }
+    if(!token){
+      if(user)saveThinQLights(user.id,null);
+      return json(200,{mode:"demo"});
+    }
+    const key=user?.id||'local';
+    if(!pendingInventories.has(key)){
+      const task=runFile(process.env.MINIROOM_PYTHON||"python",[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))],
+        {timeout:20000,windowsHide:true,env:{...process.env,THINQ_PAT:token}})
+        .then(({stdout})=>JSON.parse(stdout)).finally(()=>pendingInventories.delete(key));
+      pendingInventories.set(key,task);
+    }
+    const devices=await pendingInventories.get(key);
+    if(user)saveThinQLights(user.id,devices);
+    return json(200,{mode:"thinq",devices});
   }catch{return json(503,{mode:"unavailable"})}
 }
 

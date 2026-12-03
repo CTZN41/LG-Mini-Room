@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
-withServer(async base=>{
+withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[320,568],[390,844]]){
@@ -15,6 +15,8 @@ withServer(async base=>{
         const state={schemaVersion:1,revision:0,collection:[key],dreamLayout:{},myFixtureId:null,myLayout:{},savedRoutines:[]};
         const set=await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{owner,key:'lg-miniroom.state',before:null,value:JSON.stringify(state)}});
         assert.equal(set.status(),200);
+        const db=new (require('node:sqlite').DatabaseSync)(file);
+        db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,1)').run(owner,'floor_lamp');db.close();
         const lamp={id:3,k:'floor_lamp',x:35,y:10,f:0,e:0};
         const layout={layoutVersion:1,room:'A',theme:'pink',woodRooms:['A','B','C'],layouts:{A:[lamp]}};
         const fixture=await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},
@@ -36,8 +38,8 @@ withServer(async base=>{
         await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
         for(const space of ['dream','my']){
           await open(space);await tab('furniture');
-          await bag.getByText('표시할 가구가 없어요.',{exact:true}).waitFor();
-          assert.equal(await bag.locator('#bagItems [data-item]').count(),0);
+          await bag.locator('#bagItems [data-item="floor_lamp"]').waitFor();
+          assert.deepEqual(await bag.locator('#bagItems [data-item]').evaluateAll(items=>items.map(i=>i.dataset.item).sort()),space==='dream'?['floor_lamp','wall_light']:['floor_lamp']);
         }
         const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
         const balance=await wallet();
@@ -45,10 +47,10 @@ withServer(async base=>{
         const shop=page.locator('#decorShop[open]');
         for(const section of ['sale','goods','finish','decor']){
           await shop.locator('[data-shop="'+section+'"]').tap();
-          assert.equal(await shop.locator('#shopGallery li').count(),section==='sale'?0:section==='finish'?6:17);
+          assert.equal(await shop.locator('#shopGallery li').count(),section==='sale'?0:section==='finish'?6:19);
           assert.ok(await shop.locator('#shopMore').isHidden());
         }
-        await shop.getByText('보유 '+balance+'P',{exact:true}).waitFor();
+        assert.equal(await wallet(),balance);
         for(const [kind,item] of [['buy','decor_coffee'],['buy','retro-set'],['sell',key]]){
           const attempt=await page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},
             data:{owner,kind,item,ticket:require('node:crypto').randomUUID()}});

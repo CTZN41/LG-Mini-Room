@@ -26,6 +26,7 @@ function identity(key){
 export function setupRewards(db){
   db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1),PRIMARY KEY(owner,sku));
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
+    CREATE TABLE IF NOT EXISTS thinq_light_grants(owner TEXT PRIMARY KEY REFERENCES members(id),gangs INTEGER NOT NULL,light_ids TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
@@ -127,10 +128,21 @@ export function decorQuantities(db,id){
 export function verifyFurnitureLayout(db,id,key,prior,next){
   if(!furnitureLayouts.includes(key))return;
   const before=shop.placedFurniture(prior?.layouts),after=shop.placedFurniture(next?.layouts);
-  const increased=Object.entries(after).filter(([sku,n])=>n>(before[sku]||0));
-  if(!increased.length)return;
-  const elsewhere=placedFurnitureFor(db,id,key),owned=decorQuantities(db,id);
-  for(const [sku,count] of increased){
+  const owned=decorQuantities(db,id);
+  const elsewhere=placedFurnitureFor(db,id,key);
+  const rooms=Object.fromEntries(furnitureLayouts.map(source=>[source,source===key?prior?.layouts:readSave(db,id,source)?.layouts]));
+  const grant=db.prepare('SELECT gangs,light_ids FROM thinq_light_grants WHERE owner=?').get(id);
+  const registered={'lg-miniroom.dot.my.thinq':JSON.parse(grant?.light_ids||'[]'),'lg-miniroom.dot.my':shop.demoLightIds(readSave(db,id,dreamKey))};
+  for(const [sku,count] of Object.entries(after)){
+    if(shop.isLight(sku)){
+      const my=key!=='dotroom',space=my?'my':'dream';
+      const prev=shop.lightUse(sku,rooms,registered);
+      const used=shop.lightUse(sku,{...rooms,[key]:next?.layouts},registered);
+      const limit=shop.lightCapacity(my,owned[sku]||0,grant?.gangs||0,my?used.dream:used.my);
+      if(used[space]>prev[space]&&used[space]>limit)problem(409,'이 방에 놓을 수 있는 조명을 모두 배치했어요.','furniture-limit');
+      continue;
+    }
+    if(count<=(before[sku]||0))continue;
     if(count+(elsewhere[sku]||0)>(owned[sku]||0))problem(409,'보유한 가구를 모두 배치했어요.','furniture-limit');
   }
 }
@@ -138,7 +150,7 @@ export function verifyDreamLayout(db,id,prior,next){
   const after=placedCounts(next?.layouts),before=placedCounts(prior?.layouts),s=readSave(db,id,dreamKey);
   for(const [key,count] of after){
     if(typeof key!=='string'||!key.startsWith('catalog:')||count<=(before.get(key)||0))continue;
-    if(count>ownedCount(s,key))problem(409,'보유한 수량을 모두 배치했어요. 다른 방에서 수납해 주세요.','stock-limit');
+    if(count>ownedCount(s,key)+(shop.switches[key]?1:0))problem(409,'보유한 수량을 모두 배치했어요. 다른 방에서 수납해 주세요.','stock-limit');
   }
 }
 export function receiveDreamPhoto(db,id,{key,code,ticket,preview,decision},now=Date.now()){
