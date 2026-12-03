@@ -172,7 +172,7 @@ withServer(async base=>{
         assert.equal(await p.locator('body').getAttribute('data-space'),space);
         await p.locator('#overview').tap();await p.locator('#overviewEdit').tap();
         await p.locator('body.personal-edit').waitFor();
-        await p.locator('#overviewEdit').tap();await p.locator('body.personal-browse:not(.room-overview)').waitFor();
+        await p.locator('#overviewEdit').tap();await p.locator('#overview').tap();await p.locator('body.personal-browse:not(.room-overview)').waitFor();
         assert.equal(ctx.pages().length,1);
       }
       {

@@ -51,7 +51,7 @@ withServer(async base=>{
       const bag=page.locator('#routineBag:modal');
       await bag.waitFor();assert.ok(await page.locator('#drawer').isHidden());
       assert.equal(await bag.locator('[data-scope="'+space+'"]').getAttribute('aria-pressed'),'true');
-      await bag.locator('#bookConfirm').tap();await page.locator('#overviewEdit').tap();
+      await bag.locator('#bookConfirm').tap();await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();
       await page.locator('#roomHomeLink').tap();
       await page.waitForURL(base+'/miniroom/home?space='+space);
       await page.unroute(match);

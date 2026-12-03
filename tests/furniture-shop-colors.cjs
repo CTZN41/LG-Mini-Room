@@ -25,7 +25,12 @@ withServer(async(base,file)=>{
       await page.locator('#decorShop[open]:not([aria-busy])').waitFor();
     };
     const row=key=>page.locator('#shopGallery [data-sku="'+key+'"] button');
-    await open();await page.locator('#shopFilter').selectOption('소파');
+    for(const space of ['dream','my']){
+      const response=await page.request.get(base+'/api/members/room?id='+id+'&space='+space);
+      assert.deepEqual((await response.json()).items,[]);
+    }
+    await open();assert.equal(await page.locator('[data-shop=bedding]').count(),0);
+    await page.locator('#shopFilter').selectOption('소파');
     assert.equal(await page.locator('#shopGallery li').count(),3);
     const sofa='art_01a';
     await row(sofa).tap();await page.locator('#shopSubmit').tap();

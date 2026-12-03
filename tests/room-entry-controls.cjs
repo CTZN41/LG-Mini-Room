@@ -7,6 +7,7 @@ withServer(async base=>{
   try{
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
     page.setDefaultTimeout(12000);
+    await page.addLocatorHandler(page.locator('.fx-level'), () => page.locator('.fx-level .fx-close').tap());
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const res=await page.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
       data:{name:'검수',nickname:'방 검수',username:'room-controls',password:'123456'}});
@@ -35,7 +36,7 @@ withServer(async base=>{
     await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
     await page.locator('#routineTools').getByRole('button',{name:'닫기'}).tap();
     await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
-    await page.locator('body.personal-edit').waitFor();await page.locator('#overviewEdit').tap();await page.locator('body.personal-browse:not(.room-overview)').waitFor();
+    await page.locator('body.personal-edit').waitFor();await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();await page.locator('body.personal-browse:not(.room-overview)').waitFor();
     await page.locator('body.personal-browse').waitFor();
     assert.ok(await page.locator('#roomShortcuts').isHidden());
     await page.goto(base+'/editor?space=my&app=thinq&homeAction=shop&shopTab=sale');
@@ -55,7 +56,7 @@ withServer(async base=>{
     await page.locator('#sideMiniroom').tap();
     await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();
     await page.locator('body.room-overview.personal-edit').waitFor();
-    await page.locator('#overviewEdit').tap();await page.locator('body.personal-browse:not(.room-overview)').waitFor();
+    await page.locator('#overviewEdit').tap();await page.locator('#overview').tap();await page.locator('body.personal-browse:not(.room-overview)').waitFor();
     const camera=page.locator('#scanDream');
     // White button with a pink icon and a soft shadow, not the old dark offset shadow.
     assert.deepEqual(await camera.evaluate(b=>{const s=getComputedStyle(b);return [s.backgroundColor,s.color,s.boxShadow]}),

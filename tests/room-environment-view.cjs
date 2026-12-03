@@ -102,6 +102,11 @@ withServer(async base=>{
         const placed=await position();assert.notEqual(placed.turn,moved.turn);
         assert.equal(await page.locator('#rooms button').count(),0);
         await page.locator('#overviewEdit').tap();
+        await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
+        assert.ok(await page.locator('#flip').isHidden());
+        assert.equal(await page.locator('#notice').innerText(),'배치를 저장했어요.');
+        assert.deepEqual(await position(),placed);
+        await page.locator('#overview').tap();
         await page.locator('body.personal-browse').waitFor();
         await page.locator('body:not(.room-overview)').waitFor();
         await page.evaluate(async()=>{const model=await import('/state.js');model.update(s=>{s.weatherPlace='jeju-si'})});
