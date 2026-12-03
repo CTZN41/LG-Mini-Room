@@ -90,11 +90,12 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .unit small[data-power=on]{background:#e1f4e8;color:#286143}
 
 
-.room-owner{display:flex;align-items:baseline;gap:4px;max-width:100%}.room-owner small{flex:none}
+.room-owner{display:flex;align-items:center;max-width:100%}
 /* One-tap UID copy: an icon button beside the nickname; the number itself is never printed here. */
-.copy-uid{flex:none;align-self:center;display:grid;place-items:center;width:28px;height:28px;margin-left:2px;padding:0;border:1.5px solid var(--edge);border-radius:9px;background:white;color:var(--edge)}
-.copy-uid svg{width:15px;height:15px}
-.copy-uid.copied{background:var(--notebook-tone);border-color:var(--edge)}
+.copy-uid{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;background:transparent;color:var(--edge)}
+.copy-uid svg{display:block;width:16px;height:16px}
+/* Jua's visible Hangul sits slightly above the center of its line box. */
+.copy-uid svg,.copy-uid.copied::after{transform:translateY(-2px)}
 .copy-uid.copied svg{display:none}
 .copy-uid.copied::after{content:'✓';font:700 14px/1 system-ui,sans-serif}
 .copy-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
