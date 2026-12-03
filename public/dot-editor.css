@@ -190,7 +190,7 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #routineBag[open]{inset-block-end:min(48px,6dvh)}
 #routineBag header{gap:8px;margin:0 0 6px}#routineBag header .close,.sheet-close{border:0;box-shadow:none;background:transparent;min-width:44px;min-height:44px}
 #bookLegend{font-size:11px;color:#675c69;margin:2px 0 8px}
-.book-wordmark{margin-left:auto;letter-spacing:.18em;font:bold 11px monospace;color:#9c3461}
+#routineBag>header .close{margin-left:auto}
 .book-progress{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;background:#fff1f7;border:1px solid #423541;border-radius:10px;font-size:12px}
 .book-progress progress{flex:1;min-width:20px;height:10px;accent-color:#ec669b}
 .book-progress a{font-size:11px;min-height:32px;padding:7px 2px;background:transparent;box-shadow:none;border:0;text-decoration:underline}
@@ -736,6 +736,10 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #decorShop [data-shop]{flex:1;min-height:40px;white-space:nowrap;padding:0 2px;border:1px solid transparent;background:transparent;color:inherit;box-shadow:none;border-radius:8px}
 #decorShop [aria-pressed=true]{border-color:#302735;background:white}
 #shopNotice{font-size:13px;color:#705c6b}
+#shopSubnav{margin:8px 0}#shopSubnav nav{background:#fff7fa}
+#shopFilterLabel,#placementColor,#finishPicker label{font-size:13px;line-height:2}
+#shopFilter,#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
+#finishPicker canvas{display:block;margin:10px auto;image-rendering:pixelated}
 #shopGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:6px;list-style:none}
 #shopGallery li{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}

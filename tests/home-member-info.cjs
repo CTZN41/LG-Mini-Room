@@ -34,10 +34,10 @@ withServer(async base=>{
     const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
     await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');
     await p.locator('#messageForm .primary').tap();await p.locator('#toast').getByText('상태 메시지를 저장했어요.',{exact:true}).waitFor();
-    await p.locator('#weatherSettings select').selectOption({index:1});
-    const region=await p.locator('#weatherSettings select').inputValue();
-    await p.locator('#weatherSettings button').tap();await p.locator('#toast').getByText('날씨 지역을 저장했어요.').waitFor();
-    await p.reload();await p.waitForFunction(value=>document.querySelector('#weatherSettings select').value===value,region);
+    const settings=p.locator('#accountDetails');
+    assert.doesNotMatch(await settings.innerText(),/항상 공개|환경 설정|우리 집 위치|소개 다시 보기|내 계정|가져온 루틴/);
+    await settings.getByRole('checkbox',{name:'내 마이룸도 공개'}).waitFor();
+    await settings.getByRole('button',{name:'로그아웃'}).waitFor();
     await p.locator('#settingsMusic').tap();
     // Two tracks of the committed library, picked in play order. Playback itself is covered by bgm-playlist.cjs;
     // here only the saved choice and what the bar names matter, so the test also passes without data/bgm/.

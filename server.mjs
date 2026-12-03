@@ -1,3 +1,4 @@
+import furniture from './furniture-catalog.cjs';
 import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -164,6 +165,13 @@ const server = createServer(async (request, response) => {
     return;
   }
   if(path==="/api/my-appliances")return sendInventory(request,response);
+  if(path==='/furniture-atlas.png'){
+    const etag='"'+furniture.version+'"';
+    response.setHeader('ETag',etag);
+    response.setHeader('Cache-Control','public, max-age=0, must-revalidate');
+    if(request.headers['if-none-match']===etag){response.writeHead(304).end();return}
+    response.writeHead(200,{'Content-Type':'image/png'}).end(request.method==='HEAD'?undefined:furniture.atlas);return;
+  }
   const page = pages.get(path);
 
   if (!page) {
@@ -187,6 +195,8 @@ const server = createServer(async (request, response) => {
       return redirect(next&&/^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(file==='shop-catalog.js')
+      body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);
     if(file==='index.html' && isMember?.intro_seen){
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
     }

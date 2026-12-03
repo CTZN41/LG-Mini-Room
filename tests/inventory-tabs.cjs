@@ -43,9 +43,9 @@ withServer(async base=>{
         const balance=await wallet();
         await page.goto(base+'/editor?space=dream&homeAction=shop&shopTab=sale');
         const shop=page.locator('#decorShop:modal');
-        for(const section of ['sale','finish','decor']){
+        for(const section of ['sale','goods','finish','decor']){
           await shop.locator('[data-shop="'+section+'"]').tap();
-          assert.equal(await shop.locator('#shopGallery li').count(),0);
+          assert.equal(await shop.locator('#shopGallery li').count(),section==='sale'?0:section==='finish'?6:17);
           assert.ok(await shop.locator('#shopMore').isHidden());
         }
         await shop.getByText('보유 '+balance+'P',{exact:true}).waitFor();
@@ -85,7 +85,7 @@ withServer(async base=>{
         const records=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
         assert.equal(records[0].bindings['light-dim'],'my-light-1');
         assert.equal(records.length,1);assert.equal(records[0].bindings['tv-on'],'my-tv-2');assert.equal(records[0].exclusions['curtain-close'],'no_device');
-        assert.deepEqual(errors,[]);console.log('PASS',width,height,'empty furniture and shop, balance and placements preserved, appliance scopes, import eligibility, TV selection, catalog retained, saved list after reload');
+        assert.deepEqual(errors,[]);console.log('PASS',width,height,'empty owned furniture, categorized shop, balance and placements preserved, appliance scopes, import eligibility, TV selection, catalog retained, saved list after reload');
       }finally{await page.close()}
     }
   }finally{await browser.close()}

@@ -345,6 +345,7 @@ async function loadRoom(view,request){
   try{await Promise.all(art)}finally{if(request===version)canvas.removeAttribute('aria-busy')}
   if(request!==version)return;
   const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
+  DotScene.setFinishes(room.room,room.finishes);
   DotScene.setExpansion(room.room,room.floor);
   DotScene.setLoft(room.room,room.loft);
   const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;
@@ -380,7 +381,6 @@ async function route(){
     if(view==='profile'){
       renderPreferences();
       if(['profile','status','frames'].includes(params.get('edit')))$('accountDetails').open=true;
-      void setupWeather().catch(report);
     }
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
@@ -592,20 +592,6 @@ form('messageForm',async data=>{
   toast('상태 메시지를 저장했어요.');
 });
 $('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
-let weatherModel;
-async function setupWeather(){
-  const form=$('weatherSettings'),select=form.elements.place;
-  if(weatherModel)return;
-  const [model,{places}]=await Promise.all([import('./state.js'),import('./routine-places.mjs')]);
-  await model.loadHome();
-  if(model.homeSource==='unavailable')throw Error('날씨 지역을 불러오지 못했어요.');
-  if(!weatherModel)for(const place of places)select.add(new Option(place.label,place.id));
-  weatherModel=model;select.value=model.state.weatherPlace||'';form.querySelector('button').disabled=false;
-}
-form('weatherSettings',async data=>{
-  weatherModel.update(home=>{home.weatherPlace=data.get('place')});
-  await roomStorage.whenSynced();toast('날씨 지역을 저장했어요.');
-});
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
 form('profileForm',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));toast('설정을 저장했어요.')});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
