@@ -1310,6 +1310,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   let previewFurniture=[];
   let cleaningRuns=[];
   const approachMs=740,reactionCycleMs=2100;
+  // Robot cleaner rounds: one tap cleans for ROBOT_CLEAN_MS, wandering the open floor and turning where it is
+  // blocked, then drives back to where it was placed. The cat watches only the first ROBOT_WATCH_MS.
+  const ROBOT_CLEAN_MS=5*60*1000,ROBOT_WATCH_MS=10000,ROBOT_SPEED=.005; // grid cells per millisecond
+  const wanders=new Map();
   const sample=model.homeSource==='demo';
   const hasHome=()=>model.homeSource==='thinq'||(sample&&(model.state.myFixtureId==='sample-home-v1'||model.state.myFixtureId==='sample-light-v1'||!!model.state.cameraAppliances?.length));
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1535,7 +1539,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     if(!raf)raf=requestAnimationFrame(function tick(now){
       raf=0;
       if(now-lastFrame>=60){lastFrame=now;draw()}
-      if(walking||perchDescent||((playback||reaction||poweredTV)&&!still()))animate();
+      if(walking||perchDescent||((playback||reaction||poweredTV||wanders.size)&&!still()))animate();
     });
   }
   function nearbySofa(tv){
@@ -1678,6 +1682,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         reaction.perch={step:anchor(s.perch.step),seat:anchor(s.perch.seat)};
       }
     }
+    if(kind==='robot_vacuum')startCleaning(item);
     if(patrol){
       reaction.path=robotPath(item);
       const loc=M.place(room(),tone(),item),{dx,dy,length}=reaction.path;
@@ -1705,6 +1710,84 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     }
     return {dx,dy,length};
   }
+  // Can the cleaner body stand at (x, y) facing turn? Floor that exists, no furniture, no stair, no step.
+  function robotFree(item,x,y,turn){
+    const probe={...item,x,y,turn,f:turn%2};
+    const at={...probe};M.clamp(room(),at);
+    if(at.x!==x||at.y!==y)return false;
+    if(M.loftObstacle?.(room(),probe))return false;
+    const {w,d}=M.dims(probe);
+    return !list().some(o=>{
+      if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.products[o.k].wall||o.lv===2)return false;
+      const s=M.dims(o);return x<o.x+s.w&&x+w>o.x&&y<o.y+s.d&&y+d>o.y;
+    });
+  }
+  // The next straight run: a direction with room ahead (keep going or turn, rarely reverse), 4 to 24 cells.
+  function wanderLeg(w,now){
+    const last=w.legs[w.legs.length-1],from=last?{x:last.x1,y:last.y1}:{x:w.home.x,y:w.home.y},heading=last?last.turn:M.heading(w.home);
+    const order=[heading,(heading+1)%4,(heading+3)%4,(heading+2)%4].sort(()=>Math.random()-.5).sort((a,b)=>(a===(heading+2)%4)-(b===(heading+2)%4));
+    for(const turn of order){
+      const [dx,dy]=M.frontStep(turn);let run=0;
+      while(run<40&&robotFree(w.home,from.x+dx*(run+1),from.y+dy*(run+1),turn))run++;
+      if(run<4)continue;
+      const len=Math.min(run,4+Math.floor(Math.random()*21)),t0=Math.max(now,last?last.t1+300:now);
+      return {x0:from.x,y0:from.y,x1:from.x+dx*len,y1:from.y+dy*len,turn,t0,t1:t0+len/ROBOT_SPEED};
+    }
+    return null;
+  }
+  // Drive home along free floor: a breadth-first search on whole cells, folded into straight legs.
+  function homeLegs(w,from,now){
+    const key=(x,y)=>x+','+y,goal=key(w.home.x,w.home.y),seen=new Map([[key(from.x,from.y),null]]),queue=[[from.x,from.y]];
+    while(queue.length&&!seen.has(goal)&&seen.size<20000){
+      const [x,y]=queue.shift();
+      for(let turn=0;turn<4;turn++){
+        const [dx,dy]=M.frontStep(turn),nx=x+dx,ny=y+dy,k=key(nx,ny);
+        if(seen.has(k)||!(k===goal||robotFree(w.home,nx,ny,M.heading(w.home))))continue;
+        seen.set(k,[x,y,turn]);queue.push([nx,ny]);
+      }
+    }
+    if(!seen.has(goal))return [];
+    const steps=[];for(let k=goal;seen.get(k);){const [x,y,turn]=seen.get(k);steps.unshift({x,y,turn});k=key(x,y)}
+    const legs=[];let t=now;
+    for(const s of steps){
+      const [dx,dy]=M.frontStep(s.turn),last=legs[legs.length-1];
+      if(last&&last.turn===s.turn&&last.x1===s.x&&last.y1===s.y){last.x1+=dx;last.y1+=dy;last.t1+=1/ROBOT_SPEED;t=last.t1;continue}
+      const t0=last?t+200:t;legs.push({x0:s.x,y0:s.y,x1:s.x+dx,y1:s.y+dy,turn:s.turn,t0,t1:t0+1/ROBOT_SPEED});t=legs[legs.length-1].t1;
+    }
+    return legs;
+  }
+  function startCleaning(item,ms=ROBOT_CLEAN_MS){
+    if(still()||wanders.has(item.id))return;
+    const now=performance.now();
+    wanders.set(item.id,{home:{...item},started:now,until:now+ms,legs:[],returning:false});
+    $('robotCleaning').hidden=false;animate();
+  }
+  // Stop: drive home from where it is (or vanish home at once when the scene is reset).
+  function stopCleaning(itemId,now=performance.now()){
+    const w=wanders.get(itemId);if(!w||w.returning)return;
+    const here=wanderBody(w,now)||w.home;
+    w.legs=w.legs.filter(l=>l.t1<=now).concat(homeLegs(w,{x:here.x,y:here.y},now));w.returning=true;w.until=now;
+    if(w.legs.every(l=>l.t1<=now))wanders.delete(itemId);
+  }
+  function wanderBody(w,now){
+    while(!w.returning&&now<w.until&&(!w.legs.length||w.legs[w.legs.length-1].t1<now)){
+      const leg=wanderLeg(w,w.legs.length?w.legs[w.legs.length-1].t1+300:now);
+      if(!leg){w.until=now;break}
+      w.legs.push(leg);
+    }
+    if(!w.returning&&now>=w.until){
+      const last=w.legs[w.legs.length-1],at=last&&now>=last.t1?{x:last.x1,y:last.y1}:last?{x:Math.round(last.x0+(last.x1-last.x0)*(now-last.t0)/(last.t1-last.t0)),y:Math.round(last.y0+(last.y1-last.y0)*(now-last.t0)/(last.t1-last.t0))}:{x:w.home.x,y:w.home.y};
+      w.legs=w.legs.filter(l=>l.t1<=now).concat(homeLegs(w,at,now));w.returning=true;
+    }
+    const leg=w.legs.find(l=>now>=l.t0&&now<l.t1)||[...w.legs].reverse().find(l=>now>=l.t1);
+    if(!leg)return null;
+    const t=Math.min(1,Math.max(0,(now-leg.t0)/(leg.t1-leg.t0)));
+    const x=Math.round(leg.x0+(leg.x1-leg.x0)*t),y=Math.round(leg.y0+(leg.y1-leg.y0)*t);
+    return {...w.home,x,y,turn:leg.turn,f:leg.turn%2};
+  }
+  // The badge sits inside the room view, which captures every pointer for panning; keep its touches to itself.
+  $('robotCleaning').onpointerdown=e=>e.stopPropagation();
+  $('robotCleaningStop').onclick=()=>{for(const id of [...wanders.keys()])stopCleaning(id);animate()};
   function blockedRobotMessage(item){
     return M.robotCrossesStep(room(),item,1)
       ?'앞쪽 단차에 걸려요. 배치 편집에서 위치나 방향을 바꿔 주세요.'
@@ -1742,7 +1825,24 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const customTV=playback?.custom&&target&&recipeEffects[target.id]==='tv-on';
     const tv=movie||customTV?target:poweredTV;
     const movingUnits=new Map();
-    if(pose?.kind==='robot_vacuum'&&!still()){
+    for(const [itemId,w] of wanders){
+      const body=wanderBody(w,now);
+      if(w.returning&&w.legs.every(l=>l.t1<=now)){wanders.delete(itemId);continue}
+      if(body&&(body.x!==w.home.x||body.y!==w.home.y||body.turn!==M.heading(w.home))){
+        if(M.products[w.home.k].hasDock)body.robotPart='mobile';
+        movingUnits.set(itemId,body);
+      }
+    }
+    if(reaction?.kind==='robot_vacuum'&&wanders.has(reaction.itemId)&&now>reaction.arrives+ROBOT_WATCH_MS){stopReaction();pose=null}
+    const cleaning=[...wanders.values()].find(w=>!w.returning);
+    const badge=$('robotCleaning');badge.hidden=!wanders.size;
+    if(wanders.size){
+      const left=cleaning?Math.max(0,Math.ceil((cleaning.until-now)/1000)):0;
+      const text=cleaning?'🧹 청소 중 · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' 남음':'🧹 충전대로 돌아가는 중';
+      if($('robotCleaningText').textContent!==text)$('robotCleaningText').textContent=text;
+      $('robotCleaningStop').hidden=!cleaning;
+    }
+    if(pose?.kind==='robot_vacuum'&&!still()&&!wanders.size){
       for(const {item,path} of cleaningRuns.length?cleaningRuns:[{item:target,path:reaction.path}]){
         const step=Math.round(path.length*(1-Math.cos(2*Math.PI*pose.progress))/2);
         if(step){
@@ -1762,7 +1862,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       const next=remaining>470?perchDescent.perch.step:perchDescent.floor;
       facingLeft=next.x<cat.x;
     }
-    if(pose?.kind==='robot_vacuum'&&!cleaningRuns.length){
+    if(pose?.kind==='robot_vacuum'&&!cleaningRuns.length&&!movingRobot){
       facingLeft=reaction.facingLeft;
       pose.watchingCleaner=true;
       // Sample the continuous patrol for the eyes and head while the cleaner is drawn on whole pixels.
@@ -1791,7 +1891,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function clearScene(){
     sleepBed=perchDescent=null;
     furniture=composerFurniture=movieFurniture=null;
-    cleaningRuns=[];
+    cleaningRuns=[];wanders.clear();$('robotCleaning').hidden=true;
     if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=seat=target=playback=reaction=null;
     poweredTV=null;
     offer?.disconnect();offer=null;offeredTarget=null;skipped=false;sceneBeforeMovie=null;
@@ -1906,6 +2006,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function leaveMovie(destination=previousPanel){
     const draft=destination==='composer'&&playback?.custom?playback:null;
     if(destination==='connect'&&playback)bindings={...playback.bindings};
+    if(cleaningRuns.length)for(const id of [...wanders.keys()])stopCleaning(id);
     playback=null;skipped=false;recipeEffects={};cleaningRuns=[];sleepBed=null;
     if(previewFurniture.length){
       for(const item of previewFurniture){
@@ -2154,6 +2255,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const end=seat?sofaPoint(seat):standing;
     walking=!still()&&Math.hypot(end.x-current.x,end.y-current.y)>1;
     for(const run of cleaningRuns)run.arrives=now+(walking?approachMs:0);
+    // The cleaning routine sends each cleaner on the same wandering round as a tap does.
+    for(const run of cleaningRuns)if(run.path.length)startCleaning(run.item);
   }
   function playRecipe(from){
     const record=model.routine(recipeBindings,recipe,applianceOptions);
