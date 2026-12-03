@@ -285,7 +285,7 @@
     get('roomHomeLink').href='/miniroom/home?space='+target;
     get('roomListTitle').textContent=target==='my'?'루틴 목록':'수집한 가전 목록';
     get('roomList').hidden=false;
-    if(user&&!cameraReturn){
+    if(user&&!cameraReturn&&!entryParams.has('visit')){
       try{
         const cached=JSON.parse(sessionStorage.getItem('miniroom.poster.'+user.id+'.'+target));
         if(cached?.owner===user.id&&cached.image.startsWith('data:image/png;base64,')){

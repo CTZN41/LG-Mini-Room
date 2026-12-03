@@ -17,6 +17,10 @@ async function copyUid(uid){
   copyUid.timer=setTimeout(()=>{button.classList.remove('copied');byId('copyStatus').textContent=''},1600);
 }
 const roomName={my:'마이룸',dream:'드림룸'};
+// ?visit=<id>: the same home, showing a friend's room. Nothing here is saved; the friend's data only comes through the server.
+const visitId=new URLSearchParams(location.search).get('visit');
+let relation='none',meId='',myLocked=false,questReady=Promise.resolve();
+const visitedSpaces=new Set();
 const spaceFromURL=()=>new URLSearchParams(location.search).get('space')==='my'?'my':'dream';
 let stopPower=()=>{};
 let statusMessage,space,requestedSpace,loadNumber=0;
@@ -24,6 +28,8 @@ const previews=new Map(), readers=new Map();
 function editor(target,extras={}){
   return '/editor?'+new URLSearchParams({space:target,app:'thinq',...extras});
 }
+// The full-room view (pinch to zoom, tap appliances). A friend's room opens the same view, read-only.
+const overviewHref=target=>editor(target,{homeAction:'overview',...(visitId?{visit:visitId,...(new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{})}:{})});
 // The browser opens the phone camera only during the tap, so the home camera button
 // takes the photo here and hands it to the Dream Room through IndexedDB.
 // Safari private browsing cannot store a File or Blob in IndexedDB (the add throws), so the
@@ -94,7 +100,7 @@ window.addEventListener('message',event=>{
   if(!previews.has(other)&&!navigator.connection?.saveData)loadPreview(other);
 });
 function loadPreview(target){
-  if(readers.has(target))return;
+  if(readers.has(target)||(visitId&&target==='my'&&myLocked))return;
   const frame=document.createElement('iframe');
   frame.className='reader';frame.title='방 미리보기 생성';frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');frame.inert=true;
   function finish(){clearTimeout(timer);frame.remove();readers.delete(target)}
@@ -103,7 +109,7 @@ function loadPreview(target){
     previewFailure(target);
   },20000);
   readers.set(target,{frame,finish});
-  frame.src=editor(target,{homePreview:'1'});document.body.append(frame);
+  frame.src=editor(target,{homePreview:'1',...(visitId?{visit:visitId}:{})});document.body.append(frame);
 }
 let homeWeatherPlace;
 void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
@@ -114,7 +120,7 @@ function renderPreview(data){
   stopPower();
   const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+' '+data.room+'룸의 현재 배치';shot.hidden=false;
   byId('roomStatus').textContent='';
-  const my=space==='my';
+  const my=space==='my'&&!visitId;
   byId('badgeLabel').textContent='장착 루틴';
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
   if(data.equipped){
@@ -124,7 +130,8 @@ function renderPreview(data){
   byId('all').textContent=data.unavailable?'ALL ›':'ALL '+data.count+' ›';
   const powerLabels=new Map();
   const rows=data.rows.map(unit=>{
-    const a=document.createElement('a');a.className='unit';a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):editor(space,{homeAction:'products',product:unit.key});
+    const a=document.createElement(visitId?'div':'a');a.className='unit';
+    if(!visitId)a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):editor(space,{homeAction:'products',product:unit.key});
     const img=document.createElement('img');img.src=unit.image;img.alt='';
     const name=document.createElement('strong');name.textContent=unit.name;
     const tag=document.createElement('small');
@@ -132,10 +139,10 @@ function renderPreview(data){
     else tag.textContent=unit.placed?'배치됨':'보관';
     const detail=document.createElement('span');detail.className='unit-detail';detail.textContent=unit.detail;
     if(!my&&Number.isFinite(unit.collectedAt))detail.textContent=new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeZone:'Asia/Seoul'}).format(unit.collectedAt)+' 수집';
-    a.classList.toggle('placed',!my&&unit.placed);a.append(img,name,detail,tag);return a;
+    a.classList.toggle('placed',!my&&unit.placed);a.append(img,name,detail);if(!visitId)a.append(tag);return a;
   });
   if(my)stopPower=watchDevicePower(powerLabels,data.homeSource,data.owner);
-  byId('rows').replaceChildren(...(rows.length?rows:[textRow(data.unavailable?'등록 가전을 불러오지 못했어요.':my?'등록된 가전이 없어요.':'아직 수집한 가전이 없어요.')]));
+  byId('rows').replaceChildren(...(rows.length?rows:[textRow(data.unavailable?'등록 가전을 불러오지 못했어요.':visitId?'방에 놓인 가전이 없어요.':my?'등록된 가전이 없어요.':'아직 수집한 가전이 없어요.')]));
 }
 function showLastScene(target){
   const owner=byId('sheet').dataset.owner;
@@ -151,16 +158,16 @@ function showLastScene(target){
 async function showRoom(target,failed=false){
   stopPower();
   const sequence=++loadNumber;
-  space=target;const my=space==='my';
+  space=target;const my=space==='my'&&!visitId;
   document.body.dataset.space=space;
-  byId('all').href=editor(space,{homeAction:my?'registered':'products'});
-  if(my)byId('shoot')?.remove();
+  byId('all').href=visitId?overviewHref(space):editor(space,{homeAction:my?'registered':'products'});
+  if(my||visitId)byId('shoot')?.remove();
   else if(!byId('shoot')){
     const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
     link.href=editor('dream',{homeAction:'scan'});template.before(link);
     if('indexedDB' in window)link.onclick=e=>{e.preventDefault();shootFromHome(link)};
   }
-  byId('listTitle').textContent=my?'등록 가전 상태':'수집한 가전';
+  byId('listTitle').textContent=visitId?'방 안의 가전':my?'등록 가전 상태':'수집한 가전';
   byId('badgeLabel').textContent='장착 루틴';
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
   const cached=previews.get(space);
@@ -168,10 +175,11 @@ async function showRoom(target,failed=false){
   else{
     byId('roomPoster')?.remove();
     byId('roomImage').hidden=true;byId('roomStatus').textContent='';
-    if(!failed)showLastScene(target);
+    if(!failed&&!visitId)showLastScene(target);
     byId('all').textContent='ALL ›';byId('rows').replaceChildren();
   }
   if(!failed&&(!cached||Date.now()-cached.time>15000))loadPreview(space);
+  if(visitId){await showVisitor(target,sequence);return}
   byId('notes').replaceChildren();byId('noteTotal').textContent='›';
   for(const id of ['guest','noteTab'])byId(id).removeAttribute('href');
   try{
@@ -198,6 +206,7 @@ async function showRoom(target,failed=false){
   }catch{if(sequence===loadNumber)byId('notes').textContent='계정 정보를 불러오지 못했어요. 새로고침해 주세요.'}
 }
 function requestRoom(target){
+  if(visitId&&target==='my'&&myLocked)target='dream';
   requestedSpace=target;
   const url=new URL(location.href);url.searchParams.set('space',target);history.replaceState(history.state,'',url);
   const activeTab=document.querySelector('.thinq-tabs [aria-current="page"]');
@@ -205,7 +214,7 @@ function requestRoom(target){
   document.querySelectorAll('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.space===target)));
   byId('roomTab').href=editor(target);
   byId('enter').setAttribute('aria-label',roomName[target]+' 전체 보기');
-  byId('enter').href=byId('full').href=editor(target,{homeAction:'overview'});
+  byId('enter').href=byId('full').href=overviewHref(target);
   byId('bookTab').href='/inventory?'+new URLSearchParams({space:target,app:'thinq'});
   if(space===target&&previews.has(target)){
     byId('enter').removeAttribute('aria-busy');return;
@@ -219,7 +228,7 @@ function requestRoom(target){
   void showRoom(target);
 }
 for(const button of document.querySelectorAll('.switch button'))button.onclick=()=>requestRoom(button.dataset.space);
-for(const button of document.querySelectorAll('[data-equipped]'))button.onclick=()=>location.assign(editor(space,{homeAction:'equipped'}));
+for(const button of document.querySelectorAll('[data-equipped]'))button.onclick=()=>{if(!visitId)location.assign(editor(space,{homeAction:'equipped'}))};
 for(const button of document.querySelectorAll('[data-pending]'))button.onclick=()=>{
   byId('pendingTitle').textContent=button.dataset.pending;byId('pending').showModal();
 };
@@ -231,4 +240,112 @@ addEventListener('pagehide',()=>{for(const job of readers.values())job.finish();
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 const clock=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function tick(){byId('clock').textContent=clock.format(new Date())}
-tick();setInterval(tick,30000);requestRoom(spaceFromURL());
+tick();setInterval(tick,30000);
+
+// ---- visiting a friend ----
+const memberRequest=(path,data)=>fetch('/api/members/'+path,data?{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({...data,owner:meId})}:{cache:'no-store'})
+  .then(async response=>{const body=await response.json().catch(()=>({}));if(!response.ok)throw Error(body.error||'요청을 마칠 수 없어요.');return body});
+const ADD_FRIEND='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.3" cy="5" r="2.6"/><path d="M1.6 13.6c.4-2.7 2.3-4.1 4.7-4.1s4.3 1.4 4.7 4.1"/><path d="M13 4.6v4.4M10.8 6.8h4.4"/></svg>';
+const friendLabels={none:'친구 추가',incoming:'친구 신청 수락',outgoing:'친구 신청을 보냈어요'};
+// The UID button of the own home becomes the add-friend button; it disappears once the two are friends.
+function renderFriendButton(){
+  const button=byId('copyUid');
+  button.hidden=relation==='friends'||relation==='self';
+  button.dataset.state=relation;
+  button.classList.toggle('copied',relation==='outgoing');
+  button.innerHTML=ADD_FRIEND;
+  button.disabled=relation==='outgoing';
+  const label=friendLabels[relation]||'';
+  button.setAttribute('aria-label',label);button.title=label;
+}
+async function changeFriend(){
+  const button=byId('copyUid');
+  if(button.disabled||button.hidden)return;
+  button.disabled=true;
+  try{
+    const result=await memberRequest('friend',{friend:visitId,action:relation==='incoming'?'accept':'request'});
+    relation=result.state;
+    byId('copyStatus').textContent=relation==='friends'?'서로 친구가 되었어요.':relation==='outgoing'?'친구 신청을 보냈어요.':'';
+  }catch(error){byId('copyStatus').textContent=error.message}
+  finally{renderFriendButton()}
+}
+async function showVisitor(target,sequence){
+  const routines=byId('visitRoutines');routines.hidden=true;
+  for(const id of ['guest','noteTab'])byId(id).removeAttribute('href');
+  byId('notes').replaceChildren();byId('noteTotal').textContent='›';
+  try{
+    const [room,mine]=await Promise.all([memberRequest('room?'+new URLSearchParams({id:visitId,space:target})),memberRequest('home?space=dream')]);
+    if(sequence!==loadNumber)return;
+    meId=mine.user.id;relation=room.relationship;
+    document.title=room.owner.nickname+'의 방 · LG 미니룸';
+    byId('editMessage').textContent=room.owner.statusMessage||'상태 메시지';
+    byId('visits').textContent='TODAY '+room.visits.today+' · TOTAL '+room.visits.total;
+    MiniPortrait.draw(document.querySelector('.avatar'),room.owner);
+    byId('nickname').textContent=room.owner.nickname+'의 방';
+    renderFriendButton();
+    const wallet=mine.wallet;
+    byId('level').textContent='LV.'+wallet.level;byId('coins').querySelector('span').textContent=wallet.points;byId('coins').setAttribute('aria-label','상점 열기 · 보유 '+wallet.points+'코인');
+    byId('xp').value=wallet.level>=99?10:wallet.xp%10;byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
+    const random=new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{};
+    const guest='/members?'+new URLSearchParams({visit:visitId,space:target,...random})+'#guestbook';
+    byId('guest').href=byId('noteTab').href=guest;
+    const dream=target==='dream',entries=dream?room.discoveries:room.recipes;
+    routines.textContent=(dream?'루틴 도감':'설정한 루틴')+' '+entries.length+'개';
+    routines.href='/members?'+new URLSearchParams({visit:visitId,space:target,...random,book:'1'})+'#visit';
+    routines.hidden=false;
+    byId('notes').replaceChildren(...room.notes.slice(0,2).map(n=>{
+      const p=document.createElement('p'),name=document.createElement('b');name.textContent=n.nickname;p.append(name,n.message);return p;
+    }));
+    if(!room.notes.length)byId('notes').textContent='아직 남겨진 글이 없어요.';
+    // The friend's playlist plays while their room is open.
+    dispatchEvent(new CustomEvent('miniroom-visit-music',{detail:{owner:room.owner.id,nickname:room.owner.nickname,bgm:room.bgm}}));
+    if(!visitedSpaces.has(target)){
+      visitedSpaces.add(target);
+      memberRequest('visit',{source:visitId,space:target}).then(result=>{
+        // Only the room still on screen shows the numbers; an answer for a room that was left is not shown.
+        if(result.visits&&sequence===loadNumber)byId('visits').textContent='TODAY '+result.visits.today+' · TOTAL '+result.visits.total;
+        return questReady.then(()=>{if(typeof QuestToast!=='undefined')QuestToast.show(result.quest)});
+      }).catch(()=>{});
+    }
+  }catch(error){if(sequence===loadNumber)byId('notes').textContent=error.message||'방을 불러오지 못했어요.'}
+}
+async function startVisit(){
+  document.body.classList.add('visiting');
+  const avatar=document.querySelector('.avatar');
+  avatar.removeAttribute('href');avatar.removeAttribute('title');avatar.removeAttribute('aria-label');
+  byId('editMessage').tabIndex=-1;
+  for(const file of ['/quest-toast.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=file;document.head.append(link)}
+  const script=document.createElement('script');script.src='/quest-toast.js';
+  questReady=new Promise(resolve=>{script.onload=script.onerror=resolve});document.head.append(script);
+  byId('copyUid').onclick=()=>void changeFriend();
+  const wanted=spaceFromURL();
+  try{
+    const me=await fetch('/api/members/me',{cache:'no-store'}).then(r=>r.json());
+    // Your own id: this is your home, not a visit.
+    if(me.user?.id===visitId){location.replace('/miniroom/home?space='+wanted);return}
+    const probe=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:'dream'}),{cache:'no-store'});
+    const room=await probe.json();
+    if(!probe.ok)throw Error(room.error||'방을 열 수 없어요.');
+    myLocked=!room.owner.myPublic;
+    if(myLocked){const mine=document.querySelector('.switch [data-space=my]');mine.disabled=true;mine.title='마이룸은 비공개예요';mine.setAttribute('aria-label','마이룸 · 비공개')}
+    // A random visit keeps going from this page.
+    if(new URLSearchParams(location.search).get('random')==='1'){
+      const next=document.createElement('button');next.type='button';next.className='next-room';next.textContent='다음 방 ›';
+      next.onclick=async()=>{
+        next.disabled=true;
+        try{
+          const {id}=await memberRequest('random-room?'+new URLSearchParams({exclude:visitId}));
+          if(id)location.replace('/miniroom/home?'+new URLSearchParams({visit:id,space:'dream',random:'1'}));
+          else byId('roomStatus').textContent='지금 구경할 새로운 드림룸이 없어요.';
+        }catch(error){byId('roomStatus').textContent=error.message}
+        finally{next.disabled=false}
+      };
+      document.querySelector('.profile').append(next);   // where the equipped-routine button sits on my own home
+    }
+    requestRoom(wanted);
+  }catch(error){
+    byId('roomStatus').textContent=error.message||'방을 열 수 없어요.';
+    byId('rows').replaceChildren(textRow(error.message||'방을 열 수 없어요.'));
+  }
+}
+if(visitId)void startVisit();else requestRoom(spaceFromURL());

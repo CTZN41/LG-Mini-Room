@@ -35,27 +35,19 @@ async function verify(width,height){
         }
         const page=await b.c.newPage();
         const errors=[];page.on('pageerror',error=>errors.push(error.message));
-        const counts=(today,total)=>page.locator('#visitCounts').getByText('TODAY '+today+' · TOTAL '+total,{exact:true}).waitFor();
-        const url=base+'/members?visit='+a.id+'&space=dream&random=1';
+        const counts=(today,total)=>page.locator('#visits').getByText('TODAY '+today+' · TOTAL '+total,{exact:true}).waitFor();
+        const url=base+'/miniroom/home?visit='+a.id+'&space=dream&random=1';
         await checkCounts(a,0,0);
         await page.goto(url);await counts(1,1);
-        assert.equal(await page.locator('#visitUid').textContent(),'#'+a.id);
-        assert.equal(await page.locator('#visitAvatar').textContent(),'👩');
-        assert.ok(await page.locator('#visitTitle').evaluate(e=>e.scrollWidth>e.clientWidth));
-        assert.ok(await page.locator('#visitorStatus').isHidden());
-        await page.getByRole('button',{name:'루틴 도감 3개'}).tap();
-        await page.locator('#friendBook:modal').waitFor();
-        assert.equal(await page.locator('#recipeGrid button').count(),3);
-        await page.locator('#friendBook [data-close]').tap();
-        await page.locator('#roomTabs').getByText('마이룸',{exact:true}).tap();await counts(1,1);
-        await page.getByRole('button',{name:'설정한 루틴 0개'}).tap();
-        await page.getByText('아직 설정한 루틴이 없어요.',{exact:true}).waitFor();
-        await page.locator('#friendBook [data-close]').tap();
-        await page.locator('#visitNotes').tap();await page.locator('#noteBack').waitFor();
+        // The room is shown in the home layout: the owner's name, avatar and no UID anywhere.
+        assert.equal(await page.locator('.avatar').textContent(),'👩');
+        assert.ok(await page.locator('#nickname').evaluate(e=>e.scrollWidth>e.clientWidth||e.parentElement.scrollWidth>e.parentElement.clientWidth||e.getBoundingClientRect().right<=innerWidth));
+        assert.ok(!(await page.locator('body').innerText()).includes(a.id));
+        await page.locator('.switch [data-space=my]').tap();await page.locator('body[data-space=my]').waitFor();await counts(1,1);
+        await page.locator('#guest[href]').tap();await page.locator('#noteBack').waitFor();
         await page.reload();await page.locator('#noteBack').tap();await counts(1,1);
-        await page.locator('#roomTabs').getByText('드림룸',{exact:true}).tap();await counts(1,1);
-        // Re-enter the same owner's room within the same document while its older POST is in flight.
-        // Unlike a full navigation, the old callback can still run here.
+        await page.locator('.switch [data-space=dream]').tap();await page.locator('body[data-space=dream]').waitFor();await counts(1,1);
+        // The visit is counted on the server first; the answer may arrive late, and the page must keep working meanwhile.
         let releaseOld,receivedOld;
         const oldGate=new Promise(resolve=>releaseOld=resolve),oldReady=new Promise(resolve=>receivedOld=resolve);
         await page.route('**/api/members/visit',async route=>{
@@ -67,18 +59,18 @@ async function verify(width,height){
         assert.deepEqual((await (await visit(c,a)).json()).visits,{today:2,total:2});
         assert.deepEqual((await (await visit(a,a)).json()).visits,{today:2,total:2});
         await checkCounts(a,2,2);
-        await page.evaluate(()=>{location.hash='visit'});
-        await counts(2,2);
         const oldDelivered=page.waitForResponse(async r=>r.url().endsWith('/api/members/visit')&&(await r.json()).visits.total===1);
         releaseOld();await oldDelivered;
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-        await counts(2,2);
+        await page.unroute('**/api/members/visit');
         assert.equal((await b.c.request.get(prefix+roomPath(c,'my'))).status(),404);
         assert.equal((await visit(b,c,'my')).status(),404);
-        await page.goto(base+'/members?visit='+c.id+'&space=my');
-        await page.locator('#status').getByText(/방을 열 수 없어요/).waitFor();
-        assert.ok(await page.locator('#visit').isHidden());
-        await checkCounts(c,0,0);
+        // A private 마이룸 cannot be opened: the link lands on the 드림룸 and the 마이룸 button stays dimmed.
+        await page.goto(base+'/miniroom/home?visit='+c.id+'&space=my');
+        await page.locator('body[data-space=dream]').waitFor();
+        assert.equal(await page.locator('.switch [data-space=my]').isDisabled(),true);
+        await counts(1,1);
+        await checkCounts(c,1,1);
 
         // Hold the POST for A after the server has counted it. The wave arrow must still open C.
         let release,arrived,finished;
@@ -92,14 +84,14 @@ async function verify(width,height){
         });
         await page.goto(url);await pending;
         try{
-          await page.locator('#nextRandomRoom').tap();
-          await page.locator('#visitUid').getByText('#'+c.id,{exact:true}).waitFor();
+          await page.locator('.next-room').tap();
+          await page.waitForURL(u=>new URL(u).searchParams.get('visit')===c.id);
           await counts(1,1);
         }finally{release()}
         await settled;
-        assert.equal(await page.locator('#visitTitle').textContent(),'다음집의 드림룸');
-        assert.equal(await page.locator('#visitAvatar').textContent(),'👨');
-        assert.equal(await page.locator('#visitCounts').textContent(),'TODAY 1 · TOTAL 1');
+        assert.equal(await page.locator('#nickname').textContent(),'다음집의 방');
+        assert.equal(await page.locator('.avatar').textContent(),'👨');
+        assert.equal(await page.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
         fs.writeFileSync(clock,String(midnight));
         await checkCounts(a,0,2);
         assert.deepEqual((await (await visit(b,a)).json()).visits,{today:1,total:3});

@@ -42,9 +42,13 @@
   const online=location.protocol!=="file:";
   const requestedSpace=new URLSearchParams(location.search).get('space');
   const supportedSpaces=location.pathname==='/inventory'?['my']:['menu','example','my'];
-  const space=online&&supportedSpaces.includes(requestedSpace)?requestedSpace:'dream';
+  // A friend's room (?visit=<id>) opens read-only. It runs with the logic of a dream room (no registered devices of
+  // its own), while the page shows whichever room the friend shared.
+  const visitId=online&&location.pathname!=='/inventory'?new URLSearchParams(location.search).get('visit'):null;
+  const visitSpace=visitId&&['my','dream'].includes(requestedSpace)?requestedSpace:null;
+  const space=visitSpace?'dream':online&&supportedSpaces.includes(requestedSpace)?requestedSpace:'dream';
   const drawerCategories=space==='my'?['가전']:['가전','가구','소품','바닥','벽','구조'];
-  const readOnly=space==='menu'||space==='example';
+  const readOnly=space==='menu'||space==='example'||!!visitSpace;
   const compareWashers=space==='example'&&new URLSearchParams(location.search).get('compare')==='washers';
   const params=new URLSearchParams(location.search);
   const homePreview=parent!==window && params.get('homePreview')==='1' && $('account-data');
@@ -497,7 +501,7 @@
   // drop it); several can be bought together. The server charges and records the larger floor together;
   // layouts keep their coordinates.
   const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
-  const floorBlocks=space==='dream'&&accountData?{...(accountData.floors||{})}:{};
+  const floorBlocks=space==='dream'&&accountData&&!visitSpace?{...(accountData.floors||{})}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
   const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
   const ownedBlocks=r=>floorBlocks[r]||{cells:[]};
@@ -584,7 +588,7 @@
   }
   // Loft (복층): choose a suggested size, move the stair if furniture is in the way, then buy.
   // The loft and its stair show over the room while planning; buying is possible only with a free stair spot.
-  const roomLofts=space==='dream'&&accountData?{...(accountData.lofts||{})}:{};
+  const roomLofts=space==='dream'&&accountData&&!visitSpace?{...(accountData.lofts||{})}:{};
   let loftPlan=null,loftTicket=null,loftBusy=false,loftPoints=null;
   function loftOffer(){
     const plan=expansionFor(room);
@@ -1264,7 +1268,7 @@
   }
   function rememberScene(image){
     const account=$('account-data');
-    if(!account||!personalRoom)return;
+    if(!account||!personalRoom||visitSpace)return;
     try{
       const owner=JSON.parse(account.textContent).user.id;
       sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image}));
@@ -1284,6 +1288,18 @@
       })]);
     }catch{
       entryError(catalogFailed?'제품 목록을 불러오지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.':'제품 이미지를 불러오지 못했어요. 다시 열어 주세요.');return;
+    }
+    let visited=null;
+    if(visitSpace){
+      try{
+        const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
+        const body=await response.json().catch(()=>({}));
+        if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
+        visited=body;
+      }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
+      if(visited.floor)floorBlocks.A=visited.floor;
+      if(visited.loft)roomLofts.A=visited.loft;
+      document.body.classList.add('visit-room');
     }
     for(const [r,blocks] of Object.entries(floorBlocks))M.setExpansion(r,blocks);
     for(const [r,loft] of Object.entries(roomLofts))M.setLoft(r,loft);
@@ -1317,7 +1333,14 @@
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
-      const old=space==='example'?null:roomStorage.getItem(storeKey);
+      // A visited room is rebuilt from what the server shares; items the catalog no longer knows are left out.
+      const visitedRaw=visited&&{room:'A',theme:visited.theme,layouts:{A:visited.items.filter(o=>ProductCatalog.restore(M.products,o.k)).map(o=>{
+        const item={id:o.id,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f?1:0};
+        if(o.lv===2)item.lv=2;
+        if(o.turn!=null&&o.turn%2===item.f)item.turn=o.turn;
+        return item;
+      })}};
+      const old=visitedRaw?JSON.stringify(visitedRaw):space==='example'?null:roomStorage.getItem(storeKey);
       if(old!==null){
         raw=JSON.parse(old);
         if(!valid(raw)||(raw.layoutVersion!=null&&raw.layoutVersion!==layoutVersion))throw Error();
@@ -1354,6 +1377,19 @@
       sizeSceneCanvas();
       redraw();
       const model=await import('./state.js');
+      if(visited){
+        // The friend's home card: the room picture and the appliances standing in it.
+        const found=new Map();
+        for(const o of layouts[room]||[])if(life.isAppliance(o.k)&&!found.has(o.k))found.set(o.k,o);
+        const units=[...found.values()];
+        const rows=units.slice(0,2).map(o=>{
+          const item=ProductCatalog.restore(M.products,o.k),pic=document.createElement('canvas');
+          pic.width=48;pic.height=42;M.thumbnail(pic,o.k,tone);
+          return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:ProductCatalog.listTitle(item.k,item.n),image:pic.toDataURL()};
+        });
+        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image:roomSnapshot(),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
+        return;
+      }
       let equipped;
       if(model.state.equippedRoutines?.[space]){
         // The preview can still display the room if the registry is temporarily offline.
@@ -1416,7 +1452,7 @@
     if(!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
       const ref=document.referrer&&new URL(document.referrer);
       if((ref?.origin===location.origin&&ref.pathname==='/miniroom/home')||history.state?.homeOverview){
-        overviewFromHome='/miniroom/home?space='+space;
+        overviewFromHome='/miniroom/home?'+new URLSearchParams(visitSpace?{visit:visitId,space:visitSpace,...(new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{})}:{space});
         history.replaceState({...history.state,homeOverview:true},'');
       }
       overview(true);
@@ -1455,7 +1491,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   // 대표 방: the room the mini home shows for each space, chosen here on the room page.
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const grantedFurniture=ownedDecor.filter(k=>M.products[k]?.c==='가구'&&!purchasedDecor.has(k));
-  const friend=space==='example',menu=space==='menu',readOnly=friend||menu;
+  const friend=space==='example',menu=space==='menu',readOnly=friend||menu||params.has('visit');
+  const visitSpace=params.has('visit')&&['my','dream'].includes(params.get('space'))?params.get('space'):null;
   const samplePreview=friend&&params.has('previewTemplate');
   const source=(friend&&!samplePreview)||params.get('source')==='example_room'?'example_room':'collection';
   const baseKey=k=>M.products[k]?.behaviorKey||k;
@@ -1504,9 +1541,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   const isAppliance=k=>model.isCollectibleProduct(k)||M.products[k]?.cameraArt;
   const owned=k=>model.registeredAppliances().filter(d=>d.k===k);
   function allowed(k){
-    if(Object.hasOwn(RoomShop.goods,k))return friend||purchasedDecor.has(k);
+    if(Object.hasOwn(RoomShop.goods,k))return friend||!!visitSpace||purchasedDecor.has(k);
     if(M.products[k]?.c==='가전'&&!ProductCatalog.hasModel(k)&&!M.products[k].cameraArt)return false;
-    if(friend||!isAppliance(k))return true;
+    if(friend||visitSpace||!isAppliance(k))return true;   // a friend's room shows what is in it, not what I own
     return my?owned(k).length>0:model.collected(k);
   }
   function visible(o){
@@ -1695,9 +1732,11 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function planRoute(from,to,end){
     if(!from||from.gx==null||to.gx==null)return null;
     const {W,D}=M.roomData(room());
-    const blocks=list().filter(o=>o!==seat&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+    const blocks=list().filter(o=>o!==seat&&o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     });
+    const stair=M.loftOf(room())?.stair;
+    if(stair)blocks.push([stair.x0-catMargin,stair.y0-catMargin,stair.x1+catMargin,stair.y1+catMargin]);
     // The two ends are always allowed: the cat starts and finishes right beside furniture.
     const free=(x,y)=>{
       if(!M.onFloor(room(),x,y))return false;
@@ -1720,7 +1759,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const open=(i,j)=>i>=1&&j>=1&&i<=cols-1&&j<=rows-1&&free(i*2,j*2);
     const nearest=p=>{
       let best=null,gap=Infinity;
-      for(let i=1;i<cols;i++)for(let j=1;j<rows;j++){
+      const radius=12;
+      for(let i=Math.max(1,Math.ceil((p.gx-radius)/2));i<=Math.min(cols-1,Math.floor((p.gx+radius)/2));i++)
+        for(let j=Math.max(1,Math.ceil((p.gy-radius)/2));j<=Math.min(rows-1,Math.floor((p.gy+radius)/2));j++){
         const d=Math.hypot(i*2-p.gx,j*2-p.gy);
         if(d<gap&&d<=12&&open(i,j)){gap=d;best=[i,j]}
       }
@@ -1967,12 +2008,13 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   // Can the cleaner body stand at (x, y) facing turn? Floor that exists, no furniture, no stair, no step.
   function robotFree(item,x,y,turn){
     const probe={...item,x,y,turn,f:turn%2};
-    const at={...probe};M.clamp(room(),at);
-    if(at.x!==x||at.y!==y)return false;
-    if(M.loftObstacle?.(room(),probe))return false;
-    const {w,d}=M.dims(probe);
+    const r=room(),{W,D}=M.roomData(r),{w,d}=M.dims(probe);
+    if(x<0||y<0||x+w>W||y+d>D||(r==='B'&&x+w>52&&y+d>48))return false;
+    if(probe.lv===2){
+      if(!M.fitsLoft(r,probe))return false;
+    }else if(!M.fitsFloor(r,probe)||M.loftObstacle(r,probe)||M.robotCrossesStep(r,probe,0)||M.zone(r,probe)!==M.zone(r,item))return false;
     return !list().some(o=>{
-      if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.products[o.k].wall||o.lv===2)return false;
+      if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.products[o.k].wall||(o.lv===2)!==(item.lv===2))return false;
       const s=M.dims(o);return x<o.x+s.w&&x+w>o.x&&y<o.y+s.d&&y+d>o.y;
     });
   }
@@ -1996,7 +2038,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       const [x,y]=queue.shift();
       for(let turn=0;turn<4;turn++){
         const [dx,dy]=M.frontStep(turn),nx=x+dx,ny=y+dy,k=key(nx,ny);
-        if(seen.has(k)||!(k===goal||robotFree(w.home,nx,ny,M.heading(w.home))))continue;
+        if(seen.has(k)||!(k===goal||robotFree(w.home,nx,ny,turn)))continue;
         seen.set(k,[x,y,turn]);queue.push([nx,ny]);
       }
     }
@@ -2118,7 +2160,13 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       const next=remaining>470?perchDescent.perch.step:perchDescent.floor;
       facingLeft=next.x<cat.x;
     }
-    if(pose?.kind==='robot_vacuum'&&!cleaningRuns.length&&!movingRobot){
+    const watched=pose?.kind==='robot_vacuum'?wanders.get(pose.itemId):null;
+    if(watched){
+      const body=movingUnits.get(pose.itemId)||watched.home,loc=M.place(room(),tone(),body);
+      const offsetX=loc.x+loc.s.w/2-cat.x,offsetY=loc.y+loc.s.h/2-cat.y;
+      facingLeft=offsetX<0;pose.watchingCleaner=true;
+      pose.gazeX=Math.min(2,Math.abs(offsetX)/8);pose.gazeY=Math.max(-1,Math.min(1,-offsetY/12));
+    }else if(pose?.kind==='robot_vacuum'&&!cleaningRuns.length&&!movingRobot){
       facingLeft=reaction.facingLeft;
       pose.watchingCleaner=true;
       // Sample the continuous patrol for the eyes and head while the cleaner is drawn on whole pixels.
@@ -4519,7 +4567,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   }
   let usageTimer=null,usageWeight=0,usageQueue=Promise.resolve();
   const transactionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
-  const usageSession=accountSnapshot&&space==='dream'&&!params.has('homePreview')?transactionId():null;
+  const usageSession=accountSnapshot&&space==='dream'&&!visitSpace&&!params.has('homePreview')?transactionId():null;
   function pulseUsage(weight){
     usageQueue=usageQueue.then(()=>fetch('/api/members/dream-usage',{method:'POST',keepalive:true,
       headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner:accountSnapshot.user.id,session:usageSession,weight})})).catch(()=>{});
@@ -4595,9 +4643,11 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       option.setAttribute('aria-pressed',String(option.dataset.room===room()));
     }
     $('overviewLocation').textContent=room()+' '+M.names[room()]+' · 전체 보기';
-    $('overviewSpace').textContent=my?'마이룸':'드림룸';
+    $('overviewSpace').textContent=(visitSpace||(my?'my':'dream'))==='my'?'마이룸':'드림룸';
     $('overviewEdit').textContent=editMode?'배치 완료':'배치 편집';
-    $('overviewHint').textContent=editMode?'가구를 끌어 이동 · 빈 곳을 끌어 둘러보기':'두 손가락으로 확대 · 드래그로 둘러보기';
+    // The gesture hint is only shown while editing.
+    $('overviewHint').textContent='가구를 끌어 이동 · 빈 곳을 끌어 둘러보기';
+    $('overviewHint').hidden=!editMode;
     $('overviewAdd').hidden=!editMode;
     $('shareRoom').hidden=editMode;
     $('overviewRoom').hidden=editMode||$('overviewRoom').children.length<2;

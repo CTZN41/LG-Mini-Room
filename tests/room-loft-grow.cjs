@@ -4,11 +4,11 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 const fridge='catalog:fridge:M876GBC472';
-const shots='C:/Users/aicam/Desktop/';
 
 // 복층 넓히기: 40평(2평 칸 4 x 5) 드림룸, 복층 12평 → 14평 → 16평(한도 40%), 18평은 차감 없이 거절.
 // 매번 뒤쪽 벽을 따라 2평씩 붙는지, 새 복층 바닥에 침대를 옮길 수 있는지, 1층 보기에서 복층 아래 가구를 고를 수 있는지.
 withServer(async (base,file)=>{
+  const shots=require('node:path').dirname(file)+require('node:path').sep;
   const browser=await chromium.launch({channel:'chrome'});
   let db;
   try{
@@ -115,6 +115,12 @@ withServer(async (base,file)=>{
     assert.deepEqual((await items()).find(o=>o.id===1),bed);
     const view=await (await page.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'A'}))).json();
     assert.equal(view.loft.cells.length,8);assert.equal(view.items.find(o=>o.k==='bed').lv,2);
+    const guest=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await join(guest,base,'loft-guest');
+    await guest.goto(base+'/editor?space=dream&app=thinq&homeAction=overview&visit='+owner);
+    await guest.locator('body.room-overview.visit-room').waitFor();
+    assert.equal(await guest.evaluate(()=>DotScene.loftOf('A')?.list.length),8);
+    await guest.close();
     assert.deepEqual(errors,[]);
     console.log('PASS 복층 넓히기: 1층 보기 이동·12→14→16평·한도·18평 거절·침대 새 바닥·위치 유지·새로고침·친구 화면');
   }finally{db?.close();await browser.close()}

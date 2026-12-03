@@ -4,11 +4,11 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 const fridge='catalog:fridge:M876GBC472';
-const shots='C:/Users/aicam/Desktop/';
 
 // 복층 1단계: 40평 드림룸에 ㄱ자 16평 복층과 계단.
 // 추천 크기, 냉장고가 막는 계단 자리, 계단 옮기기, 한 번만 차감, 새로고침과 친구 화면, 계단 자리 배치 금지.
 withServer(async (base,file)=>{
+  const shots=require('node:path').dirname(file)+require('node:path').sep;
   const browser=await chromium.launch({channel:'chrome'});
   let db;
   try{

@@ -24,6 +24,12 @@ withServer(async base=>{
     },home);
     await page.touchscreen.tap(spot.x,spot.y);
     const where=()=>page.evaluate(()=>{const m=window.fx?.movingUnits?.get(1);return m?[m.x,m.y,m.turn]:null});
+    await page.waitForFunction(()=>window.fx?.reaction?.watchingCleaner&&window.fx.movingUnits.has(1));
+    const looksAtCleaner=await page.evaluate(()=>{
+      const f=window.fx,body=f.movingUnits.get(1),loc=DotScene.place('A','pink',body);
+      return f.facingLeft===(loc.x+loc.s.w/2<f.cat.x);
+    });
+    assert.equal(looksAtCleaner,true,'고양이가 현재 움직이는 청소기 쪽을 바라봄');
     const seen=[];
     for(const t of [1500,2500,4000,5000]){await page.waitForTimeout(t);seen.push(await where())}
     assert.match(await page.locator('#robotCleaningText').innerText(),/청소 중 · 4:\d\d 남음/);
