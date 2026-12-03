@@ -147,17 +147,34 @@ const DotScene = (() => {
     }
     sc.putImageData(pixels,0,0);images.set('shade:'+key+':'+tone,shade);
   }
-  // Rooms enlarged with coins (room-expansion.js). The long front edge is split into a left and a
-  // right half; each half grows forward by blocks of the same size, independently, so the floor can be
-  // an L or a rectangle. The background is regenerated pixel by pixel: every pixel finds the closest
-  // surface of the new shape (floor, left wall, front or side edge) and copies the matching spot of the
-  // original art, so colours, outlines and pixel size stay as drawn. The left wall follows the left half.
+  // Rooms enlarged with coins (room-expansion.js). The floor is a grid of equal blocks: the base room is
+  // 2 x 2 blocks (half the long side by half the depth = 2평 each) and a block can be added on any open side
+  // of the floor, in front (+y) or to the right (+x), never behind the walls. The background is regenerated
+  // pixel by pixel: every pixel finds the closest surface of the new shape (floor, left or back wall, a front
+  // or right edge) and copies the matching spot of the original art, so colours, outlines and pixel size stay
+  // as drawn. The left wall follows the first column and the back wall the first row.
   const roomSources=new Map(),expansions=new Map(),grownData=new Map(),OUTLINE=-2;
   const plansFor=room=>typeof RoomExpansion==='undefined'?null:RoomExpansion[room];
-  // Depth of one block: half of the long side times this depth is blockPyeong of the base pyeong.
-  function blockDepth(room){
+  // Size of one block in grid units: half the long side, and the depth that makes it blockPyeong.
+  function blockSize(room){
     const plan=plansFor(room),{W,D}=data.rooms[room].pink;
-    return plan?Math.round(W*D*plan.blockPyeong/plan.basePyeong/(W/2)):0;
+    if(!plan)return null;
+    const w=W/2;return {w,d:Math.round(W*D*plan.blockPyeong/plan.basePyeong/w)};
+  }
+  const cellKey=(cx,cy)=>cx+','+cy;
+  // The blocks of the floor: the base 2 x 2 plus the bought ones ([cx,cy] pairs).
+  function floorCells(room,bought){
+    const {W,D}=data.rooms[room].pink,{w,d}=blockSize(room),cells=new Set();
+    for(let cx=0;cx<W/w;cx++)for(let cy=0;cy<D/d;cy++)cells.add(cellKey(cx,cy));
+    for(const [cx,cy] of bought||[])if(Number.isInteger(cx)&&Number.isInteger(cy)&&cx>=0&&cy>=0)cells.add(cellKey(cx,cy));
+    return cells;
+  }
+  // How far the walls run: the left wall along the unbroken first column, the back wall along the first row.
+  function wallRuns(cells){
+    let rows=0,cols=0;
+    while(cells.has(cellKey(0,rows)))rows++;
+    while(cells.has(cellKey(cols,0)))cols++;
+    return {rows,cols};
   }
   function wallHeight(room){
     const R=data.rooms[room].pink,im=roomSources.get(room).tones.pink;
@@ -168,56 +185,63 @@ const DotScene = (() => {
     return (floor-top)/data.zf;
   }
   // For each pixel of the larger canvas: the source pixel index in the original art, -1 for the backdrop,
-  // or OUTLINE for the open edge where a longer right half meets empty floor on its left.
-  function floorMap(room,shape,pad,srcW,srcH){
-    const R=data.rooms[room].pink,{ox,oy,W,D}=R,zf=data.zf,step=blockDepth(room),half=W/2,H=wallHeight(room);
-    const Lend=D+step*shape.left,Rend=D+step*shape.right,E=step*Math.max(pad.left,pad.right);
-    const w=srcW+2*E,h=srcH+E,X0=ox+2*E,map=new Int32Array(w*h);
-    const front=x=>x<half?Lend:Rend;
-    // Copy phase: deep points borrow the original from one block step back, edges borrow the original edge.
-  // A point (x, y) copies the original at (x - sx, y - sy); the left half's right edge borrows the room's right end (sx = half - W).
-    const shiftY=(y,end)=>y<=D-2?0:y>end-2?end-D:step*Math.ceil((y-(D-2))/step);
+  // or OUTLINE for an open edge that faces away (no wall and no matching edge in the original art).
+  function floorMap(room,cells,pad,srcW,srcH){
+    const R=data.rooms[room].pink,{ox,oy,W,D}=R,zf=data.zf,{w:cw,d:cd}=blockSize(room),H=wallHeight(room);
+    const has=(cx,cy)=>cells.has(cellKey(cx,cy)),{rows,cols}=wallRuns(cells);
+    const Lend=rows*cd,Bend=cols*cw,Ex=pad.x,Ey=pad.y;
+    const w=srcW+2*Ex+2*Ey,h=srcH+Ex+Ey,X0=ox+2*Ey,map=new Int32Array(w*h);
+    let maxCx=0,maxCy=0;for(const k of cells){const [cx,cy]=k.split(',').map(Number);maxCx=Math.max(maxCx,cx);maxCy=Math.max(maxCy,cy)}
+    // Copy phase along one axis: next to the far edge borrow the original edge, at the wall keep the wall,
+    // otherwise borrow the inner half of the original so no original edge shows inside the new floor.
+    const phase=(v,cell,size,full,edge,wall)=>{
+      if(edge&&v>(cell+1)*size-2)return (cell+1)*size-full;
+      if(wall||cell===0)return 0;
+      let src=v-size*(cell-1);if(src>full-2)src-=size;return v-src;
+    };
     for(let Y=0;Y<h;Y++)for(let X=0;X<w;X++){
       const a=(X-X0)/2,b=Y-oy;
-      let best=null,z=-Infinity;
-      const offer=(zz,sx,sy,tag)=>{if(zz>z){z=zz;best={sx,sy,tag}}};
+      let z=-Infinity,sx=0,sy=0,tag=null;
+      const offer=(zz,x,y,t=null)=>{if(zz>z){z=zz;sx=x;sy=y;tag=t}};
       // Floor top (z = 0).
       const x0=(a+b)/2,y0=(b-a)/2;
-      if(x0>=0&&x0<=W&&y0>=0&&y0<=front(x0)){
-        const left=x0<half,end=front(x0);
-        const openLeft=!left&&x0<half+.6&&y0>Math.max(Lend,D);
-        const sideEdge=left&&Lend>Rend&&x0>half-2&&y0>Math.max(Rend,D-2);
-        offer(0,sideEdge?half-W:0,shiftY(y0,end),openLeft?OUTLINE:null);
-      }
-      // The left wall and its end cap, continued along the left half.
-      if(shape.left>0){
-        const yw=-a,zw=(yw-b)/zf;
-        if(yw>D-2&&yw<=Lend+4&&zw>=-8&&zw<=H+6)offer(zw,0,shiftY(yw,Lend),null);
-      }
-      // Front faces of each half (below the floor edge, with the drop shadow).
-      for(const [lo,hi,end] of [[0,half,Lend],[half,W,Rend]]){
-        const x=a+end,zz=(a+2*end-b)/zf;
-        // Faces reach a hair above the floor so the pixel row on the edge is never left empty; the floor wins where it exists.
-        if(x>=lo&&x<=hi&&zz<.75&&zz>=-8){
-          const sideEdge=lo===0&&Lend>Rend&&x>half-2;
-          const open=lo===half&&Rend>Lend&&x<half+.6;
-          offer(Math.min(zz,-1e-3),sideEdge?half-W:0,end-D,open?OUTLINE:null);
+      if(x0>=0&&y0>=0){
+        const cx=Math.min(Math.floor(x0/cw),Math.max(0,Math.ceil(x0/cw)-1)),cy=Math.min(Math.floor(y0/cd),Math.max(0,Math.ceil(y0/cd)-1));
+        if(has(cx,cy)){
+          const openX=x0<cx*cw+.6&&!has(cx-1,cy)&&!(cx===0&&y0<=Lend),openY=y0<cy*cd+.6&&!has(cx,cy-1)&&!(cy===0&&x0<=Bend);
+          offer(0,phase(x0,cx,cw,W,!has(cx+1,cy),false),phase(y0,cy,cd,D,!has(cx,cy+1),false),openX||openY?OUTLINE:null);
         }
       }
-      // Side faces facing the viewer: the right end, and the left half where it reaches past the right.
-      for(const [c,lo,end] of [[W,0,Rend],[half,Rend,Lend]]){
-        if(c===half&&Lend<=Rend)continue;
-        const y=c-a,zz=(c+y-b)/zf;
-        if(y>=lo&&y<=end&&zz<.75&&zz>=-8)offer(Math.min(zz,-1e-3),c-W,shiftY(y,end),null);
+      // Walls continued along the first column (left wall, x = 0) and the first row (back wall, y = 0).
+      if(Lend>D){
+        const yw=-a,zw=(yw-b)/zf;
+        if(yw>D-2&&yw<=Lend+4&&zw>=-8&&zw<=H+6)offer(zw,0,yw>Lend-2?Lend-D:yw-(yw-cd*Math.ceil((yw-(D-2))/cd)));
+      }
+      if(Bend>W){
+        const xw=a,zw=(xw-b)/zf;
+        if(xw>W-2&&xw<=Bend+4&&zw>=-8&&zw<=H+6)offer(zw,xw>Bend-2?Bend-W:cw*Math.ceil((xw-(W-2))/cw),0);
+      }
+      // Edges facing the viewer, below the floor: the front (+y) and right (+x) sides of each block.
+      // They reach a hair above the floor so the edge row is never left empty; the floor wins where it exists.
+      for(let cy=0;cy<=maxCy;cy++){
+        const ye=(cy+1)*cd,x=a+ye,zz=(a+2*ye-b)/zf,cx=Math.floor(x/cw);
+        if(zz>=.75||zz<-8||x<0||!has(cx,cy)||has(cx,cy+1))continue;
+        const open=x<cx*cw+.6&&!has(cx-1,cy)&&cx>0;
+        offer(Math.min(zz,-1e-3),phase(x,cx,cw,W,!has(cx+1,cy),false),ye-D,open?OUTLINE:null);
+      }
+      for(let cx=0;cx<=maxCx;cx++){
+        const xe=(cx+1)*cw,y=xe-a,zz=(xe+y-b)/zf,cy=Math.floor(y/cd);
+        if(zz>=.75||zz<-8||y<0||!has(cx,cy)||has(cx+1,cy))continue;
+        const open=y<cy*cd+.6&&!has(cx,cy-1)&&cy>0;
+        offer(Math.min(zz,-1e-3),xe-W,phase(y,cy,cd,D,!has(cx,cy+1),false),open?OUTLINE:null);
       }
       const i=Y*w+X;
-      if(best?.tag===OUTLINE){map[i]=OUTLINE;continue}
-      const sx=best?best.sx:0,sy=best?best.sy:0;
+      if(tag===OUTLINE){map[i]=OUTLINE;continue}
       // The source point is (x - sx, y - sy): on screen that is 2(sy - sx) across and -(sx + sy) down.
-      const u=X-2*E+2*(sy-sx),v=Y-sx-sy;
+      const u=X-2*Ey+2*(sy-sx),v=Y-sx-sy;
       map[i]=u<0||v<0||u>=srcW||v>=srcH?-1:v*srcW+u;
     }
-    return {map,w,h,E,Lend,Rend};
+    return {map,w,h,Ex,Ey};
   }
   function applyMap(src,{map,w,h},opaque,outline){
     const read=canvas(src.width,src.height).getContext('2d');read.drawImage(src,0,0);
@@ -230,7 +254,7 @@ const DotScene = (() => {
     }
     const c=canvas(w,h);c.getContext('2d').putImageData(out,0,0);return c;
   }
-  // The dark outline under the original front edge, used for the open edge of a longer right half.
+  // The dark outline under the original front edge, used for open edges that face away.
   function outlineColor(room,im){
     const R=data.rooms[room].pink,read=canvas(im.width,im.height).getContext('2d');read.drawImage(im,0,0);
     const x=R.ox+2*(R.W/2-R.D),col=read.getImageData(x,0,1,im.height).data;
@@ -238,43 +262,72 @@ const DotScene = (() => {
     for(let y=R.oy+R.W/2+R.D;y<im.height;y++){const s=col[y*4]+col[y*4+1]+col[y*4+2];if(col[y*4+3]>200&&s<dark){dark=s;best=[col[y*4],col[y*4+1],col[y*4+2],255]}}
     return best;
   }
-  // shape: {left,right} blocks bought; plan: null, or {left,right} selected while choosing (expansion mode).
-  // In expansion mode the canvas leaves room for one more block on each side so the choices are visible.
+  // Older saves: {left,right} blocks in front of each half become cells in the first two columns.
+  function boughtCells(shape){
+    if(Array.isArray(shape?.cells))return shape.cells;
+    const cells=[];
+    for(let i=0;i<(shape?.left|0);i++)cells.push([0,2+i]);
+    for(let i=0;i<(shape?.right|0);i++)cells.push([1,2+i]);
+    return cells;
+  }
+  // The open blocks next to the floor that can be added (never behind a wall: cx, cy >= 0).
+  function freeNeighbours(room,cells){
+    const limit=plansFor(room).maxCellCoordinate;
+    const out=new Map();
+    for(const k of cells){
+      const [cx,cy]=k.split(',').map(Number);
+      for(const [nx,ny] of [[cx+1,cy],[cx,cy+1],[cx-1,cy],[cx,cy-1]])
+        if(nx>=0&&ny>=0&&nx<=limit&&ny<=limit&&!cells.has(cellKey(nx,ny)))out.set(cellKey(nx,ny),[nx,ny]);
+    }
+    return [...out.values()].sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
+  }
+  // shape: {cells:[[cx,cy],...]} bought (or the older {left,right}); plan: null, or the list of chosen
+  // cell keys while choosing (expansion mode). In expansion mode the canvas leaves room for one more block.
   function setExpansion(room,shape,plan=null){
-    const left=Math.max(0,shape?.left|0),right=Math.max(0,shape?.right|0),step=blockDepth(room);
-    if(!step||!roomSources.has(room)||(!left&&!right&&!plan)){expansions.delete(room);return false}
-    const pad=plan?{left:left+1,right:right+1}:{left,right},key=room+'|'+left+','+right+'|'+pad.left+','+pad.right;
+    const size=blockSize(room);
+    if(!size||!roomSources.has(room)){expansions.delete(room);return false}
+    const bought=boughtCells(shape),cells=floorCells(room,bought);
+    if(!bought.length&&!plan){expansions.delete(room);return false}
+    const R=data.rooms[room].pink;
+    let maxX=R.W,maxY=R.D;
+    const reach=[...cells].map(k=>k.split(',').map(Number)).concat(plan?freeNeighbours(room,cells):[]);
+    for(const [cx,cy] of reach){maxX=Math.max(maxX,(cx+1)*size.w);maxY=Math.max(maxY,(cy+1)*size.d)}
+    const pad={x:maxX-R.W,y:maxY-R.D},key=room+'|'+[...cells].sort().join(';')+'|'+pad.x+','+pad.y;
     if(!grownData.has(key)){
       const source=roomSources.get(room),first=Object.values(source.tones)[0];
-      const shapeMap=floorMap(room,{left,right},pad,first.width,first.height),line=outlineColor(room,first);
+      const shapeMap=floorMap(room,cells,pad,first.width,first.height),line=outlineColor(room,first);
       const overlay=applyMap(source.overlay,shapeMap,false,line);
       for(const [tone,im] of Object.entries(source.tones))installRoom(key,tone,applyMap(im,shapeMap,true,line),overlay);
-      const R=data.rooms[room].pink,{Lend,Rend,E}=shapeMap;
-      grownData.set(key,{...R,src:undefined,woodOverlay:undefined,ox:R.ox+2*E,D:Math.max(Lend,Rend),
-        floor:[{x0:0,x1:R.W/2,depth:Lend},{x0:R.W/2,x1:R.W,depth:Rend}],blocks:{left,right},step,
-        pad:E,wall:wallHeight(room)});
+      const {rows,cols}=wallRuns(cells);
+      let W=R.W,D=R.D;for(const k of cells){const [cx,cy]=k.split(',').map(Number);W=Math.max(W,(cx+1)*size.w);D=Math.max(D,(cy+1)*size.d)}
+      grownData.set(key,{...R,src:undefined,woodOverlay:undefined,ox:R.ox+2*pad.y,W,D,cells,block:size,
+        walls:{left:rows*size.d,back:cols*size.w},bought:bought.map(c=>[...c]),pad,wall:wallHeight(room)});
     }
-    const base=grownData.get(key);
-    grownData.set(key+'#',plan?{...base,plan:{...plan}}:base);
-    expansions.set(room,key+(plan?'#':''));return true;
+    const base=grownData.get(key),planKey=key+'#'+(plan?[...plan].sort().join(';'):'');
+    if(plan)grownData.set(planKey,{...base,plan:new Set(plan)});
+    expansions.set(room,plan?planKey:key);return true;
   }
-  const blocksOf=room=>roomData(room).blocks||{left:0,right:0};
-  // Extra canvas depth on the left and bottom, for the camera bounds.
-  const expansionOf=room=>roomData(room).pad||0;
-  const viewKey=room=>(expansions.get(room)||room).replace(/#$/,'');
-  // How deep the floor reaches at grid column x (the whole room for unexpanded rooms).
-  function depthAt(room,x){
+  const viewKey=room=>(expansions.get(room)||room).replace(/#.*$/,'');
+  // Bought blocks of a room ([cx,cy] pairs beyond the base 2 x 2).
+  const blocksOf=room=>(roomData(room).bought||[]).map(c=>[...c]);
+  // Extra canvas on each side, for the camera bounds.
+  const expansionOf=room=>roomData(room).pad||{x:0,y:0};
+  // Is the grid point on floor that exists? Rooms without blocks are a full rectangle.
+  function onFloor(room,x,y){
     const R=roomData(room);
-    if(!R.floor)return R.D;
-    const seg=R.floor.find(s=>x>=s.x0&&x<s.x1)||R.floor[R.floor.length-1];return seg.depth;
+    if(!R.cells)return x>=0&&y>=0&&x<=R.W&&y<=R.D;
+    return R.cells.has(cellKey(Math.floor(x/R.block.w),Math.floor(y/R.block.d)));
   }
-  // Deepest y a footprint can reach without hanging over empty floor.
-  function floorLimit(room,x0,x1){
+  // Does a footprint lie wholly on existing floor (and wall pieces on the wall that is there)?
+  function fitsFloor(room,o,x=o.x,y=o.y){
     const R=roomData(room);
-    if(!R.floor)return R.D;
-    let limit=Infinity;
-    for(const s of R.floor)if(x0<s.x1&&x1>s.x0)limit=Math.min(limit,s.depth);
-    return limit===Infinity?R.D:limit;
+    if(!R.cells)return true;
+    const {w,d}=dims(o),{w:bw,d:bd}=R.block;
+    if(x<0||y<0||x+w>R.W||y+d>R.D)return false;
+    for(let cx=Math.floor(x/bw);cx*bw<x+w;cx++)for(let cy=Math.floor(y/bd);cy*bd<y+d;cy++)
+      if(!R.cells.has(cellKey(cx,cy)))return false;
+    if(products[o.k].wall)return o.f?y+d<=R.walls.left:x+w<=R.walls.back;
+    return true;
   }
   async function load(rooms=Object.keys(data.rooms)) {
     const icon=canvas(20,24),brush=icon.getContext('2d');
@@ -502,7 +555,16 @@ const DotScene = (() => {
     o.y=Math.max(0,Math.min(D-d,Math.round(o.y)));
     if(products[o.k].wall){if(o.f)o.x=0;else o.y=0}
     // An enlarged room can be an L: the footprint stays on floor that exists under all of it.
-    if(roomData(room).floor)o.y=Math.max(0,Math.min(o.y,floorLimit(room,o.x,o.x+w)-d));
+    // An enlarged room can have notches: move to the nearest spot whose whole footprint is on floor.
+    if(roomData(room).cells&&!fitsFloor(room,o)){
+      const R=roomData(room),wall=products[o.k].wall;let best=null,dist=Infinity;
+      for(let r=1;r<=Math.max(R.W,R.D)&&!best;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        const x=o.x+(wall&&o.f?0:dx),y=o.y+(wall&&!o.f?0:dy),dd=dx*dx+dy*dy;
+        if(dd<dist&&fitsFloor(room,o,x,y)){best={x,y};dist=dd}
+      }
+      if(best){o.x=best.x;o.y=best.y}
+    }
     // B's foreground cut-out starts at grid (52, 48).
     if(room==='B'&&o.x+w>52&&o.y+d>48){
       if(o.x+w-52<o.y+d-48) o.x=52-w; else o.y=48-d;
@@ -1082,13 +1144,15 @@ const catWatching=raster(23,27,c=>{
     rect(ctx,-10,y,19,1,lime?'#edf2d0':'#ffe5ed');
     ctx.restore();
   }
-  // Expansion mode: each half shows the next block as a dashed floor with a +; a chosen block turns into
-  // translucent purple floor, and on the left half the left wall rises with it.
+  // Expansion mode: every open block next to the floor shows as a dashed floor with a +; a chosen block
+  // turns translucent purple, and where it continues the left or back wall that wall rises with it.
   function expansionChoices(room){
     const R=roomData(room);
     if(!R.plan)return [];
-    const half=R.W/2,ends={left:R.floor[0].depth,right:R.floor[1].depth};
-    return [['left',0,half],['right',half,R.W]].map(([side,x0,x1])=>({side,x0,x1,y0:ends[side],y1:ends[side]+R.step,chosen:!!R.plan[side]}));
+    const {w,d}=R.block;
+    // A block that joins the floor on its left side widens the room (right side); otherwise it deepens it (front).
+    return freeNeighbours(room,R.cells).map(([cx,cy])=>({key:cellKey(cx,cy),cx,cy,x0:cx*w,x1:(cx+1)*w,y0:cy*d,y1:(cy+1)*d,
+      side:R.cells.has(cellKey(cx-1,cy))?'right':'front',chosen:R.plan.has(cellKey(cx,cy))}));
   }
   function drawExpansionPlan(ctx,room){
     const R=roomData(room),p=(x,y,z=0)=>project(room,x,y,z);
@@ -1099,20 +1163,22 @@ const catWatching=raster(23,27,c=>{
     };
     ctx.save();ctx.lineWidth=1;
     for(const c of expansionChoices(room)){
-      ctx.strokeStyle=c.chosen?'#6a45c9':'#ffffff';
-      if(c.chosen&&c.side==='left')shape([p(0,c.y0,R.wall),p(0,c.y1,R.wall),p(0,c.y1),p(0,c.y0)],'rgba(150,112,230,.42)',[3,2]);
-      shape([p(c.x0,c.y0),p(c.x1,c.y0),p(c.x1,c.y1),p(c.x0,c.y1)],c.chosen?'rgba(150,112,230,.38)':'rgba(255,255,255,.22)',[3,2]);
-      // A pixel + badge in the middle of the block.
+      // Front blocks are sky blue and right-side blocks pink until chosen, then purple.
+      ctx.strokeStyle=c.chosen?'#6a45c9':c.side==='right'?'#ff9ec5':'#a9d8ff';
+      if(c.chosen&&c.cx===0&&c.y0===R.walls.left)shape([p(0,c.y0,R.wall),p(0,c.y1,R.wall),p(0,c.y1),p(0,c.y0)],'rgba(150,112,230,.42)',[3,2]);
+      if(c.chosen&&c.cy===0&&c.x0===R.walls.back)shape([p(c.x0,0,R.wall),p(c.x1,0,R.wall),p(c.x1,0),p(c.x0,0)],'rgba(150,112,230,.42)',[3,2]);
+      shape([p(c.x0,c.y0),p(c.x1,c.y0),p(c.x1,c.y1),p(c.x0,c.y1)],c.chosen?'rgba(150,112,230,.38)':c.side==='right'?'rgba(255,158,197,.2)':'rgba(169,216,255,.2)',[3,2]);
+      // A pixel + badge in the middle of the block (a - once chosen).
       const [cx,cy]=p((c.x0+c.x1)/2,(c.y0+c.y1)/2);
       rect(ctx,cx-6,cy-6,13,13,'#302735');rect(ctx,cx-5,cy-5,11,11,c.chosen?'#b79cf2':'#ffffff');
       rect(ctx,cx-3,cy-1,7,3,c.chosen?'#ffffff':'#ff77a8');if(!c.chosen)rect(ctx,cx-1,cy-3,3,7,'#ff77a8');
     }
     ctx.restore();
   }
-  // The choice under a floor point (grid units) in expansion mode, or null.
+  // The block key under a canvas point in expansion mode, or null.
   function expansionChoiceAt(room,px,py){
     const R=roomData(room),a=(px-R.ox)/2,b=py-R.oy,x=(a+b)/2,y=(b-a)/2;
-    return expansionChoices(room).find(c=>x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1)?.side||null;
+    return expansionChoices(room).find(c=>x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1)?.key||null;
   }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
@@ -1170,5 +1236,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {setExpansion,expansionOf,blocksOf,blockDepth,expansionChoiceAt,depthAt,floorLimit,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

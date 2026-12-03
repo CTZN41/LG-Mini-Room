@@ -28,6 +28,7 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
+    CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
@@ -287,37 +288,57 @@ export function trade(db,id,{ticket,kind,item}){
     return {kind,item,points};
   });
 }
-// Blocks bought on each half of a room's front edge, e.g. {A:{left:2,right:0}}.
-// A room enlarged before blocks existed (the 8→12평 rectangle) counts as one block on each side.
+// Bought floor blocks per room as grid cells beyond the base 2 x 2, e.g. {A:{cells:[[0,2],[2,0]]}}.
+// Earlier purchases are read the same way: the 8→12평 rectangle is one block in front of each half,
+// and {left,right} counts are blocks in front of the left and right halves.
+const cellsKey=cells=>cells.map(([x,y])=>x+','+y).sort().join(';');
 export function roomFloors(db,id){
   const floors={};
-  for(const r of db.prepare('SELECT room FROM room_expansions WHERE owner=?').all(id))floors[r.room]={left:1,right:1};
-  for(const r of db.prepare('SELECT room,left_blocks,right_blocks FROM room_floors WHERE owner=?').all(id))floors[r.room]={left:r.left_blocks,right:r.right_blocks};
+  for(const r of db.prepare('SELECT room FROM room_expansions WHERE owner=?').all(id))floors[r.room]={cells:[[0,2],[1,2]]};
+  for(const r of db.prepare('SELECT room,left_blocks,right_blocks FROM room_floors WHERE owner=?').all(id)){
+    const cells=[];
+    for(let i=0;i<r.left_blocks;i++)cells.push([0,2+i]);
+    for(let i=0;i<r.right_blocks;i++)cells.push([1,2+i]);
+    floors[r.room]={cells};
+  }
+  for(const r of db.prepare('SELECT room,cells FROM room_cells WHERE owner=?').all(id))floors[r.room]={cells:JSON.parse(r.cells)};
   return floors;
 }
-// One purchase of the chosen blocks: coins and the larger floor are written in the same transaction,
-// so a failure leaves both untouched. The client sends the floor it saw (`from`); if the room changed
-// meanwhile nothing is charged. Retrying with the same ticket returns the first result without charging.
-export function expandRoom(db,id,{ticket,room,left,right,from}){
-  const count=v=>Number.isInteger(v)&&v>=0&&v<=50;
+// One purchase of the chosen blocks: coins and the larger floor are written in the same transaction, so a
+// failure leaves both untouched. Each new block must touch the floor (or another new block) and lie in front
+// of or to the right of the walls. The client sends the floor it saw (`from`); if the room changed meanwhile
+// nothing is charged. Retrying with the same ticket returns the first result without charging again.
+export function expandRoom(db,id,{ticket,room,add,from}){
+  const cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isSafeInteger(v)&&v>=0);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room)||
-    ![0,1].includes(left)||![0,1].includes(right)||!(left+right)||!from||!count(from.left)||!count(from.right))
+    !Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||!Array.isArray(from)||!from.every(cell))
     problem(400,'넓힐 곳을 확인해 주세요.');
-  const {price}=expansions[room],cost=price*(left+right);
+  const {price,maxCellCoordinate}=expansions[room],cost=price*add.length;
+  if(add.some(([x,y])=>x>maxCellCoordinate||y>maxCellCoordinate))problem(400,'넓힐 곳을 확인해 주세요.');
   const result=atomic(db,()=>{
+    const current=roomFloors(db,id)[room]||{cells:[]};
     const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
-    const item=room+':'+from.left+','+from.right+'+'+left+','+right;
+    // A receipt can refer to an earlier, smaller floor. A new purchase must match the current floor.
+    if(from.length>current.cells.length||(!receipt&&(from.length!==current.cells.length||cellsKey(current.cells)!==cellsKey(from))))
+      problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
+    const item=room+':'+cellsKey(from)+'+'+cellsKey(add);
     if(receipt){
       if(receipt.kind!=='expand'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return {charged:0};
     }
-    const current=roomFloors(db,id)[room]||{left:0,right:0};
-    if(current.left!==from.left||current.right!==from.right)problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
+    const have=new Set(['0,0','1,0','0,1','1,1',...current.cells.map(([x,y])=>x+','+y)]),wanted=new Map(add.map(([x,y])=>[x+','+y,[x,y]]));
+    if(wanted.size!==add.length||[...wanted.keys()].some(k=>have.has(k)))problem(400,'이미 있는 바닥이에요.');
+    // Every chosen block has to join the floor through its neighbours.
+    for(let grew=true;grew&&wanted.size;){
+      grew=false;
+      for(const [k,[x,y]] of wanted)if([[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([u,v])=>have.has(u+','+v))){have.add(k);wanted.delete(k);grew=true}
+    }
+    if(wanted.size)problem(400,'바닥에 붙은 곳만 넓힐 수 있어요.');
     const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
     if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
     grant(db,id,'expand',ticket,-cost,0);
-    db.prepare('INSERT INTO room_floors VALUES(?,?,?,?) ON CONFLICT(owner,room) DO UPDATE SET left_blocks=excluded.left_blocks,right_blocks=excluded.right_blocks')
-      .run(id,room,current.left+left,current.right+right);
+    db.prepare('INSERT INTO room_cells VALUES(?,?,?) ON CONFLICT(owner,room) DO UPDATE SET cells=excluded.cells')
+      .run(id,room,JSON.stringify([...current.cells,...add]));
     db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'expand',item,-cost);
     return {charged:cost};
   });
