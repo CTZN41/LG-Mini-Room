@@ -1,0 +1,25 @@
+/* The transparent opening is shared by every frame on the 160 px sprite canvas. */
+.framed-portrait{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;aspect-ratio:1}
+.framed-portrait::after{content:"";position:absolute;inset:0;background:var(--portrait-frame) center/100% 100% no-repeat;pointer-events:none}
+.framed-portrait .portrait-face{position:absolute;inset:13%;display:grid;place-items:center;background:var(--avatar-tone);border-radius:5%;overflow:hidden}
+.profile .avatar.framed-portrait,.social .result-avatar.framed-portrait{border:0;background:transparent}
+.profile .avatar.framed-portrait{height:auto}
+.profile .portrait-face img,.social .framed-portrait .portrait-face img,.social #friends .framed-portrait .portrait-face img{width:83%;height:83%;object-fit:contain;background:none;border:0;image-rendering:pixelated}
+#chooseFrame{display:flex;align-items:center;justify-content:start;gap:10px}
+#equippedPortrait{width:40px}
+#frameDialog{box-sizing:border-box;width:min(364px,94vw);max-height:89dvh;padding:16px;border:1px solid #aba0b6;border-radius:18px;background:#fffcfa;color:#372c40}
+#frameDialog::backdrop{background:#28203280}
+#frameDialog[open]{display:flex;flex-direction:column;gap:12px}
+#frameDialog header,.frame-summary{display:flex;align-items:center;gap:12px}
+#frameDialog header{justify-content:space-between}
+#frameDialog h2,#frameDialog p{margin:0}
+#frameDialog .frame-summary{background:#f5eff6;border-radius:12px;padding:9px}
+#framePreview{width:68px;font-size:32px}
+.frame-summary small,.frame-summary strong{display:block}
+#frameChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;overflow:auto;min-height:0}
+#frameDialog #frameChoices button{display:grid;justify-items:center;gap:2px;padding:6px 2px;border:1px solid #d9cedd;align-content:center;line-height:1.2}
+#frameChoices img{width:38px;height:38px}
+#frameChoices b{font-size:12px}#frameChoices small{font-size:11px}
+#frameDialog #frameChoices [aria-pressed=true]{outline:2px solid #784478;outline-offset:-2px;background:#fae5f0}
+#frameChoices :disabled img{opacity:.48}
+#frameError:empty{display:none}
