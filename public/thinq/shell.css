@@ -47,7 +47,7 @@ body.thinq { margin:0 auto; display:flex; flex-direction:column; width:100%; max
 .thinq-tabs .tab-icon { display:block; flex:none; width:22px; height:22px; background:currentColor; -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat; }
 .thinq-tabs a[aria-current=page] { background:#3c3e40; color:#fff; }
 /* The highlight is its own element so it can slide to the tapped tab (see thinq/shell.js). */
-.tab-pill { position:absolute; z-index:0; pointer-events:none; border-radius:32px; transition:left .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),background-color .24s; }
+.tab-pill { position:absolute; z-index:0; pointer-events:none; border-radius:999px; transition:left .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),background-color .24s; }
 .thinq-tabs a.on-pill { background:transparent!important; }
 @media (prefers-reduced-motion:reduce) { .tab-pill,.thinq-tabs a { transition:none; } }
 @media (max-height:660px) { .thinq-footer { height:max(63px,calc(54px + env(safe-area-inset-bottom))); padding:4px 12px max(5px,env(safe-area-inset-bottom)); } }

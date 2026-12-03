@@ -19,6 +19,8 @@ withServer(async base=>{
         const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)};
         return {footer:box('.thinq-footer'),nav:box('.thinq-tabs'),radius:getComputedStyle(document.body).borderRadius,
           pill:box('.tab-pill'),active:box('.thinq-tabs [aria-current=page]'),
+          pillCorners:['TopLeft','TopRight','BottomLeft','BottomRight'].map(corner=>
+            parseFloat(getComputedStyle(document.querySelector('.tab-pill'))['border'+corner+'Radius'])),
           // label font and icon size of every tab, in the same order
           look:[...document.querySelectorAll('.thinq-tabs a')].map(a=>{const s=getComputedStyle(a),i=a.querySelector('.tab-icon');
             return [s.fontFamily.split(',')[0].replace(/"/g,''),s.fontSize,s.fontWeight,i?Math.round(i.getBoundingClientRect().width)+'x'+Math.round(i.getBoundingClientRect().height):'no icon'].join(' ')})};
@@ -35,6 +37,7 @@ withServer(async base=>{
         assert.deepEqual(entry.nav,seen[0].nav,entry.url+' tab bar');
         assert.equal(entry.radius,'28px',entry.url+' rounded corners');
         assert.deepEqual(entry.pill,entry.active,entry.url+' highlight sits under the current tab');
+        assert.ok(entry.pillCorners.every(radius=>radius>=entry.pill[3]/2),entry.url+' fully rounded highlight');
         assert.deepEqual(entry.look,seen[0].look,entry.url+' same icons, font and size');
       }
       assert.deepEqual(seen[0].look,Array(5).fill('Jua 11px 400 22x22'),'the look of the room tab: Jua 11px, 22px icons');
