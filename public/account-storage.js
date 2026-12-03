@@ -20,6 +20,14 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
   }
   const persist=()=>sessionStorage.setItem(draftKey,JSON.stringify(draft));
   let pending=null;
+  function notifyCollection(key,before,value){
+    let addedModel=false;
+    if(key==='lg-miniroom.state'||key==='lg-miniroom.state.thinq'){
+      const previous=new Set(JSON.parse(before)?.collection||[]);
+      addedModel=(JSON.parse(value)?.collection||[]).some(k=>!previous.has(k));
+    }
+    window.dispatchEvent(new CustomEvent('miniroom-collection-saved',{detail:{addedModel}}));
+  }
   async function drain(){
     try{
       while(Object.keys(draft).length){
@@ -40,7 +48,7 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
             window.dispatchEvent(new Event('miniroom-first-placement'));
           }
           if(saved.collectionState&&JSON.stringify(JSON.parse(before)?.collection)!==JSON.stringify(JSON.parse(value)?.collection))
-            window.dispatchEvent(new Event('miniroom-collection-saved'));
+            notifyCollection(key,before,value);
         }
         if(draft[key].value===value)delete draft[key];
         else draft[key].before=value;
@@ -86,7 +94,7 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
     acceptSnapshot(key,before,value){
       if(Object.hasOwn(draft,key)||(entries[key]??null)!==before)throw Error('다른 변경을 저장 중이에요. 새로고침해 수량을 확인해 주세요.');
       entries[key]=value;
-      window.dispatchEvent(new Event('miniroom-collection-saved'));
+      notifyCollection(key,before,value);
     },
     async whenSynced(){const error=await flush();if(error)throw error}
   };
