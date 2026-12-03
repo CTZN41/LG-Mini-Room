@@ -192,7 +192,7 @@ const server = createServer(async (request, response) => {
     const isMember=(file==='index.html'||file==='onboarding.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
-    if(file==='members.html'&&!isMember)return redirect(params.has('visit')?'/login?'+new URLSearchParams({next:request.url}):'/login');
+    if(file==='members.html'&&!isMember)return redirect((params.has('visit')||params.get('edit')==='profile')?'/login?'+new URLSearchParams({next:request.url}):'/login');
     if(path==='/shop'&&!params.size)return redirect('/shop?app=thinq');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');

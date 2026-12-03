@@ -34,6 +34,22 @@
     active = ['devices','care','menu'].includes(query.get('tab')) ? query.get('tab') : 'home';
     for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== active;
     for (const slot of document.querySelectorAll('[data-icon]')) slot.innerHTML = icon(slot.dataset.icon);
+    if (active === 'menu') {
+      const portrait = document.getElementById('menuPortrait');
+      const refreshPortrait = async () => {
+        try {
+          const response = await fetch('/api/members/me', {cache:'no-store'});
+          if (response.ok) {
+            const {user} = await response.json();
+            if (user) return MiniPortrait.draw(portrait, user);
+          }
+        } catch { /* The profile link also works with the default person icon. */ }
+        portrait.classList.remove('framed-portrait');
+        portrait.innerHTML = icon('user');
+      };
+      refreshPortrait();
+      window.addEventListener('pageshow', event => { if (event.persisted) refreshPortrait(); });
+    }
     document.title = 'LG ThinQ · '+tabs.find(([id]) => id === active)[1];
     // The UID itself is only shown on the member's own profile.
     if(active==='home'&&sessionStorage.getItem('miniroom.welcomed')==='1'){

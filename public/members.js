@@ -351,10 +351,15 @@ async function loadRoom(view,request){
   const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;
   DotScene.paint(canvas.getContext('2d'),room.room,room.theme,DotScene.sorted(room.room,items),null,null,false,true);
 }
+function requestedView(){
+  if(location.hash)return location.hash.slice(1);
+  if(params.has('visit'))return 'visit';
+  return params.get('edit')==='profile'?'profile':'quests';
+}
 async function route(){
   if(!current||location.hash==='#bgm')return;
   const request=++version;visiting=null;$('status').textContent='';
-  let view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
+  let view=requestedView();
   // Old routine-book links now open the sheet on the visitor's home too.
   if(view==='visit'&&params.has('visit')&&(!location.hash||params.get('book')==='1')){
     const query=new URLSearchParams({visit:params.get('visit'),space:params.get('space')==='my'?'my':'dream'});
@@ -385,6 +390,7 @@ async function route(){
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
+    if(view==='profile'&&params.get('edit')==='profile')$('profileHeading').scrollIntoView({block:'start'});
     if(view==='coupons')QuestToast.arrive(current.id,location.href);
     if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
@@ -600,7 +606,7 @@ addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function init(){
   const me=await api('me');if(!me.user){location.replace('/login');return}
   profile(me);
-  const view=location.hash.slice(1)||(params.has('visit')?'visit':'quests');
+  const view=requestedView();
   if(['quests','balance','coupons'].includes(view))await route();
   else await Promise.all([route(),api('wallet').then(showWallet)]);
   if(view==='profile'&&params.get('edit')==='frames')await $('chooseFrame').onclick();

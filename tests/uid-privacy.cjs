@@ -85,8 +85,30 @@ withServer(async base=>{
     await noUid('sign-up note');
 
     // --- the profile is the one place that shows it ---
-    await page.goto(base+'/members?edit=profile#profile');
+    await page.locator('.thinq-tabs').getByRole('link',{name:'메뉴',exact:true}).tap();
+    const profileLink=page.getByRole('link',{name:'프로필',exact:true});
+    await profileLink.locator('.framed-portrait').waitFor();
+    await noUid('ThinQ menu');
+    const cards=await page.locator('#menu .quick > *').evaluateAll(nodes=>nodes.map(n=>[n.offsetWidth,n.offsetHeight]));
+    assert.ok(Math.abs(cards[0][0]-cards[1][0])<=1 && cards[0][1]===cards[1][1]);
+    await profileLink.tap();
     await page.locator('#identity').getByText('UID '+guestId).waitFor();
+    assert.equal(await page.locator('#profileForm [name=nickname]').inputValue(),'손님');
+    const heading=await page.locator('#profileHeading').boundingBox();
+    assert.ok(heading && heading.y>=0 && heading.y<page.viewportSize().height/2);
+    await page.locator('#chooseFrame').tap();
+    await page.locator('#frameDialog[open]').waitFor();
+    await page.locator('#closeFrames').tap();
+
+    const anonymous=await mobile();
+    const login=await anonymous.newPage();
+    await login.goto(base+'/?tab=menu');
+    await login.getByRole('link',{name:'프로필',exact:true}).tap();
+    await login.locator('#login [name=username]').fill('주인');
+    await login.locator('#login [name=password]').fill('012345');
+    await login.locator('#login').getByRole('button',{name:'로그인',exact:true}).tap();
+    await login.locator('#identity').getByText('UID '+hostId).waitFor();
+    await anonymous.close();
     assert.deepEqual(errors,[]);
     console.log('PASS UID visibility on own profile and visited room, hidden in search and lists');
   }finally{await browser.close()}
