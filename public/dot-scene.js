@@ -393,19 +393,22 @@ const DotScene = (() => {
     if(!stairEntries(room,stair).some(r=>rectOnGround(room,r,loftCells)&&!blocking(r)))return '계단 입구 앞에 설 자리가 없어요.';
     return '';
   }
-  // Suggested lofts that fit this floor: a bedroom over the back-left 2 x 2 blocks when the room keeps plenty
-  // open, and a ㄱ shape along both back walls (a lounge strip if the room is too shallow for the left arm).
-  function loftPresets(room){
-    const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),total=floor.size,plan=plansFor(room),out=[];
-    const corner=[[0,0],[1,0],[0,1],[1,1]];
-    if(total>=12&&corner.every(([x,y])=>floor.has(cellKey(x,y))))out.push({name:'침실형',cells:corner});
-    // ㄱ: the whole back row, then the right half reaches forward (lounge) until about 40% of the floor,
-    // keeping the front row open for the living room; the stair comes down along the left wall.
-    const arm=[];for(let x=0;x<cols;x++)arm.push([x,0]);
-    const target=Math.max(2,Math.round(total*.4));
-    for(let y=1;y<rows-1&&arm.length<target;y++)for(let x=cols-1;x>=Math.ceil(cols/2)&&arm.length<target;x--)if(floor.has(cellKey(x,y)))arm.push([x,y]);
-    if(arm.length>=2&&arm.length<=total*.6)out.push({name:arm.some(([,y])=>y>0)?'ㄱ자형':'라운지형',cells:arm});
-    return out.map(p=>({...p,pyeong:p.cells.length*plan.blockPyeong}));
+  // Is a block free for a loft deck above it: nothing on the ground floor under it reaches the deck height?
+  function deckClear(room,cx,cy,items=[]){
+    const {w:bw,d:bd}=blockSize(room),r={x0:cx*bw,x1:(cx+1)*bw,y0:cy*bd,y1:(cy+1)*bd},z=loftHeight(room);
+    return !items.some(o=>o.lv!==2&&products[o.k]?.layer&&!products[o.k].wall&&rectsMeet(itemRect(o),r)&&topElevation(room,o)>z-LOFT_SLAB);
+  }
+  // 복층 만들기: every 2평 block along the walls (the left wall runs down the first column, the back wall along the
+  // first row) where a stair can come down onto open ground. Each start keeps its stair spots; the free one comes first.
+  function loftStarts(room,items=[]){
+    const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),out=[],seen=new Set();
+    const wall=[];for(let x=0;x<cols;x++)wall.push([x,0]);for(let y=1;y<rows;y++)wall.push([0,y]);
+    for(const [cx,cy] of wall){
+      const k=cellKey(cx,cy);if(seen.has(k)||!floor.has(k)||!deckClear(room,cx,cy,items))continue;seen.add(k);
+      const spots=stairSpots(room,[[cx,cy]]),free=spots.filter(sp=>!stairIssue(room,[[cx,cy]],sp,items));
+      if(free.length)out.push({cell:[cx,cy],spots:[...free,...spots.filter(sp=>!free.includes(sp))]});
+    }
+    return out;
   }
   // Does a footprint lie wholly on the loft deck?
   function fitsLoft(room,o,x=o.x,y=o.y){
@@ -429,19 +432,18 @@ const DotScene = (() => {
   const loftView=room=>lofts.get(room)?.view||'all';
   // Most loft blocks allowed: 40% of the ground floor, rounded down to whole blocks.
   function loftLimit(room){return Math.floor(floorCellSet(room).size*.4)}
-  // Open floor blocks where the loft can grow next: touching the loft, not over the stair, closest to the
-  // back walls first (so it runs along the walls before reaching out into the room).
-  function loftGrowth(room,cells){
+  // Open floor blocks where the loft can grow next: any ground block sharing a side with the loft (along a wall or
+  // turning out into the room), not over the stair and with nothing tall underneath.
+  function loftGrowth(room,cells,items=[]){
     const L=lofts.get(room),floor=floorCellSet(room),{w:bw,d:bd}=blockSize(room),have=new Set(cells.map(([x,y])=>cellKey(x,y)));
     const stairCells=new Set();
     if(L?.stair)for(let cx=Math.floor(L.stair.x0/bw);cx*bw<L.stair.x1;cx++)for(let cy=Math.floor(L.stair.y0/bd);cy*bd<L.stair.y1;cy++)stairCells.add(cellKey(cx,cy));
     const out=new Map();
     for(const [cx,cy] of cells)for(const [nx,ny] of [[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]]){
       const k=cellKey(nx,ny);
-      if(nx>=0&&ny>=0&&floor.has(k)&&!have.has(k)&&!stairCells.has(k))out.set(k,[nx,ny]);
+      if(nx>=0&&ny>=0&&floor.has(k)&&!have.has(k)&&!stairCells.has(k)&&deckClear(room,nx,ny,items))out.set(k,[nx,ny]);
     }
-    const ring=Math.min(...[...out.values()].map(([x,y])=>Math.min(x,y)));
-    return [...out.values()].filter(([x,y])=>Math.min(x,y)===ring).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+    return [...out.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
   }
   // Ground pieces the loft adds, for placement: the stair blocks the floor it stands on.
   function loftObstacle(room,o){
@@ -1353,16 +1355,12 @@ const catWatching=raster(23,27,c=>{
       if(t>0.01&&t<0.99&&Math.abs((y1-y0)*(x-x0)-(x1-x0)*(y-y0))<.01)drawBeam(ctx,room,x,y,z,z+LOFT_RAIL+1,3);
     }
   }
-  // One loft block: posts underneath, the deck edge faces, the deck (floor art lifted), and railings on open sides.
+  // One loft block: the deck edge faces, the deck (floor art lifted), and railings on the open sides only, so two
+  // joined blocks share a floor with no railing between them. No posts reach down to the ground floor.
   function drawLoftCell(ctx,room,c,floorArt){
     const L=lofts.get(room),z=L.z,p=(x,y,zz)=>project(room,x,y,zz),{x0,y0,x1,y1,cx,cy}=c;
     const has=(a,b)=>L.cells.has(cellKey(a,b)),openFront=!has(cx,cy+1),openRight=!has(cx+1,cy);
     const gaps=L.stair?[L.stair.dir==='front'?{x0:L.stair.x0,x1:L.stair.x1,y0:L.stair.y0,y1:L.stair.y0}:{x0:L.stair.x0,x1:L.stair.x0,y0:L.stair.y0,y1:L.stair.y1}]:[];
-    const posts=[];
-    if(openFront||openRight)posts.push([x1,y1]);
-    if(openFront&&x0>0&&!has(cx-1,cy))posts.push([x0,y1]);
-    if(openRight&&y0>0&&!has(cx,cy-1))posts.push([x1,y0]);
-    for(const [px,py] of posts)drawBeam(ctx,room,px,py,0,z-LOFT_SLAB,4);
     if(openFront){
       fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
       pxLine(ctx,p(x0,y1,z-.5),p(x1,y1,z-.5),WOOD.frontLight);
@@ -1535,5 +1533,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftPresets,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();
