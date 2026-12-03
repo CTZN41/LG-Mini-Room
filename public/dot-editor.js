@@ -1716,12 +1716,13 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   const perchDuration=850;
   function perchPosition(floor,perch,elapsed){
     const {step,seat:top}=perch;
-    if(still()||elapsed>=perchDuration)return {...top,perchPose:'seated'};
-    if(elapsed>=330&&elapsed<470)return {...step,perchPose:'step'};
+    const ground={gx:floor.gx,gy:floor.gy};
+    if(still()||elapsed>=perchDuration)return {...ground,...top,perchPose:'seated'};
+    if(elapsed>=330&&elapsed<470)return {...ground,...step,perchPose:'step'};
     const first=elapsed<330;
     const from=first?floor:step,to=first?step:top;
     const t=Math.max(0,first?elapsed/330:(elapsed-470)/380);
-    return {x:from.x+(to.x-from.x)*t,
+    return {...ground,x:from.x+(to.x-from.x)*t,
       y:from.y+(to.y-from.y)*t-4*t*(1-t)*(first?10:13),
       depth:to.depth,perchPose:'jump'};
   }
@@ -1729,29 +1730,32 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   // (the same 2-unit tiles the cat stands on), pulled straight wherever nothing is in the way, and followed in floor
   // coordinates so the drawing order stays right. Points without floor coordinates (a perch) walk straight.
   const catMargin=2.4;
-  function planRoute(from,to,end){
+  function planRoute(from,to){
     if(!from||from.gx==null||to.gx==null)return null;
     const {W,D}=M.roomData(room());
-    const blocks=list().filter(o=>o!==seat&&o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+    const blocks=list().filter(o=>o!==seat&&o!==sleepBed&&o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     });
     const stair=M.loftOf(room())?.stair;
     if(stair)blocks.push([stair.x0-catMargin,stair.y0-catMargin,stair.x1+catMargin,stair.y1+catMargin]);
-    // The two ends are always allowed: the cat starts and finishes right beside furniture.
-    const free=(x,y)=>{
-      if(!M.onFloor(room(),x,y))return false;
-      if(Math.hypot(x-from.gx,y-from.gy)<=catMargin+.4||Math.hypot(x-to.gx,y-to.gy)<=catMargin+.4)return true;
-      return !blocks.some(([x1,y1,x2,y2])=>x>x1&&x<x2&&y>y1&&y<y2);
-    };
+    const contains=([x1,y1,x2,y2],x,y)=>x>x1&&x<x2&&y>y1&&y<y2;
+    // A seat or a newly placed item may contain the starting point. Only the
+    // first straight segment may leave it; the remainder cannot enter it again.
+    const exitBlocks=blocks.filter(block=>!contains(block,from.gx,from.gy));
+    const free=(x,y,obstacles=blocks)=>M.onFloor(room(),x,y)&&!obstacles.some(block=>contains(block,x,y));
     const clear=(a,b)=>{
+      if(!free(b.gx,b.gy))return false;
+      const obstacles=a===from?exitBlocks:blocks;
       const steps=Math.max(1,Math.ceil(Math.hypot(b.gx-a.gx,b.gy-a.gy)));
-      for(let i=0;i<=steps;i++)if(!free(a.gx+(b.gx-a.gx)*i/steps,a.gy+(b.gy-a.gy)*i/steps))return false;
+      for(let i=0;i<=steps;i++)if(!free(a.gx+(b.gx-a.gx)*i/steps,a.gy+(b.gy-a.gy)*i/steps,obstacles))return false;
       return true;
     };
-    const finish=points=>{
+    const finish=(points,stop=null)=>{
       const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i].gx-points[i-1].gx,points[i].gy-points[i-1].gy));
-      const at=floorPoint(from.gx,from.gy),to0=floorPoint(to.gx,to.gy);
-      return {points,cum,total:cum[cum.length-1],from:{x:from.x-at.x,y:from.y-at.y},to:{x:end.x-to0.x,y:end.y-to0.y}};
+      const destination=stop||to;
+      const origin=floorPoint(from.gx,from.gy),base=floorPoint(destination.gx,destination.gy);
+      return {points,cum,total:cum.at(-1),from:{x:from.x-origin.x,y:from.y-origin.y},
+        to:{x:destination.x-base.x,y:destination.y-base.y},stop};
     };
     const target={gx:to.gx,gy:to.gy};
     if(clear(from,target))return null;   // nothing in the way: the straight walk is fine
@@ -1763,35 +1767,41 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       for(let i=Math.max(1,Math.ceil((p.gx-radius)/2));i<=Math.min(cols-1,Math.floor((p.gx+radius)/2));i++)
         for(let j=Math.max(1,Math.ceil((p.gy-radius)/2));j<=Math.min(rows-1,Math.floor((p.gy+radius)/2));j++){
         const d=Math.hypot(i*2-p.gx,j*2-p.gy);
-        if(d<gap&&d<=12&&open(i,j)){gap=d;best=[i,j]}
+        if(d<gap&&d<=radius&&open(i,j)&&clear(p,node(i,j))){gap=d;best=[i,j]}
       }
       return best;
     };
     const a=nearest(from),b=nearest(target);
-    if(!a||!b)return null;
+    if(!a)return finish([from,from],from);
     // A* over the 8-neighbour grid.
-    const key=(i,j)=>i*1000+j,cost=new Map([[key(...a),0]]),came=new Map(),closed=new Set();
-    const heap=[[Math.hypot(a[0]-b[0],a[1]-b[1]),a[0],a[1]]];
+    const key=(i,j)=>i*(rows+1)+j,cost=new Map([[key(...a),0]]),came=new Map(),closed=new Set();
+    const distance=(i,j)=>Math.hypot(i*2-to.gx,j*2-to.gy);
+    let bestKey=key(...a),bestDistance=distance(...a);
+    const heap=[[bestDistance/2,...a]];
     let found=false;
     while(heap.length){
       heap.sort((p,q)=>q[0]-p[0]);
       const [,i,j]=heap.pop(),k=key(i,j);
       if(closed.has(k))continue;
       closed.add(k);
-      if(i===b[0]&&j===b[1]){found=true;break}
+      const gap=distance(i,j);
+      if(gap<bestDistance){bestDistance=gap;bestKey=k}
+      if((b&&i===b[0]&&j===b[1])||(gap<=3&&clear(node(i,j),target))){bestKey=k;found=true;break}
       for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
         const ni=i+di,nj=j+dj,nk=key(ni,nj);
         if(closed.has(nk)||!open(ni,nj))continue;
         // A diagonal step must not squeeze between two blocked tiles.
         if(di&&dj&&(!open(i+di,j)||!open(i,j+dj)))continue;
+        if(!clear(node(i,j),node(ni,nj)))continue;
         const next=cost.get(k)+Math.hypot(di,dj);
-        if(next<(cost.get(nk)??Infinity)){cost.set(nk,next);came.set(nk,k);heap.push([next+Math.hypot(ni-b[0],nj-b[1]),ni,nj])}
+        if(next<(cost.get(nk)??Infinity)){cost.set(nk,next);came.set(nk,k);heap.push([next+distance(ni,nj)/2,ni,nj])}
       }
     }
-    if(!found)return null;
+    if(!found&&bestDistance>=Math.hypot(to.gx-from.gx,to.gy-from.gy))return finish([from,from],from);
     const grid=[];
-    for(let k=key(...b);k!==undefined;k=came.get(k))grid.unshift(node(Math.floor(k/1000),k%1000));
-    const raw=[{gx:from.gx,gy:from.gy},...grid,target];
+    for(let k=bestKey;k!==undefined;k=came.get(k))grid.unshift(node(Math.floor(k/(rows+1)),k%(rows+1)));
+    const raw=[from,...grid];
+    if(found)raw.push(target);
     // Pull the route tight: skip every point the cat can reach in a straight line.
     const points=[raw[0]];
     for(let i=0;i<raw.length-1;){
@@ -1799,24 +1809,30 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       while(j>i+1&&!clear(raw[i],raw[j]))j--;
       points.push(raw[j]);i=j;
     }
-    return finish(points);
+    const last=points.at(-1);
+    return finish(points,found?null:floorPoint(last.gx,last.gy));
   }
   let routeMemo=null;
   function routeFor(goal,end){
     if(routeMemo&&routeMemo.from===start&&routeMemo.goal===goal)return routeMemo.route;
-    const route=planRoute(start,goal,end);
+    const route=planRoute(start,end);
     routeMemo={from:start,goal,route};
     return route;
   }
   function position(now){
     const goal=seat||(standing??=spawn()),end=seat?sofaPoint(seat):goal;
     const t=Math.max(0,Math.min(1,(now-started)/approachMs));
+    const route=start?routeFor(goal,end):null;
     if(!walking||t>=1){
       walking=false;
+      if(route?.stop){
+        standing=route.stop;seat=null;sleepBed=null;start=null;
+        if(reaction)reaction.perch=null;
+        return standing;
+      }
       return reaction?.perch&&now>=reaction.arrives?perchPosition(end,reaction.perch,now-reaction.arrives):end;
     }
     const eased=t*t*(3-2*t);
-    const route=routeFor(goal,end);
     if(route){
       const at=eased*route.total;
       let i=1;while(i<route.points.length-1&&route.cum[i]<at)i++;
@@ -2022,10 +2038,12 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function wanderLeg(w,now){
     const last=w.legs[w.legs.length-1],from=last?{x:last.x1,y:last.y1}:{x:w.home.x,y:w.home.y},heading=last?last.turn:M.heading(w.home);
     const order=[heading,(heading+1)%4,(heading+3)%4,(heading+2)%4].sort(()=>Math.random()-.5).sort((a,b)=>(a===(heading+2)%4)-(b===(heading+2)%4));
+    // Leave the dock facing its placement arrow before choosing the next free lane.
+    if(!last)order.sort((a,b)=>Number(b===heading)-Number(a===heading));
     for(const turn of order){
       const [dx,dy]=M.frontStep(turn);let run=0;
       while(run<40&&robotFree(w.home,from.x+dx*(run+1),from.y+dy*(run+1),turn))run++;
-      if(run<4)continue;
+      if(run<((!last&&turn===heading)?1:4))continue;
       const len=Math.min(run,4+Math.floor(Math.random()*21)),t0=Math.max(now,last?last.t1+300:now);
       return {x0:from.x,y0:from.y,x1:from.x+dx*len,y1:from.y+dy*len,turn,t0,t1:t0+len/ROBOT_SPEED};
     }
@@ -3189,7 +3207,8 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     if(bedtime){
       sceneBeforeMovie??={target,seat,standing,start,walking,elapsed:now-started,reaction,arrivalOffset:reaction?reaction.arrives-now:0};
       sleepBed=linkedBed;seat=null;target=linkedBed;reaction=null;start=current;started=now;
-      standing=M.bedPoint(room(),tone(),linkedBed);
+      const {w,d}=M.dims(linkedBed);
+      standing={...M.bedPoint(room(),tone(),linkedBed),gx:linkedBed.x+w/2,gy:linkedBed.y+d/2};
       walking=!still()&&Math.hypot(current.x-standing.x,current.y-standing.y)>1;
     }
     if(!bedtime&&!cleaningRuns.length){

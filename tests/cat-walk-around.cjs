@@ -24,6 +24,7 @@ withServer(async base=>{
         const paint=DotScene.paint;window.steps=[];
         DotScene.paint=function(...args){
           const frame=args[5];
+          if(frame?.cat)window.lastCat={...frame.cat,walking:frame.walking};
           if(frame?.cat&&frame.walking)window.steps.push({gx:frame.cat.gx,gy:frame.cat.gy,x:frame.cat.x,y:frame.cat.y,id:frame.reaction?.itemId});
           return paint(...args);
         };
@@ -60,9 +61,37 @@ withServer(async base=>{
       // No sudden jumps: consecutive frames stay close together.
       let farthest=0;for(let i=1;i<steps.length;i++)farthest=Math.max(farthest,Math.hypot(steps[i].x-steps[i-1].x,steps[i].y-steps[i-1].y));
       assert.ok(farthest<40,'smooth movement, largest step '+farthest.toFixed(1)+'px');
+      // Make a continuous wall across the room between spawn and the same AC.
+      const wall=await page.evaluate(()=>{
+        const sample={k:'stool',x:0,y:23,f:0,e:0};
+        const {W}=DotScene.roomData('A'),{w,d}=DotScene.dims(sample);
+        const items=[];
+        for(let x=0;x+w<=W;x+=w)items.push({...sample,x,id:10+items.length});
+        return {items,d,W,w};
+      });
+      const sealed={...layout,layouts:{A:[layout.layouts.A[1],...wall.items]}};
+      // Close any remainder using a second row at the right edge.
+      if(wall.W%wall.w)sealed.layouts.A.push({...wall.items.at(-1),x:wall.W-wall.w,y:23+wall.d,id:200});
+      await page.evaluate(async layout=>{
+        roomStorage.setItem('dotroom',JSON.stringify(layout));
+        await roomStorage.whenSynced();
+      },sealed);
+      await page.reload();
+      await page.locator('body.personal-browse').waitFor();
+      await page.locator('#overview').tap();
+      await page.locator('body.room-overview').waitFor();
+      await require('./support/tap-room-item.cjs')(page,2,'dotroom');
+      await page.waitForFunction(()=>window.steps.length>1);
+      await page.waitForFunction(()=>window.lastCat&&!window.lastCat.walking);
+      const stopped=await page.evaluate(()=>window.lastCat);
+      const edge=23+wall.d+2.4;
+      assert.ok(stopped.gy>=edge&&stopped.gy<edge+2,'stops on the closest reachable grid row: '+stopped.gy);
+      assert.ok(await page.evaluate(edge=>steps.every(p=>p.gy>=edge),edge),'never crosses the barrier');
+      await page.waitForTimeout(500);
+      assert.deepEqual(await page.evaluate(()=>[lastCat.gx,lastCat.gy]),[stopped.gx,stopped.gy],'stays there after arrival');
       assert.deepEqual(errors,[]);
       await context.close();
-      console.log('PASS cat walks around furniture',width,height,'frames',steps.length);
+      console.log('PASS cat detours around furniture and stops on reachable side of sealed wall',width,height,'frames',steps.length);
     }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
