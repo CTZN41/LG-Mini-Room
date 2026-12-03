@@ -1487,7 +1487,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const {zones}=M.roomData(room());
     const level=zones.find(([x1,y1,x2,y2])=>gx>=x1&&gx<x2&&gy>=y1&&gy<y2)?.[4]||0;
     const [x,y]=M.project(room(),gx,gy,level);
-    return {x,y,depth:gx+gy};
+    return {x,y,depth:gx+gy,gx,gy};
   }
   function spawn(){
     const home=floorPoint(28,43),robots=list().filter(o=>baseKey(o.k)==='robot_vacuum'&&visible(o));
@@ -1506,7 +1506,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function sofaPoint(o){
     const {w,d}=M.dims(o),cx=o.x+w/2,cy=o.y+d/2;
     const [x,y]=M.project(room(),cx,cy,M.elevation(room(),o)+6.7);
-    return {x,y,depth:cx+cy};
+    return {x,y,depth:cx+cy,gx:cx,gy:cy};
   }
   let standing=null;
   const perchDuration=850;
@@ -1521,15 +1521,106 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       y:from.y+(to.y-from.y)*t-4*t*(1-t)*(first?10:13),
       depth:to.depth,perchPose:'jump'};
   }
+  // The cat walks around furniture and appliances instead of crossing them. The route is planned on the floor grid
+  // (the same 2-unit tiles the cat stands on), pulled straight wherever nothing is in the way, and followed in floor
+  // coordinates so the drawing order stays right. Points without floor coordinates (a perch) walk straight.
+  const catMargin=2.4;
+  function planRoute(from,to,end){
+    if(!from||from.gx==null||to.gx==null)return null;
+    const {W,D}=M.roomData(room());
+    const blocks=list().filter(o=>o!==seat&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+      const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
+    });
+    // The two ends are always allowed: the cat starts and finishes right beside furniture.
+    const free=(x,y)=>{
+      if(!M.onFloor(room(),x,y))return false;
+      if(Math.hypot(x-from.gx,y-from.gy)<=catMargin+.4||Math.hypot(x-to.gx,y-to.gy)<=catMargin+.4)return true;
+      return !blocks.some(([x1,y1,x2,y2])=>x>x1&&x<x2&&y>y1&&y<y2);
+    };
+    const clear=(a,b)=>{
+      const steps=Math.max(1,Math.ceil(Math.hypot(b.gx-a.gx,b.gy-a.gy)));
+      for(let i=0;i<=steps;i++)if(!free(a.gx+(b.gx-a.gx)*i/steps,a.gy+(b.gy-a.gy)*i/steps))return false;
+      return true;
+    };
+    const finish=points=>{
+      const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i].gx-points[i-1].gx,points[i].gy-points[i-1].gy));
+      const at=floorPoint(from.gx,from.gy),to0=floorPoint(to.gx,to.gy);
+      return {points,cum,total:cum[cum.length-1],from:{x:from.x-at.x,y:from.y-at.y},to:{x:end.x-to0.x,y:end.y-to0.y}};
+    };
+    const target={gx:to.gx,gy:to.gy};
+    if(clear(from,target))return null;   // nothing in the way: the straight walk is fine
+    const cols=Math.floor(W/2),rows=Math.floor(D/2),node=(i,j)=>({gx:i*2,gy:j*2});
+    const open=(i,j)=>i>=1&&j>=1&&i<=cols-1&&j<=rows-1&&free(i*2,j*2);
+    const nearest=p=>{
+      let best=null,gap=Infinity;
+      for(let i=1;i<cols;i++)for(let j=1;j<rows;j++){
+        const d=Math.hypot(i*2-p.gx,j*2-p.gy);
+        if(d<gap&&d<=12&&open(i,j)){gap=d;best=[i,j]}
+      }
+      return best;
+    };
+    const a=nearest(from),b=nearest(target);
+    if(!a||!b)return null;
+    // A* over the 8-neighbour grid.
+    const key=(i,j)=>i*1000+j,cost=new Map([[key(...a),0]]),came=new Map(),closed=new Set();
+    const heap=[[Math.hypot(a[0]-b[0],a[1]-b[1]),a[0],a[1]]];
+    let found=false;
+    while(heap.length){
+      heap.sort((p,q)=>q[0]-p[0]);
+      const [,i,j]=heap.pop(),k=key(i,j);
+      if(closed.has(k))continue;
+      closed.add(k);
+      if(i===b[0]&&j===b[1]){found=true;break}
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+        const ni=i+di,nj=j+dj,nk=key(ni,nj);
+        if(closed.has(nk)||!open(ni,nj))continue;
+        // A diagonal step must not squeeze between two blocked tiles.
+        if(di&&dj&&(!open(i+di,j)||!open(i,j+dj)))continue;
+        const next=cost.get(k)+Math.hypot(di,dj);
+        if(next<(cost.get(nk)??Infinity)){cost.set(nk,next);came.set(nk,k);heap.push([next+Math.hypot(ni-b[0],nj-b[1]),ni,nj])}
+      }
+    }
+    if(!found)return null;
+    const grid=[];
+    for(let k=key(...b);k!==undefined;k=came.get(k))grid.unshift(node(Math.floor(k/1000),k%1000));
+    const raw=[{gx:from.gx,gy:from.gy},...grid,target];
+    // Pull the route tight: skip every point the cat can reach in a straight line.
+    const points=[raw[0]];
+    for(let i=0;i<raw.length-1;){
+      let j=raw.length-1;
+      while(j>i+1&&!clear(raw[i],raw[j]))j--;
+      points.push(raw[j]);i=j;
+    }
+    return finish(points);
+  }
+  let routeMemo=null;
+  function routeFor(goal,end){
+    if(routeMemo&&routeMemo.from===start&&routeMemo.goal===goal)return routeMemo.route;
+    const route=planRoute(start,goal,end);
+    routeMemo={from:start,goal,route};
+    return route;
+  }
   function position(now){
-    const end=seat?sofaPoint(seat):(standing??=spawn());
+    const goal=seat||(standing??=spawn()),end=seat?sofaPoint(seat):goal;
     const t=Math.max(0,Math.min(1,(now-started)/approachMs));
     if(!walking||t>=1){
       walking=false;
       return reaction?.perch&&now>=reaction.arrives?perchPosition(end,reaction.perch,now-reaction.arrives):end;
     }
     const eased=t*t*(3-2*t);
-    return {x:start.x+(end.x-start.x)*eased,y:start.y+(end.y-start.y)*eased-3*Math.sin(Math.PI*t),depth:start.depth+(end.depth-start.depth)*eased};
+    const route=routeFor(goal,end);
+    if(route){
+      const at=eased*route.total;
+      let i=1;while(i<route.points.length-1&&route.cum[i]<at)i++;
+      const a=route.points[i-1],b=route.points[i],span=route.cum[i]-route.cum[i-1]||1,u=Math.min(1,Math.max(0,(at-route.cum[i-1])/span));
+      const gx=a.gx+(b.gx-a.gx)*u,gy=a.gy+(b.gy-a.gy)*u,here=floorPoint(gx,gy),pa=floorPoint(a.gx,a.gy),pb=floorPoint(b.gx,b.gy);
+      // The offsets carry the cat from where it really stood (a seat is above the floor) to where it ends up.
+      return {x:here.x+route.from.x*(1-eased)+route.to.x*eased,y:here.y+route.from.y*(1-eased)+route.to.y*eased,depth:gx+gy,gx,gy,
+        heading:{x:pb.x-pa.x,y:pb.y-pa.y}};
+    }
+    const point={x:start.x+(end.x-start.x)*eased,y:start.y+(end.y-start.y)*eased,depth:start.depth+(end.depth-start.depth)*eased};
+    if(start.gx!=null&&end.gx!=null){point.gx=start.gx+(end.gx-start.gx)*eased;point.gy=start.gy+(end.gy-start.gy)*eased}
+    return point;
   }
   function animate(){
     if(!raf)raf=requestAnimationFrame(function tick(now){
@@ -1755,8 +1846,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
     const movingRobot=movingUnits.get(target?.id)||null;
     const tvLoc=target&&M.place(room(),tone(),movingRobot||target);
     const destination=walking&&(seat?sofaPoint(seat):standing);
-    const dx=destination?destination.x-start.x:tvLoc?tvLoc.x+tvLoc.s.w/2-cat.x:0;
-    const dy=destination?destination.y-start.y:tvLoc?tvLoc.y+tvLoc.s.h/3-cat.y:0;
+    // While walking around furniture the cat faces the way it is going, not the way of the goal.
+    const heading=walking&&cat.heading&&(cat.heading.x||cat.heading.y)?cat.heading:null;
+    const dx=heading?heading.x:destination?destination.x-start.x:tvLoc?tvLoc.x+tvLoc.s.w/2-cat.x:0;
+    const dy=heading?heading.y:destination?destination.y-start.y:tvLoc?tvLoc.y+tvLoc.s.h/3-cat.y:0;
     let facingLeft=dx<0;
     if(perchDescent){
       const next=remaining>470?perchDescent.perch.step:perchDescent.floor;
