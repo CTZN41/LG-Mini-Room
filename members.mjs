@@ -285,7 +285,10 @@ export async function serveMembers(request,response,url){
       if(result.status==='confirmed'&&result.operation.startsWith('light-'))await new Promise(resolve=>setTimeout(resolve,1100));
       return send(200,result);
     }
-    if(path==='trade')return send(200,trade(conn,user.id,data));
+    if(path==='trade'){
+      const receipt=trade(conn,user.id,data);
+      return send(200,receipt.kind==='buy'?{...receipt,decorQuantities:decorQuantities(conn,user.id)}:receipt);
+    }
     if(path==='dream-photo')return send(200,receiveDreamPhoto(conn,user.id,data));
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
     if(path==='loft-build')return send(200,buildLoft(conn,user.id,data));

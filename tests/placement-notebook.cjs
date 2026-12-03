@@ -72,8 +72,13 @@ async function check(browser,base,width,height){
     assert.doesNotMatch(await page.locator(monitorRow).innerText(),/보유|놓을 수 있는 수량/);
     await page.locator('#routineBag .close').first().tap();
     await tap('#overviewEdit');await edit();
-    assert.equal(await page.locator('#notice').innerText(),'배치를 저장했어요.');
+    assert.equal(await page.locator('#placementSaved').innerText(),'배치를 저장했어요.');
     assert.ok(await page.locator('#overviewAdd').isVisible());
+    const savedBadge=page.locator('#placementSaved'), badge=await savedBadge.boundingBox();
+    const canvas=await page.locator('#view').boundingBox(), title=await page.locator('#overviewLocation').boundingBox();
+    assert.ok(badge.y+badge.height<=canvas.y && badge.x>=title.x+title.width);
+    await page.waitForTimeout(1000);assert.ok(await savedBadge.isVisible());
+    await savedBadge.waitFor({state:'hidden',timeout:1500});
     assert.deepEqual(await monitors(),placed);
     await tap('#overview');await browse();
     await page.evaluate(()=>roomStorage.whenSynced());await page.reload();await browse();

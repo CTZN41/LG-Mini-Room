@@ -2473,7 +2473,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   function saveEditing(){
     if(!editMode||gestureActive())return false;
     if(!save({retryable:true})){notice('배치를 저장하지 못했어요. 방 메뉴에서 배치 파일을 저장할 수 있어요.');return false}
-    select();refresh();notice('배치를 저장했어요.');
+    select();refresh();
+    const savedNotice=document.body.classList.contains('room-overview')?$('placementSaved'):$('notice');
+    showStatusNotice(savedNotice,'배치를 저장했어요.',2000);
     return true;
   }
   function toggleEdit(){
@@ -3602,6 +3604,20 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   let bagFilter='appliance',bagGroup='',applianceScope=my?'my':'dream',routineMode='mine';
   let inventorySnapshot=null,homeLookupFailed=false;
   function stored(key){return JSON.parse(roomStorage.getItem(key)||'null')}
+  function editFinish(key){
+    const info=RoomShop.goods[key],picker=$('finishVariant'),dialog=$('finishPicker'),sample=$('finishSample');
+    picker.replaceChildren(...Object.entries(info.variants).map(([id,v])=>new Option(v.name,id)));
+    $('finishTitle').textContent=info.name;
+    picker.onchange=()=>sample.getContext('2d').drawImage(M.surfaceTexture(key,picker.value),0,0,sample.width,sample.height);
+    picker.onchange();
+    const apply=color=>{
+      if(applyFinish(key,color)){
+        dialog.close();$('routineBag').close();notice('방 마감을 적용했어요.');
+      }
+    };
+    $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply(null);
+    dialog.showModal();
+  }
   function furnitureEntries(){return grantedFurniture.map(k=>({k}))}
   const bagPositions=new Map(),bagGroups=new Map(),bagPages=new Map();
   function navigateBag(filter,group){
@@ -3674,6 +3690,16 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     else if(applianceScope==='dream')bookProgress(entries.length,ProductCatalog.collectibleCount(),'수집');
     else bookProgress(null,0,(applianceScope==='all'?'전체 가전':'등록 가전')+' '+entries.length+'개');
     host.classList.toggle('book-families',!basicFurniture&&!group&&entries.length>0);
+    if(basicFurniture&&editMode&&!readOnly){
+      for(const key of purchasedDecor){
+        const info=RoomShop.goods[key];
+        if(!['벽지','바닥'].includes(info?.category))continue;
+        const row=document.createElement('li'),button=document.createElement('button');
+        row.dataset.finish=key;button.type='button';button.textContent=info.name+' · 마감 적용';
+        button.onclick=()=>editFinish(key);row.append(button);host.append(row);
+      }
+      if(!entries.length&&host.childElementCount)return;
+    }
     if(!entries.length){
       const empty=document.createElement('li');
       empty.textContent=basicFurniture?'표시할 가구가 없어요.':applianceScope==='dream'?'가전 촬영으로 제품을 모아 보세요.':homeLookupFailed?'등록 목록을 불러오지 못했어요.':'표시할 가전이 없어요.';
@@ -5094,14 +5120,16 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const filter=$('shopFilter');
     const furnitureGroups=[...new Set(RoomShop.inventoryFurniture.map(k=>RoomShop.goods[k].category))];
     filter.onchange=()=>showShop(shopTab);
-    let shopTab='decor',balance=null,shopVersion=0,processing=false;
+    let shopTab='decor',processing=false;
     const pendingKey='miniroom.trade.'+accountSnapshot?.user.id;
     const pendingTrade=()=>accountSnapshot&&JSON.parse(sessionStorage.getItem(pendingKey)||'null');
+    let offerScroll=0;
     function drawOffer(kind,item,name,price){
       if(!accountSnapshot){status.textContent='로그인한 내 방에서 거래할 수 있어요.';return}
       if(processing)return;
       const pending=pendingTrade();
       if(pending&&(pending.kind!==kind||pending.item!==item)){resumeTrade(pending);return}
+      offerScroll=shop.scrollTop;
       const ticket=pending?.ticket||transactionId();
       const request={kind,item,ticket,owner:accountSnapshot.user.id};
       $('shopConfirm').hidden=false;
@@ -5137,20 +5165,33 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         const result=await response.json();
         if(!response.ok){
           if(response.status<500){sessionStorage.removeItem(pendingKey);$('shopConfirm').hidden=true}
+          if(result.code==='already-owned'){
+            reloadShop('이미 구매한 상품이에요.');return;
+          }
           if(result.code==='collection-missing'){
             reloadShop('이미 수집 목록에서 빠진 가전이에요. 최신 잔액과 목록을 불러왔어요.');return;
           }
           throw Error(result.error||'거래를 확인하지 못했어요.');
         }
         sessionStorage.removeItem(pendingKey);
-        reloadShop(request.kind==='sell'?result.points+'P를 받고 판매했어요.':'구매했어요. 장식을 골라 방에 놓아 보세요.');
+        if(request.kind==='sell'){reloadShop(result.points+'P를 받고 판매했어요.');return}
+        accountSnapshot.decorQuantities=result.decorQuantities;
+        purchasedDecor.clear();
+        for(const key of Object.keys(result.decorQuantities))purchasedDecor.add(key);
+        grantedFurniture.splice(0,grantedFurniture.length,...RoomShop.inventoryFurniture.filter(k=>purchasedDecor.has(k)));
+        processing=false;
+        showShop(shopTab,$('shopGallery').children.length);
+        status.textContent='구매했어요.';
+        shop.scrollTop=offerScroll;
+        $('shopGallery').querySelector('[data-sku="'+CSS.escape(request.item)+'"] button:enabled')?.focus({preventScroll:true});
+        window.dispatchEvent(new Event('miniroom-wallet-changed'));
       }catch(e){
         status.textContent=e.message;if(pendingTrade())resumeTrade(request);
       }finally{processing=false;submit.disabled=false;$('shopCancel').disabled=false}
     }
     $('shopCancel').onclick=()=>{$('shopConfirm').hidden=true};
     shop.addEventListener('cancel',e=>{if(processing)e.preventDefault()});
-    function showShop(tab){
+    function showShop(tab,visibleCount=24){
       if(processing)return;
       if(my&&tab==='sale')tab='decor';
       shop.querySelector('[data-shop=sale]').hidden=my;
@@ -5158,7 +5199,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         const groups=tab==='finish'?['벽지','바닥']:furnitureGroups;
         filter.replaceChildren(new Option('전체',''),...groups.map(g=>new Option(g,g)));
       }
-      shopTab=tab;const sale=tab==='sale',finish=tab==='finish',check=++shopVersion;
+      shopTab=tab;const sale=tab==='sale',finish=tab==='finish';
       $('shopSubnav').hidden=sale;$('shopFilterLabel').hidden=tab!=='decor'&&!finish;
       $('shopConfirm').hidden=true;
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab||(button.dataset.shop==='goods'&&!sale)));
@@ -5171,9 +5212,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
           return surface===finish&&(!filter.value||info.category===filter.value);
         });
       status.textContent=keys.length
-        ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'장식을 구매하면 두 공간에서 사용할 수 있어요.')
+        ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'')
         :(sale?'지금은 판매할 수 있는 가전이 없어요.':'등록된 상품이 없어요.');
-      if(keys.length&&!accountSnapshot)status.textContent+=' · 로그인 후 거래 가능';
+      if(keys.length&&!accountSnapshot)status.textContent='로그인 후 거래 가능';
       const gallery=$('shopGallery');gallery.dataset.tab=tab;gallery.replaceChildren();
       function card(key){
         const bundle=key==='retro-set',info=bundle?RoomShop.set:RoomShop.goods[key];
@@ -5189,56 +5230,29 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         const button=document.createElement('button');
         const owned=!sale&&!bundle&&purchasedDecor.has(key);
         const partial=bundle&&info.items.some(k=>purchasedDecor.has(k));
-        button.textContent=owned?(finish?'마감 적용':'방에 놓기'):partial?'보유 상품 포함':sale?'판매 +'+price+'P':price+'P 구매';
         const inUse=sale&&(model.placedCounts(stored('dotroom')?.layouts).get(model.stockKey(key))||0)>=model.ownedCount(model.state,key);
-        if(inUse)button.textContent='수납 후 판매';
-        button.disabled=partial||inUse||!accountSnapshot||(owned&&info.w&&!canAdd(key));row.dataset.sku=key;
-        button.onclick=()=>{
-          if(owned){
-            if(finish){
-              const picker=$('finishVariant');
-              picker.replaceChildren(...Object.entries(info.variants).map(([id,v])=>new Option(v.name,id)));
-              const sample=$('finishSample'),preview=()=>sample.getContext('2d').drawImage(M.surfaceTexture(key,picker.value),0,0,sample.width,sample.height);
-              $('finishTitle').textContent=info.name;picker.onchange=preview;preview();
-              const apply=color=>{if(applyFinish(key,color)){$('finishPicker').close();closeShopForRoom();notice('방 마감을 적용했어요.')}};
-              $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply(null);
-              $('finishPicker').showModal();return;
-            }
-            closeShopForRoom();if($('routineBag').open)$('routineBag').close();
-            startBagPlacement({k:key},()=>{if(!editMode)toggleEdit()});return;
-          }
-          drawOffer(sale?'sell':'buy',key,name,price);
-        };
-        row.append(pic,document.createTextNode(name),button);
-        if(owned&&info.w){
-          const buy=document.createElement('button');buy.type='button';buy.textContent='하나 더 구매 · '+price+'P';
-          buy.onclick=()=>drawOffer('buy',key,name,price);row.append(buy);
+        if(sale){
+          button.textContent=inUse?'수납 후 판매':'판매 +'+price+'P';
+        }else{
+          button.className='shop-purchase';
+          button.textContent=owned&&finish?'구매 완료':partial?'보유 상품 포함':(owned?'하나 더 구매':'구매')+' · '+price+'P';
         }
+        button.disabled=partial||inUse||!accountSnapshot||(finish&&owned);
+        row.dataset.sku=key;
+        button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
+        row.append(pic,document.createTextNode(name));
+        if(owned&&finish){
+          const amount=document.createElement('small');amount.textContent=price+'P';row.append(amount);
+        }
+        row.append(button);
         if(bundle){const detail=document.createElement('small');detail.textContent=info.items.map(k=>RoomShop.goods[k].name).join(' · ')+' (380P → 350P)';row.append(detail)}
         gallery.append(row);
       }
       let shown=0;
       function more(){keys.slice(shown,shown+24).forEach(card);shown+=24;$('shopMore').hidden=shown>=keys.length}
       $('shopMore').onclick=more;
-      more();
-      $('shopBalance').textContent=balance===null?'':'보유 '+balance+'P';
-      if(accountSnapshot){
-        fetch('/api/members/wallet',{cache:'no-store'}).then(async response=>{
-          if(!response.ok)throw Error();const wallet=await response.json();
-          if(check===shopVersion){balance=wallet.points;$('shopBalance').textContent='보유 '+balance+'P'}
-        }).catch(()=>{if(check===shopVersion)$('shopBalance').textContent='잔액 확인 필요'});
-        if(pendingTrade())resumeTrade(pendingTrade());
-      }
-    }
-    function closeShopForRoom(){
-      if(document.documentElement.dataset.shopEntry){
-        delete document.documentElement.dataset.shopEntry;
-        const url=new URL('/editor',location.origin);
-        url.searchParams.set('space',space);url.searchParams.set('app','thinq');
-        history.replaceState(null,'',url);
-        document.title=(my?'마이룸':'드림룸')+' · LG 미니룸';
-      }
-      shop.close();
+      do{more()}while(shown<visibleCount&&shown<keys.length);
+      if(pendingTrade())resumeTrade(pendingTrade());
     }
     function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.show()}
     if((space==='dream'||my)&&!readOnly&&location.pathname==='/editor'){

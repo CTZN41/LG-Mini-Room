@@ -4,17 +4,17 @@
 /* EXP card: a bar that fills while the numbers climb. */
 .fx-chip{--fx-tone:var(--notebook-tone,#ff79ab);position:fixed;inset:auto;top:calc(env(safe-area-inset-top,0px) + 74px);left:50%;margin:0;width:min(92vw,330px);box-sizing:border-box;
   display:grid;grid-template-columns:auto 1fr;grid-template-areas:"lv track" "gains gains";align-items:center;gap:6px 10px;padding:10px 14px 9px;
-
+  border:2px solid rgba(255,255,255,.85);border-radius:18px;background:#2a2230;color:#fff;box-shadow:0 8px 26px rgba(20,10,30,.45),0 0 0 3px color-mix(in srgb,var(--fx-tone) 45%,transparent);
   transform:translateX(-50%);animation:fx-chip-in .38s cubic-bezier(.2,1.3,.4,1) both;pointer-events:none;overflow:visible}
 .fx-chip.leaving{animation:fx-chip-out .4s ease forwards}
 .fx-chip.wrap{animation:fx-chip-wrap .5s ease}
-.fx-lv{grid-area:lv;font:inherit;white-space:nowrap}
-.fx-track{grid-area:track;position:relative;display:block;height:16px;border-radius:9px;background:#eee9ef;box-shadow:inset 0 2px 4px rgba(0,0,0,.4);overflow:hidden}
+.fx-lv{grid-area:lv;font:20px/1 Jua,sans-serif;letter-spacing:.5px;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.fx-track{grid-area:track;position:relative;display:block;height:16px;border-radius:9px;background:rgba(255,255,255,.18);box-shadow:inset 0 2px 4px rgba(0,0,0,.4);overflow:hidden}
 .fx-fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:9px;background:linear-gradient(90deg,var(--fx-tone),color-mix(in srgb,var(--fx-tone) 40%,#fff));box-shadow:0 0 12px var(--fx-tone)}
 .fx-shine{position:absolute;inset:0 auto 0 -40%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:fx-shine 1.1s ease-in-out infinite}
-.fx-gains{grid-area:gains;display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:center;font:inherit}
-.fx-exp{color:#533f66;animation:fx-bounce .6s ease .15s both}
-.fx-coin{color:#735421;animation:fx-bounce .6s ease .35s both}
+.fx-gains{grid-area:gains;display:flex;gap:12px;justify-content:center;font:15px/1.2 Jua,sans-serif}
+.fx-exp{color:color-mix(in srgb,var(--fx-tone) 55%,#fff);animation:fx-bounce .6s ease .15s both}
+.fx-coin{color:#ffd34d;animation:fx-bounce .6s ease .35s both}
 .fx-coin[hidden]{display:none}
 
 /* The HUD itself glows while it fills, and its numbers float up. */

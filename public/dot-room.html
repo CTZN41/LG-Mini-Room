@@ -68,7 +68,7 @@
     <span id="routinePreviewBadge" hidden></span><span id="roomContext" hidden></span>
     <button id="overview" aria-label="전체 보기" title="전체 보기" aria-pressed="false"><span aria-hidden="true"></span></button>
     <section id="overviewTools" hidden aria-label="전체 보기 도구">
-      <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
+      <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span><output id="placementSaved" class="mini-notice" role="status" hidden></output></header>
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
       <button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>인벤토리</button>
@@ -348,7 +348,7 @@
   <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
   <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
-  <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
+  <p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
 <script>
   const shopPage=document.getElementById('decorShop');

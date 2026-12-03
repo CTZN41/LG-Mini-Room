@@ -147,7 +147,7 @@
 
   function fillBar(from, to, gain, coins, collected) {
     const start = expOf(from), reducedMotion = reduced.matches;
-    const chip = layer('div', 'fx-chip mini-notice', '<b class="fx-lv"></b><span class="fx-track"><i class="fx-fill"></i><em class="fx-shine"></em></span>' +
+    const chip = layer('div', 'fx-chip', '<b class="fx-lv"></b><span class="fx-track"><i class="fx-fill"></i><em class="fx-shine"></em></span>' +
       '<span class="fx-gains"><b class="fx-exp"></b><b class="fx-coin"></b></span>');
     chip.setAttribute('role', 'status');
     const lv = chip.querySelector('.fx-lv'), fill = chip.querySelector('.fx-fill'), exp = chip.querySelector('.fx-exp'), coin = chip.querySelector('.fx-coin');

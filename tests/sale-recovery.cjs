@@ -49,7 +49,7 @@ withServer(async (base, filename) => {
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(20000);
     await page.goto(base+'/editor?space=dream&app=thinq&homeAction=shop&shopTab=sale');
-    await page.locator('#shopBalance').filter({hasText:'보유 '+expectedBalance+'P'}).waitFor();
+    await page.locator('#roomPointsValue').filter({hasText:new RegExp('^'+expectedBalance+'$')}).waitFor();
     return page;
   }
   const row=(page,k)=>page.locator('#shopGallery li[data-sku="'+k+'"] button');
@@ -102,7 +102,7 @@ withServer(async (base, filename) => {
     await page.reload();
     await page.locator('#more').tap();await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
     await page.getByRole('button',{name:'거래 다시 확인'}).tap();
-    await page.locator('#shopBalance').filter({hasText:'보유 30P'}).waitFor();
+    await page.locator('#roomPointsValue').filter({hasText:/^30$/}).waitFor();
     await page.locator('[data-shop=sale]').tap();assert.equal(await row(page,tv).count(),0);
     assert.deepEqual(snapshot(mobile.owner),committed);
     // A legitimate later collection is a separate item lifetime. A delayed receipt from the first sale must leave it intact.
@@ -136,7 +136,7 @@ withServer(async (base, filename) => {
     const stale=await multi.post('save',{owner:multi.owner,key:'dotroom',before:JSON.stringify(before.saves.dotroom),
       value:JSON.stringify({...before.saves.dotroom,theme:'lime'})});
     assert.equal(stale.status(),409);assert.deepEqual(snapshot(multi.owner),after);
-    await loser.locator('#shopBalance').filter({hasText:'보유 30P'}).waitFor();
+    await loser.locator('#roomPointsValue').filter({hasText:/^30$/}).waitFor();
     assert.equal(await row(loser,tv).count(),0,'the losing tab should stop offering the sold TV');
     console.log('PASS 390x844 two simultaneous tabs, stale saves, losing tab refreshed');
     await multi.ctx.close();
