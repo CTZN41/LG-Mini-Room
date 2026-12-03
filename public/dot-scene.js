@@ -334,7 +334,8 @@ const DotScene = (() => {
   // the deck top re-uses the floor art lifted to the loft height, and each stair step is a box standing on the
   // ground floor, so the first step sits on the floor and the last step's top is level with the loft.
   const lofts=new Map();
-  const loftConfig=room=>plansFor(room)?.loft||null;
+  // A loft switched off in room-expansion.js is not drawn and cannot be planned.
+  const loftConfig=room=>{const c=plansFor(room)?.loft;return c&&c.enabled!==false?c:null};
   const loftHeight=room=>loftConfig(room)?Math.round(wallHeight(room)*loftConfig(room).height):0;
   const LOFT_SLAB=3,LOFT_RAIL=8;
   // The stair footprint for {x,y,dir}: 'front' climbs toward -y onto a loft edge at y; 'right' toward -x onto x.
@@ -592,6 +593,7 @@ const DotScene = (() => {
     const product=products[o.k],bottom=elevation(room,o);
     return items.find(p=>{
       if(p===o||(o.id!=null&&p.id===o.id)||ProductCatalog.componentOnly(p.k))return false;
+      if((p.lv===2||o.lv===2)&&!lofts.get(room))return false;
       const other=products[p.k];
       if(product.layer!==other.layer||!footprintsOverlap(o,p)||!bodiesOverlap(o,p))return false;
       if(!product.layer)return true;
@@ -1431,7 +1433,8 @@ const catWatching=raster(23,27,c=>{
   // The loft and stair as pieces in the drawing order: a piece goes after everything under or behind it.
   function withLoft(room,ordered){
     const L=lofts.get(room);
-    if(!L)return ordered;
+    // Things on a loft that is not shown (switched off) stay saved but out of sight.
+    if(!L)return ordered.some(o=>o.lv===2)?ordered.filter(o=>o.lv!==2):ordered;
     if(L.view==='ground')return ordered.filter(o=>o.lv!==2);
     const {w:cw,d:cd}=blockSize(room);
     const pieces=L.list.map(([cx,cy])=>({loft:'cell',cx,cy,x0:cx*cw,x1:(cx+1)*cw,y0:cy*cd,y1:(cy+1)*cd}));

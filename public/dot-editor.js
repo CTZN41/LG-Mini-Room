@@ -243,7 +243,7 @@
     if(expansionPlan&&(!life?.editing()||expansionPlan.room!==room))cancelExpansion();
     $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
     $('overviewLoft').textContent=roomLofts[room]?'복층 넓히기':'복층 만들기';
-    $('loftViews').hidden=!roomLofts[room]||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan);
+    $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan);
     if(loftGrow&&(!life?.editing()||loftGrow.room!==room))closeLoftGrow();
     if(loftPlan&&(!life?.editing()||loftPlan.room!==room))closeLoft();
     const myEditor=space==='my'&&life?.editing()&&!bagDraft;
@@ -588,7 +588,7 @@
   let loftPlan=null,loftTicket=null,loftBusy=false,loftPoints=null;
   function loftOffer(){
     const plan=expansionFor(room);
-    return !!(plan?.loft&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
+    return !!(plan?.loft&&plan.loft.enabled!==false&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
   }
   function showLoftPlan(){
     const plan=expansionFor(loftPlan.room),preset=loftPlan.presets[loftPlan.preset],spot=loftPlan.spots[loftPlan.spot];
@@ -953,7 +953,7 @@
       $('placementHint').textContent='';paintFrame();return;
     }
     if(pointers.size!==1)return;
-    const n=native(p), stack=M.hits(room,tone,displayed,n.x,n.y).filter(o=>floorView==='all'||(floorView==='loft')===(o.lv===2));
+    const n=native(p), stack=M.hits(room,tone,displayed,n.x,n.y).filter(o=>(o.lv!==2||M.loftOf(room))&&(floorView==='all'||(floorView==='loft')===(o.lv===2)));
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
     if(expansionPlan||loftPlan||loftGrow){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
     if(document.body.classList.contains('room-overview')&&!life?.editing()){

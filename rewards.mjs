@@ -346,6 +346,7 @@ export function expandRoom(db,id,{ticket,room,add,from}){
 // Lofts (복층) per room: {A:{cells:[[cx,cy],...], stair:{x,y,dir}}}.
 export function roomLofts(db,id){
   const out={};
+  if(Object.values(expansions).every(p=>p.loft?.enabled===false))return out;
   for(const r of db.prepare('SELECT room,cells,stair FROM room_lofts WHERE owner=?').all(id))out[r.room]={cells:JSON.parse(r.cells),stair:JSON.parse(r.stair)};
   return out;
 }
@@ -355,6 +356,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
     !stair||!Number.isInteger(stair.x)||!Number.isInteger(stair.y)||!['front','right'].includes(stair.dir))problem(400,'복층 정보를 확인해 주세요.');
+  if(plan.loft.enabled===false)problem(409,'지금은 복층을 만들 수 없어요.','loft-off');
   const cost=plan.loft.price*cells.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft:'+cellsKey(cells)+':'+stair.dir+stair.x+','+stair.y;
@@ -393,6 +395,7 @@ export function expandLoft(db,id,{ticket,room,add,from}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
     !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
+  if(plan.loft.enabled===false)problem(409,'지금은 복층을 넓힐 수 없어요.','loft-off');
   const cost=plan.loft.price*add.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft+:'+cellsKey(from)+'+'+cellsKey(add);
