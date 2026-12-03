@@ -328,6 +328,86 @@ const DotScene = (() => {
     if(products[o.k].wall)return o.f?y+d<=R.walls.left:x+w<=R.walls.back;
     return true;
   }
+  // ── Loft (복층) ─────────────────────────────────────────────────────────────────────────────────────
+  // A loft is a raised floor over some blocks along the back walls, reached by a straight stair. Its height is a
+  // share of the wall (room-expansion.js loft.height). Everything is drawn in the room's own grid and projection:
+  // the deck top re-uses the floor art lifted to the loft height, and each stair step is a box standing on the
+  // ground floor, so the first step sits on the floor and the last step's top is level with the loft.
+  const lofts=new Map();
+  const loftConfig=room=>plansFor(room)?.loft||null;
+  const loftHeight=room=>loftConfig(room)?Math.round(wallHeight(room)*loftConfig(room).height):0;
+  const LOFT_SLAB=3,LOFT_RAIL=8;
+  // The stair footprint for {x,y,dir}: 'front' climbs toward -y onto a loft edge at y; 'right' toward -x onto x.
+  function stairBox(room,stair){
+    const c=loftConfig(room).stair,run=c.steps*c.tread;
+    return stair.dir==='right'?{x0:stair.x,x1:stair.x+run,y0:stair.y,y1:stair.y+c.width}
+      :{x0:stair.x,x1:stair.x+c.width,y0:stair.y,y1:stair.y+run};
+  }
+  // The free square where a character steps on or off the stair: in front of the bottom step, or beside it.
+  function stairEntries(room,stair){
+    const b=stairBox(room,stair),e=8;
+    return stair.dir==='right'?[{x0:b.x1,x1:b.x1+e,y0:b.y0,y1:b.y1},{x0:b.x1-e,x1:b.x1,y0:b.y1,y1:b.y1+e}]
+      :[{x0:b.x0,x1:b.x1,y0:b.y1,y1:b.y1+e},{x0:b.x1,x1:b.x1+e,y0:b.y1-e,y1:b.y1}];
+  }
+  // loft: {cells:[[cx,cy],...], stair:{x,y,dir}}; preview: null, or {valid} while it is being planned.
+  function setLoft(room,loft,preview=null){
+    if(!loft?.cells?.length||!loftConfig(room)||!roomSources.has(room)){lofts.delete(room);return false}
+    lofts.set(room,{cells:new Set(loft.cells.map(([x,y])=>cellKey(x,y))),list:loft.cells.map(c=>[...c]),z:loftHeight(room),
+      stair:loft.stair?{...loft.stair,...stairBox(room,loft.stair)}:null,preview,key:JSON.stringify([loft,preview])});
+    return true;
+  }
+  const loftOf=room=>lofts.get(room)||null;
+  function floorCellSet(room){return roomData(room).cells||floorCells(room,[])}
+  // Every grid cell under a rectangle is ground floor and (unless allowed) not under the loft.
+  function rectOnGround(room,r,loftCells){
+    const {w:bw,d:bd}=blockSize(room),floor=floorCellSet(room);
+    if(r.x0<0||r.y0<0)return false;
+    for(let cx=Math.floor(r.x0/bw);cx*bw<r.x1;cx++)for(let cy=Math.floor(r.y0/bd);cy*bd<r.y1;cy++){
+      const k=cellKey(cx,cy);if(!floor.has(k)||loftCells?.has(k))return false;
+    }
+    return true;
+  }
+  const rectsMeet=(a,b)=>a.x0<b.x1&&a.x1>b.x0&&a.y0<b.y1&&a.y1>b.y0;
+  const itemRect=o=>{const {w,d}=dims(o);return {x0:o.x,x1:o.x+w,y0:o.y,y1:o.y+d}};
+  // Places a stair can land on: along every open front or right edge of the loft, every 4 grid units.
+  // The stair along the left wall (as in the design) comes first.
+  function stairSpots(room,cells){
+    const loftCells=new Set(cells.map(([x,y])=>cellKey(x,y))),{w:cw,d:cd}=blockSize(room),c=loftConfig(room).stair,floor=floorCellSet(room),spots=[];
+    for(const [cx,cy] of cells){
+      if(floor.has(cellKey(cx,cy+1))&&!loftCells.has(cellKey(cx,cy+1)))
+        for(let x=cx*cw;x+c.width<=(cx+1)*cw;x+=4)spots.push({x,y:(cy+1)*cd,dir:'front'});
+      if(floor.has(cellKey(cx+1,cy))&&!loftCells.has(cellKey(cx+1,cy)))
+        for(let y=cy*cd;y+c.width<=(cy+1)*cd;y+=4)spots.push({x:(cx+1)*cw,y,dir:'right'});
+    }
+    return spots.sort((a,b)=>(a.dir==='front'?0:1)-(b.dir==='front'?0:1)||a.x-b.x||a.y-b.y);
+  }
+  // Why a stair cannot go there, or '' when it can.
+  function stairIssue(room,cells,stair,items){
+    const loftCells=new Set(cells.map(([x,y])=>cellKey(x,y))),box=stairBox(room,stair);
+    if(!rectOnGround(room,box,loftCells))return '계단이 바닥 밖이나 복층 아래로 들어가요.';
+    const blocking=r=>items.find(o=>products[o.k]&&products[o.k].layer&&!products[o.k].wall&&rectsMeet(itemRect(o),r));
+    const hit=blocking(box);
+    if(hit)return (products[hit.k].catalogFamily||products[hit.k].n)+'이(가) 계단 자리를 막고 있어요.';
+    if(!stairEntries(room,stair).some(r=>rectOnGround(room,r,loftCells)&&!blocking(r)))return '계단 입구 앞에 설 자리가 없어요.';
+    return '';
+  }
+  // Suggested lofts that fit this floor: a bedroom over the back-left 2 x 2 blocks when the room keeps plenty
+  // open, and a ㄱ shape along both back walls (a lounge strip if the room is too shallow for the left arm).
+  function loftPresets(room){
+    const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),total=floor.size,plan=plansFor(room),out=[];
+    const corner=[[0,0],[1,0],[0,1],[1,1]];
+    if(total>=12&&corner.every(([x,y])=>floor.has(cellKey(x,y))))out.push({name:'침실형',cells:corner});
+    const arm=[];for(let x=0;x<cols;x++)arm.push([x,0]);for(let y=1;y<rows-1;y++)arm.push([0,y]);
+    if(rows>2&&arm.length<total*.4&&floor.has('1,1'))arm.push([1,1]);
+    if(arm.length>=2&&arm.length<=total*.6)out.push({name:rows>2?'ㄱ자형':'라운지형',cells:arm});
+    return out.map(p=>({...p,pyeong:p.cells.length*plan.blockPyeong}));
+  }
+  // Ground pieces the loft adds, for placement: the stair blocks the floor it stands on.
+  function loftObstacle(room,o){
+    const L=lofts.get(room);
+    if(!L?.stair||!products[o.k]?.layer||products[o.k].wall)return '';
+    return rectsMeet(itemRect(o),L.stair)?'계단':'';
+  }
   async function load(rooms=Object.keys(data.rooms)) {
     const icon=canvas(20,24),brush=icon.getContext('2d');
     brush.fillStyle='#463749';brush.fillRect(1,1,18,22);
@@ -1179,6 +1259,109 @@ const catWatching=raster(23,27,c=>{
     const R=roomData(room),a=(px-R.ox)/2,b=py-R.oy,x=(a+b)/2,y=(b-a)/2;
     return expansionChoices(room).find(c=>x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1)?.key||null;
   }
+  // Crisp one-pixel line between projected points.
+  function pxLine(ctx,[ax,ay],[bx,by],color){
+    const dx=Math.abs(bx-ax),dy=-Math.abs(by-ay),sx=ax<bx?1:-1,sy=ay<by?1:-1;let err=dx+dy;ctx.fillStyle=color;
+    for(;;){ctx.fillRect(ax,ay,1,1);if(ax===bx&&ay===by)break;const e=2*err;if(e>=dy){err+=dy;ax+=sx}if(e<=dx){err+=dx;ay+=sy}}
+  }
+  function fillPoly(ctx,pts,color){
+    ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=color;ctx.fill();
+  }
+  const WOOD={front:'#a0714b',right:'#8b5a36',edge:'#5a3a28',ink:'#22182a',rail:'#d8a467',railDark:'#9c6a3e',
+    spindle:'#ecc89a',spindleDark:'#b07a48',post:'#c48c58',postDark:'#8f5d35',tread:'#e2b07a',riser:'#c48a55',string:'#9b6a42'};
+  // A run of railing between two floor points at height z, with spindles every 3 grid units and gaps left open.
+  function drawRail(ctx,room,from,to,z,gaps){
+    const p=(x,y,zz)=>project(room,x,y,zz),[x0,y0]=from,[x1,y1]=to,len=Math.hypot(x1-x0,y1-y0);
+    const at=t=>[x0+(x1-x0)*t,y0+(y1-y0)*t],open=t=>{const [x,y]=at(t);return gaps.some(g=>x>=g.x0-.01&&x<=g.x1+.01&&y>=g.y0-.01&&y<=g.y1+.01)};
+    const steps=Math.max(1,Math.round(len/3));
+    for(let i=0;i<=steps;i++){
+      const t=i/steps;if(open(t))continue;const [x,y]=at(t);
+      pxLine(ctx,p(x,y,z),p(x,y,z+LOFT_RAIL),i===0||i===steps?WOOD.railDark:WOOD.spindle);
+    }
+    for(let i=0;i<steps;i++){
+      const a=i/steps,b=(i+1)/steps;if(open(a)||open(b)||open((a+b)/2))continue;
+      const [ax,ay]=at(a),[bx,by]=at(b),pa=p(ax,ay,z+LOFT_RAIL),pb=p(bx,by,z+LOFT_RAIL);
+      pxLine(ctx,pa,pb,WOOD.rail);pxLine(ctx,[pa[0],pa[1]+1],[pb[0],pb[1]+1],WOOD.railDark);
+    }
+  }
+  // One loft block: posts underneath, the deck edge faces, the deck (floor art lifted), and railings on open sides.
+  function drawLoftCell(ctx,room,c,floorArt){
+    const L=lofts.get(room),z=L.z,p=(x,y,zz)=>project(room,x,y,zz),{x0,y0,x1,y1,cx,cy}=c;
+    const has=(a,b)=>L.cells.has(cellKey(a,b)),openFront=!has(cx,cy+1),openRight=!has(cx+1,cy);
+    const gaps=L.stair?[L.stair.dir==='front'?{x0:L.stair.x0,x1:L.stair.x1,y0:L.stair.y0,y1:L.stair.y0}:{x0:L.stair.x0,x1:L.stair.x0,y0:L.stair.y0,y1:L.stair.y1}]:[];
+    const posts=[];
+    if(openFront||openRight)posts.push([x1,y1]);
+    if(openFront&&x0>0&&!has(cx-1,cy))posts.push([x0,y1]);
+    if(openRight&&y0>0&&!has(cx,cy-1))posts.push([x1,y0]);
+    for(const [px,py] of posts){
+      const [bx,by]=p(px,py,0),[,ty]=p(px,py,z-LOFT_SLAB);
+      rect(ctx,bx-1,ty,2,by-ty,WOOD.post);rect(ctx,bx+1,ty,1,by-ty,WOOD.postDark);rect(ctx,bx-1,by,3,1,WOOD.ink);
+    }
+    if(openFront)fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
+    if(openRight)fillPoly(ctx,[p(x1,y0,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x1,y0,z-LOFT_SLAB)],WOOD.right);
+    ctx.save();ctx.beginPath();[p(x0,y0,z),p(x1,y0,z),p(x1,y1,z),p(x0,y1,z)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    ctx.closePath();ctx.clip();ctx.drawImage(floorArt,0,-Math.round(z*data.zf));ctx.restore();
+    if(openFront){pxLine(ctx,p(x0,y1,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x0,y1,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
+    if(openRight){pxLine(ctx,p(x1,y0,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x1,y0,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
+    if(openFront)drawRail(ctx,room,[x0,y1],[x1,y1],z,gaps);
+    if(openRight)drawRail(ctx,room,[x1,y0],[x1,y1],z,gaps);
+  }
+  // The stair: every step is a box standing on the ground floor, the top one level with the loft.
+  function drawStair(ctx,room){
+    const L=lofts.get(room),s=L.stair,c=loftConfig(room).stair,n=c.steps,tr=c.tread,z=L.z,p=(x,y,zz)=>project(room,x,y,zz);
+    const front=s.dir==='front';
+    for(let i=0;i<n;i++){
+      const zt=z*(n-i)/n;
+      if(front){
+        const ya=s.y0+i*tr,yb=ya+tr;
+        fillPoly(ctx,[p(s.x1,ya,zt),p(s.x1,yb,zt),p(s.x1,yb,0),p(s.x1,ya,0)],WOOD.string);
+        fillPoly(ctx,[p(s.x0,yb,zt),p(s.x1,yb,zt),p(s.x1,yb,0),p(s.x0,yb,0)],WOOD.riser);
+        fillPoly(ctx,[p(s.x0,ya,zt),p(s.x1,ya,zt),p(s.x1,yb,zt),p(s.x0,yb,zt)],WOOD.tread);
+        pxLine(ctx,p(s.x0,yb,zt),p(s.x1,yb,zt),WOOD.edge);
+      }else{
+        const xa=s.x0+i*tr,xb=xa+tr;
+        fillPoly(ctx,[p(xa,s.y1,zt),p(xb,s.y1,zt),p(xb,s.y1,0),p(xa,s.y1,0)],WOOD.string);
+        fillPoly(ctx,[p(xb,s.y0,zt),p(xb,s.y1,zt),p(xb,s.y1,0),p(xb,s.y0,0)],WOOD.riser);
+        fillPoly(ctx,[p(xa,s.y0,zt),p(xb,s.y0,zt),p(xb,s.y1,zt),p(xa,s.y1,zt)],WOOD.tread);
+        pxLine(ctx,p(xb,s.y0,zt),p(xb,s.y1,zt),WOOD.edge);
+      }
+    }
+    // The bottom edge where the stair meets the floor, and a handrail on the open side.
+    if(front){
+      pxLine(ctx,p(s.x1,s.y0,0),p(s.x1,s.y1,0),WOOD.ink);pxLine(ctx,p(s.x0,s.y1,0),p(s.x1,s.y1,0),WOOD.ink);
+      for(let i=0;i<n;i+=2){const y=s.y0+(i+.5)*tr,zt=z*(n-i)/n;pxLine(ctx,p(s.x1-1,y,zt),p(s.x1-1,y,zt+LOFT_RAIL),WOOD.spindle)}
+      pxLine(ctx,p(s.x1-1,s.y1-tr/2,z/n+LOFT_RAIL),p(s.x1-1,s.y0,z+LOFT_RAIL),WOOD.rail);
+    }else{
+      pxLine(ctx,p(s.x0,s.y1,0),p(s.x1,s.y1,0),WOOD.ink);pxLine(ctx,p(s.x1,s.y0,0),p(s.x1,s.y1,0),WOOD.ink);
+      for(let i=0;i<n;i+=2){const x=s.x0+(i+.5)*tr,zt=z*(n-i)/n;pxLine(ctx,p(x,s.y1-1,zt),p(x,s.y1-1,zt+LOFT_RAIL),WOOD.spindle)}
+      pxLine(ctx,p(s.x1-tr/2,s.y1-1,z/n+LOFT_RAIL),p(s.x0,s.y1-1,z+LOFT_RAIL),WOOD.rail);
+    }
+    if(L.preview&&!L.preview.valid){
+      ctx.save();ctx.globalAlpha=.45;
+      fillPoly(ctx,[p(s.x0,s.y0,z),p(s.x1,s.y0,z),p(s.x1,s.y1,0),p(s.x0,s.y1,0)],'#ff5a6e');
+      ctx.restore();
+    }
+  }
+  // The loft and stair as pieces in the drawing order: a piece goes after everything under or behind it.
+  function withLoft(room,ordered){
+    const L=lofts.get(room);
+    if(!L)return ordered;
+    const {w:cw,d:cd}=blockSize(room);
+    const pieces=L.list.map(([cx,cy])=>({loft:'cell',cx,cy,x0:cx*cw,x1:(cx+1)*cw,y0:cy*cd,y1:(cy+1)*cd}));
+    if(L.stair)pieces.push({loft:'stair',x0:L.stair.x0,x1:L.stair.x1,y0:L.stair.y0,y1:L.stair.y1});
+    pieces.sort((a,b)=>a.x0+a.y0-b.x0-b.y0||a.x0-b.x0);
+    const merged=[...ordered];
+    const footprint=e=>e.loft?e:itemRect(e);
+    for(const piece of pieces){
+      let at=0;
+      merged.forEach((e,i)=>{
+        const f=footprint(e);
+        if((!e.loft&&products[e.k]?.wall)||rectsMeet(f,piece)||f.x1<=piece.x0||f.y1<=piece.y0)at=i+1;
+      });
+      merged.splice(at,0,piece);
+    }
+    return merged;
+  }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     if(outdoors)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
@@ -1199,7 +1382,25 @@ const catWatching=raster(23,27,c=>{
         if(obj.x>=sofa.x&&obj.x<sofa.x+bounds.w&&obj.y>=sofa.y&&obj.y<sofa.y+bounds.d)catLayer=obj;
       }
     }
-    for(const o of ordered){
+    const loft=lofts.get(room);
+    // A soft shade on the floor and the wall under the loft deck.
+    if(loft){
+      const {w:cw,d:cd}=blockSize(room),p=(x,y,zz)=>project(room,x,y,zz),z=loft.z-LOFT_SLAB;
+      ctx.save();ctx.globalAlpha=loft.preview?.12:.2;
+      for(const [cx,cy] of loft.list){
+        const x0=cx*cw,x1=x0+cw,y0=cy*cd,y1=y0+cd;
+        fillPoly(ctx,[p(x0,y0,0),p(x1,y0,0),p(x1,y1,0),p(x0,y1,0)],'#3a2240');
+        if(cy===0)fillPoly(ctx,[p(x0,0,0),p(x1,0,0),p(x1,0,z),p(x0,0,z)],'#3a2240');
+        if(cx===0)fillPoly(ctx,[p(0,y0,0),p(0,y1,0),p(0,y1,z),p(0,y0,z)],'#3a2240');
+      }
+      ctx.restore();
+    }
+    for(const o of withLoft(room,ordered)){
+      if(o.loft){
+        ctx.save();if(loft.preview)ctx.globalAlpha=.85;
+        if(o.loft==='cell')drawLoftCell(ctx,room,o,background);else drawStair(ctx,room);
+        ctx.restore();continue;
+      }
       const {s,x,y}=place(room,tone,o);
       if(fx && !catPainted && !fx.seat && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
         drawCat(ctx,fx.cat,fx);catPainted=true;
@@ -1235,5 +1436,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftPresets,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

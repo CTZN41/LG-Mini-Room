@@ -916,3 +916,19 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #expandPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #expandBuy{background:#b79cf2}
 .room-overview #overviewTools #overviewExpand{background:#efe7ff}
+/* Loft (복층) planning panel, same frame as the room expansion panel. */
+.room-overview.building-loft #overviewTools>div:not(#loftPanel),
+.room-overview.building-loft #overviewHint,
+.room-overview.building-loft .studio>.selection{display:none!important}
+.room-overview.building-loft #overviewTools #loftPanel{display:grid;gap:4px;padding:8px 10px;border:1.5px solid #302735;border-radius:12px;background:#fff;box-shadow:0 2px #302735}
+#loftPanel strong{font-size:14px}#loftSize{color:#6a45c9}
+#loftPanel #loftPresets,#loftPanel .loft-stair{display:flex;gap:6px;align-items:center}
+#loftPanel .loft-stair span{font-size:12px;color:#5f5566;flex:1}
+.room-overview #overviewTools #loftPresets button[aria-pressed=true]{background:#b79cf2}
+.room-overview #overviewTools #loftPanel .loft-stair button{flex:0 0 44px}
+#loftNote,#loftWallet{font-size:12px;color:#5f5566}#loftNote.bad,#loftWallet.short{color:#b3264f;font-weight:700}
+.room-overview #loftPanel>div:last-child{display:flex;gap:6px}
+.room-overview #overviewTools #loftBuy{background:#b79cf2}
+.room-overview #overviewTools #overviewLoft{background:#efe7ff}
+/* While planning a loft or a larger floor the panel needs the space of the zoom buttons; pinch still zooms. */
+.room-overview.building-loft .map-zoom,.room-overview.expanding-room .map-zoom{display:none!important}

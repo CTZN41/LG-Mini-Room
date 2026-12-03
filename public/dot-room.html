@@ -65,10 +65,17 @@
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
-      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 넓히기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 넓히기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
       <div id="expandPanel" hidden aria-live="polite">
         <strong>방 넓히기 <span id="expandArea"></span></strong><span id="expandWallet"></span>
         <div><button id="expandCancel">취소</button><button id="expandBuy"></button></div>
+      </div>
+      <div id="loftPanel" hidden aria-live="polite">
+        <strong>복층 만들기 <span id="loftSize"></span></strong>
+        <div id="loftPresets"></div>
+        <div class="loft-stair"><span>계단 위치</span><button id="loftPrev" aria-label="계단 앞 자리">◀</button><button id="loftNext" aria-label="계단 다음 자리">▶</button></div>
+        <span id="loftNote"></span><span id="loftWallet"></span>
+        <div><button id="loftCancel">취소</button><button id="loftBuy"></button></div>
       </div>
       <div id="bagPlacement" hidden>
         <strong id="bagPlacementName"></strong><span id="bagPlacementHint">제품을 끌어 위치를 정하세요.</span>

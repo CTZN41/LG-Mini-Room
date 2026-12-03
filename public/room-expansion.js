@@ -1,7 +1,10 @@
-// Rooms that can be enlarged with quest coins. Change the sizes and price here only.
-// The long front edge is split into a left and a right half; each half grows forward by blocks of
-// blockPyeong, bought one at a time on either side, for `price` coins per block.
+// Rooms that can be enlarged with quest coins. Change the sizes and prices here only.
+// The floor is a grid of blocks of blockPyeong (the base room is 2 x 2 blocks); a block can be added in front
+// of or to the right of the floor for `price` coins. A loft (복층) is built over blocks along the back walls for
+// loft.price coins per block, at loft.height of the wall, with a straight stair of loft.stair steps.
 const RoomExpansion={
-  A:{space:'dream',basePyeong:8,blockPyeong:2,price:150}
+  // block: one grid block in floor units (half the long side by half the depth of room A).
+  A:{space:'dream',basePyeong:8,blockPyeong:2,price:150,block:{w:62,d:32},
+    loft:{price:150,height:.5,stair:{width:10,steps:10,tread:3}}}
 };
 if(typeof module!=='undefined')module.exports=RoomExpansion;

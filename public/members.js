@@ -445,6 +445,7 @@ async function loadRoom(view,request){
   if(request!==version)return;
   const items=room.items.filter(o=>DotScene.products[o.k]||ProductCatalog.hasModel(o.k)&&ProductCatalog.restore(DotScene.products,o.k));
   DotScene.setExpansion(room.room,room.floor);
+  DotScene.setLoft(room.room,room.loft);
   const bg=DotScene.bg(room.room,room.theme);canvas.width=bg.width;canvas.height=bg.height;
   DotScene.paint(canvas.getContext('2d'),room.room,room.theme,DotScene.sorted(room.room,items),null,null,false,true);
 }
