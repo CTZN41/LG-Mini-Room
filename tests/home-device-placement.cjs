@@ -83,7 +83,7 @@ withServer(async base=>{
         assert.deepEqual(await placements(),expected.filter(([,id])=>id!==device.id));
         await page.locator('#undo').tap();
         assert.deepEqual(await placements(),expected);
-        await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-browse').waitFor();
+        await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
         assert.equal(await view.getAttribute('data-zoom'),overviewZoom);
         await page.locator('#overview').tap();
         assert.equal(await view.getAttribute('data-zoom'),zoom);

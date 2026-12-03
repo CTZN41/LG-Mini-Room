@@ -66,7 +66,6 @@
       <span id="placementHint" role="status"></span>
       <div id="robotCleaning" hidden><span id="robotCleaningText" role="status"></span><button type="button" id="robotCleaningStop">청소 멈추기</button></div>
     </div>
-    <div id="beddingPreview" hidden aria-live="polite"><span><strong id="beddingPreviewText"></strong><small id="beddingNeed"></small></span><button type="button" id="beddingCancel">취소</button><button type="button" id="beddingBuy" class="primary"></button></div>
     <span id="routinePreviewBadge" hidden></span><span id="roomContext" hidden></span>
     <button id="overview" aria-label="전체 보기" title="전체 보기" aria-pressed="false"><span aria-hidden="true"></span></button>
     <section id="overviewTools" hidden aria-label="전체 보기 도구">
@@ -74,7 +73,7 @@
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
       <button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>인벤토리</button>
-      <div><button id="overviewExpand" hidden>방 크기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewExpand" hidden>방 크기 조절</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
       <div id="expandPanel" hidden aria-live="polite">
         <div id="sizeModes" role="group" aria-label="방 크기"><button data-mode="grow" aria-pressed="true">넓히기</button><button data-mode="shrink" aria-pressed="false">줄이기</button></div>
         <strong><span id="expandTitle">방 넓히기</span> <span id="expandArea"></span></strong><span id="expandWallet"></span>
@@ -342,13 +341,13 @@
 <dialog id="duplicateScan" aria-label="등록 안내"><p role="status">이미 등록된 가전입니다.</p></dialog>
 <dialog id="beddingPicker" aria-labelledby="beddingPickerTitle">
   <header><h2 id="beddingPickerTitle">침구 바꾸기</h2><button class="close" aria-label="침구 닫기">×</button></header>
-  <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul><button id="beddingShopLink" hidden>상점에서 이불 보기</button>
+  <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul>
 </dialog>
 <dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
 <dialog id="decorShop" aria-labelledby="shopTitle">
   <header><h2 id="shopTitle">상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
   <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
-  <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="bedding">침구</button><button data-shop="finish">벽지·바닥</button></nav>
+  <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
   <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
   <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>

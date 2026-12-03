@@ -17,7 +17,7 @@ async function check(browser,base,space,width,height){
     const [dx,dy]=[[0,1],[-1,0],[0,-1],[1,0]][turn];
     const chair={id:2,k:'stool',x:o.x+(dx>0?11:dx<0?-8:0),y:o.y+(dy>0?11:dy<0?-8:0),f:0,e:0};
     await arrange(p,key,[o,chair]);
-    await p.locator('#overviewEdit').tap();
+    await p.locator('#overviewEdit').tap();await p.locator('#overview').tap();
     await p.locator('body.personal-browse:not(.room-overview)').waitFor();
     await p.evaluate(()=>{
       const paint=DotScene.paint;

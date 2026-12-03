@@ -13,13 +13,6 @@ GROUPS = {
     "01": ("소파", 150), "02": ("TV장", 150), "03": ("책상", 150),
     "04": ("러그", 130), "05": ("침대", 180), "07": ("식탁", 150), "08": ("의자", 100),
 }
-BEDDING = [
-    ("hotel", "호텔 화이트", "아이보리 바탕에 네이비 이중 테두리"),
-    ("denim", "데님 스트라이프", "바랜 데님 블루에 굵은 아이보리 세로줄"),
-    ("gingham", "버터 깅엄", "버터 옐로와 크림색 체크"),
-    ("plum", "플럼 퀼트", "자두색 다이아몬드 누빔과 연분홍 안감"),
-    ("star", "한밤의 별", "짙은 남색 바탕에 작은 별과 초승달"),
-]
 
 
 def build(source, output):
@@ -36,6 +29,8 @@ def build(source, output):
                 category, price = ("의자", 100) if code == "03D" else GROUPS[code[:2]]
             sku = "art_" + code.lower()
             products.append((sku, item["name"], category, price, item.get("width", 0), item.get("depth", 0), ""))
+            if len({variant["id"] for variant in item["variants"]}) < 2:
+                raise ValueError(f"{sku} needs at least two color variants")
             for variant in item["variants"]:
                 variants.append((sku, variant["id"], variant["name"]))
                 views = [variant] if surface else variant["views"]
@@ -47,8 +42,6 @@ def build(source, output):
                     if not sprite.getbbox():
                         raise ValueError(view["file"])
                     frames.append((sku, variant["id"], direction, view.get("ax", 0), view.get("ay", 0), sprite))
-    for key, name, detail in BEDDING:
-        products.append(("bedding_" + key, name, "침구", 120, 0, 0, detail))
 
     # Pack losslessly at native scale. Sprite anchors stay relative to each crop.
     coords, x, y, row = [], 0, 0, 0

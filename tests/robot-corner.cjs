@@ -21,7 +21,7 @@ async function check(browser,base,width,height){
       {id:3,k:'catalog:humid:HY705RWUA',x:x-8,y:y-19,turn:0,f:0,e:0}
     ];
     await arrange(p,'dotroom',items);
-    await p.locator('#overviewEdit').tap();
+    await p.locator('#overviewEdit').tap();await p.locator('#overview').tap();
     await p.locator('body.personal-browse:not(.room-overview)').waitFor();
     const saved=await p.evaluate(()=>roomStorage.getItem('dotroom'));
     await p.evaluate(()=>{
