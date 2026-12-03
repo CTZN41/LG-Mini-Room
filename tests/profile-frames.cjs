@@ -26,7 +26,8 @@ withServer(async(base,file)=>{
     setLevel(a,9);
     await a.page.goto(base+'/miniroom/home');
     await a.page.locator('.avatar[data-frame="1"]').tap();
-    await a.page.locator('#frameDialog[open]').waitFor();
+    await choose(1).waitFor();
+    assert.equal(new URL(a.page.url()).pathname,'/miniroom/home');
     assert.equal(await a.page.locator('#frameChoices button').count(),11);
     assert.ok(await choose(10).isDisabled());
     assert.equal((await a.post('profile-frame',{level:10})).status(),403);
@@ -36,17 +37,17 @@ withServer(async(base,file)=>{
       assert.ok(image.ok());const png=await image.body();
       assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20),png[25]],[160,160,6]);
     }
-    setLevel(a,10);await a.page.reload();await choose(10).tap();
+    setLevel(a,10);await a.page.reload();await a.page.locator('.avatar').tap();await choose(10).tap();
     await a.page.locator('#closeFrames').tap();assert.equal((await prefs()).equipped,1);
-    await a.page.locator('#chooseFrame').tap();await choose(10).tap();await a.page.locator('#applyFrame').tap();
-    await a.page.locator('#equippedPortrait[data-frame="10"]').waitFor();
-    setLevel(a,45);await a.page.reload();await a.page.locator('#frameDialog[open]').waitFor();
+    await a.page.locator('.avatar').tap();await choose(10).tap();await a.page.locator('#applyFrame').tap();
+    await a.page.locator('.avatar[data-frame="10"]').waitFor();
+    setLevel(a,45);await a.page.reload();await a.page.locator('.avatar').tap();await choose(1).waitFor();
     assert.equal(await a.page.locator('#frameChoices button:enabled').count(),5);
     assert.equal((await prefs()).equipped,10);
-    setLevel(a,98);await a.page.reload();await a.page.locator('#frameDialog[open]').waitFor();
+    setLevel(a,98);await a.page.reload();await a.page.locator('.avatar').tap();await choose(1).waitFor();
     assert.ok(await choose(99).isDisabled());assert.equal((await a.post('profile-frame',{level:99})).status(),403);
-    await choose(90).tap();await a.page.locator('#applyFrame').tap();await a.page.locator('#equippedPortrait[data-frame="90"]').waitFor();
-    setLevel(a,99);await a.page.reload();await a.page.locator('#frameDialog[open]').waitFor();assert.ok(await choose(99).isEnabled());
+    await choose(90).tap();await a.page.locator('#applyFrame').tap();await a.page.locator('.avatar[data-frame="90"]').waitFor();
+    setLevel(a,99);await a.page.reload();await a.page.locator('.avatar').tap();await choose(1).waitFor();assert.ok(await choose(99).isEnabled());
     assert.equal((await prefs()).equipped,90);
     await a.page.goto(base+'/miniroom/home');await a.page.locator('.avatar[data-frame="90"]').waitFor();
     assert.equal(await a.page.locator('#level').textContent(),'LV.99');

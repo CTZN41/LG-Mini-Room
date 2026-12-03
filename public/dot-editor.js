@@ -5243,7 +5243,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       }
       shop.close();
     }
-    function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.showModal()}
+    function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.show()}
     if((space==='dream'||my)&&!readOnly&&location.pathname==='/editor'){
       $('roomPoints').onclick=event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;

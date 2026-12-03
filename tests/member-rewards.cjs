@@ -117,7 +117,7 @@ withServer(async (base,filename)=>{
     const quests=page.locator('[data-view=quests]');
     await quests.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('[data-view=balance]:visible').waitFor();
     await page.getByRole('link',{name:'오늘의 퀘스트'}).tap();
-    await quests.getByRole('link',{name:'상점',exact:true}).tap();await page.locator('#decorShop:modal').waitFor();
+    await quests.getByRole('link',{name:'상점',exact:true}).tap();await page.locator('#decorShop[open]').waitFor();
     assert.equal((await post(guest,'daily-claim',{owner})).points,530);
     assert.equal((await wallet(host)).points,0);
     const newcomer=await context();

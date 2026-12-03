@@ -556,42 +556,11 @@ function profile(me){
   $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
-let selectedFrame;
-$('chooseFrame').onclick=async()=>{
-  try{
-    const data=await api('profile-frames');
-    const grid=$('frameChoices');
-    $('frameAccountLevel').textContent='내 레벨 · Lv.'+data.level;
-    $('frameError').textContent='';
-    grid.replaceChildren();
-    function preview(frame){
-      selectedFrame=frame.level;
-      MiniPortrait.draw($('framePreview'),{...current,frameLevel:selectedFrame});
-      $('frameName').textContent=frame.name;
-      for(const option of grid.children)option.setAttribute('aria-pressed',String(Number(option.value)===selectedFrame));
-    }
-    for(const frame of data.frames){
-      const option=button('',()=>preview(frame));
-      option.value=frame.level;option.disabled=data.level<frame.level;
-      const img=new Image();img.src='/profile-frames/'+frame.level+'.png';img.alt='';
-      const label=option.disabled?'Lv.'+frame.level+'에 열려요':'Lv.'+frame.level;
-      option.append(img,element('b',frame.name),element('small',label));grid.append(option);
-    }
-    preview(data.frames.find(f=>f.level===data.equipped));
-    $('frameDialog').showModal();
-  }catch(error){toast(error.message)}
-};
-$('closeFrames').onclick=()=>$('frameDialog').close();
-$('applyFrame').onclick=async()=>{
-  const apply=$('applyFrame');
-  apply.disabled=true;
-  try{
-    const result=await api('profile-frame',{level:selectedFrame});
-    current.frameLevel=result.equipped;MiniPortrait.draw($('equippedPortrait'),current);
-    $('frameDialog').close();toast('테두리를 적용했어요.');
-  }catch(error){$('frameError').textContent=error.message}
-  finally{apply.disabled=false}
-};
+$('chooseFrame').onclick=()=>openProfileFrames(user=>{
+  current.frameLevel=user.frameLevel;
+  MiniPortrait.draw($('equippedPortrait'),current);
+  toast('테두리를 적용했어요.');
+});
 form('messageForm',async data=>{
   const result=await api('status',{message:data.get('message')});
   current.statusMessage=result.message;$('messageForm').elements.message.value=result.message;

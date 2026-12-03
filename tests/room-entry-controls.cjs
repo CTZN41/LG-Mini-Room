@@ -40,7 +40,7 @@ withServer(async base=>{
     await page.locator('body.personal-browse').waitFor();
     assert.ok(await page.locator('#roomShortcuts').isHidden());
     await page.goto(base+'/editor?space=my&app=thinq&homeAction=shop&shopTab=sale');
-    await page.locator('#decorShop:modal').waitFor();assert.ok(await page.locator('[data-shop=sale]').isHidden());
+    await page.locator('#decorShop[open]').waitFor();assert.ok(await page.locator('[data-shop=sale]').isHidden());
     await page.goto(base+'/editor?space=my&app=thinq&homeAction=scan');
     await page.locator('body.personal-browse').waitFor();assert.ok(page.url().startsWith(base+'/editor'));
     await page.goto(base+'/editor?space=dream&app=thinq');
