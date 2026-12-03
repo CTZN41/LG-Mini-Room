@@ -30,6 +30,7 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_lofts(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,stair TEXT NOT NULL,PRIMARY KEY(owner,room));
+    CREATE TABLE IF NOT EXISTS room_refunds(owner TEXT NOT NULL REFERENCES members(id),source TEXT NOT NULL,cell TEXT NOT NULL,shrink TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,source,cell));
     CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
@@ -253,13 +254,14 @@ export function trade(db,id,{ticket,kind,item}){
       if(receipt.item!==item||receipt.kind!==kind)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return receipt;
     }
-    if(!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
+    const bedding=kind==='buy'&&Object.hasOwn(shop.bedding,item);
+    if(!bedding&&!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
     let points;
     if(kind==='buy'){
-      const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];
-      if(!bundle&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
+      const bundle=item==='retro-set',goods=bedding?shop.bedding[item]:bundle?shop.set:shop.goods[item];
+      if(!bundle&&!bedding&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
       const items=bundle?shop.set.items:[item],owned=ownedDecor(db,id);
-      if(items.some(k=>owned.includes(k)))problem(409,'이미 보유한 장식이 포함돼 있어요.');
+      if(items.some(k=>owned.includes(k)))problem(409,bedding?'이미 보유한 이불이에요.':'이미 보유한 장식이 포함돼 있어요.','already-owned');
       points=-goods.price;
       const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
       if(balance+points<0)problem(409,'포인트가 부족해요.');
@@ -353,13 +355,14 @@ export function roomLofts(db,id){
   for(const r of db.prepare('SELECT room,cells,stair FROM room_lofts WHERE owner=?').all(id))out[r.room]={cells:JSON.parse(r.cells),stair:JSON.parse(r.stair)};
   return out;
 }
-// Build a loft in one purchase. The blocks must be floor, connected, and lean on a back wall (first row or column);
-// some floor stays open. The stair must stand on open ground floor and its top must meet a loft edge.
+// Build a loft: one 2평 block against a back wall (first row or column) and its stair. The stair must stand on open
+// ground floor and its top must meet the block's edge. Lofts bought earlier in other shapes are kept as they are.
 export function buildLoft(db,id,{ticket,room,cells,stair}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
     !stair||!Number.isInteger(stair.x)||!Number.isInteger(stair.y)||!['front','right'].includes(stair.dir))problem(400,'복층 정보를 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 만들 수 없어요.','loft-off');
+  if(cells.length!==1)problem(400,'복층은 2평 한 칸으로 시작해요.','loft-one');
   const cost=plan.loft.price*cells.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft:'+cellsKey(cells)+':'+stair.dir+stair.x+','+stair.y;
@@ -391,7 +394,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
   });
   return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
 }
-// Grow a loft by whole blocks. The new blocks must be ground floor, join the loft, and stay off the stair;
+// Grow a loft by one block per purchase. The block must be ground floor, share a side with the loft, and stay off the stair;
 // the loft may reach 40% of the ground floor (rounded down to blocks). A loft built larger under an earlier
 // rule is kept, but cannot grow until the floor allows it.
 export function expandLoft(db,id,{ticket,room,add,from}){
@@ -399,6 +402,7 @@ export function expandLoft(db,id,{ticket,room,add,from}){
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
     !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 넓힐 수 없어요.','loft-off');
+  if(add.length!==1)problem(400,'복층은 한 번에 2평씩 넓혀요.','loft-one');
   const cost=plan.loft.price*add.length,{w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
   const result=atomic(db,()=>{
     const item=room+':loft+:'+cellsKey(from)+'+'+cellsKey(add);
@@ -431,6 +435,95 @@ export function expandLoft(db,id,{ticket,room,add,from}){
     return {charged:cost};
   });
   return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
+}
+// What each 2평 block cost when it was bought, read back from the purchase receipts: the 8→12평 rectangle (item 'A',
+// two blocks), the left/right blocks ('A:L,R+l,r', l and r are 0 or 1), grid blocks ('A:from+add'), the loft's first
+// blocks ('A:loft:cells:stair') and its growth ('A:loft+:from+add'). Each receipt is split evenly over its blocks.
+// A block refunded once is not refunded again from the same receipt.
+function blockPayments(db,id,room,layer){
+  const rows=db.prepare(`SELECT s.ticket,s.kind,s.item,s.points,coalesce(r.created,0) AS created FROM shop_receipts s
+    LEFT JOIN rewards r ON r.owner=s.owner AND r.kind=s.kind AND r.event=s.ticket WHERE s.owner=? AND s.kind=?`).all(id,layer==='loft'?'loft':'expand');
+  const parse=list=>list?list.split(';').filter(Boolean).map(c=>c.split(',').map(Number)):[];
+  const out=new Map();
+  for(const r of rows){
+    let cells=null;
+    if(layer==='ground'){
+      if(r.item===room)cells=[[0,2],[1,2]];
+      else if(r.item.startsWith(room+':')){
+        const [from,add]=r.item.slice(room.length+1).split('+');
+        const [ax,ay]=(add||'').split(',').map(Number);
+        if(/^\d+,\d+$/.test(from)&&/^\d+,\d+$/.test(add||'')&&ax<2&&ay<2){
+          const [L,R]=from.split(',').map(Number);cells=[];if(ax)cells.push([0,2+L]);if(ay)cells.push([1,2+R]);
+        }else cells=parse(add);
+      }
+    }else if(r.item.startsWith(room+':loft:'))cells=parse(r.item.split(':')[2]);
+    else if(r.item.startsWith(room+':loft+:'))cells=parse(r.item.slice((room+':loft+:').length).split('+')[1]);
+    if(!cells?.length||-r.points%cells.length)continue;
+    for(const [x,y] of cells){const k=x+','+y;if(!out.has(k))out.set(k,[]);out.get(k).push({source:r.ticket,points:-r.points/cells.length,created:r.created})}
+  }
+  return out;
+}
+function refundFor(db,id,room,layer,k){
+  const tag=(layer==='loft'?'l:':'g:')+k;
+  const paid=(blockPayments(db,id,room,layer).get(k)||[]).filter(p=>!db.prepare('SELECT 1 FROM room_refunds WHERE owner=? AND source=? AND cell=?').get(id,p.source,tag));
+  paid.sort((a,b)=>a.created-b.created);
+  const last=paid.at(-1);
+  return last?{points:last.points,source:last.source,tag}:{points:0,source:null,tag};
+}
+// 줄이기: take one 2평 block off the ground floor or the loft. Coins come back from that block's own receipt (or not at
+// all when no receipt shows what it cost), the layout the page computed (furniture off the new floor taken back to the
+// inventory) is written in the same transaction, and the same ticket never refunds twice. With quote the server only
+// answers what would happen.
+export function shrinkRoom(db,id,{ticket,room,layer,cell,from,loftFrom,before,layout,quote}){
+  const plan=expansions[room],rules=expansions.shrink,ok=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  if(!plan||!['ground','loft'].includes(layer)||!ok(cell)||!Array.isArray(from)||!from.every(ok)||(loftFrom!=null&&(!Array.isArray(loftFrom)||!loftFrom.every(ok)))||
+    (!quote&&(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof layout!=='string'||layout.length>900000||(before!=null&&typeof before!=='string'))))
+    problem(400,'줄일 곳을 확인해 주세요.');
+  const k=rules.key(...cell);
+  const run=()=>{
+    const item=room+':'+layer+':'+k+':'+cellsKey(layer==='loft'?loftFrom||[]:from);
+    const receipt=!quote&&db.prepare('SELECT kind,item,points FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    if(receipt){
+      if(receipt.kind!=='shrink'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');
+      return {charged:0,refund:receipt.points,repeated:true};
+    }
+    const current=roomFloors(db,id)[room]||{cells:[]},loft=roomLofts(db,id)[room]||null;
+    if(cellsKey(current.cells)!==cellsKey(from)||cellsKey(loft?.cells||[])!==cellsKey(loftFrom||[]))
+      problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current,loft});
+    const floor=new Set([...rules.base,...current.cells.map(([x,y])=>x+','+y)]);
+    let issue,demolish=false;
+    if(layer==='ground')issue=rules.groundIssue(plan,floor,loft,k);
+    else{
+      if(!loft)problem(409,'복층이 없어요.','no-loft');
+      issue=rules.loftIssue(plan,loft,k);demolish=!issue&&loft.cells.length===1;
+    }
+    if(issue)problem(409,issue.message,issue.code,{blockers:issue.blockers||null});
+    const refund=refundFor(db,id,room,layer,k);
+    if(quote)return {refund:refund.points,verified:!!refund.source,demolish};
+    const saved=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id)?.value??null;
+    if(saved!==(before??null))problem(409,'다른 곳에서 배치가 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.','layout-changed');
+    let next;try{next=JSON.parse(layout)}catch{}
+    const old=JSON.parse(saved||'null');
+    if(!next?.layouts||!['A','B','C'].includes(next.room))problem(400,'배치 저장 형식을 확인하세요.');
+    // The new layout may only take things out of the room: every item still there is unchanged.
+    const was=new Map((old?.layouts?.[room]||[]).map(o=>[o.id,JSON.stringify(o)]));
+    if(!(next.layouts[room]||[]).every(o=>was.get(o?.id)===JSON.stringify(o)))problem(400,'줄이기에서는 가구를 빼기만 할 수 있어요.');
+    if(layer==='ground'){
+      const rest=current.cells.filter(([x,y])=>x+','+y!==k);
+      db.prepare('INSERT INTO room_cells VALUES(?,?,?) ON CONFLICT(owner,room) DO UPDATE SET cells=excluded.cells').run(id,room,JSON.stringify(rest));
+    }else if(demolish)db.prepare('DELETE FROM room_lofts WHERE owner=? AND room=?').run(id,room);
+    else db.prepare('UPDATE room_lofts SET cells=? WHERE owner=? AND room=?').run(JSON.stringify(loft.cells.filter(([x,y])=>x+','+y!==k)),id,room);
+    db.prepare("INSERT INTO saves(owner,key,value) VALUES(?,'dotroom',?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value").run(id,layout);
+    if(refund.points)grant(db,id,'shrink',ticket,refund.points,0);
+    db.prepare('INSERT INTO room_refunds VALUES(?,?,?,?,?)').run(id,refund.source||'none:'+ticket,refund.tag,ticket,refund.points);
+    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'shrink',item,refund.points);
+    return {charged:0,refund:refund.points,verified:!!refund.source,demolish};
+  };
+  const result=quote?run():atomic(db,run);
+  if(quote)return result;
+  const floors=roomFloors(db,id);
+  return {...result,room,floor:floors[room]||{cells:[]},loft:roomLofts(db,id)[room]||null,points:wallet(db,id).points,
+    layout:db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id)?.value??null};
 }
 // Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
 export function dreamUsage(db,id,{session,weight},now=Date.now()){

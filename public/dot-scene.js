@@ -393,19 +393,22 @@ const DotScene = (() => {
     if(!stairEntries(room,stair).some(r=>rectOnGround(room,r,loftCells)&&!blocking(r)))return '계단 입구 앞에 설 자리가 없어요.';
     return '';
   }
-  // Suggested lofts that fit this floor: a bedroom over the back-left 2 x 2 blocks when the room keeps plenty
-  // open, and a ㄱ shape along both back walls (a lounge strip if the room is too shallow for the left arm).
-  function loftPresets(room){
-    const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),total=floor.size,plan=plansFor(room),out=[];
-    const corner=[[0,0],[1,0],[0,1],[1,1]];
-    if(total>=12&&corner.every(([x,y])=>floor.has(cellKey(x,y))))out.push({name:'침실형',cells:corner});
-    // ㄱ: the whole back row, then the right half reaches forward (lounge) until about 40% of the floor,
-    // keeping the front row open for the living room; the stair comes down along the left wall.
-    const arm=[];for(let x=0;x<cols;x++)arm.push([x,0]);
-    const target=Math.max(2,Math.round(total*.4));
-    for(let y=1;y<rows-1&&arm.length<target;y++)for(let x=cols-1;x>=Math.ceil(cols/2)&&arm.length<target;x--)if(floor.has(cellKey(x,y)))arm.push([x,y]);
-    if(arm.length>=2&&arm.length<=total*.6)out.push({name:arm.some(([,y])=>y>0)?'ㄱ자형':'라운지형',cells:arm});
-    return out.map(p=>({...p,pyeong:p.cells.length*plan.blockPyeong}));
+  // Is a block free for a loft deck above it: nothing on the ground floor under it reaches the deck height?
+  function deckClear(room,cx,cy,items=[]){
+    const {w:bw,d:bd}=blockSize(room),r={x0:cx*bw,x1:(cx+1)*bw,y0:cy*bd,y1:(cy+1)*bd},z=loftHeight(room);
+    return !items.some(o=>o.lv!==2&&products[o.k]?.layer&&!products[o.k].wall&&rectsMeet(itemRect(o),r)&&topElevation(room,o)>z-LOFT_SLAB);
+  }
+  // 복층 만들기: every 2평 block along the walls (the left wall runs down the first column, the back wall along the
+  // first row) where a stair can come down onto open ground. Each start keeps its stair spots; the free one comes first.
+  function loftStarts(room,items=[]){
+    const floor=floorCellSet(room),{rows,cols}=wallRuns(floor),out=[],seen=new Set();
+    const wall=[];for(let x=0;x<cols;x++)wall.push([x,0]);for(let y=1;y<rows;y++)wall.push([0,y]);
+    for(const [cx,cy] of wall){
+      const k=cellKey(cx,cy);if(seen.has(k)||!floor.has(k)||!deckClear(room,cx,cy,items))continue;seen.add(k);
+      const spots=stairSpots(room,[[cx,cy]]),free=spots.filter(sp=>!stairIssue(room,[[cx,cy]],sp,items));
+      if(free.length)out.push({cell:[cx,cy],spots:[...free,...spots.filter(sp=>!free.includes(sp))]});
+    }
+    return out;
   }
   // Does a footprint lie wholly on the loft deck?
   function fitsLoft(room,o,x=o.x,y=o.y){
@@ -429,19 +432,18 @@ const DotScene = (() => {
   const loftView=room=>lofts.get(room)?.view||'all';
   // Most loft blocks allowed: 40% of the ground floor, rounded down to whole blocks.
   function loftLimit(room){return Math.floor(floorCellSet(room).size*.4)}
-  // Open floor blocks where the loft can grow next: touching the loft, not over the stair, closest to the
-  // back walls first (so it runs along the walls before reaching out into the room).
-  function loftGrowth(room,cells){
+  // Open floor blocks where the loft can grow next: any ground block sharing a side with the loft (along a wall or
+  // turning out into the room), not over the stair and with nothing tall underneath.
+  function loftGrowth(room,cells,items=[]){
     const L=lofts.get(room),floor=floorCellSet(room),{w:bw,d:bd}=blockSize(room),have=new Set(cells.map(([x,y])=>cellKey(x,y)));
     const stairCells=new Set();
     if(L?.stair)for(let cx=Math.floor(L.stair.x0/bw);cx*bw<L.stair.x1;cx++)for(let cy=Math.floor(L.stair.y0/bd);cy*bd<L.stair.y1;cy++)stairCells.add(cellKey(cx,cy));
     const out=new Map();
     for(const [cx,cy] of cells)for(const [nx,ny] of [[cx+1,cy],[cx-1,cy],[cx,cy+1],[cx,cy-1]]){
       const k=cellKey(nx,ny);
-      if(nx>=0&&ny>=0&&floor.has(k)&&!have.has(k)&&!stairCells.has(k))out.set(k,[nx,ny]);
+      if(nx>=0&&ny>=0&&floor.has(k)&&!have.has(k)&&!stairCells.has(k)&&deckClear(room,nx,ny,items))out.set(k,[nx,ny]);
     }
-    const ring=Math.min(...[...out.values()].map(([x,y])=>Math.min(x,y)));
-    return [...out.values()].filter(([x,y])=>Math.min(x,y)===ring).sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
+    return [...out.values()].sort((a,b)=>a[1]-b[1]||a[0]-b[0]);
   }
   // Ground pieces the loft adds, for placement: the stair blocks the floor it stands on.
   function loftObstacle(room,o){
@@ -510,6 +512,7 @@ const DotScene = (() => {
   const directionGuideProducts=new Set(['vacuum','robot_vacuum','puri_p','puri_m','puri_b','tower_ac']);
   const rear=o=>heading(o)===1||heading(o)===2;
   function orientedSprite(o,t){
+    if(o.k==='bed')return bedSprite(o,t);
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
     const key=(item.spriteKey||o.k)+part;
     if(item.body&&!item.nativeWasher){
@@ -1260,18 +1263,156 @@ const catWatching=raster(23,27,c=>{
     if(kind==='fridge')drawHearts(ctx,progress,ease);
   }
 
-  function bedPoint(room,tone,o){
-    const loc=place(room,tone,o),back=rear(o),x=back?63:80;
-    return {x:loc.x+(o.f?loc.s.w-x:x),y:loc.y+(back?71:37),depth:o.x+o.y};
+  // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper
+  // can lie between the pillow and the blanket. Floor footprint and headboard side match the old sprite:
+  // 26 x 41 cells, headboard along the y=0 edge (top right on screen), foot toward the lower left.
+  const BED_D=41,bedHumps=[0,2,3];
+  const bedMaterials={
+    wood:{top:'#ddad74',left:'#c9925a',right:'#ad7944',line:'#6f4b2e'},
+    mattress:{top:'#fbf7ee',left:'#ece4d6',right:'#dcd2c2',line:'#a39584'},
+    pillow:{top:'#ffffff',left:'#f1ede6',right:'#e0dad1',line:'#a29a90'},
+    yellow:{top:'#ffe983',left:'#f6d65f',right:'#e6c04b',line:'#a7832f'}
+  };
+  // Bedding prints use blanket coordinates: u across the bed (0-26) and w from the folded edge to the foot.
+  // Every print has a large shape or a strong contrast so it still reads on a phone at 1x.
+  const beddingArt={
+    pink:{base:'#f7a9c4',fold:'#ffe3ec',line:'#b9637f'},
+    lime:{base:'#c7d98f',fold:'#f1f6d8',line:'#7d8f4e'},
+    bedding_hotel:{base:'#f8f2e4',fold:'#ffffff',line:'#8f8676',
+      top:(u,w,L)=>{const e=Math.min(u,26-u,L-w);return e>=1.4&&e<2.6||e>=3.6&&e<4.8?'#22336e':null},
+      side:(c,z,z0)=>z<z0+2.2?'#22336e':null},
+    bedding_denim:{base:'#7d9ec7',fold:'#f3ebd7',line:'#3f5779',
+      top:u=>(u+1)%6.5<2.4?'#f3ebd7':null,side:(c,z,z0,face)=>face===2&&(c+1)%6.5<2.4?'#f3ebd7':null},
+    bedding_gingham:{base:'#fff5d6',fold:'#fffbea',line:'#b08a2c',
+      top:(u,w)=>{const a=Math.floor(u/3)%2,b=Math.floor(w/3)%2;return a&&b?'#e8b543':a||b?'#f6d878':null},
+      side:(c,z)=>{const a=Math.floor(c/3)%2,b=Math.floor(z/2)%2;return a&&b?'#e8b543':a||b?'#f6d878':null}},
+    bedding_plum:{base:'#7b3762',fold:'#f8c6d6',line:'#4a1d3b',
+      top:(u,w)=>(u+w)%5<.9||(u-w+100)%5<.9?'#b4679a':null,side:(c,z,z0)=>z<z0+1.4?'#f8c6d6':null},
+    bedding_star:{base:'#1d2654',fold:'#34407c',line:'#0e1433',
+      top:(u,w)=>((u*7+w*13)|0)%23===0?'#46528c':null,
+      stars:[[4,4],[11,15],[21,6],[5,23],[17,25],[23,17],[13,6],[8,9]],moon:[5,13]}
+  };
+  const bedHex=hex=>{const n=parseInt(hex.slice(1),16);return [n>>16&255,n>>8&255,n&255]};
+  const bedShade=(hex,k)=>bedHex(hex).map(c=>Math.round(c*k));
+  function bedBoxes(back,hump){
+    const mirror=b=>back?{...b,y0:BED_D-b.y1,y1:BED_D-b.y0}:b;
+    const head={x0:0,x1:26,y0:0,y1:2,z0:0,z1:17,m:'wood',grain:true}; // low enough to show the face when it faces the room
+    const frame={x0:0,x1:26,y0:2,y1:41,z0:0,z1:5,m:'wood'};
+    const mattress={x0:1,x1:25,y0:2,y1:40,z0:5,z1:10,m:'mattress'};
+    const spare={x0:2,x1:12,y0:3,y1:10,z0:10,z1:14,m:'pillow'};
+    const pillow={x0:14,x1:24,y0:3,y1:10,z0:10,z1:14,m:'yellow'};
+    const blanket={x0:0,x1:26,y0:12,y1:41,z0:3,z1:12,m:'blanket'};
+    const fold={x0:0,x1:26,y0:12,y1:15,z0:12,z1:13,m:'fold'};
+    const body=hump?[{x0:15,x1:24,y0:15,y1:33,z0:12,z1:12+hump,m:'blanket',soft:true}]:[];
+    // Painter's order: farther boxes first. The sleeper's head goes between the two lists.
+    const layers=back?[[frame,mattress,blanket,...body,fold,spare,pillow],[head]]:[[head,frame,mattress,spare,pillow],[blanket,fold,...body]];
+    return layers.map(list=>list.map(mirror));
   }
-  function drawBedSleeper(ctx,p,o,tone,tucked){
-    ctx.save();ctx.translate(p.x,p.y);if(o.f)ctx.scale(-1,1);
-    ctx.drawImage(sleepingCoat,-13,-6);ctx.drawImage(sleepingHead,-8,-17);
-    const y=2-Math.round(5*tucked),lime=tone==='lime';
-    steps(ctx,-14,y,27,8,3,lime?'#89946b':'#bd8396');
-    steps(ctx,-13,y,25,6,2,lime?'#d4dfa7':'#f3b5c9');
-    rect(ctx,-10,y,19,1,lime?'#edf2d0':'#ffe5ed');
-    ctx.restore();
+  const bedCache=new Map();
+  function bedArt(back,bedding,tone,hump=0){
+    const id=beddingArt[bedding]&&bedding.startsWith('bedding_')?bedding:tone==='lime'?'lime':'pink';
+    const key=[back,id,hump].join(':');
+    if(bedCache.has(key))return bedCache.get(key);
+    const print=beddingArt[id],layers=bedBoxes(back,hump),all=bedBoxes(back,3).flat(),pad=1;
+    const minX=Math.min(...all.map(b=>2*(b.x0-b.y1))),maxX=Math.max(...all.map(b=>2*(b.x1-b.y0)));
+    const minY=Math.min(...all.map(b=>b.x0+b.y0-b.z1)),maxY=Math.max(...all.map(b=>b.x1+b.y1-b.z0));
+    const ax=pad-minX,ay=pad-minY,W=maxX-minX+2*pad,H=maxY-minY+2*pad;
+    const frontV=v=>back?BED_D-v:v,L=BED_D-12;
+    function paint(b,face,u,v,edge){
+      if(b.m==='blanket'||b.m==='fold'){
+        // The body under the blanket is a soft rise: its edges are a shade of the print, not a seam.
+        if(edge)return b.soft?bedShade(print.base,face===1?.86:.74):bedHex(print.line);
+        if(b.m==='fold')return bedShade(print.fold,face===1?1:face===2?.94:.84);
+        let c;
+        if(face===1)c=print.top?.(u,frontV(v)-12,L)||print.base;
+        else c=print.side?.(u,v,b.z0,face)||print.base;
+        return bedShade(c,face===1?1:face===2?.9:.78);
+      }
+      const m=bedMaterials[b.m];
+      if(edge)return bedHex(m.line);
+      if(b.grain&&face>1&&Math.floor(v)%6===3)return bedHex(m.right);
+      return bedHex(face===1?m.top:face===2?m.left:m.right);
+    }
+    const out={ax,ay,w:W,h:H,layers:[],
+      pillow:{x:ax+2*(19-(back?BED_D-6.5:6.5)),y:ay+19+(back?BED_D-6.5:6.5)-14}};
+    for(const list of layers){
+      const c=canvas(W,H).getContext('2d'),img=c.createImageData(W,H),a=img.data,printed=new Uint8Array(W*H);
+      for(const b of list){
+        const face=new Uint8Array(W*H),U=new Float32Array(W*H),V=new Float32Array(W*H);
+        for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+          const s=(px+.5-ax)/2,cy=py+.5-ay,i=py*W+px;
+          let x=(s+cy+b.z1)/2,y=(cy+b.z1-s)/2;
+          if(x>=b.x0&&x<b.x1&&y>=b.y0&&y<b.y1){face[i]=1;U[i]=x;V[i]=y;continue}
+          x=s+b.y1;let z=x+b.y1-cy;
+          if(x>=b.x0&&x<b.x1&&z>=b.z0&&z<b.z1){face[i]=2;U[i]=x;V[i]=z;continue}
+          y=b.x1-s;z=b.x1+y-cy;
+          if(y>=b.y0&&y<b.y1&&z>=b.z0&&z<b.z1){face[i]=3;U[i]=y;V[i]=z}
+        }
+        for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+          const i=py*W+px,f=face[i];if(!f)continue;
+          const edge=!px||!py||px===W-1||py===H-1||!face[i-1]||!face[i+1]||!face[i-W]||!face[i+W]||
+            f>1&&face[i-W]===1||f===2&&face[i+1]===3;
+          a.set(paint(b,f,U[i],V[i],edge),i*4);a[i*4+3]=255;
+          printed[i]=b.m==='blanket'&&f===1&&!edge?1:0;
+        }
+      }
+      // Stars and the moon are stamped in screen pixels so they stay crisp on the slanted blanket.
+      if(print.stars&&list.some(b=>b.m==='blanket')){
+        const at=(u,w,top=12)=>{const v=back?BED_D-(w+12):w+12;return [Math.round(ax+2*(u-v)),Math.round(ay+u+v-top)]};
+        const dot=(x,y,col)=>{if(x>=0&&y>=0&&x<W&&y<H&&printed[y*W+x])a.set(bedHex(col),(y*W+x)*4)};
+        for(const [u,w] of print.stars){
+          const [x,y]=at(u,w,hump&&u>=15&&u<24&&w>=3&&w<21?12+hump:12);
+          dot(x,y,'#fffbe6');for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])dot(x+dx,y+dy,'#ffd95e');
+        }
+        const [mx,my]=at(...print.moon);
+        ['.###','##..','#...','#...','##..','.###'].forEach((row,j)=>[...row].forEach((ch,k)=>{if(ch==='#')dot(mx+k-2,my+j-3,'#ffd95e')}));
+      }
+      c.putImageData(img,0,0);out.layers.push(c.canvas);
+    }
+    const whole=canvas(W,H).getContext('2d');for(const layer of out.layers)whole.drawImage(layer,0,0);
+    out.all=whole.canvas;bedCache.set(key,out);return out;
+  }
+  function bedSprite(o,t){
+    const back=rear(o),id=beddingArt[o.bedding]&&o.bedding?.startsWith('bedding_')?o.bedding:t;
+    const key='bed:'+id+(back?':rear':'');
+    if(!images.has(key)){const art=bedArt(back,o.bedding,t);images.set(key,prepareSprite(art.all,art,false))}
+    return images.get(key);
+  }
+  // The point on the yellow pillow, in front of the headboard, where the sleeper's face rests.
+  function bedPoint(room,tone,o){
+    const loc=place(room,tone,o),p=bedArt(rear(o),o.bedding,tone).pillow;
+    return {x:loc.x+(o.f?loc.s.w-p.x:p.x),y:loc.y+p.y,depth:o.x+o.y};
+  }
+  // A closed-eyed face from the room character; the body stays under the blanket.
+  const sleepingFace=raster(23,17,c=>{
+    c.drawImage(catImage,0,0,23,17,0,0,23,17);
+    rect(c,8,10,2,2,'#ffe1b0');rect(c,16,10,2,2,'#ffe1b0');
+    rect(c,7,11,1,1,ink);rect(c,8,12,2,1,ink);rect(c,10,11,1,1,ink);
+    rect(c,15,11,1,1,ink);rect(c,16,12,2,1,ink);rect(c,18,11,1,1,ink);
+    rect(c,6,13,2,1,'#f7b9a8');rect(c,18,13,2,1,'#f7b9a8');
+  });
+  const sleepFaces={cat:sleepingFace};
+  function drawSleepingBed(ctx,room,tone,o,fx){
+    const loc=place(room,tone,o),still=!fx.time,phase=still?0:Math.floor(fx.time/1500)%2;
+    const art=bedArt(rear(o),o.bedding,tone,still?2:bedHumps[1+phase]);
+    const layer=im=>{
+      if(!o.f){ctx.drawImage(im,loc.x,loc.y);return}
+      ctx.save();ctx.translate(loc.x+art.w,loc.y);ctx.scale(-1,1);ctx.drawImage(im,0,0);ctx.restore();
+    };
+    layer(art.layers[0]);
+    const x=Math.round(loc.x+(o.f?art.w-art.pillow.x:art.pillow.x)),y=Math.round(loc.y+art.pillow.y);
+    ctx.drawImage(sleepFaces[fx.avatar]||sleepingFace,x-11,y-13);
+    layer(art.layers[1]);
+    if(!still){
+      // Two small z's drift up from the pillow.
+      const t=(fx.time%3000)/3000;ctx.fillStyle=ink;
+      for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
+        const r=(t+k)%1,zx=x+8+Math.round(4*r),zy=y-17-Math.round(10*r);
+        ctx.globalAlpha=Math.min(1,2*(1-r));
+        glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
+      }
+      ctx.globalAlpha=1;
+    }
   }
   // Expansion mode: every open block next to the floor shows as a dashed floor with a +; a chosen block
   // turns translucent purple, and where it continues the left or back wall that wall rises with it.
@@ -1353,16 +1494,12 @@ const catWatching=raster(23,27,c=>{
       if(t>0.01&&t<0.99&&Math.abs((y1-y0)*(x-x0)-(x1-x0)*(y-y0))<.01)drawBeam(ctx,room,x,y,z,z+LOFT_RAIL+1,3);
     }
   }
-  // One loft block: posts underneath, the deck edge faces, the deck (floor art lifted), and railings on open sides.
+  // One loft block: the deck edge faces, the deck (floor art lifted), and railings on the open sides only, so two
+  // joined blocks share a floor with no railing between them. No posts reach down to the ground floor.
   function drawLoftCell(ctx,room,c,floorArt){
     const L=lofts.get(room),z=L.z,p=(x,y,zz)=>project(room,x,y,zz),{x0,y0,x1,y1,cx,cy}=c;
     const has=(a,b)=>L.cells.has(cellKey(a,b)),openFront=!has(cx,cy+1),openRight=!has(cx+1,cy);
     const gaps=L.stair?[L.stair.dir==='front'?{x0:L.stair.x0,x1:L.stair.x1,y0:L.stair.y0,y1:L.stair.y0}:{x0:L.stair.x0,x1:L.stair.x0,y0:L.stair.y0,y1:L.stair.y1}]:[];
-    const posts=[];
-    if(openFront||openRight)posts.push([x1,y1]);
-    if(openFront&&x0>0&&!has(cx-1,cy))posts.push([x0,y1]);
-    if(openRight&&y0>0&&!has(cx,cy-1))posts.push([x1,y0]);
-    for(const [px,py] of posts)drawBeam(ctx,room,px,py,0,z-LOFT_SLAB,4);
     if(openFront){
       fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
       pxLine(ctx,p(x0,y1,z-.5),p(x1,y1,z-.5),WOOD.frontLight);
@@ -1428,6 +1565,47 @@ const catWatching=raster(23,27,c=>{
       rect(ctx,mx-3,my-1,7,3,chosen?'#ffffff':'#ff77a8');if(!chosen)rect(ctx,mx-1,my-3,3,7,'#ff77a8');
     }
     ctx.restore();
+  }
+  // 줄이기: a − on every block that can be picked (on the ground, or on the loft deck at its height). The chosen block
+  // turns red, a block that cannot go yet turns grey with what is in the way outlined in orange (loft blocks or the
+  // stair), and the furniture that would go back to the inventory is tinted red.
+  const shrinks=new Map(),redCache=new WeakMap();
+  function setShrink(room,plan){if(plan)shrinks.set(room,plan);else shrinks.delete(room)}
+  function redSilhouette(s,flip){
+    let pair=redCache.get(s);if(!pair){pair={};redCache.set(s,pair)}
+    const k=flip?'f':'n';
+    if(!pair[k]){
+      const c=canvas(s.w,s.h).getContext('2d');c.drawImage(flip?s.flipped:s.im,0,0);
+      c.globalCompositeOperation='source-atop';c.fillStyle='rgba(232,58,82,.55)';c.fillRect(0,0,s.w,s.h);pair[k]=c.canvas;
+    }
+    return pair[k];
+  }
+  function drawShrinkPlan(ctx,room,tone,ordered){
+    const P=shrinks.get(room),L=lofts.get(room),{w:bw,d:bd}=blockSize(room),z=P.layer==='loft'?L?.z||0:0;
+    for(const o of ordered)if(P.doomed?.has(o.id)){const {s,x,y}=place(room,tone,o);ctx.drawImage(redSilhouette(s,o.f),x,y)}
+    const quad=(x0,y0,x1,y1,zz)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>project(room,x,y,zz));
+    const path=pts=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));ctx.closePath()};
+    ctx.save();ctx.lineWidth=1;
+    for(const [cx,cy] of P.choices){
+      const k=cellKey(cx,cy),chosen=P.chosen===k,blocked=P.blocked===k;
+      path(quad(cx*bw,cy*bd,(cx+1)*bw,(cy+1)*bd,z));ctx.setLineDash(chosen?[]:[3,2]);
+      ctx.fillStyle=chosen?'rgba(240,70,96,.42)':blocked?'rgba(110,100,120,.38)':'rgba(255,158,197,.2)';
+      ctx.strokeStyle=chosen?'#d8304d':blocked?'#6b6274':'#ff77a8';ctx.fill();ctx.stroke();
+      const [mx,my]=project(room,(cx+.5)*bw,(cy+.5)*bd,z);
+      rect(ctx,mx-6,my-6,13,13,'#302735');rect(ctx,mx-5,my-5,11,11,chosen?'#ff9aae':blocked?'#d9d4de':'#ffffff');
+      rect(ctx,mx-3,my-1,7,3,chosen?'#ffffff':blocked?'#6b6274':'#e0405a');
+    }
+    ctx.setLineDash([]);ctx.lineWidth=2;ctx.strokeStyle='#ff9a1f';
+    for(const [cx,cy] of P.blockers?.cells||[]){path(quad(cx*bw,cy*bd,(cx+1)*bw,(cy+1)*bd,L?.z||0));ctx.stroke()}
+    if(P.blockers?.stair&&L?.stair){const s=L.stair;path(quad(s.x0,s.y0,s.x1,s.y1,0));ctx.stroke()}
+    ctx.restore();
+  }
+  // The block under a canvas point on the plane being shrunk, or null.
+  function shrinkChoiceAt(room,px,py){
+    const P=shrinks.get(room);if(!P)return null;
+    const z=P.layer==='loft'?lofts.get(room)?.z||0:0,R=roomData(room),a=(px-R.ox)/2,b=py-R.oy+z*data.zf,x=(a+b)/2,y=(b-a)/2,{w:bw,d:bd}=blockSize(room);
+    const hit=P.choices.find(([cx,cy])=>x>=cx*bw&&x<=(cx+1)*bw&&y>=cy*bd&&y<=(cy+1)*bd);
+    return hit?cellKey(...hit):null;
   }
   // The growth block under a canvas point (read on the deck plane), or null.
   function loftGrowthAt(room,px,py){
@@ -1505,11 +1683,11 @@ const catWatching=raster(23,27,c=>{
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
       if(glow){ctx.save();ctx.filter='brightness('+(1+0.25*fx.tapGlow)+')'}
-      ctx.drawImage(o.f?s.flipped:s.im,x,y);
+      if(fx&&o.id===fx.sleepBed&&o.k==='bed')drawSleepingBed(ctx,room,tone,o,fx);
+      else ctx.drawImage(o.f?s.flipped:s.im,x,y);
       if(glow)ctx.restore();
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
-        if(o.id===fx.sleepBed)drawBedSleeper(ctx,bedPoint(room,tone,o),o,tone,fx.tucked);
         if(o===catLayer||o.id===perchId){
           drawCat(ctx,fx.cat,fx);catPainted=true;
           if(sofa&&rear(sofa)){
@@ -1521,6 +1699,7 @@ const catWatching=raster(23,27,c=>{
     }
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
+    if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);
     if(selected&&(!fx||fx.focusedProduct!==selected.id)){
       mark(ctx,room,tone,selected,blocked);
       if(!fx&&directionGuideProducts.has(products[selected.k].behaviorKey||selected.k))markFront(ctx,room,selected);
@@ -1535,5 +1714,5 @@ const catWatching=raster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftPresets,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

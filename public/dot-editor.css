@@ -733,7 +733,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 #decorShop[open]{width:min(350px,calc(var(--phone-w) - 20px));height:min(80dvh,680px);max-height:85dvh;border:1.5px solid #302735;border-radius:16px;background:white;color:#1a1c2c;box-shadow:0 3px #302735}
 #decorShop nav{display:flex;padding:3px;background:#f3eff3;border-radius:10px}
-#decorShop [data-shop]{flex:1;min-height:40px;border:1px solid transparent;background:transparent;color:inherit;box-shadow:none;border-radius:8px}
+#decorShop [data-shop]{flex:1;min-height:40px;white-space:nowrap;padding:0 2px;border:1px solid transparent;background:transparent;color:inherit;box-shadow:none;border-radius:8px}
 #decorShop [aria-pressed=true]{border-color:#302735;background:white}
 #shopNotice{font-size:13px;color:#705c6b}
 #shopGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:6px;list-style:none}
@@ -916,6 +916,28 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #expandPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #expandBuy{background:#b79cf2}
 .room-overview #overviewTools #overviewExpand{background:#efe7ff}
+/* Bedding: shop rows big enough to tell the prints apart, the preview bar under the room and the edit-mode picker. */
+#shopGallery[data-tab=bedding]{grid-template-columns:1fr}
+#shopGallery[data-tab=bedding] li{display:grid;grid-template-columns:88px 1fr;grid-template-rows:auto auto;column-gap:10px;justify-items:start;text-align:left;padding:8px}
+#shopGallery[data-tab=bedding] canvas{grid-row:span 2;width:88px;height:72px}
+#shopGallery[data-tab=bedding] span{display:grid;gap:2px}
+#shopGallery[data-tab=bedding] small{color:#5d5263;font-size:11px}
+#shopGallery[data-tab=bedding] button{justify-self:stretch}
+#beddingPreview:not([hidden]){position:absolute;z-index:3;left:8px;right:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:6px 6px 6px 10px;border:1.5px solid #302735;border-radius:12px;background:#fff;box-shadow:0 2px #302735;color:#302735}
+#beddingPreview span{flex:1;min-width:0;display:grid;font-size:12px}
+#beddingPreview small{font-size:11px;color:#6b5e70}
+#beddingPreview button{min-height:36px;padding:0 10px;border:1.5px solid #302735;border-radius:8px;background:#fff;font-size:12px;white-space:nowrap}
+#beddingPreview .primary{background:#ff9ec5}
+#beddingPreview button:disabled{opacity:.55}
+#beddingPicker[open]{width:min(320px,calc(100vw - 24px));border:1.5px solid #302735;border-radius:16px;background:#fff;color:#1a1c2c;box-shadow:0 3px #302735}
+#beddingPicker header{display:flex;justify-content:space-between;align-items:center}
+#beddingPicker h2{margin:0;font-size:16px}
+#beddingPicker p{margin:6px 0;font-size:12px;color:#5d5263}
+#beddingChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:0;list-style:none}
+#beddingChoices button{width:100%;display:grid;justify-items:center;gap:2px;padding:6px;border:1.5px solid #302735;border-radius:10px;background:#fff7fa;font-size:12px}
+#beddingChoices button[aria-pressed=true]{background:#ffd7e6}
+#beddingChoices canvas{image-rendering:pixelated}
+#beddingShopLink{width:100%;margin-top:8px;min-height:38px}
 /* Loft (복층) planning panel, same frame as the room expansion panel. */
 .room-overview.building-loft #overviewTools>div:not(#loftPanel),
 .room-overview.building-loft #overviewHint,
@@ -949,3 +971,10 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
 body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
 #overviewHint[hidden]{display:none!important}
+/* 방 크기: 넓히기 / 줄이기 and the floor to shrink, then what changes before it is confirmed. */
+.room-overview #expandPanel>#sizeModes,.room-overview #expandPanel>#shrinkLayers:not([hidden]){display:flex;gap:4px;padding:3px;background:#f3eff3;border-radius:10px}
+.room-overview #expandPanel>#shrinkLayers[hidden]{display:none}
+.room-overview #overviewTools #expandPanel :is(#sizeModes,#shrinkLayers) button{flex:1;min-height:32px;border:1px solid transparent;background:transparent;box-shadow:none;border-radius:8px;font-size:13px;color:#5f5566}
+.room-overview #overviewTools #expandPanel :is(#sizeModes,#shrinkLayers) button[aria-pressed=true]{border-color:#302735;background:#ff8db8;color:#1a1c2c;font-weight:700}
+#shrinkDetail:not([hidden]){display:grid;gap:2px;margin:0;padding:0;list-style:none;font-size:12px;color:#3d3443}
+#shrinkDetail .bad{color:#c2304b;font-weight:600}
