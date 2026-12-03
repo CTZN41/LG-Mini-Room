@@ -50,13 +50,15 @@ withServer(async(base,file)=>{
     assert.equal((await prefs()).equipped,90);
     await a.page.goto(base+'/miniroom/home');await a.page.locator('.avatar[data-frame="90"]').waitFor();
     assert.equal(await a.page.locator('#level').textContent(),'LV.99');
+    await a.page.goto(base+'/?tab=menu');
+    await a.page.locator('#menuPortrait[data-frame="90"]').waitFor();
     setLevel(b,99);assert.equal((await b.post('profile-frame',{level:99})).status(),200);
     for(const peer of [a,b]){
       assert.ok((await viewer.post('friend',{friend:peer.id,action:'request'})).ok());
       assert.ok((await peer.post('friend',{friend:viewer.id,action:'accept'})).ok());
     }
     const p=viewer.page;
-    await p.goto(base+'/members?visit='+a.id+'&space=dream');await p.locator('#visitAvatar [data-frame="90"]').waitFor();
+    await p.goto(base+'/members?visit='+a.id+'&space=dream');await p.waitForURL('**/miniroom/home?visit='+a.id+'&space=dream');await p.locator('.avatar[data-frame="90"]').waitFor();
     assert.ok((await a.post('note',{source:viewer.id,space:'dream',message:'별빛 테두리 확인'})).ok());
     await p.goto(base+'/members?visit='+viewer.id+'&space=dream#guestbook');
     await p.locator('#notes [data-frame="90"]').waitFor();
