@@ -21,8 +21,7 @@
     }
   </script>
   <style>
-    html[data-shop-entry] body > :not(dialog):not(script){visibility:hidden}
-    html[data-shop-entry] #decorShop::backdrop{background:#ede9f1}
+    html[data-shop-entry] body>:is(.top,#spaces,main,.bottom){display:none!important}
     .shop-sprite{background-image:url('/furniture-atlas.png');image-rendering:pixelated}
     html[data-inventory-entry="loading"] #routineBag>:not(header):not(#bagFilters):not(#inventoryLoading){display:none!important}
     html[data-room-entry] :is(#editMode,#more,#roomListAll,#overview,.selection,#drawer,.bottom){display:none!important}
@@ -253,7 +252,7 @@
   }
   // Paint the destination notebook immediately; the canvas becomes interactive after initialization.
   const headerClock=document.querySelector('[data-entry-clock]');
-  if(headerClock && (root.dataset.roomEntry || root.dataset.inventoryEntry || root.classList.contains('camera-return'))){
+  if(headerClock && (root.dataset.roomEntry || root.dataset.inventoryEntry || root.dataset.shopEntry || root.classList.contains('camera-return'))){
     const clock=document.getElementById('environmentLabel');
     clock.textContent=headerClock.textContent;
     headerClock.replaceWith(clock);
@@ -268,7 +267,7 @@
       shop.querySelector('.close').onclick=()=>shop.close();
       shop.addEventListener('close',()=>{delete coin.dataset.openShop},{once:true});
       document.getElementById('shopNotice').textContent='보유 상품과 잔액을 확인하고 있어요.';
-      shop.showModal();
+      shop.show();
     };
   }
   const cameraReturn=root.classList.contains('camera-return');
@@ -344,7 +343,7 @@
   <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul>
 </dialog>
 <dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
-<dialog id="decorShop" aria-labelledby="shopTitle">
+<dialog id="decorShop" role="main" aria-labelledby="shopTitle">
   <header><h2 id="shopTitle">상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
   <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
@@ -352,7 +351,22 @@
   <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
 <script>
+  const shopPage=document.getElementById('decorShop');
+  document.getElementById('sideMiniroom').addEventListener('click',event=>{
+    if(!shopPage.open)return;
+    event.preventDefault();
+    if(location.pathname==='/shop')location.assign('/editor?space=dream&app=thinq');
+    else shopPage.close();
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&shopPage.open&&!document.querySelector('dialog:modal')){
+      event.preventDefault();shopPage.close();
+    }
+  });
   if(document.documentElement.dataset.shopEntry){
+    document.body.classList.add('personal-browse');
+    document.getElementById('roomHomeLink').href='/miniroom/home?space=dream';
+    document.getElementById('sideMiniroom').removeAttribute('aria-current');
     const shop=document.getElementById('decorShop');
     shop.querySelectorAll('nav, #shopSubnav').forEach(el=>el.inert=true);
     shop.setAttribute('aria-busy','true');
@@ -366,7 +380,7 @@
       if(history.state?.shopCanReturn)history.back();
       else location.replace('/miniroom/home?space=dream');
     });
-    shop.showModal();
+    shop.show();
   }
 </script>
 <dialog id="menu"><header><h2>방 메뉴</h2><button class="close" aria-label="메뉴 닫기">×</button></header>

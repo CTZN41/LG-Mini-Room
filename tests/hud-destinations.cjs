@@ -36,7 +36,11 @@ async function check(page,base,id){
             assert.equal(await page.locator('#view').isVisible(),false);
           }
         }finally{resume()}
-        await page.getByRole('dialog',{name:title,exact:true}).waitFor();
+        await page.getByRole('main',{name:title,exact:true}).waitFor();
+        assert.equal(await page.locator('#decorShop:modal').count(),0);
+        assert.ok(await page.locator('#roomHud').isVisible());
+        assert.ok(await page.locator('#roomSide').isVisible());
+        assert.ok(await page.locator('.thinq-tabs').isVisible());
         if(earlyCoin)await page.unroute(route);
         assert.equal(await page.locator('#shopTitle').innerText(),title);
         if(inRoom)await page.locator('html:not([data-room-entry]) #shopGallery [data-sku]').first().waitFor();

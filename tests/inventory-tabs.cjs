@@ -42,7 +42,7 @@ withServer(async base=>{
         const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
         const balance=await wallet();
         await page.goto(base+'/editor?space=dream&homeAction=shop&shopTab=sale');
-        const shop=page.locator('#decorShop:modal');
+        const shop=page.locator('#decorShop[open]');
         for(const section of ['sale','goods','finish','decor']){
           await shop.locator('[data-shop="'+section+'"]').tap();
           assert.equal(await shop.locator('#shopGallery li').count(),section==='sale'?0:section==='finish'?6:17);

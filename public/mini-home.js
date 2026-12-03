@@ -358,7 +358,7 @@ async function startVisit(){
   byId('visitRoutines').onclick=()=>routines.openBook().catch(error=>{byId('copyStatus').textContent=error.message});
 
   const avatar=document.querySelector('.avatar');
-  avatar.removeAttribute('href');avatar.removeAttribute('title');avatar.removeAttribute('aria-label');
+  avatar.disabled=true;avatar.removeAttribute('aria-haspopup');avatar.removeAttribute('title');avatar.setAttribute('aria-label','방 주인 프로필');
   byId('editMessage').tabIndex=-1;
   for(const file of ['/quest-toast.css']){const link=document.createElement('link');link.rel='stylesheet';link.href=file;document.head.append(link)}
   const script=document.createElement('script');script.src='/quest-toast.js';
@@ -394,4 +394,9 @@ async function startVisit(){
     byId('rows').replaceChildren(textRow(error.message||'방을 열 수 없어요.'));
   }
 }
-if(visitId)void startVisit();else requestRoom(spaceFromURL());
+if(visitId)void startVisit();
+else{
+  const portrait=document.querySelector('.avatar');
+  portrait.onclick=()=>openProfileFrames(user=>MiniPortrait.draw(portrait,user));
+  requestRoom(spaceFromURL());
+}

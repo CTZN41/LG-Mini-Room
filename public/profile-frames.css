@@ -22,4 +22,6 @@
 #frameChoices b{font-size:12px}#frameChoices small{font-size:11px}
 #frameDialog #frameChoices [aria-pressed=true]{outline:2px solid #784478;outline-offset:-2px;background:#fae5f0}
 #frameChoices :disabled img{opacity:.48}
+#frameDialog #closeFrames{min-width:36px;min-height:36px;border-radius:8px}
+#frameDialog #applyFrame{min-height:42px;border:1px solid #51394e;border-radius:9px;background:var(--notebook-tone,#ff91bd);color:#231d30;font-weight:bold}
 #frameError:empty{display:none}

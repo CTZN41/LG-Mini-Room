@@ -163,7 +163,7 @@ html[data-note-alert="off"] #noteTotal {display:none;}
 /* Reserve the first 17px of each open page for its binding, including while scrolling. */
 .social #sheet:has(.notebook:not([hidden]))::before,.home-screen #sheet::before,
 .personal-browse:not(.room-overview) #spaces::before,
-html[data-inventory-entry] #routineBag::before {
+html[data-inventory-entry] #routineBag::before, #decorShop[open]::before {
   content: ""; position:sticky; top:0; z-index:2;
   display:block; flex:0 0 17px; height:17px; margin:0 -5px;
   background: radial-gradient(ellipse 2px 3px at 50% 12px,#8397ae 95%,transparent),
@@ -184,7 +184,9 @@ html[data-inventory-entry] #routineBag::before {
 }
 .personal-browse:not(.room-overview) #spaces::before{position:absolute;top:0;left:12px;right:12px}
 .personal-browse:not(.room-overview) main{border-bottom:var(--notebook-border);border-radius:0 0 var(--notebook-radius) var(--notebook-radius)}
+body:has(>#decorShop[open])>:is(.top,#spaces,main,#drawer,.bottom),
 html[data-inventory-entry] body>:is(.top,#spaces,main,#drawer,.bottom){display:none!important}
+body.personal-browse #decorShop[open],
 html[data-inventory-entry] #routineBag[open]{
   position:relative;inset:auto;order:3;flex:1 1 0;min-height:0;min-width:0;align-self:stretch;
   width:auto;height:auto;max-height:none;max-width:none;margin:0 var(--book-right,44px) var(--notebook-bottom-gap) 10px;
