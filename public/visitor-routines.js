@@ -1,0 +1,147 @@
+// Both visit layouts use the same published routines, device matching and import flow.
+function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCount, onImport, report}) {
+  const $=id=>document.getElementById(id);
+  const host=document.createElement('div');
+  host.className='social visit-routine-dialogs';
+  host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기">×</button></header><p id="bookLegend">분홍 · 내 가전으로 모두 가능　회색 · 기기 확인 필요</p><div id="recipeGrid"></div></dialog>
+<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
+<dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">체험용 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
+  document.body.append(host);
+  function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
+  function link(label,href){const node=element('a',label);node.href=href;return node}
+  function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
+  function matchLink(copy){
+    return link(copy.name+' · 내 기기에 맞추기','/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
+  }
+  async function myOperations(){
+    try{
+      await prepareDevices();
+      await ProductCatalog.loadModels();
+      const model=await import('/state.js'),home=await model.inventoryHome();
+      return home.registered.map(unit=>{
+        ProductCatalog.restore(DotScene.products,unit.k);
+        return {unit,operations:new Set(model.customOptions(unit).map(op=>op.actionId))};
+      });
+    }catch{return null}
+  }
+  function compatibility(recipe,units){
+    const remaining=units?.slice();
+    const result=[];
+    for(const step of recipe.steps){
+      const index=remaining?.findIndex(d=>d.operations.has(step.operation));
+      result.push(remaining?(index>=0?remaining.splice(index,1)[0].unit:false):null);
+    }
+    return result;
+  }
+  function dismiss(dialog){if(dialog.open)dialog.close()}
+  for(const dialog of [$('friendBook'),$('recipeDetail'),$('couponDialog')]){
+    dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+    dialog.addEventListener('click',event=>{
+      const r=dialog.getBoundingClientRect();
+      if(event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))dialog.close();
+    });
+  }
+  const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
+  function routineSymbol(step){
+    const icon=element('span',stepIcons[step?.operation]||'✦');
+    icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
+  }
+  function showDetail(room,recipe,units){
+    const matching=compatibility(recipe,units);
+    $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
+    $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
+    $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
+    $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
+      const unit=matching[i],li=element('li','');
+      li.dataset.available=unit===null?'unknown':unit?'yes':'no';
+      if(unit&&DotScene.products[unit.k]){
+        const pic=document.createElement('canvas');pic.width=pic.height=48;DotScene.thumbnail(pic,unit.k,'pink');li.append(pic);
+      }else li.append(routineSymbol(s));
+      const info=element('div','');
+      info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
+      li.append(info);
+      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
+    }));
+    $('detailActions').replaceChildren();
+    if(recipe.share&&room.owner.id!==myId()){
+      let busy=false;
+      async function keep(apply){
+        if(busy)return;busy=true;
+        const host=$('detailActions');for(const b of host.children)b.disabled=true;
+        try{
+          const copy=await api('import',{source:room.owner.id,share:recipe.share});
+          const target=matchLink({...copy,name:recipe.name});
+          const wallet=await api('wallet');
+          await onImport(copy,target,wallet);
+          dismiss($('recipeDetail'));dismiss($('friendBook'));
+          const coupons=wallet.coupons.filter(c=>c.importId===copy.id);
+          if(coupons.length){
+            $('couponMessage').textContent=coupons.map(c=>c.family).join(' · ')+' 체험용 쿠폰을 보관했어요.';
+            const cards=coupons.filter(c=>c.product).map(c=>{
+              const card=link(c.product.name,'/members#coupons'),img=new Image(44,44);
+              img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
+              card.prepend(img);return card;
+            });
+            $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
+            const dialog=$('couponDialog');
+            let destination=null;
+            dialog.returnValue='';
+            dialog.querySelector('[data-close]').onclick=()=>dialog.close('confirm');
+            for(const anchor of $('couponNext').querySelectorAll('a')){
+              anchor.onclick=event=>{
+                if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+                event.preventDefault();destination=anchor.href;dialog.close();
+              };
+            }
+            dialog.addEventListener('close',()=>{
+              if(apply&&dialog.returnValue==='confirm')destination=target.href;
+              if(destination)QuestToast.go(destination,myId(),copy.quest);
+              else QuestToast.show(copy.quest);
+            },{once:true});
+            dialog.showModal();
+          }else if(apply){QuestToast.go(target.href,myId(),copy.quest);return}
+          else QuestToast.show(copy.quest);
+        }catch(e){$('detailStatus').textContent=e.message}
+        finally{busy=false;for(const b of host.children)b.disabled=false}
+      }
+      $('detailActions').append(button('내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
+    }
+    $('recipeDetail').showModal();
+  }
+  function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
+  let bookRequest=0;
+  async function openBook(){
+    const room=currentRoom();if(!room)return;
+    const dream=room.space==='dream';
+    const label=roomRoutineLabel(room.space);
+    $('bookTitle').textContent=room.owner.nickname+'의 '+label;
+    $('friendBook').querySelector('[data-close]').setAttribute('aria-label',label+' 닫기');
+    const sheet=$('friendBook');
+    if(sheet.open)return;
+    const request=++bookRequest;
+    $('bookLegend').hidden=dream;
+    $('recipeGrid').textContent='루틴을 불러오는 중이에요.';
+    $('bookCount').textContent='';
+    sheet.showModal();
+    const isCurrent=()=>currentRoom()===room && sheet.open && request===bookRequest;
+    let published,units;
+    try{
+      [published,units]=await Promise.all([api('room?'+new URLSearchParams({id:room.owner.id,space:room.space})),dream?null:myOperations()]);
+    }catch(error){
+      if(isCurrent())$('recipeGrid').textContent=error.message;
+      return;
+    }
+    if(!isCurrent())return;
+    const recipes=dream?published.discoveries:published.recipes;
+    onCount(room.space,recipes.length);
+    $('bookCount').textContent=recipes.length+'개';
+    $('recipeGrid').replaceChildren(...recipes.map(r=>{
+      const b=button(r.name,()=>showDetail(room,r,units));
+      const ready=dream||compatibility(r,units).every(Boolean);
+      b.prepend(routineSymbol(r.steps[0]));
+      b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
+    }));
+    if(!recipes.length)$('recipeGrid').textContent=dream?'아직 발견한 루틴이 없어요.':'아직 설정한 루틴이 없어요.';
+  }
+  return {openBook, myOperations, showDetail};
+}

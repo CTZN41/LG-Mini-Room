@@ -207,6 +207,7 @@ async function showRoom(target,failed=false){
 }
 function requestRoom(target){
   if(visitId&&target==='my'&&myLocked)target='dream';
+  if(visitId)byId('visitRoutines').hidden=visitedRoom?.space!==target;
   requestedSpace=target;
   const url=new URL(location.href);url.searchParams.set('space',target);history.replaceState(history.state,'',url);
   const activeTab=document.querySelector('.thinq-tabs [aria-current="page"]');
@@ -269,7 +270,25 @@ async function changeFriend(){
   }catch(error){byId('copyStatus').textContent=error.message}
   finally{renderFriendButton()}
 }
+let visitedRoom;
+const deviceScripts=new Map();
+let visitSprites;
+async function prepareVisitDevices(){
+  for(const name of ['dot-assets','purifier-profiles','catalog-art','product-catalog','shop-catalog','room-expansion','dot-scene','account-storage']){
+    if(!deviceScripts.has(name))deviceScripts.set(name,new Promise((resolve,reject)=>{
+      const script=document.createElement('script');script.src='/'+name+'.js';
+      script.onload=resolve;script.onerror=()=>{deviceScripts.delete(name);reject(Error('내 기기를 확인할 수 없어요.'))};
+      document.head.append(script);
+    }));
+    await deviceScripts.get(name);
+  }
+  await (visitSprites??=DotScene.load().catch(error=>{visitSprites=null;throw error}));
+}
+function visitRoutineCount(target,count){
+  byId('visitRoutines').textContent=(target==='dream'?'루틴 도감':'설정한 루틴')+' '+count+'개';
+}
 async function showVisitor(target,sequence){
+  visitedRoom=null;
   const routines=byId('visitRoutines');routines.hidden=true;
   for(const id of ['guest','noteTab'])byId(id).removeAttribute('href');
   byId('notes').replaceChildren();byId('noteTotal').textContent='›';
@@ -290,9 +309,13 @@ async function showVisitor(target,sequence){
     const guest='/members?'+new URLSearchParams({visit:visitId,space:target,...random})+'#guestbook';
     byId('guest').href=byId('noteTab').href=guest;
     const dream=target==='dream',entries=dream?room.discoveries:room.recipes;
-    routines.textContent=(dream?'루틴 도감':'설정한 루틴')+' '+entries.length+'개';
-    routines.href='/members?'+new URLSearchParams({visit:visitId,space:target,...random,book:'1'})+'#visit';
-    routines.hidden=false;
+    visitedRoom=room;visitRoutineCount(target,entries.length);
+    routines.hidden=requestedSpace!==target;
+    const link=new URL(location.href);
+    if(!routines.hidden && link.searchParams.get('book')==='1'){
+      link.searchParams.delete('book');history.replaceState(history.state,'',link);
+      routines.click();
+    }
     byId('notes').replaceChildren(...room.notes.slice(0,2).map(n=>{
       const p=document.createElement('p'),name=document.createElement('b');name.textContent=n.nickname;p.append(name,n.message);return p;
     }));
@@ -311,6 +334,21 @@ async function showVisitor(target,sequence){
 }
 async function startVisit(){
   document.body.classList.add('visiting');
+  const routines=createVisitorRoutineBook({
+    api:memberRequest,myId:()=>meId,currentRoom:()=>visitedRoom?.space===requestedSpace?visitedRoom:null,prepareDevices:prepareVisitDevices,onCount:visitRoutineCount,
+    report:error=>{byId('copyStatus').textContent=error.message},
+    async onImport(copy,target,wallet){
+      byId('coins').querySelector('span').textContent=wallet.points;
+      byId('coins').setAttribute('aria-label','상점 열기 · 보유 '+wallet.points+'코인');
+      byId('level').textContent='LV.'+wallet.level;
+      byId('xp').value=wallet.level>=99?10:wallet.xp%10;
+      byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
+      byId('copyStatus').textContent='내 계정에 보관했어요.';
+      await questReady;
+    }
+  });
+  byId('visitRoutines').onclick=()=>routines.openBook().catch(error=>{byId('copyStatus').textContent=error.message});
+
   const avatar=document.querySelector('.avatar');
   avatar.removeAttribute('href');avatar.removeAttribute('title');avatar.removeAttribute('aria-label');
   byId('editMessage').tabIndex=-1;
