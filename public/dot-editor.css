@@ -989,31 +989,39 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #overviewTools #placementColor{display:none}
 .room-overview.placing-from-bag #overviewTools #placementColor:not([hidden]){display:flex;justify-self:center;align-items:center;gap:6px;pointer-events:auto;padding:3px 8px;border:1px solid #b6aab9;border-radius:9px;background:white;color:#302735}
 
-.room-overview.personal-edit .room-stage:has(#overviewTools:not([hidden])){--overview-foot:calc(72px + env(safe-area-inset-bottom,0px))}
-.room-overview.personal-edit .studio>.selection:has(#actions[hidden]){
-  left:18px;right:auto;bottom:calc(85px + env(safe-area-inset-bottom,0px));min-height:0;
+.selection-info,.selection-tools{display:contents}
+.room-overview.personal-edit .studio{
+  --edit-foot:calc(112px + env(safe-area-inset-bottom,0px));
+  --edit-dock-bottom:calc(var(--edit-foot) + 12px);
 }
-.room-overview.personal-edit .selection:has(#actions[hidden]) :is(.selectedName,#undo:disabled){display:none}
-.room-overview.personal-edit #overviewAdd:not([hidden]){
-  position:absolute;left:50%;bottom:calc(var(--overview-foot) + 12px);transform:translateX(-50%);
-  min-width:88px;padding:4px 14px;pointer-events:auto;
+.room-overview.personal-edit .room-stage:has(#overviewTools:not([hidden])){--overview-foot:var(--edit-foot)}
+.room-overview.personal-edit .map-zoom{display:none}
+.room-overview.personal-edit .studio>.selection{display:contents}
+.room-overview.personal-edit .selection-info{
+  position:absolute;z-index:2;left:14px;right:14px;bottom:calc(58px + env(safe-area-inset-bottom,0px));
+  min-height:42px;display:flex;align-items:center;gap:8px;pointer-events:none;color:#302735;
 }
-.room-overview:is(.placing-from-bag,.expanding-room,.building-loft,.growing-loft) #overviewAdd{display:none!important}
-.room-overview.personal-edit .studio:has(#actions:not([hidden]))>.selection{
-  left:50%;right:auto;bottom:calc(180px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
-  width:max-content;max-width:calc(100% - 32px);display:flex;justify-content:center;flex-wrap:wrap;
-  gap:4px;overflow:visible;padding:4px 6px;border:1px solid #ccbcca;border-radius:12px;background:#fffcfa;
-}
-.room-overview.personal-edit .selection:has(#actions:not([hidden])) .selectedName{
-  flex:0 0 100%;max-width:100%;justify-content:center;text-align:center;overflow:hidden;
-}
-.room-overview.personal-edit .selection .selectedName>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.room-overview.personal-edit .selection .selectedName{flex:0 1 auto;min-width:0;max-width:100%;padding:0}
+.room-overview.personal-edit .selectedName>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .room-overview.personal-edit .selection #unknownEditModel{display:none}
+.room-overview.personal-edit #selectedColor{pointer-events:auto;flex:none;min-height:40px;padding:4px 8px}
+.room-overview.personal-edit #overviewAdd:not([hidden]),.room-overview.personal-edit .selection:has(#actions:not([hidden])) .selection-tools{
+  position:absolute;z-index:2;left:50%;bottom:var(--edit-dock-bottom);transform:translateX(-50%);
+}
+.room-overview.personal-edit #overviewAdd:not([hidden]){min-width:88px;padding:4px 14px;pointer-events:auto}
+.room-overview.personal-edit .selection:has(#actions:not([hidden])) .selection-tools{
+  display:flex;align-items:center;gap:4px;width:max-content;max-width:calc(100% - 40px);
+  overflow-x:auto;padding:2px 2px 4px;scrollbar-width:thin;
+}
 .room-overview.personal-edit .selection #actions:not([hidden]){display:contents}
+.room-overview.personal-edit .selection-tools button{flex:none;white-space:nowrap}
 .room-overview.personal-edit .selection #undo{order:-1}
-.room-overview.personal-edit .selection .selectedName{order:-2}
-.room-overview.personal-edit .selection #actions button,.room-overview.personal-edit .selection #undo,
-#selectedColor{min-height:38px;min-width:36px;padding:3px 6px}
+.room-overview.personal-edit .selection:has(#actions[hidden]) #undo{
+  position:absolute;z-index:2;right:14px;left:auto;top:auto;bottom:calc(62px + env(safe-area-inset-bottom,0px));
+}
+.room-overview.personal-edit .selection:has(#actions[hidden]) #undo:disabled,
+.room-overview.personal-edit .studio:has(#actions:not([hidden])) #overviewAdd,
+.room-overview:is(.placing-from-bag,.expanding-room,.building-loft,.growing-loft) #overviewAdd{display:none!important}
 #selectedColor:not([hidden]){position:relative;display:inline-grid;place-items:center;font-size:12px;border:1px solid #302735;border-radius:8px;box-shadow:0 2px #302735;background:white;color:#302735}
 #selectedVariant{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #selectedColor:focus-within{outline:2px solid #8146a0;outline-offset:2px}

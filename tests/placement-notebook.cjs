@@ -62,6 +62,9 @@ async function check(browser,base,width,height){
     await tap('#bagPlaceConfirm');await edit();
     const placed=await monitors();assert.equal(placed.length,1);
     assert.notDeepEqual([placed[0].x,placed[0].y],[initial.x,initial.y]);
+    assert.ok(await page.locator('#overviewAdd').isHidden());
+    const view=await page.locator('#view').boundingBox();
+    await page.touchscreen.tap(view.x+24,view.y+view.height*.22);
     await tap('#overviewAdd');await tap('#bagItems [data-family="모니터"]');
     assert.ok(await page.locator(monitorRow+' .bag-unit').isDisabled());
     assert.equal(await page.getByRole('button',{name:'하나 더 놓기',exact:true}).count(),0);

@@ -38,20 +38,29 @@ withServer(async(base,file)=>{
       await page.locator(save?'#bagPlaceConfirm':'#bagPlaceCancel').tap();
       await page.locator('#bagPlacement').waitFor({state:'hidden'});
       if(save&&color==='mint'){
-        const inventoryBox=await page.locator('#overviewAdd').boundingBox(),view=await page.locator('#view').boundingBox();
-        assert.equal(await page.locator('#overviewAdd').innerText(),'인벤토리');
-        assert.ok(Math.abs(inventoryBox.x+inventoryBox.width/2-view.x-view.width/2)<3);
-        assert.ok(inventoryBox.y>view.y+view.height*.7&&inventoryBox.y+inventoryBox.height<=view.y+view.height);
+        const view=await page.locator('#view').boundingBox();
+        assert.ok(await page.locator('#overviewAdd').isHidden());
+        assert.ok(await page.locator('.map-zoom').isHidden());
         assert.equal(await page.locator('#name').innerText(),'휴식 좌식 소파');
-        const tools=await page.locator('.studio>.selection').boundingBox();
-        assert.ok(Math.abs(tools.x+tools.width/2-view.x-view.width/2)<3&&tools.y+tools.height<=inventoryBox.y);
-        const zoom=await page.locator('#in').boundingBox();assert.ok(zoom&&tools.y+tools.height<=zoom.y);
+        const tools=await page.locator('.selection-tools').boundingBox();
+        assert.ok(Math.abs(tools.x+tools.width/2-view.x-view.width/2)<3);
+        assert.ok(tools.y>view.y+view.height*.7&&tools.y+tools.height<=view.y+view.height);
+        const name=await page.locator('#name').boundingBox(),colorButton=await page.locator('#selectedColor').boundingBox();
+        assert.ok(name.y>=view.y+view.height&&colorButton.x>=name.x+name.width);
+        assert.ok(Math.abs(colorButton.y+colorButton.height/2-name.y-name.height/2)<4);
         const recolor=page.getByLabel('선택한 가구 색상 변경');
         await recolor.selectOption('navy');await page.evaluate(()=>roomStorage.whenSynced());
         const variants=()=>JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value).layouts.A.filter(o=>o.k===sofa).map(o=>o.variant);
         assert.deepEqual(variants(),['navy']);
         if(process.env.MINIROOM_FURNITURE_SCREENSHOT)await page.screenshot({path:process.env.MINIROOM_FURNITURE_SCREENSHOT});
         await page.locator('#undo').tap();await page.evaluate(()=>roomStorage.whenSynced());assert.deepEqual(variants(),['mint']);
+        await page.touchscreen.tap(view.x+24,view.y+view.height*.22);
+        const inventory=page.getByRole('button',{name:'인벤토리',exact:true}).and(page.locator('#overviewAdd'));
+        await inventory.waitFor();
+        const button=await inventory.boundingBox();
+        assert.ok(Math.abs(button.x+button.width/2-tools.x-tools.width/2)<3);
+        assert.ok(Math.abs(button.y+button.height-tools.y-tools.height)<3);
+        assert.ok(await page.locator('#flip').isHidden()&&await page.locator('#selectedColor').isHidden());
       }
       await page.locator('#overviewEdit').tap();
       await page.evaluate(()=>roomStorage.whenSynced());
