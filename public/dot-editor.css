@@ -440,7 +440,7 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 }
 .room-overview #overviewRoom{bottom:calc(60px + env(safe-area-inset-bottom,0px));max-width:none;border:0;padding:0;background:none}
 .room-overview #overviewTools>div{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
-.room-overview #overviewTools button,.room-overview .map-zoom button,.room-overview #overview{
+.room-overview #overviewTools button,.room-overview .map-zoom button{
   background:#fff;color:#302735;border:1.5px solid #302735;border-radius:10px;box-shadow:0 2px #302735;
 }
 .room-overview #overviewTools button{min-width:0;flex:1;padding:4px;font-size:12px}
@@ -460,7 +460,7 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 }
 .room-overview .map-zoom button:disabled{background:transparent}
 .room-overview .map-zoom button:disabled::before{background:#ede6ec}
-.room-overview #overview{z-index:2;left:12px;top:8px;width:44px;height:44px}
+.room-overview #overview{z-index:2;left:12px;top:8px;width:44px;height:44px;background:transparent;border:0;box-shadow:none;color:#302735}
 .camera{align-self:stretch;padding:8px 10px;background:var(--paper)}
 .camera:has(#scanDream[hidden]){display:none}
 #scanDream{width:100%;min-height:50px;color:#fff8e9;background:#355859;font-size:16px}

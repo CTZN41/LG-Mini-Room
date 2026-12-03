@@ -1319,24 +1319,20 @@
     if(fromHome&&history.length===1)location.replace(fromHome);
     else if(history.state?.dotOverview||fromHome)history.back();
   }
-  function finishOverview(){
+  async function finishOverview(){
     for(const pointerId of pointers.keys())finish({pointerId},true);
     if($('routineBag').open)$('routineBag').close();
     if(bagDraft)finishBagPlacement(false);
-    if(life?.editing()){
-      $('editMode').click();
-      if(life.editing())history.pushState({...history.state,dotOverview:true},'');
+    if(life?.editing()&&!await life.saveEditing()){
+      if(!history.state?.dotOverview)history.pushState({...history.state,dotOverview:true},'');
       return;
     }
     drawerOpen(false);overview(false);
   }
-  function closeOverview(){
+  async function closeOverview(){
     if(gesture)return;
     if(bagDraft){finishBagPlacement(false);return}
-    if(life?.editing()){
-      $('editMode').click();
-      return;
-    }
+    if(life?.editing()&&!await life.saveEditing())return;
     if(overviewFromHome&&history.length===1){location.replace(overviewFromHome);return}
     if(history.state?.dotOverview||overviewFromHome){history.back();return}
     finishOverview();
@@ -2470,22 +2466,37 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     panel=next;render();draw();
     if(poweredTV&&!still())animate();
   }
+  let pendingEditSave=null;
   function saveEditing(){
-    if(!editMode||gestureActive())return false;
-    if(!save({retryable:true})){notice('배치를 저장하지 못했어요. 방 메뉴에서 배치 파일을 저장할 수 있어요.');return false}
-    select();refresh();
+    if(pendingEditSave)return pendingEditSave;
+    if(!editMode||gestureActive())return Promise.resolve(false);
+    pendingEditSave=commitEditing().finally(()=>{pendingEditSave=null});
+    return pendingEditSave;
+  }
+  async function commitEditing(){
+    const studio=$('view').closest('.studio');
+    studio.inert=true;
+    try{
+      if(!save({retryable:true}))throw Error();
+      await roomStorage.whenSynced?.();
+    }catch{
+      notice('배치를 저장하지 못했어요. 다시 배치 완료를 눌러 주세요.');return false;
+    }finally{
+      studio.inert=false;
+    }
+    toggleEdit({keepOverview:true});
     const savedNotice=document.body.classList.contains('room-overview')?$('placementSaved'):$('notice');
     showStatusNotice(savedNotice,'배치를 저장했어요.',2000);
     return true;
   }
-  function toggleEdit(){
+  function toggleEdit({keepOverview=false}={}){
     if(readOnly||gestureActive())return;
     if(panel==='routineSetup')clearConnectLink();
     if(!editMode&&!enterEditOverview())return;
     clearScene();panel='idle';editMode=!editMode;select();drawerOpen(false);
     if(my&&editMode)showApplianceDrawer();
     render();refresh();
-    if(!editMode)leaveEditOverview();
+    if(!editMode&&!keepOverview)leaveEditOverview();
     if(!document.body.classList.contains('room-overview'))home();
   }
   function prepare(){
@@ -5265,7 +5276,6 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         openShop();
       }
     }
-    const finishEditing=()=>{if(saveEditing())toggleEdit()};
     for(const button of $('decorShop').querySelectorAll('[data-shop]'))button.onclick=()=>showShop(button.dataset.shop==='goods'?'decor':button.dataset.shop);
     $('bookConfirm').onclick=()=>$('routineBag').close();
     $('scanDream')?.addEventListener('click',openScanner);
@@ -5279,7 +5289,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     };
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
-    $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?finishEditing():toggleEdit()};
+    $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?saveEditing():toggleEdit()};
     $('manageTVs').onclick=manageTVs;
     $('libraryButton').onclick=()=>{if($('menu').open)$('menu').close();openLibrary()};
     $('myRoomRoutines').onclick=()=>{$('menu').close();setPanel('manageRoutines')};
