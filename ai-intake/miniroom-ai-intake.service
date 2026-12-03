@@ -1,0 +1,27 @@
+[Unit]
+Description=LG Mini Room appliance photo and pixel art review
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=miniroom-intake
+Group=miniroom-intake
+WorkingDirectory=/opt/lg-miniroom
+ExecStart=/usr/bin/node /opt/lg-miniroom/ai-intake/server.mjs
+Environment=MINIROOM_CATALOG_DB=/opt/lg-miniroom/data/lg_appliances.db
+Environment=MINIROOM_AI_PYTHON=/opt/lg-miniroom-ai-venv/bin/python
+Environment=MINIROOM_SEARCH_MODEL=gpt-6-luna
+Environment=MINIROOM_PHOTO_MODEL=gpt-6-luna
+Environment=MINIROOM_IMAGE_MODEL=gpt-image-2.5-flare
+EnvironmentFile=/etc/lg-miniroom/ai-intake.env
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/lg-miniroom/data
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -46,9 +46,9 @@ async function check(browser,reply){
     // 카메라에서 취소
     ({page}=await check(browser,{status:'cancelled'}));
     await page.waitForFunction(()=>/촬영을 취소/.test(document.getElementById('notice').textContent));await page.close();
-    // DB에 없는 모델은 기존 검증대로 거절
+    // DB에 없는 모델을 드림룸에서 접수할 수 있다
     ({page}=await check(browser,{status:'registered',item:{id:'x',modelCode:'ZZTEST9999',displayName:'x',fullCode:'',category:'냉장고'}}));
-    await page.waitForFunction(()=>/일치하는 수집 모델이 없어요/.test(document.getElementById('notice').textContent));await page.close();
+    await page.locator('#productRequest[open]').waitFor();assert.equal(await page.locator('#requestForm [name=code]').inputValue(),'ZZTEST9999');await page.close();
     // 누른 순간이 아니면(다른 화면에서 넘어온 촬영) 카메라 페이지로 가지 않고 [카메라 열기]를 한 번 더 누르면 기본 카메라
     page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'demo'}}));

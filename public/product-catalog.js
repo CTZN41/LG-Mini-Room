@@ -184,16 +184,19 @@ const ProductCatalog=(()=>{
     return result;
   }
   const heldSales=new Set();
+  const reviewedArt=new Map();
+  let artVersion=0;
   async function loadModels(){
-    const response=await fetch('/api/catalog/models?labels=1',{signal:AbortSignal.timeout(8000)});
+    const response=await fetch('/api/catalog/models?labels=1',{cache:'no-cache',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('제품 DB 연결 실패');
     const rows=await response.json();
     if(!Array.isArray(rows)||!rows.length)throw Error('제품 DB에 모델이 없어요.');
-    for(const [category,code,rawName,color,material,interior,held] of rows){
+    for(const [category,code,rawName,color,material,interior,held,art] of rows){
       const family=families.find(f=>f.name===category);
       if(!family)continue;
       const key=keyFor(family,code);
       if(componentOnly(key))continue;
+      if(art && reviewedArt.get(key)?.src!=='data:image/png;base64,'+art){const img=new Image();img.artVersion=(reviewedArt.get(key)?.artVersion||0)+1;img.src='data:image/png;base64,'+art;await img.decode();reviewedArt.set(key,img)}
       if(held)heldSales.add(key);else heldSales.delete(key);
       if(rawName){
         let title=salesName({name:rawName,model:code},category).replace(/^LG전자(?=\s)/,'LG').replace(/\bDIOS\b/g,'디오스');
@@ -204,6 +207,7 @@ const ProductCatalog=(()=>{
       }
       modelKeys.add(key);modelLookup.set(category+'|'+code.toUpperCase(),key);
     }
+    artVersion=Number(response.headers.get('X-Catalog-Art-Version')||0);
     if(!modelKeys.size)throw Error('지원되는 제품 모델이 없어요.');
   }
   const hasModel=key=>modelKeys.has(key);
@@ -425,5 +429,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();

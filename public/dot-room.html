@@ -138,6 +138,7 @@
 <div data-bgm-slot></div>
 <dialog id="library" aria-labelledby="libraryTitle"><header><h2 id="libraryTitle"></h2><button class="close" aria-label="가전 목록 닫기">×</button></header>
   <div id="libraryBrowse">
+  <button id="requestProduct" hidden>라벨 모델명 직접 입력</button>
   <button id="openCatalog" hidden>제품 DB에서 찾기</button>
   <p id="libraryNote"></p><div class="cameraActions"><button id="libraryDemo" type="button" hidden>체험용 기기 사용</button></div><div id="collectionPhoto" hidden>
     <label>제품 사진 찍기·선택<input id="photoInput" type="file" accept="image/*" capture="environment"></label>
@@ -183,6 +184,20 @@
   </section>
   <p id="correctionStatus" role="status"></p>
   <button id="correctionRetry">다시 촬영</button></div>
+</dialog>
+<dialog id="productRequest" aria-labelledby="requestTitle">
+  <header><h2 id="requestTitle">제품 라벨 확인</h2><button type="button" aria-label="닫기" id="requestClose">×</button></header>
+  <form id="requestForm">
+    <label>본체 라벨의 모델명<input name="code" required maxlength="40" autocomplete="off" autocapitalize="characters"></label>
+    <fieldset hidden disabled><legend>미등록 제품 접수</legend>
+      <label>제품명<input name="productName" required maxlength="120"></label>
+      <label>제품군<select name="category" required><option value="">제품군 선택</option></select></label>
+      <label>직접 검수용 제품 전체 사진 (선택)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <p>사진을 비워 두면 모델명으로 제품 사진을 찾아 AI 도트를 만들어요. 직접 검수를 요청할 때만 제품 전체 사진을 첨부해 주세요.</p>
+      <label><input type="checkbox" name="consent" required> 모델명·제품명으로 제품을 검색하고 도트를 제작해 미니룸에 공개하는 데 동의해요. 직접 제공한 사진은 관리자 검수와 선택 시 OpenAI 도트 제작에 사용해요.</label>
+    </fieldset>
+    <p role="status" id="requestStatus"></p><button type="submit" class="primary">모델명 확인</button>
+  </form>
 </dialog>
 <dialog id="scanReview" aria-labelledby="scanReviewTitle">
   <header><h2 id="scanReviewTitle">이 제품이 맞나요?</h2></header>

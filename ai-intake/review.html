@@ -1,0 +1,37 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 제품 검수</title>
+<style>body{font:16px/1.55 system-ui;max-width:760px;margin:24px auto;padding:0 12px;color:#302634}img{width:44%;height:160px;object-fit:contain;background:#f4f2f1}img+img{image-rendering:pixelated}select,button,textarea,input{font:inherit;max-width:100%;margin:4px}label{display:block}textarea{width:94%}button{min-height:42px}</style>
+<h1>AI 제품 검수</h1><p role="status" id="status"></p><select id="jobs" aria-label="검수 모델"></select><button id="reload">새로고침</button>
+<section hidden id="panel"><h2 id="title"></h2><p id="info"></p><div id="assets"></div><div id="sources"></div>
+<label>검수 의견<textarea id="comment" maxlength="1000"></textarea></label>
+<label>수정할 제품 사진 <input id="photo" type="file" accept="image/*"></label>
+<label>수정할 도트 <input id="art" type="file" accept="image/png"></label>
+<button data-act="approve">승인</button><button data-act="replace">수정본 적용</button><button data-act="reject">반려</button></section>
+<script type="module">
+const el=id=>document.getElementById(id),labels={pending_review:'배치 가능 · 검수 대기',needs_review:'자동 검증 보류',approved:'승인',rejected:'반려',queued:'대기',processing:'생성 중'};
+let state,current;
+function paint(){
+ current=state.jobs.find(j=>j.code===el('jobs').value);el('panel').hidden=!current;if(!current)return;
+ const j=current;el('title').textContent=j.name+' · '+j.code;el('info').textContent=[j.category,labels[j.status],'v'+j.version,j.product_id?(JSON.parse(j.evidence||'{}')?.verification?.status==='verified'?'YOLO 검증':'YOLO 미검증'):'',j.reason].filter(Boolean).join(' · ');
+ el('comment').value='';el('photo').value='';el('art').value='';
+ el('assets').replaceChildren();for(const type of j.product_id?['photo','art']:j.manualPhoto?['photo']:[]){const img=new Image();img.src='/ai/asset?'+new URLSearchParams({code:j.code,type,v:j.version});img.alt=type==='photo'?'제품 사진':'도트';el('assets').append(img)}
+ const evidence=JSON.parse(j.evidence||'{}'),sources=el('sources');sources.replaceChildren();
+ for(const c of [evidence.selected,...(evidence.candidates||[])].filter(Boolean)){
+   const row=document.createElement('div');row.textContent=(c===evidence.selected?'선택 · ':'후보 · ')+(c.sourceType==='official'?'공식':'외부')+' · '+j.code+' ';
+   for(const [label,raw] of [['상품 페이지',c.page],['제품 사진',c.downloadedImage||c.image]]){
+     if(!raw)continue;let url;try{url=new URL(raw)}catch{continue}if(url.protocol!=='https:')continue;
+     const link=document.createElement('a');link.href=url.href;link.textContent=label+' ('+url.hostname+') ';link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+   }sources.append(row);
+ }
+ for(const b of document.querySelectorAll('[data-act]'))b.disabled=b.dataset.act==='approve'?j.status!=='pending_review':!['needs_review','pending_review','approved'].includes(j.status);
+}
+async function load(){const r=await fetch('/ai/list');if(!r.ok)throw Error('검수 목록을 열 수 없어요.');state=await r.json();const code=current?.code||new URLSearchParams(location.search).get('code');el('jobs').replaceChildren(...state.jobs.map(j=>new Option(j.code+' · '+labels[j.status],j.code)));if(state.jobs.some(j=>j.code===code))el('jobs').value=code;paint()}
+const b64=file=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(file)});
+for(const b of document.querySelectorAll('[data-act]'))b.onclick=async()=>{
+ const action=b.dataset.act, j=current, payload={action,code:j.code,version:j.version,comment:el('comment').value};
+ try{if(action==='replace'){for(const k of ['photo','art']){const file=el(k).files[0];if(file)payload[k]=await b64(file)}}
+ const r=await fetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},body:JSON.stringify(payload)});
+ const result=await r.json();if(!r.ok)throw Error(result.error);el('status').textContent='저장했어요.';await load()
+ }catch(e){el('status').textContent=e.message}
+};
+el('jobs').onchange=paint;el('reload').onclick=load;load().catch(e=>el('status').textContent=e.message)
+</script></html>

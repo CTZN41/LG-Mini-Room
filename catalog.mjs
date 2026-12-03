@@ -6,19 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 const defaultDB = fileURLToPath(new URL('./data/lg_appliances.db', import.meta.url));
 let blockedModels, cameraFeed, hasCameraIndex;
-let hasPhotoBlob, catalogBucket;
+let hasPhotoBlob, catalogBucket, hasAIIntake;
 let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 // Checked against the refrigerator compartment specs on LG's model pages:
 // https://www.lge.co.kr/refrigerators/h875gga011 and https://www.lge.co.kr/refrigerators/h875gga031
 const interiorFeatures=new Map([['H875GGA011','신선플러스 트레이'],['H875GGA031','1단 접이식 선반']]);
 function catalogLabels(db, held){
-  const rows=db.prepare(`SELECT category,model_name,product_name,fridge_display_name,door_color,door_material,appearance
+  const arts=new Map();
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='reviewed_product_art'").get())for(const r of db.prepare("SELECT product_id,png FROM reviewed_product_art").iterate())arts.set(r.product_id,Buffer.from(r.png).toString("base64"));
+  const rows=db.prepare(`SELECT product_id,category,model_name,product_name,fridge_display_name,door_color,door_material,appearance
     FROM products WHERE product_id IN (SELECT MIN(product_id) FROM products GROUP BY category,model_name)
     ORDER BY category,model_name`).all();
   return rows.map(r=>{
     const color=r.door_color||r.appearance?.match(/(?:본체|세탁기) 색상 ([^·]+)/)?.[1]?.trim()||'';
     return [r.category,r.model_name,r.fridge_display_name||r.product_name,color,
-      r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase())];
+      r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase()),...(arts.has(r.product_id)?[arts.get(r.product_id)]:[])];
   });
 }
 
@@ -41,6 +43,7 @@ const excludedScanCodes=new Set(['LZ-H154GB','Z-E0250U2SC','65EP5G','55CT5WN','A
 // placements still resolve through the complete product index.
 function blockedCodes(){
   return `SELECT upper(trim(sale_code)) AS code FROM retired_sale_keys
+    ${hasAIIntake ? "UNION ALL SELECT code FROM ai_intake WHERE status='rejected'" : ''}
     UNION ALL SELECT column1 FROM (VALUES ${Array.from(excludedScanCodes, code => `('${code}')`).join(',')})
     ${hasCameraIndex ? 'UNION ALL SELECT model_code FROM camera_held' : ''}`;
 }
@@ -66,6 +69,7 @@ function cameraProducts(db){
   }));
 }
 function scanLookup(db,code){
+  if(hasAIIntake && db.prepare("SELECT 1 FROM ai_intake WHERE code=? AND status='rejected'").get(code))return {status:'review_required',reasons:['rejected']};
   if(excludedScanCodes.has(code))return {status:'review_required',reasons:['excluded']};
   if(db.prepare('SELECT 1 FROM retired_sale_keys WHERE upper(trim(sale_code))=? LIMIT 1').get(code))
     return {status:'review_required',reasons:['retired_sale']};
@@ -97,6 +101,7 @@ function openCatalog(){
     const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
     catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
     hasCameraIndex=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='camera_held'").get();
+    hasAIIntake=!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='ai_intake'").get();
     blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
   }
 }
@@ -114,6 +119,11 @@ export async function serveCatalog(url, response, request) {
   const category=q.get('category')||'';
   try {
     openCatalog();
+    if(url.pathname==='/api/catalog/ai-version'||(url.pathname==='/api/catalog/models'&&q.get('labels')==='1')){
+      const rev=hasAIIntake?db.prepare('SELECT coalesce(max(id),0) AS rev FROM ai_review_events').get().rev:0;
+      response.setHeader('X-Catalog-Art-Version',String(rev));
+      if(url.pathname==='/api/catalog/ai-version')return json(200,{rev});
+    }
     if(url.pathname==='/api/catalog/camera-products')return json(200,cameraFeed??=cameraProducts(db));
     if(url.pathname==='/api/catalog/scan'){
       const code=(q.get('code')||'').trim().toUpperCase();
@@ -134,7 +144,7 @@ export async function serveCatalog(url, response, request) {
       const load=()=>readCatalogPhoto(db,photo,hasPhotoBlob,catalogBucket);
       if(q.get('size')==='card'){
         const etag='"card-v1-'+photo.sha256+'"';
-        const cacheHeaders={'ETag':etag,'Cache-Control':'private, max-age=300'};
+        const cacheHeaders={'ETag':etag,'Cache-Control':hasAIIntake&&db.prepare('SELECT 1 FROM ai_intake j JOIN products p USING(product_id) WHERE p.image_id=?').get(photo.image_id)?'private, no-cache':'private, max-age=300'};
         if(request?.headers['if-none-match']===etag){
           response.writeHead(304,cacheHeaders).end();return;
         }
