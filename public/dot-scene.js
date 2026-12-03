@@ -606,20 +606,25 @@ const DotScene = (() => {
     }).reverse();
   }
   // Only visible pixels count toward a near miss, even when two appliances overlap.
-  function nearbyTarget(room,tone,ordered,x,y,radius,interactive){
-    let best=radius*radius, target=null;
+  function nearbyTarget(room,tone,ordered,x,y,radius,interactive,includePixelEdges=false){
+    const halfPixel=includePixelEdges?0.5:0;
+    const limit=radius*radius;
+    let best=includePixelEdges?Infinity:limit, target=null;
     for(let i=ordered.length-1;i>=0;i--){
       const item=ordered[i];
-      if(!interactive(item))continue;
+      if(interactive&&!interactive(item))continue;
       const loc=place(room,tone,item),{s}=loc;
-      const left=Math.max(0,Math.ceil(x-radius-loc.x-.5)),right=Math.min(s.w-1,Math.floor(x+radius-loc.x-.5));
-      const top=Math.max(0,Math.ceil(y-radius-loc.y-.5)),bottom=Math.min(s.h-1,Math.floor(y+radius-loc.y-.5));
+      const left=Math.max(0,Math.ceil(x-radius-halfPixel-loc.x-.5)),right=Math.min(s.w-1,Math.floor(x+radius+halfPixel-loc.x-.5));
+      const top=Math.max(0,Math.ceil(y-radius-halfPixel-loc.y-.5)),bottom=Math.min(s.h-1,Math.floor(y+radius+halfPixel-loc.y-.5));
       for(let py=top;py<=bottom;py++)for(let px=left;px<=right;px++){
         const sx=item.f?s.w-1-px:px;
         if(s.pixels[(py*s.w+sx)*4+3]<=10)continue;
         const xx=loc.x+px+.5,yy=loc.y+py+.5;
-        const dist=(xx-x)**2+(yy-y)**2;
-        if(dist>=best||hits(room,tone,ordered,xx,yy)[0]!==item)continue;
+        const dist=Math.max(0,Math.abs(xx-x)-halfPixel)**2+Math.max(0,Math.abs(yy-y)-halfPixel)**2;
+        if(dist>limit||dist>=best)continue;
+        // With a filter, an ineligible foreground item may hide this pixel.
+        // Without one, front-to-back traversal already breaks equal-distance ties.
+        if(interactive&&hits(room,tone,ordered,xx,yy)[0]!==item)continue;
         best=dist;target=item;
       }
     }
