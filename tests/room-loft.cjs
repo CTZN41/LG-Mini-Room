@@ -58,7 +58,7 @@ withServer(async (base,file)=>{
     await page.locator('#loftBuy').evaluate(b=>{b.click();b.click();b.click()});
     await page.locator('#loftPanel').waitFor({state:'hidden'});
     assert.equal(await wallet(),800,'연속 탭에도 1200코인 한 번');
-    assert.ok(await page.locator('#overviewLoft').isHidden(),'복층은 한 번만 만들기');
+    assert.equal(await page.locator('#overviewLoft').innerText(),'복층 넓히기','복층을 만든 뒤에는 넓히기로 바뀜');
     await page.screenshot({path:shots+'loft_stair_zoom.png',clip:box});
     await page.screenshot({path:shots+'loft_overview.png'});
     // The stair takes its floor: furniture cannot be put there.

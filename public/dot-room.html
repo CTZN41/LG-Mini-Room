@@ -70,6 +70,11 @@
         <strong>방 넓히기 <span id="expandArea"></span></strong><span id="expandWallet"></span>
         <div><button id="expandCancel">취소</button><button id="expandBuy"></button></div>
       </div>
+      <nav id="loftViews" hidden aria-label="층 보기"><button data-view="all" aria-pressed="true">전체</button><button data-view="ground" aria-pressed="false">1층</button><button data-view="loft" aria-pressed="false">복층</button></nav>
+      <div id="loftGrowPanel" hidden aria-live="polite">
+        <strong>복층 넓히기 <span id="loftGrowSize"></span></strong><span id="loftGrowNote"></span><span id="loftGrowWallet"></span>
+        <div><button id="loftGrowCancel">닫기</button><button id="loftGrowBuy"></button></div>
+      </div>
       <div id="loftPanel" hidden aria-live="polite">
         <strong>복층 만들기 <span id="loftSize"></span></strong>
         <div id="loftPresets"></div>
