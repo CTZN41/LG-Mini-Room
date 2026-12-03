@@ -907,7 +907,19 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview.placing-from-bag #overviewTools #bagPlacement{
   display:grid;gap:3px;border:0;background:transparent;margin:0;padding:0;
 }
-.room-overview #bagPlacementName,.room-overview #bagPlacementHint{font-size:12px}
+.room-overview.placing-from-bag .room-stage:has(#overviewTools:not([hidden])){
+  display:grid;grid-template: minmax(0,1fr) auto / minmax(0,1fr);row-gap:10px;
+  padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+}
+.room-overview.placing-from-bag #view{grid-area:1/1}
+.room-overview.placing-from-bag #overviewTools{display:contents}
+.room-overview.placing-from-bag #overviewTools #bagPlacement{
+  position:static;grid-area:2/1;min-width:0;padding-inline:2px;
+}
+.room-overview.placing-from-bag .room-stage:has(#overviewTools:not([hidden])) .map-zoom{
+  grid-area:1/1;position:relative;inset:auto;place-self:end;margin:0 10px 14px 0;
+}
+.room-overview #bagPlacementName{font-size:12px;overflow-wrap:anywhere}
 .room-overview #bagPlacement>div{display:flex}
 .room-overview #bagPlaceConfirm{background:#ff9ec5}
 /* Room expansion: the plan panel replaces the edit buttons while the purple preview is shown. */

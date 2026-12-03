@@ -494,7 +494,6 @@
       item.variant=select.value='base';
       select.onchange=()=>{if(bagDraft===item){item.variant=select.value;refresh()}};
     }
-    $('bagPlacementHint').textContent='제품을 끌어 위치를 정하세요.';
     sync();inventory();refresh();fit();reveal();view.focus({preventScroll:true});
     return true;
   }
@@ -4723,8 +4722,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         if(committed){placementClue(item);showPlaced(item,name,isNew)}
         else showStored(exact,name,isNew,'배치를 취소했어요. 제품은 인벤토리에 있어요.');
       });
-      if(started)$('bagPlacementHint').textContent='끌어서 놓을 자리를 고르세요. 취소하면 인벤토리에만 보관돼요.';
-      else showStored(exact,name,isNew,'지금은 방에 놓을 수 없어 인벤토리에 보관했어요.');
+      if(!started)showStored(exact,name,isNew,'지금은 방에 놓을 수 없어 인벤토리에 보관했어요.');
     }
     $('placeCollected').onclick=()=>accept(true);$('keepScanned').onclick=()=>accept(false);
     dialog.scrollTop=0;
