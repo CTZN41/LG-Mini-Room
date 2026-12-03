@@ -71,6 +71,14 @@ withServer(async(base,filename)=>{
     await page.waitForFunction(()=>roomStorage.whenSynced().then(()=>true));
     await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.find(o=>o.k==='bed').bedding==='bedding_star');
 
+    const beforeWalk=await page.evaluate(()=>window.fx.cat);
+    await tapBed();
+    await page.waitForFunction(()=>window.fx.walking);
+    await tapBed();
+    const cancelled=await page.evaluate(()=>window.fx);
+    assert.ok(!cancelled.walking&&cancelled.sleepBed==null);
+    assert.ok(Math.hypot(cancelled.cat.x-beforeWalk.x,cancelled.cat.y-beforeWalk.y)<20,'cancelling the walk keeps the cat near its starting point');
+
     // 3. Tap the bed to sleep, tap it again to get up beside it.
     await tapBed();
     await page.waitForFunction(()=>window.fx?.sleepBed===1);

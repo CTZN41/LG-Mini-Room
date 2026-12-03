@@ -67,9 +67,12 @@
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
-      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 넓히기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 크기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
       <div id="expandPanel" hidden aria-live="polite">
-        <strong>방 넓히기 <span id="expandArea"></span></strong><span id="expandWallet"></span>
+        <div id="sizeModes" role="group" aria-label="방 크기"><button data-mode="grow" aria-pressed="true">넓히기</button><button data-mode="shrink" aria-pressed="false">줄이기</button></div>
+        <strong><span id="expandTitle">방 넓히기</span> <span id="expandArea"></span></strong><span id="expandWallet"></span>
+        <div id="shrinkLayers" role="group" aria-label="줄일 층" hidden><button data-layer="ground" aria-pressed="true">1층</button><button data-layer="loft" aria-pressed="false">복층</button></div>
+        <ul id="shrinkDetail" hidden></ul>
         <div><button id="expandCancel">취소</button><button id="expandBuy"></button></div>
       </div>
       <nav id="loftViews" hidden aria-label="층 보기"><button data-view="all" aria-pressed="true">전체</button><button data-view="ground" aria-pressed="false">1층</button><button data-view="loft" aria-pressed="false">복층</button></nav>

@@ -13,7 +13,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
+import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -283,6 +283,7 @@ export async function serveMembers(request,response,url){
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
     if(path==='loft-build')return send(200,buildLoft(conn,user.id,data));
     if(path==='loft-expand')return send(200,expandLoft(conn,user.id,data));
+    if(path==='room-shrink')return send(200,shrinkRoom(conn,user.id,data));
     if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
     if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
     if(path==='routine-experience')return send(200,routineExperience(conn,user.id,data));
@@ -491,5 +492,5 @@ export async function serveMembers(request,response,url){
       return send(200,result);
     }
     fail(404,'경로를 찾을 수 없어요.');
-  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined,need:error.status?error.need:undefined,floor:error.status?error.floor:undefined})}
+  }catch(error){return send(error.status||500,{error:error.status?error.message:'회원 저장소를 열 수 없어요.',code:error.status?error.code:undefined,need:error.status?error.need:undefined,floor:error.status?error.floor:undefined,loft:error.status?error.loft:undefined,blockers:error.status?error.blockers:undefined})}
 }

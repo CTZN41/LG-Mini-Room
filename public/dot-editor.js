@@ -77,6 +77,8 @@
   let storeKey=online&&space==="my"?"lg-miniroom.dot.my":"dotroom";
   const layoutVersion=1;
   const acquiredFurniture=new Set();
+  // Things 줄이기 took back to the inventory, with their own settings (bedding, routines…) for when they come back.
+  let stash=[];
   function rememberFurniture(items){
     for(const o of items)if(!o.exhibit&&M.products[o.k]?.c==='가구')acquiredFurniture.add(o.k);
   }
@@ -116,6 +118,7 @@
       room=activeRooms.includes(wanted)?wanted:activeRooms[0];
     }
     tone=raw?.theme||'pink';
+    stash=Array.isArray(raw?.stash)?raw.stash.filter(o=>o&&typeof o.k==='string'):[];
     const saved=raw?.layouts||{};
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
     woodRooms=new Set(raw?.woodRooms||[]);
@@ -182,7 +185,7 @@
     if(space==='my')sofa.routineIds=['movie-night'];
     return [sofa];
   }
-  const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{})});
+  const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(woodRooms.size?{woodRooms:[...woodRooms]}:{}),...(stash.length?{stash}:{})});
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
     try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));return true}
@@ -191,8 +194,8 @@
       return false;
     }
   }
-  function checkpoint(before=JSON.stringify(list())){
-    const stack=hist[room];stack.push({before,wood:woodRooms.has(room)});if(stack.length>80)stack.shift();
+  function checkpoint(before=JSON.stringify(list()),returnedItem=null){
+    const stack=hist[room];stack.push({before,wood:woodRooms.has(room),returnedItem});if(stack.length>80)stack.shift();
   }
   function select(o=null,stack=[]){selected=o;overlap=stack}
   function clearBrowseSelection(){
@@ -470,9 +473,13 @@
       if(!life.canAdd(item.k,item.deviceId)){notice('현재 방에 놓을 수 없는 제품이에요.');return}
       const issue=placementIssue(item,visibleItems());if(issue){notice(issue);return}
       const before=JSON.stringify(list());
+      // The same product taken back by 줄이기 comes back with its own settings.
+      const kept=stash.findLastIndex(s=>s.k===item.k&&(item.deviceId==null||s.deviceId==null||s.deviceId===item.deviceId));
+      const back=kept>=0?stash.splice(kept,1)[0]:null;
+      if(back){const {id,x,y,f,turn,e,lv,deviceId,...own}=back;Object.assign(item,own)}
       list().push(item);
-      if(!save({retryable:true})){list().pop();notice('배치를 저장하지 못했어요. 다시 시도해 주세요.');return}
-      checkpoint(before);
+      if(!save({retryable:true})){list().pop();if(back)stash.splice(kept,0,back);notice('배치를 저장하지 못했어요. 다시 시도해 주세요.');return}
+      checkpoint(before,back);
     }
     bagDraft=null;select(commit?item:null);
     document.body.classList.remove('placing-from-bag');$('bagPlacement').hidden=true;
@@ -520,6 +527,7 @@
   const chosenBlocks=()=>expansionPlan?expansionPlan.chosen.size:0;
   function showExpansionWallet(){
     const plan=expansionFor(expansionPlan.room),line=$('expandWallet'),buy=$('expandBuy'),blocks=chosenBlocks(),cost=blocks*plan.price;
+    if(shrinkPlan){showShrink();return}
     $('expandArea').textContent='지금 '+(plan.basePyeong+plan.blockPyeong*ownedCount(expansionPlan.room))+'평';
     buy.textContent=blocks?blocks*plan.blockPyeong+'평 확장 · '+cost+'코인':'+를 눌러 넓힐 곳을 고르세요';
     $('expandCancel').textContent=blocks?'취소':'닫기';
@@ -538,7 +546,7 @@
   }
   // Rebuild the room for the bought floor (and the choices while planning); refit only when the size changes.
   function showFloor(refit){
-    const plan=expansionPlan&&expansionPlan.room===room?[...expansionPlan.chosen]:null;
+    const plan=expansionPlan&&expansionPlan.room===room&&!shrinkPlan?[...expansionPlan.chosen]:null; // no + while shrinking
     M.setExpansion(room,ownedBlocks(room),plan);
     if(refit){sizeSceneCanvas();select();home();refresh()}else paintFrame();
   }
@@ -556,9 +564,143 @@
   }
   function closeExpansionPanel(){
     expansionPlan=null;document.body.classList.remove('expanding-room');$('expandPanel').hidden=true;
+    if(shrinkPlan){M.setShrink(shrinkPlan.room,null);shrinkPlan=null}
+    setSizeMode('grow',true);
+  }
+  // ---- 방 크기 → 줄이기: pick one outer 2평 block of the ground floor or the loft. The panel shows the new size, the
+  // furniture that goes back to the inventory and the coins that come back before anything changes; 줄이기 sends it
+  // all as one request (one ticket), so retries and double taps take things back and refund only once.
+  const shrinkRules=typeof RoomExpansion==='undefined'?null:RoomExpansion.shrink;
+  let shrinkPlan=null,shrinkTicket=null,shrinkBusy=false;
+  const groundSet=r=>new Set([...shrinkRules.base,...(ownedBlocks(r).cells||[]).map(([x,y])=>x+','+y)]);
+  function setSizeMode(mode,quiet=false){
+    for(const b of $('sizeModes').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+    $('expandTitle').textContent=mode==='shrink'?'방 줄이기':'방 넓히기';
+    $('shrinkDetail').hidden=$('shrinkLayers').hidden=mode!=='shrink';
+    if(quiet||!expansionPlan||expansionBusy||shrinkBusy)return;
+    if(mode==='shrink'){
+      expansionPlan.chosen.clear();expansionTicket=null;
+      shrinkPlan={room,layer:'ground',chosen:null};shrinkTicket=null;
+      showFloor(false);showShrink();
+    }else{
+      M.setShrink(room,null);shrinkPlan=null;showFloor(true);showExpansionWallet();
+    }
+  }
+  for(const b of $('sizeModes').children)bindTapButton(b,()=>setSizeMode(b.dataset.mode));
+  for(const b of $('shrinkLayers').children)bindTapButton(b,()=>{
+    if(!shrinkPlan||shrinkBusy||b.dataset.layer===shrinkPlan.layer)return;
+    shrinkPlan={room,layer:b.dataset.layer,chosen:null};shrinkTicket=null;showShrink();
+  });
+  // What leaves the room with block key: things on that ground block (also when they only reach over it) and wall
+  // pieces whose wall gets shorter; on the loft, things on that deck block, or everything up there with the last one.
+  function shrinkDoomed(layer,key){
+    const [cx,cy]=key.split(',').map(Number),{w:bw,d:bd}=M.blockSize(room),loft=roomLofts[room];
+    const cell={x0:cx*bw,x1:(cx+1)*bw,y0:cy*bd,y1:(cy+1)*bd},demolish=layer==='loft'&&loft?.cells.length===1;
+    const rest=groundSet(room);rest.delete(key);
+    let rows=0,cols=0;while(rest.has('0,'+rows))rows++;while(rest.has(cols+',0'))cols++;
+    return list().filter(o=>{
+      const p=M.products[o.k];if(!p)return false;
+      const {w,d}=M.dims(o),meets=o.x<cell.x1&&o.x+w>cell.x0&&o.y<cell.y1&&o.y+d>cell.y0;
+      if(layer==='loft')return o.lv===2&&(demolish||meets);
+      if(o.lv===2)return false;
+      if(p.wall)return o.f?o.y+d>rows*bd:o.x+w>cols*bw;
+      return meets;
+    });
+  }
+  function showShrink(){
+    const P=shrinkPlan,plan=expansionFor(P.room),loft=roomLofts[P.room]||null,floor=groundSet(P.room);
+    if(P.layer==='loft'&&!loft)P.layer='ground';
+    $('shrinkLayers').hidden=!loft;
+    for(const b of $('shrinkLayers').children)b.setAttribute('aria-pressed',String(b.dataset.layer===P.layer));
+    const choices=shrinkRules.choices(P.layer,floor,loft);
+    const issue=P.chosen?(P.layer==='loft'?shrinkRules.loftIssue(plan,loft,P.chosen):shrinkRules.groundIssue(plan,floor,loft,P.chosen)):null;
+    const doomed=P.chosen&&!issue?shrinkDoomed(P.layer,P.chosen):[];
+    P.issue=issue;P.doomed=doomed.map(o=>o.id);
+    M.setShrink(P.room,{layer:P.layer,choices,chosen:issue?null:P.chosen,blocked:issue?P.chosen:null,blockers:issue?.blockers||null,doomed:new Set(P.doomed)});
+    paintFrame();
+    const groundPyeong=floor.size*plan.blockPyeong,loftPyeong=(loft?.cells.length||0)*plan.blockPyeong;
+    $('expandArea').textContent=P.layer==='loft'?'복층 '+loftPyeong+'평':'1층 '+groundPyeong+'평';
+    const detail=$('shrinkDetail'),line=text=>{const li=document.createElement('li');li.textContent=text;detail.append(li);return li};
+    detail.replaceChildren();
+    const buy=$('expandBuy');$('expandCancel').textContent=P.chosen?'취소':'닫기';
+    $('expandWallet').textContent='';$('expandWallet').classList.remove('short');
+    if(!P.chosen){
+      line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
+    }
+    if(issue){line(issue.message).className='bad';buy.textContent='지금은 줄일 수 없어요';buy.disabled=true;return}
+    const demolish=P.layer==='loft'&&loft.cells.length===1;
+    line(P.layer==='loft'?'복층 '+loftPyeong+'평 → '+(demolish?'없음':loftPyeong-plan.blockPyeong+'평'):'1층 '+groundPyeong+'평 → '+(groundPyeong-plan.blockPyeong)+'평');
+    if(demolish)line('복층과 계단을 함께 철거합니다.').className='bad';
+    const names=doomed.map(o=>M.products[o.k]?.n||'가구');
+    line('보관함으로 이동할 가구: '+(names.length?names.join(' · '):'없음'));
+    const coin=line(P.quote==null?'돌려받을 코인: 확인 중…':P.quote.verified?'돌려받을 코인: '+P.quote.refund:'결제 기록을 찾지 못해 돌려받을 코인이 없어요.');
+    coin.dataset.refund=P.quote?String(P.quote.refund):'';
+    buy.textContent=demolish?'복층·계단 철거하고 줄이기':'2평 줄이기';buy.disabled=shrinkBusy||P.quote==null;
+  }
+  async function quoteShrink(){
+    const P=shrinkPlan,key=P.chosen,layer=P.layer;
+    try{
+      const response=await fetch('/api/members/room-shrink',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,room:P.room,layer,cell:key.split(',').map(Number),from:ownedBlocks(P.room).cells||[],loftFrom:roomLofts[P.room]?.cells||[],quote:true})});
+      const body=await response.json().catch(()=>({}));
+      if(shrinkPlan!==P||P.chosen!==key)return;
+      if(response.ok)P.quote=body;else{P.chosen=null;notice(body.error||'줄일 수 있는지 확인하지 못했어요.')}
+    }catch{if(shrinkPlan===P&&P.chosen===key){P.chosen=null;notice('연결을 확인하고 다시 골라 주세요.')}}
+    if(shrinkPlan===P)showShrink();
+  }
+  function chooseShrink(key){
+    const P=shrinkPlan;if(!P||shrinkBusy||!key)return;
+    P.chosen=P.chosen===key?null:key;P.quote=null;shrinkTicket=null;showShrink();
+    if(P.chosen&&!P.issue)void quoteShrink();
+  }
+  async function confirmShrink(){
+    const P=shrinkPlan;if(!P?.chosen||P.issue||P.quote==null||shrinkBusy)return;
+    const target=P.room;
+    shrinkBusy=true;$('expandBuy').disabled=true;$('expandCancel').disabled=true;
+    shrinkTicket??=crypto.randomUUID();
+    let result=null,error='',before=null;
+    try{
+      await roomStorage.whenSynced();
+      before=roomStorage.getItem(storeKey);
+      // The new layout is the saved one minus what leaves the room; it keeps their settings in the stash.
+      const raw=JSON.parse(before||record(target)),gone=new Set(P.doomed);
+      const taken=(raw.layouts[target]||[]).filter(o=>gone.has(o.id));
+      raw.layouts[target]=(raw.layouts[target]||[]).filter(o=>!gone.has(o.id));
+      if(taken.length)raw.stash=[...(raw.stash||[]),...taken];
+      raw.ownedFurniture=[...new Set([...(raw.ownedFurniture||[]),...taken.filter(o=>M.products[o.k]?.c==='가구').map(o=>o.k)])];
+      const response=await fetch('/api/members/room-shrink',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,ticket:shrinkTicket,room:target,layer:P.layer,cell:P.chosen.split(',').map(Number),
+          from:ownedBlocks(target).cells||[],loftFrom:roomLofts[target]?.cells||[],before,layout:JSON.stringify(raw)}),signal:AbortSignal.timeout(10000)});
+      const body=await response.json().catch(()=>({}));
+      if(response.ok)result=body;
+      else{
+        shrinkTicket=null;error=body.error||'방을 줄이지 못했어요. 다시 시도해 주세요.';
+        if(body.code==='floor-changed'){floorBlocks[target]=body.floor;if(body.loft)roomLofts[target]=body.loft;else delete roomLofts[target];M.setLoft(target,body.loft||null);P.chosen=null}
+      }
+    }catch(e){error=e?.name==='TimeoutError'||e instanceof TypeError?'줄이기 결과를 확인하지 못했어요. 다시 누르면 한 번만 처리돼요.':(e?.message||'방을 줄이지 못했어요.')}
+    shrinkBusy=false;$('expandCancel').disabled=false;
+    if(!result){if(shrinkPlan){showFloor(true);showShrink()}notice(error);return}
+    try{roomStorage.acceptSnapshot(storeKey,before,result.layout)}catch{}
+    const raw=JSON.parse(result.layout);
+    layouts[target]=raw.layouts[target]||[];stash=Array.isArray(raw.stash)?raw.stash:[];
+    for(const k of raw.ownedFurniture||[])if(M.products[k]?.c==='가구')acquiredFurniture.add(k);
+    hist[target].length=0;
+    floorBlocks[target]=result.floor;
+    if(result.loft)roomLofts[target]=result.loft;else delete roomLofts[target];
+    M.setLoft(target,result.loft||null);
+    shrinkTicket=null;life?.reset?.();
+    shrinkPlan={room:target,layer:result.loft?P.layer:'ground',chosen:null};
+    showFloor(true);showShrink();inventory();
+    window.dispatchEvent(new Event('miniroom-wallet-changed'));
+    const plan=expansionFor(target),gone=P.doomed.length;
+    notice((P.layer==='loft'?(result.demolish?'복층과 계단을 철거했어요':'복층을 '+result.loft.cells.length*plan.blockPyeong+'평으로 줄였어요'):'1층을 '+groundSet(target).size*plan.blockPyeong+'평으로 줄였어요')+
+      (gone?' · 가구 '+gone+'개는 보관함으로':'')+(result.refund?' · '+result.refund+'코인을 돌려받았어요.':'.'));
   }
   function cancelExpansion(){
-    if(!expansionPlan||expansionBusy)return;
+    if(!expansionPlan||expansionBusy||shrinkBusy)return;
+    // 취소 while a block is picked to shrink: back to the room as it is; 닫기 closes the panel.
+    if(shrinkPlan?.chosen){shrinkPlan.chosen=null;shrinkTicket=null;showShrink();return}
     const target=expansionPlan.room;closeExpansionPanel();
     if(target===room)showFloor(true);else M.setExpansion(target,ownedBlocks(target));
   }
@@ -745,7 +887,7 @@
   bindTapButton($('loftBuy'),()=>void buyLoft());
   bindTapButton($('overviewExpand'),openExpansion);
   bindTapButton($('expandCancel'),cancelExpansion);
-  bindTapButton($('expandBuy'),()=>void buyExpansion());
+  bindTapButton($('expandBuy'),()=>void (shrinkPlan?confirmShrink():buyExpansion()));
   function placementIssue(o,items){
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
     if(M.loftObstacle(room,o))return '계단 자리에는 놓을 수 없어요';
@@ -960,9 +1102,11 @@
     }
     const current=list(),wasWood=woodRooms.has(room);
     layouts[room]=restored;
+    if(previous.returnedItem)stash.push(previous.returnedItem);
     if(previous.wood)woodRooms.add(room);else woodRooms.delete(room);
     if(!save({retryable:true})){
       layouts[room]=current;
+      if(previous.returnedItem)stash.pop();
       if(wasWood)woodRooms.add(room);else woodRooms.delete(room);
       notice('되돌리기를 저장하지 못했어요. 다시 시도해 주세요.');return;
     }
@@ -1085,6 +1229,8 @@
       const n=native(local(e.clientX,e.clientY));chooseLoftBlock(M.loftGrowthAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&loftPlan){
       const n=native(local(e.clientX,e.clientY));chooseLoftStart(M.loftGrowthAt(room,n.x,n.y));
+    }else if(g?.type==='pan'&&!g.moved&&!cancelled&&shrinkPlan){
+      const n=native(local(e.clientX,e.clientY));chooseShrink(M.shrinkChoiceAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&expansionPlan){
       const n=native(local(e.clientX,e.clientY));chooseBlock(M.expansionChoiceAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&!bagDraft)select();
@@ -2493,8 +2639,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function nap(bed){
     const now=performance.now();
     if(napping&&sleepBed===bed){
-      sleepBed=null;napping=false;walking=false;target=null;seat=null;
-      standing=bedside(bed);draw();return;
+      const here=position(now);
+      standing=walking||!sleepBed?here:bedside(bed);
+      sleepBed=null;napping=false;walking=false;target=null;seat=null;start=null;
+      draw();return;
     }
     const current=position(now);
     napping=true;sleepBed=bed;seat=null;target=bed;reaction=null;
@@ -3392,7 +3540,9 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
   function stored(key){return JSON.parse(roomStorage.getItem(key)||'null')}
   function furnitureEntries(){
     const offers=RoomShop.inventoryFurniture;
-    if(!offers.length)return grantedFurniture.map(k=>({k}));
+    const returned=my?[]:(stored('dotroom')?.stash||[]).map(item=>item.k)
+      .filter(k=>M.products[k]?.c==='가구'&&allowed(k));
+    if(!offers.length)return [...new Set([...grantedFurniture,...returned])].map(k=>({k}));
     const keys=new Set(['sofa','floor_lamp',...purchasedDecor,...grantedFurniture]);
     for(const key of ['dotroom','lg-miniroom.dot.my','lg-miniroom.dot.my.thinq']){
       const layout=stored(key);
@@ -3402,7 +3552,7 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
       }
     }
     for(const o of list())if(!o.exhibit&&M.products[o.k]?.c==='가구')keys.add(o.k);
-    const inventory=new Set([...grantedFurniture,...offers.filter(k=>keys.has(k))]);
+    const inventory=new Set([...grantedFurniture,...returned,...offers.filter(k=>keys.has(k))]);
     return [...inventory].filter(k=>M.products[k]&&allowed(k)).map(k=>({k}));
   }
   const bagPositions=new Map(),bagGroups=new Map(),bagPages=new Map();
