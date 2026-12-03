@@ -4577,6 +4577,10 @@ function createLivingRoom({model,getLayouts,enterEditOverview,leaveEditOverview,
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         event.preventDefault();openShop();
       };
+      if($('roomPoints').dataset.openShop==='pending'){
+        delete $('roomPoints').dataset.openShop;
+        openShop();
+      }
     }
     const finishEditing=()=>{
       if(!editMode||gestureActive())return;
