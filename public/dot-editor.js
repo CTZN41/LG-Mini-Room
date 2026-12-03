@@ -2563,7 +2563,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   }
   // Switches placed during 배치 편집 are linked one after another once editing is done.
   const linkQueue=[];
-  function queueLink(sw){linkQueue.push(sw.id);if(!editMode)startQueuedLinks()}
+  function queueLink(sw){
+    linkQueue.push(sw.id);
+    if(!editMode)startQueuedLinks();
+    else notice('스위치를 놓았어요 · 편집을 마치고 나가면 연결할 조명을 고르게 돼요.');
+  }
   function startQueuedLinks(){
     if(editMode)return;
     while(linkQueue.length){

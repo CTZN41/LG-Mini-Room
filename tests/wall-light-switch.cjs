@@ -125,7 +125,8 @@ withServer(async base=>{
     assert.equal(switches[0].y,0);
 
     // ---- linking starts at once; dashed lines exist only in this mode ----
-    await page.locator('#overviewEdit').tap();    // leave edit mode
+    await page.locator('#notice').getByText(/편집을 마치고 나가면 연결할 조명을 고르게 돼요/).waitFor();
+    await page.locator('#overview').tap();    // leave 배치 편집 (the ✕ of the full view)
     await page.waitForFunction(()=>document.querySelector('#lifeTitle').textContent.includes('조명 연결'));
     assert.match((await panel())[0],/조명 연결 · 2구 스위치/);
     assert.ok((await page.evaluate(()=>window.links)),'the link lines are drawn while linking');

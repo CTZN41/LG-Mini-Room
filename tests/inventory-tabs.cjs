@@ -36,8 +36,9 @@ withServer(async base=>{
         await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
         for(const space of ['dream','my']){
           await open(space);await tab('furniture');
-          await bag.getByText('표시할 가구가 없어요.',{exact:true}).waitFor();
-          assert.equal(await bag.locator('#bagItems [data-item]').count(),0);
+          // Nothing owned: only the basic lights are offered (the stand lamp is a registered device in 마이룸).
+          await bag.locator('#bagItems [data-item="wall_light"]').waitFor();
+          assert.deepEqual(await bag.locator('#bagItems [data-item]').evaluateAll(items=>items.map(i=>i.dataset.item).sort()),space==='dream'?['floor_lamp','wall_light']:['wall_light']);
         }
         const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
         const balance=await wallet();
