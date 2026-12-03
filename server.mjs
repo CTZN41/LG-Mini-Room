@@ -6,7 +6,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import {bootstrap, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
+import {notebookHud} from './notebook-hud.mjs';
+import {bootstrap, notebookBalance, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -214,17 +215,20 @@ const server = createServer(async (request, response) => {
       const entry=params.get('audience')==='judges'?'/experience/start':'/miniroom/start';
       body=Buffer.from(body.toString().replace('data-entry="/experience"','data-entry="'+entry+'"').replace('href="/experience"','href="'+entry+'"'));
     }
-    if(file==='dot-room.html'||file==='members.html'){
-      const snapshot=bootstrap(request);
-      if(snapshot){
-        const data=JSON.stringify(snapshot).replaceAll('<','\\u003c');
-        body=Buffer.from(body.toString().replace('<head>',()=>'<head><script type="application/json" id="account-data">'+data+'</script>'));
-      }
+    const snapshot=file==='dot-room.html'||file==='members.html'?bootstrap(request):null;
+    if(file==='dot-room.html'||file==='members.html'||file==='mini-home.html'){
+      const owner=snapshot?.user.id||isMember?.id;
+      const header=notebookHud(file,owner?notebookBalance(owner):null);
+      body=Buffer.from(body.toString().replace(/<!-- notebook-hud -->(?:<header[\s\S]*?<!-- \/notebook-hud -->)?/,()=>header));
+    }
+    if(snapshot){
+      const data=JSON.stringify(snapshot).replaceAll('<','\\u003c');
+      body=Buffer.from(body.toString().replace('<head>',()=>'<head><script type="application/json" id="account-data">'+data+'</script>'));
     }
     response.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": body.length,
-      "Cache-Control": response.getHeader('Cache-Control')??(file==='dot-assets.js'?'private, max-age=60':'no-store'),
+      "Cache-Control": response.getHeader('Cache-Control')??(file==='dot-assets.js'?'private, max-age=60':/\.(?:svg|woff|ttf)$/.test(file)?'private, max-age=300':'no-store'),
     });
     response.end(request.method === "HEAD" ? undefined : body);
   } catch (error) {

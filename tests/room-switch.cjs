@@ -72,6 +72,10 @@ withServer(async base => {
     try {
       await page.locator('#dreamLink').tap();
       await page.locator('#view[aria-busy=true] #entryPoster:visible').waitFor();
+      const wallet=await (await page.request.get(base+'/api/members/wallet')).json();
+      assert.equal(await page.locator('#roomLevel').innerText(),'LV.'+wallet.level);
+      assert.equal(await page.locator('#roomPointsValue').innerText(),String(wallet.points));
+      assert.equal(await page.locator('#roomHud .quest').isVisible(),true);
       assert.equal(await page.locator('#roomListTitle').innerText(),'수집한 가전 목록');
       assert.equal(await page.locator('#view').evaluate(el=>el.inert),true);
     } finally { release() }

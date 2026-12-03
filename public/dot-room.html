@@ -39,8 +39,8 @@
   <script defer src="thinq/shell.js"></script>
 <link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"></head>
 <body>
-<header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
-<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/editor?space=dream&amp;app=thinq&amp;homeAction=shop" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header>
+<!-- notebook-hud --><header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
+<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/editor?space=dream&amp;app=thinq&amp;homeAction=shop" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header><!-- /notebook-hud -->
 <header class="top">
   <h1><span id="editHeading" hidden>배치 편집</span><canvas id="logo" aria-label="MY DOT ROOM"></canvas></h1>
   <nav id="rooms" aria-label="방 구조"></nav>
@@ -224,6 +224,12 @@
     document.getElementById('bagFilters').inert=true;
   }
   // Paint the destination notebook immediately; the canvas becomes interactive after initialization.
+  const headerClock=document.querySelector('[data-entry-clock]');
+  if(headerClock && (root.dataset.roomEntry || root.dataset.inventoryEntry || root.classList.contains('camera-return'))){
+    const clock=document.getElementById('environmentLabel');
+    clock.textContent=headerClock.textContent;
+    headerClock.replaceWith(clock);
+  }else headerClock?.remove();
   const cameraReturn=root.classList.contains('camera-return');
   if(root.dataset.roomEntry||cameraReturn){
     let target=root.dataset.roomEntry;
