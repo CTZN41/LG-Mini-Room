@@ -152,6 +152,15 @@ const CatalogArt=(()=>{
       for(let i=1;i<buttons;i++)bar([0,1,15*i/buttons],[5,1,15*i/buttons],'#a9a4a4');
     });
   }
+  // Wall light (a sconce): backplate, a short arm and a warm shade. It hangs on the wall like the switch.
+  add('wall_light',4,3,12,({box})=>{
+    const brass=['#e3c88d','#c6a15f','#a07f3f','#6a5328'],shade=['#fff4d0','#f2dfaa','#d9c081','#8d7a4d'];
+    box(1,0,0,2,1,11,brass);
+    box(1.5,1,3,1,1,1,brass);
+    box(.5,1,4,3,2,6,shade);
+  });
+  if(!DOT_ASSETS.items.some(item=>item.k==='wall_light'))
+    DOT_ASSETS.items.push({k:'wall_light',n:'벽 조명',c:'가구',w:4,d:1,wall:1,elev:30,layer:1,spriteKey:'db_wall_light'});
   for(const key of ['sensor_air','sensor_motion','sensor_climate']){
     const tall=key==='sensor_motion',h=tall?11:4;
     add(key,4,4,h+3,({roundBody,point,ellipse,line})=>{

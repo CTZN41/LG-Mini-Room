@@ -199,8 +199,16 @@
     return [sofa];
   }
   const record=(savedRoom=room)=>JSON.stringify({layoutVersion,ownedFurniture:[...acquiredFurniture],...(cDisplayVersion?{cDisplayVersion}:{}),room:savedRoom,theme:tone,layouts,...(Object.keys(finishes).length?{finishes}:{}),...(woodRooms.size?{woodRooms:[...woodRooms]}:{}),...(stash.length?{stash}:{})});
+  // A switch whose light was removed loses its links and has to be linked again.
+  function pruneLinks(){
+    for(const r of activeRooms){
+      const items=layouts[r]||[],lights=new Set(items.filter(o=>o.k==='floor_lamp'||o.k==='wall_light').map(o=>o.id));
+      for(const o of items)if(o.links&&!o.links.every(id=>lights.has(id)))delete o.links;
+    }
+  }
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
+    pruneLinks();
     try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
@@ -294,8 +302,10 @@
     }
     $('unknownEditModel').hidden=!selected||!life?.isAppliance(selected.k)||!!item?.modelCode;
     const wall=selected&&M.products[selected.k].wall;
-    $('flip').textContent=wall?'벽 전환':'↻ 90°';
-    $('flip').setAttribute('aria-label',wall?'부착 벽 전환':'오른쪽 90도 회전');
+    // Wall pieces change walls by dragging them across the corner; only floor items turn.
+    $('flip').hidden=!!wall;
+    $('flip').textContent='↻ 90°';
+    $('flip').setAttribute('aria-label','오른쪽 90도 회전');
     $('ccw').hidden=!!wall;
     $('bedding').hidden=selected?.k!=='bed'||readOnly||!life;
     $('aim').hidden=selected?.k!=='sofa'||M.facingScreen(selected,ordered)==null;
@@ -468,6 +478,8 @@
   }
   function add(k,unitId){
     if(ProductCatalog.componentOnly(k)||(life&&!life.canAdd(k,unitId)))return;
+    const blocked=life?.switchBlocked(k);
+    if(blocked){notice(blocked);return}
     if(life&&RoomShop.goods[k]?.variants)return startBagPlacement({k},()=>drawerOpen(false));
     const o=newPlacement(k);if(!o)return;
     checkpoint();life?.bindUnit(o,unitId);list().push(o);select(o);drawerOpen(false);
@@ -476,6 +488,8 @@
   function startBagPlacement(unit,enterEditor,onFinish=null){
     if(!storageOK){notice('저장할 수 없어 배치를 시작하지 못했어요.');return}
     if(bagDraft||!life.canAdd(unit.k,unit.id))return;
+    const blocked=life.switchBlocked(unit.k);
+    if(blocked){notice(blocked);return}
     const item=newPlacement(unit.k);
     if(!item){notice('이 방에 놓을 자리가 없어요. 다른 가구를 옮기거나 수납해 주세요.');return}
     life.bindUnit(item,unit.id);
@@ -517,6 +531,8 @@
     inventory();refresh();view.focus({preventScroll:true});
     const done=afterBagPlacement;afterBagPlacement=null;
     if(done)done(commit,item);else if(commit)life.placementClue(item);
+    // A new smart switch is linked to its lights as soon as the room is out of 배치 편집.
+    if(commit&&life.isSwitch(item))life.queueSwitchLink(item);
   }
   // A touch drag can suppress Chrome's synthesized click on the next control.
   function bindTapButton(button,action){
@@ -974,8 +990,8 @@
     for(const o of items)if(M.restsOnFurniture(M.products[o.k]))M.settleOnFurniture(room,o,items);
   }
   // Build the entire destination before changing any saved item.
-  function planMove(item,dx,dy){
-    const next={...item,x:item.x+dx,y:item.y+dy};
+  function planMove(item,dx,dy,wall=null){
+    const next={...item,x:item.x+dx,y:item.y+dy,...(wall||{})};
     M.clamp(room,next);
     M.settleOnFurniture(room,next,ordered);
     const positions=new Map([[item,next]]);
@@ -1044,8 +1060,8 @@
     }
     return found.sort((a,b)=>a.cost-b.cost);
   }
-  function snapMove(g,dx,dy){
-    const item=g.o,free=planMove(item,dx,dy);
+  function snapMove(g,dx,dy,wall=null){
+    const item=g.o,free=planMove(item,dx,dy,wall);
     const at={...item,x:item.x+dx,y:item.y+dy};M.clamp(room,at);
     const targets=g.snapTargets??=snapTargets(item);
     const from=g.lastValid?.positions.get(item)||item;
@@ -1190,7 +1206,7 @@
         if(near)stack.unshift(near);
       }
       const hit=stack[0]&&(displayed===ordered?stack[0]:ordered.find(o=>o.id===stack[0].id));
-      const o=hit&&life&&(life.isAppliance(hit.k)||hit.k==='floor_lamp')?hit:null;
+      const o=hit&&life&&(life.isAppliance(hit.k)||life.isLamp(hit))?hit:null;
       gesture={type:'overview',p,o,started:performance.now(),slop:finger?10:4,x:camera.x,y:camera.y,k:camera.k};return;
     }
     if(finger&&(!stack.length||!M.products[stack[0].k].layer)){
@@ -1220,11 +1236,21 @@
   };
   function previewMove(g,dx,dy){
     const mx=dx/g.k,my=dy/g.k;
-    let wx=(mx/2+my)/2,wy=(my-mx/2)/2;
+    let wx=(mx/2+my)/2,wy=(my-mx/2)/2,wall=null;
     if(M.products[g.o.k].wall){
-      if(g.o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
+      // A wall piece follows the finger along its wall. Where the finger passes the corner it lands on the other
+      // wall: screen x runs right along the back wall (f 0) and left along the side wall (f 1).
+      const o=g.o,here=M.dims(o),length=M.products[o.k].w;
+      const side=(o.f?-2*(o.y+here.d/2):2*(o.x+here.w/2))+mx<0?1:0;
+      if(side===(o.f?1:0)){
+        if(o.f){wy=(-2*mx+my)/5;wx=0}else{wx=(2*mx+my)/5;wy=0}
+      }else{
+        const across=(o.f?-2*(o.y+here.d/2):2*(o.x+here.w/2))+mx;
+        if(side){wx=-o.x;wy=-across/2-length/2-o.y}else{wx=across/2-length/2-o.x;wy=-o.y}
+        wall={f:side,turn:side?3:0};
+      }
     }
-    g.move=snapMove(g,Math.round(wx),Math.round(wy));
+    g.move=snapMove(g,Math.round(wx),Math.round(wy),wall);
     const near=g.snap&&M.products[g.snap.target.k];
     const message=g.move.issue||(near?(near.catalogFamily||near.n)+'에 붙여요':'');
     if(!g.move.issue)g.lastValid=g.move;
@@ -1553,7 +1579,7 @@
     try{
       // A visited room is rebuilt from what the server shares; items the catalog no longer knows are left out.
       const visitedRaw=visited&&{room:'A',theme:visited.theme,finishes:{A:visited.finishes},layouts:{A:visited.items.filter(o=>ProductCatalog.restore(M.products,o.k)).map(o=>{
-        const item={id:o.id,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f?1:0};
+        const item={id:o.id,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f?1:0,...(Array.isArray(o.links)?{links:o.links}:{})};
         if(o.variant)item.variant=o.variant;
         if(o.lv===2)item.lv=2;
         if(o.turn!=null&&o.turn%2===item.f)item.turn=o.turn;
@@ -1719,9 +1745,10 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   const saved=()=>model.state.savedRoutines.find(r=>r.anchorId==='sofa'&&r.templateId==='movie-night');
   let editMode=false, panel='idle',target=null,seat=null,start=null,started=0,walking=false;
   let furniture=null,composerFurniture=null,movieFurniture=null;
-  const isFurniture=o=>o&&M.products[o.k].c==='가구'&&o.k!=='floor_lamp'&&!isAppliance(o.k);
+  const isFurniture=o=>o&&M.products[o.k].c==='가구'&&!isLamp(o)&&!isAppliance(o.k);
   let playback=null,previousPanel='idle',bindings={},raf=0,lastFrame=-100,offer=null;
   const litLamps=new Set();
+  let linking=null;const switchStep=new Map();
   let poweredTV=null,sceneBeforeMovie=null;
   const listOwnedBedding=()=>ownedDecor.filter(k=>Object.hasOwn(RoomShop.bedding,k));
   let sleepBed=null,napping=false; // napping: the cat went to bed by a tap, not by a bedtime routine
@@ -1759,6 +1786,14 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   const available=id=>!!id&&availableTVs().some(d=>d.id===id);
   const needsRepair=()=>!!saved()&&!liveTVs().some(d=>d.id===saved().bindings['tv-on']);
   const isAppliance=k=>model.isCollectibleProduct(k)||M.products[k]?.cameraArt;
+  // Lights: the stand lamp and the wall light. A smart switch (2 or 3 buttons) is linked to that many of them.
+  const isLamp=o=>!!o&&(o.k==='floor_lamp'||o.k==='wall_light');
+  const isSwitch=o=>M.products[o?.k]?.catalogFamily==='조명 스위치';
+  const gangsOf=o=>M.products[o.k].spriteKey==='db_switch_three'?3:2;
+  const range=(from,to)=>Array.from({length:Math.max(0,to-from+1)},(_,i)=>from+i);
+  // Each press: lights come on one more at a time, then go off from the first, then everything is off.
+  // 2 buttons: 1, 1+2, 2, none. 3 buttons: 1, 1+2, 1+2+3, 2+3, 3, none.
+  const switchPattern=(gangs,step)=>step<gangs?range(0,step):step<2*gangs-1?range(step-gangs+1,gangs-1):[];
   const owned=k=>model.registeredAppliances().filter(d=>d.k===k);
   function allowed(k){
     if(Object.hasOwn(RoomShop.goods,k))return friend||!!visitSpace||purchasedDecor.has(k);
@@ -1826,6 +1861,14 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     o.deviceId=d.id;
   }
   const hasLamp=()=>list().some(o=>o.k==='floor_lamp'&&visible(o));
+  const lightsInRoom=()=>list().filter(o=>isLamp(o)&&visible(o));
+  // A switch of N buttons needs N lights in the room before it can be placed.
+  function switchBlocked(k){
+    const product=M.products[k];
+    if(product?.catalogFamily!=='조명 스위치')return '';
+    const need=product.spriteKey==='db_switch_three'?3:2,have=lightsInRoom().length;
+    return have<need?need+'구 스위치는 조명이 '+need+'개 있어야 놓을 수 있어요 · 지금 '+have+'개예요. 조명을 더 놓아 주세요.':'';
+  }
   const templates=model.applianceTemplates,groups=model.applianceGroups;
   const groupFor=k=>Object.keys(groups).find(kind=>groups[kind].keys.includes(baseKey(k)));
   const supportsAction=(device,a)=>model.customOptions(device).some(op=>op.actionId===a.actionId);
@@ -2442,6 +2485,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       appliances:recipeEffects,playing:!!movie||!!customTV||!!poweredTV,
       dim:!!playback?.bindings['light-dim']||(playback?.custom&&Object.values(recipeEffects).some(op=>op==='light-off'||op==='light-dim')),
       litLamps,dimmedLight:my?playback?.bindings['light-dim']:null,
+      switchLinks:linking?{from:linking.sw.id,to:[...linking.chosen],
+        candidates:lightsInRoom().filter(l=>!linking.taken.has(l.id)&&!linking.chosen.includes(l.id)).map(l=>l.id)}:null,
       lampLit:!my&&!!playback?.bindings['light-dim'],
       curtain:!!movie&&!my};
   }
@@ -2455,7 +2500,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   }
   function reset(){
     if(panel==='routineSetup')clearConnectLink();
-    clearScene();recipe=null;recipeBindings={};recipeEffects={};litLamps.clear();panel='idle';bindings={};render();
+    clearScene();recipe=null;recipeBindings={};recipeEffects={};litLamps.clear();switchStep.clear();linking=null;panel='idle';bindings={};render();
   }
   function action(text,fn,primary=false,container=$('lifeActions')){
     const b=document.createElement('button');b.type='button';b.textContent=text;
@@ -2464,7 +2509,71 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     container.append(b);return b;
   }
   function show(title,detail=''){$('lifeTitle').textContent=title;$('lifeDetail').textContent=detail}
+  // ---- smart switch ----
+  function linkedLights(sw){
+    const lights=(sw.links||[]).map(id=>list().find(o=>o.id===id&&isLamp(o)&&visible(o)));
+    return lights.every(Boolean)?lights:[];
+  }
+  function pressSwitch(sw){
+    target=sw;poweredTV=null;
+    const n=gangsOf(sw),lights=linkedLights(sw);
+    if(lights.length!==n){if(readOnly)setPanel('product');else beginLink(sw);return}
+    const step=((switchStep.get(sw.id)??-1)+1)%(2*n);
+    switchStep.set(sw.id,step);
+    const on=switchPattern(n,step);
+    lights.forEach((light,i)=>{if(on.includes(i))litLamps.add(light.id);else litLamps.delete(light.id)});
+    setPanel('product');
+  }
+  function switchStatus(sw){
+    const n=gangsOf(sw),lights=linkedLights(sw);
+    if(lights.length!==n)return '연결된 조명이 없어요. 조명을 연결해야 작동해요.';
+    const step=switchStep.get(sw.id),on=step==null?[]:switchPattern(n,step);
+    return lights.map((l,i)=>(i+1)+'번 '+(on.includes(i)?'켜짐':'꺼짐')).join(' · ')+' · 누를 때마다 순서대로 바뀌어요';
+  }
+  function beginLink(sw){
+    const taken=new Set(list().filter(o=>o!==sw&&isSwitch(o)).flatMap(o=>linkedLights(o).map(l=>l.id)));
+    const free=lightsInRoom().filter(l=>!taken.has(l.id));
+    target=sw;
+    linking={sw,chosen:[],taken,gangs:gangsOf(sw)};
+    if(free.length<linking.gangs){
+      linking=null;setPanel('product');
+      notice(gangsOf(sw)+'구 스위치에 연결할 조명이 모자라요 · 연결할 수 있는 조명 '+free.length+'개. 조명을 더 놓아 주세요.');
+      return;
+    }
+    setPanel('switchLink');
+  }
+  function chooseLight(o){
+    if(!isLamp(o)||!visible(o)){notice('조명을 눌러 주세요.');return}
+    if(linking.taken.has(o.id)){notice('이미 다른 스위치에 연결된 조명이에요.');return}
+    const at=linking.chosen.indexOf(o.id);
+    if(at>=0)linking.chosen.splice(at,1);else linking.chosen.push(o.id);
+    if(linking.chosen.length<linking.gangs){render();draw();return}
+    const {sw,chosen}=linking,before=JSON.stringify(list()),previous=sw.links;
+    sw.links=[...chosen];
+    if(!save({retryable:true})){
+      if(previous)sw.links=previous;else delete sw.links;
+      notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');render();draw();return;
+    }
+    checkpoint(before);
+    switchStep.delete(sw.id);
+    for(const l of chosen)litLamps.delete(l);
+    linking=null;
+    notice('스위치에 조명 '+chosen.length+'개를 연결했어요.');
+    target=sw;setPanel('product');startQueuedLinks();
+  }
+  // Switches placed during 배치 편집 are linked one after another once editing is done.
+  const linkQueue=[];
+  function queueLink(sw){linkQueue.push(sw.id);if(!editMode)startQueuedLinks()}
+  function startQueuedLinks(){
+    if(editMode)return;
+    while(linkQueue.length){
+      const next=linkQueue.shift(),sw=list().find(o=>o.id===next);
+      if(sw&&isSwitch(sw)&&linkedLights(sw).length!==gangsOf(sw)){beginLink(sw);return}
+    }
+  }
+  function cancelLink(){linking=null;setPanel('idle');startQueuedLinks()}
   function setPanel(next){
+    if(next!=='switchLink')linking=null;
     if(next!=='applianceConfig'&&next!=='product')stopReaction();
     if(panel==='routineSetup'&&next!=='routineSetup')clearConnectLink();
     panel=next;render();draw();
@@ -2480,11 +2589,13 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     if(readOnly||gestureActive())return;
     if(panel==='routineSetup')clearConnectLink();
     if(!editMode&&!enterEditOverview())return;
-    clearScene();panel='idle';editMode=!editMode;select();drawerOpen(false);
+    clearScene();panel='idle';linking=null;editMode=!editMode;select();drawerOpen(false);
     if(my&&editMode)showApplianceDrawer();
     render();refresh();
     if(!editMode)leaveEditOverview();
     if(!document.body.classList.contains('room-overview'))home();
+    // Leaving the full view settles on its own a moment later; the linking prompt comes after it.
+    if(!editMode)setTimeout(startQueuedLinks,400);
   }
   function prepare(){
     if(!sample)return;
@@ -2659,10 +2770,13 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     productTapTime=performance.now();
     if(panel==='product'&&reaction&&reaction.itemId===o?.id)return;
     stopReaction();
+    // Linking a switch: tapping a light picks it (tapping the floor does nothing).
+    if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
+    if(isSwitch(o)){pressSwitch(o);return}
     if(o?.k==='bed'&&!my&&!friend){nap(o);furniture=null;setPanel('idle');return}
     if(napping){sleepBed=null;napping=false}
     poweredTV=isTV(o)?o:null;
-    const kind=tapKind(baseKey(o?.k))||groupFor(o?.k)||(o?.k==='floor_lamp'?'lamp':null);
+    const kind=tapKind(baseKey(o?.k))||groupFor(o?.k)||(isLamp(o)?'lamp':null);
     if(kind){
       approachAppliance(o,kind);
       setPanel('product');
@@ -3592,7 +3706,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     sofa:'소파',bed:'침대',wardrobe:'수납 가구',dresser:'수납 가구',bookshelf:'수납 가구',
     desk:'책상·테이블',nightstand:'책상·테이블',dining:'책상·테이블',coffee:'책상·테이블',
     chair:'의자·벤치',stool:'의자·벤치',bench:'의자·벤치',island:'주방 가구',counter:'주방 가구',
-    vanity:'욕실 가구',shower:'욕실 가구'
+    vanity:'욕실 가구',shower:'욕실 가구',wall_light:'조명',floor_lamp:'조명'
   };
   function bagFamily(item){
     if(item.catalogFamily)return item.catalogFamily;
@@ -3602,7 +3716,12 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   let bagFilter='appliance',bagGroup='',applianceScope=my?'my':'dream',routineMode='mine';
   let inventorySnapshot=null,homeLookupFailed=false;
   function stored(key){return JSON.parse(roomStorage.getItem(key)||'null')}
-  function furnitureEntries(){return grantedFurniture.map(k=>({k}))}
+  // The two lights are basic pieces: always offered, any number of times. In the 마이룸 the stand lamp is a
+  // registered device instead, so only the wall light is offered there.
+  function furnitureEntries(){
+    const basic=my?['wall_light']:['floor_lamp','wall_light'];
+    return [...new Set([...grantedFurniture,...basic])].filter(k=>M.products[k]&&allowed(k)).map(k=>({k}));
+  }
   const bagPositions=new Map(),bagGroups=new Map(),bagPages=new Map();
   function navigateBag(filter,group){
     const host=$('bagItems'),previous=bagGroup;
@@ -3725,15 +3844,18 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       pic.width=48;pic.height=42;pic.setAttribute('aria-hidden','true');M.thumbnail(pic,d.k,tone());
       ProductCatalog.labelItem(label,item,d.from==='my'?d:null,hints);
       const location=d.from==='my'?homeLocation(d):null;
+      const basicLight=basicFurniture&&(d.k==='wall_light'||d.k==='floor_lamp');   // no stock: always available
       const owned=basicFurniture?furnitureQuantity(d.k):d.from==='dream'?model.ownedCount(dreamState,d.k):1;
       const quantity=document.createElement('strong');
-      quantity.className='bag-quantity';quantity.textContent='×'+owned;
+      quantity.className='bag-quantity';quantity.textContent=basicLight?'기본':'×'+owned;
       label.prepend(quantity);
       if(d.from==='my'){
         status.textContent=(applianceScope==='all'?'마이룸 · ':'')+(location?location+'룸에 배치됨':'미배치');
         label.append(status);
       }else if(d.from==='dream'&&applianceScope==='all'){
         status.textContent='드림룸 수집품';label.append(status);
+      }else if(basicLight){
+        status.textContent='기본 제공 조명';label.append(status);
       }
       row.classList.toggle('in-room',!!(count||location));
       const group=my&&d.from==='my'?modelGroups.get(d.k):null;
@@ -3749,7 +3871,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const otherSpace=d.from&&d.from!==space;
       content.disabled=otherSpace?(d.from==='my'?!!location:(dreamPlaced.get(model.stockKey(d.k))||0)>=model.ownedCount(dreamState,d.k)):!canAdd(d.k,d.id);
       content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' 배치 완료');
-      content.setAttribute('aria-description','보유 '+owned+(basicFurniture?'개':'대'));
+      content.setAttribute('aria-description',basicLight?'기본 제공 · 수량 제한 없음':'보유 '+owned+(basicFurniture?'개':'대'));
       content.onclick=()=>{
         if(otherSpace){locationAssignInventory(d);return}
         startBagPlacement(d,()=>{$('routineBag').close();if(!editMode)toggleEdit()});
@@ -5011,6 +5133,13 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       action('루틴 만들기',()=>openComposer());action('방 둘러보기',()=>setPanel('idle'));return;
     }
     if(panel==='furniture'){renderFurniture();return}
+    if(panel==='switchLink'&&linking){
+      const next=linking.chosen.length+1;
+      show('조명 연결 · '+linking.gangs+'구 스위치','누르는 순서가 켜지는 순서예요. '+Math.min(next,linking.gangs)+'번째로 켜질 조명을 눌러 주세요 ('+linking.chosen.length+'/'+linking.gangs+')');
+      if(linking.chosen.length)action('선택 지우기',()=>{linking.chosen.length=0;render();draw()});
+      action('취소',cancelLink);
+      return;
+    }
     if(panel==='product'){
       const item=target,k=item.k;
       const product=M.products[k];
@@ -5018,7 +5147,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         const category=product.catalogFamily||(product.washerStyle?'세탁기':'가전');
         show(product.salesName||category);
         if(!product.salesName)ProductCatalog.loadSalesName(product,category).then(name=>{
-          if(name&&panel==='product'&&target===item&&!editMode)show(name);
+          if(name&&panel==='product'&&target===item&&!editMode)show(name,isSwitch(item)?switchStatus(item):'');
         });
       }else show(my&&isTV(item)&&item.deviceId?nameOf(item.deviceId):product.n);
       if(isTV(item)){
@@ -5030,7 +5159,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
           });
           if(my)action('연결 설정',connect);
         }
-      }else if(k==='floor_lamp'){
+      }else if(isSwitch(item)){
+        const n=gangsOf(item),linked=linkedLights(item).length===n;
+        show(product.salesName||(n+'구 스위치'),switchStatus(item));
+        if(!readOnly)action(linked?'조명 다시 연결':'조명 연결',()=>beginLink(item),!linked);
+      }else if(isLamp(item)){
         if(!friend)action(litLamps.has(item.id)?'조명 끄기':'조명 켜기',()=>{
           if(litLamps.has(item.id))litLamps.delete(item.id);else litLamps.add(item.id);
           setPanel('product');
@@ -5358,8 +5491,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     if(model.storageMessage)notice(model.storageMessage);
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
-  const interactive=o=>!menu&&(isAppliance(o.k)||o.k==='floor_lamp'||o.k==='sofa'||(my&&isFurniture(o))||(!my&&!friend&&o.k==='bed'));
-  return {enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
+  const interactive=o=>!menu&&(isAppliance(o.k)||isLamp(o)||o.k==='sofa'||(my&&isFurniture(o))||(!my&&!friend&&o.k==='bed'));
+  return {isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,grantedFurniture,unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 

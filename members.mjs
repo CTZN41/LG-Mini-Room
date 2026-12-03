@@ -162,9 +162,13 @@ function roomPreview(id,space,viewer,room='A'){
   const layout=JSON.parse((space==='my'?saves['lg-miniroom.dot.my']||saves['lg-miniroom.dot.my.thinq']:saves.dotroom)||'null');
   const theme=layout?.theme==='lime'?'lime':'pink';
   const owned=new Set(ownedDecor(database(),id));
-  const items=(layout?.layouts?.[room]??[]).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
-    (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k))).map((o,index)=>({
+  const shown=(layout?.layouts?.[room]??[]).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
+    (!Object.hasOwn(shop.goods,o.k)||owned.has(o.k)));
+  // Items are numbered again for visitors; a smart switch keeps its links by the new numbers.
+  const renumbered=new Map(shown.map((o,index)=>[o.id,index+1]));
+  const items=shown.map((o,index)=>({
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0,...(o.lv===2?{lv:2}:{}),
+    ...(Array.isArray(o.links)&&o.links.length&&o.links.every(link=>renumbered.has(link))?{links:o.links.map(link=>renumbered.get(link))}:{}),
     // A bed shows the bedding its owner bought; anything else falls back to the plain blanket.
     ...(shop.goods[o.k]?.variants&&Object.hasOwn(shop.goods[o.k].variants,o.variant)?{variant:o.variant}:{}),
     ...(o.k==='bed'&&Object.hasOwn(shop.bedding,o.bedding)&&owned.has(o.bedding)?{bedding:o.bedding}:{})
