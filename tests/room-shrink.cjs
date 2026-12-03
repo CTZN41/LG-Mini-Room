@@ -165,7 +165,7 @@ withServer(async (base,file)=>{
     db.prepare('DELETE FROM room_cells WHERE owner=?').run(id2);
     db.prepare('INSERT INTO room_expansions VALUES(?,?,?)').run(id2,'A',Date.now());
     db.prepare("INSERT INTO rewards VALUES(?,'expand','old-ticket-0000001',-300,0,?)").run(id2,Date.now());
-    db.prepare("INSERT INTO shop_receipts VALUES(?,'old-ticket-0000001','expand','A',-300)").run(id2);
+    db.prepare("INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,'old-ticket-0000001','expand','A',-300)").run(id2);
     const old=await quote({layer:'ground',cell:[1,2],from:[[0,2],[1,2]],loftFrom:[]});
     assert.deepEqual([old.status,old.body.refund,old.body.verified],[200,150,true]);
     await ctx.close();

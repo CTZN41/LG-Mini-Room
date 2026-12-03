@@ -39,6 +39,9 @@ export function setupRewards(db){
     created INTEGER NOT NULL,PRIMARY KEY(owner,kind,event));
     CREATE TABLE IF NOT EXISTS coupons(owner TEXT NOT NULL REFERENCES members(id),family TEXT NOT NULL,import_id INTEGER NOT NULL REFERENCES imports(id),
     created INTEGER NOT NULL,PRIMARY KEY(owner,family));`);
+  if(!db.prepare('PRAGMA table_info(shop_receipts)').all().some(column=>column.name==='quantity')){
+    db.exec('ALTER TABLE shop_receipts ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1)');
+  }
 }
 function grant(db,id,kind,event,points,halfXp){
   return db.prepare('INSERT INTO rewards VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING').run(id,kind,event,points,halfXp,Date.now()).changes;
@@ -283,26 +286,29 @@ export function applyCoupon(db,id,{family,model}){
     return wallet(db,id);
   });
 }
-export function trade(db,id,{ticket,kind,item}){
+export function trade(db,id,{ticket,kind,item,quantity=1}){
+  if(!Number.isSafeInteger(quantity)||quantity<1)problem(400,'구매 수량을 확인해 주세요.');
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof item!=='string'||!['buy','sell'].includes(kind))problem(400,'거래 정보를 확인해 주세요.');
   return atomic(db,()=>{
-    const receipt=db.prepare('SELECT kind,item,points FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
+    const receipt=db.prepare('SELECT kind,item,points,quantity FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
     if(receipt){
-      if(receipt.item!==item||receipt.kind!==kind)problem(409,'이 요청은 다른 거래에 사용됐어요.');
+      if(receipt.item!==item||receipt.kind!==kind||receipt.quantity!==quantity)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return receipt;
     }
     if(!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
+    if(quantity!==1&&(kind!=='buy'||!shop.goods[item]?.w))problem(400,'이 상품은 한 개씩만 거래할 수 있어요.');
     let points;
     if(kind==='buy'){
       const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];
       if(!bundle&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
       const items=bundle?shop.set.items:[item],owned=ownedDecor(db,id);
       if((bundle||!goods.w)&&items.some(k=>owned.includes(k)))problem(409,'이미 보유한 장식이 포함돼 있어요.','already-owned');
-      points=-goods.price;
+      points=-goods.price*quantity;
+      if(!Number.isSafeInteger(points))problem(400,'구매 수량을 확인해 주세요.');
       const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
       if(balance+points<0)problem(409,'포인트가 부족해요.');
-      const add=db.prepare('INSERT INTO decor_owned(owner,sku) VALUES(?,?) ON CONFLICT(owner,sku) DO UPDATE SET quantity=quantity+1');
-      for(const sku of items)add.run(id,sku);
+      const add=db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,?) ON CONFLICT(owner,sku) DO UPDATE SET quantity=quantity+excluded.quantity');
+      for(const sku of items)add.run(id,sku,quantity);
     }else{
       const model=identity(item);
       if(!model)problem(400,'판매할 수 있는 수집 모델을 확인해 주세요.');
@@ -323,8 +329,8 @@ export function trade(db,id,{ticket,kind,item}){
       points=shop.salePrice(item);
     }
     grant(db,id,kind,ticket,points,0);
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,kind,item,points);
-    return {kind,item,points};
+    db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points,quantity) VALUES(?,?,?,?,?,?)').run(id,ticket,kind,item,points,quantity);
+    return {kind,item,points,quantity};
   });
 }
 // Bought floor blocks per room as grid cells beyond the base 2 x 2, e.g. {A:{cells:[[0,2],[2,0]]}}.
@@ -378,7 +384,7 @@ export function expandRoom(db,id,{ticket,room,add,from}){
     grant(db,id,'expand',ticket,-cost,0);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?) ON CONFLICT(owner,room) DO UPDATE SET cells=excluded.cells')
       .run(id,room,JSON.stringify([...current.cells,...add]));
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'expand',item,-cost);
+    db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,?,?,?,?)').run(id,ticket,'expand',item,-cost);
     return {charged:cost};
   });
   const floors=roomFloors(db,id);
@@ -425,7 +431,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
     if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
     grant(db,id,'loft',ticket,-cost,0);
     db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(id,room,JSON.stringify(cells),JSON.stringify({x:stair.x,y:stair.y,dir:stair.dir}));
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
+    db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
     return {charged:cost};
   });
   return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
@@ -467,7 +473,7 @@ export function expandLoft(db,id,{ticket,room,add,from}){
     if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
     grant(db,id,'loft',ticket,-cost,0);
     db.prepare('UPDATE room_lofts SET cells=? WHERE owner=? AND room=?').run(JSON.stringify([...current.cells,...add]),id,room);
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
+    db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,?,?,?,?)').run(id,ticket,'loft',item,-cost);
     return {charged:cost};
   });
   return {...result,room,loft:roomLofts(db,id)[room],points:wallet(db,id).points};
@@ -552,7 +558,7 @@ export function shrinkRoom(db,id,{ticket,room,layer,cell,from,loftFrom,before,la
     db.prepare("INSERT INTO saves(owner,key,value) VALUES(?,'dotroom',?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value").run(id,layout);
     if(refund.points)grant(db,id,'shrink',ticket,refund.points,0);
     db.prepare('INSERT INTO room_refunds VALUES(?,?,?,?,?)').run(id,refund.source||'none:'+ticket,refund.tag,ticket,refund.points);
-    db.prepare('INSERT INTO shop_receipts VALUES(?,?,?,?,?)').run(id,ticket,'shrink',item,refund.points);
+    db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,?,?,?,?)').run(id,ticket,'shrink',item,refund.points);
     return {charged:0,refund:refund.points,verified:!!refund.source,demolish};
   };
   const result=quote?run():atomic(db,run);

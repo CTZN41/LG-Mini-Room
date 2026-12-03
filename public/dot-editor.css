@@ -818,6 +818,10 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopGallery[data-tab=sale] li button{margin-left:auto;flex-shrink:0}
 #shopConfirm:not([hidden]){position:sticky;top:0;z-index:1;background:#fff3fa;border:2px solid #382d3c;border-radius:10px;padding:8px}
 #shopConfirm p{margin:0 0 6px}
+#shopQuantity{margin:6px 0;padding:0;border:0}
+.shop-stepper{display:inline-flex;align-items:center;gap:4px;margin:4px 6px 4px 0}
+.shop-stepper input{font:inherit;text-align:center;width:5ch;min-height:38px}
+#shopTotal{font-weight:bold}
 
 #runResults:not([hidden]){display:block;grid-column:1/-1;background:#fff6fa;border:1px solid #e2d2de;border-radius:10px;padding:7px 10px}
 #runResults h3{font-size:13px;margin:0 0 4px}

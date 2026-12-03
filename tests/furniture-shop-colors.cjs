@@ -41,7 +41,7 @@ withServer(async(base,file)=>{
     await page.locator('#shopFilter').selectOption('소파');
     assert.equal(await page.locator('#shopGallery li').count(),3);
     const sofa='art_01a';
-    assert.equal(await row(sofa).innerText(),'구매 · 150P');
+    assert.equal(await row(sofa).innerText(),'구매');
     for(const width of [320,360,390]){
       await page.setViewportSize({width,height:780});
       assert.ok(await row(sofa).evaluate(b=>b.scrollWidth<=b.clientWidth && b.getBoundingClientRect().right<=innerWidth));
@@ -49,7 +49,7 @@ withServer(async(base,file)=>{
     await page.setViewportSize({width:360,height:780});
     assert.equal(await page.locator('#shopBalance').count(),0);
     await row(sofa).tap();await page.locator('#shopSubmit').tap();
-    await row(sofa).filter({hasText:'하나 더 구매 · 150P'}).waitFor();
+    await page.locator('#shopNotice').filter({hasText:'구매했어요'}).waitFor();
     assert.equal((await (await page.request.get(base+'/api/members/room?id='+id+'&space=dream')).json()).items.length,0);
     assert.equal(await wallet(),start-150);assert.equal(quantity(sofa),1);
     await page.locator('#roomPointsValue').filter({hasText:String(start-150)}).waitFor();
@@ -110,7 +110,7 @@ withServer(async(base,file)=>{
     };
     async function buyAnother(){
       const before=await wallet(),beforeCount=quantity(sofa);
-      await row(sofa).filter({hasText:'하나 더 구매'}).tap();
+      await row(sofa).tap();
       const response=page.waitForResponse(r=>r.url().endsWith('/api/members/trade')&&r.request().method()==='POST');
       await page.locator('#shopSubmit').tap();
       const transaction=(await response).request().postDataJSON();
@@ -120,7 +120,7 @@ withServer(async(base,file)=>{
       await page.locator('#roomPointsValue').filter({hasText:String(before-150)}).waitFor();
     }
     await place('mint');await open();
-    assert.equal(await row(sofa).innerText(),'하나 더 구매 · 150P');
+    assert.equal(await row(sofa).innerText(),'구매');
     const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value;
     const duplicate=JSON.parse(layout);
     duplicate.layouts.A.push({...duplicate.layouts.A.find(o=>o.k===sofa),id:999});
@@ -128,7 +128,7 @@ withServer(async(base,file)=>{
       data:{owner:id,key:'dotroom',before:layout,value:JSON.stringify(duplicate)}});
     assert.equal(denied.status(),409);assert.equal((await denied.json()).code,'furniture-limit');
     await buyAnother();await place('navy');
-    await open('my');assert.equal(await row(sofa).innerText(),'하나 더 구매 · 150P');
+    await open('my');assert.equal(await row(sofa).innerText(),'구매');
     await buyAnother();await place('charcoal',false);
     const room=async(space)=>(await (await page.request.get(base+'/api/members/room?id='+id+'&space='+space)).json());
     assert.deepEqual((await room('dream')).items.filter(o=>o.k===sofa).map(o=>o.variant),['mint','navy']);
@@ -188,11 +188,32 @@ withServer(async(base,file)=>{
     const colors=await page.locator('#placementColor').boundingBox(),confirm=await page.locator('#bagPlaceConfirm').boundingBox();
     assert.ok(colors&&confirm&&colors.y+colors.height<confirm.y);
     await page.locator('#bagPlaceCancel').tap();
-    await open();const remaining=await wallet();
+    await open();
+    assert.equal(await page.locator('[data-sku="'+sofa+'"] small').innerText(),'150P');
+    await row(sofa).tap();
+    await page.locator('#shopPlus').tap();
+    assert.equal(await page.locator('#shopTotal').innerText(),'합계 300P');
+    assert.equal(await page.locator('#shopCount').getAttribute('max'),String(Math.floor((await wallet())/150)));
+    const post=page.waitForRequest(r=>r.url().endsWith('/trade')&&r.method()==='POST');
+    await page.locator('#shopSubmit').tap();
+    const bulk=(await post).postDataJSON();
+    await page.locator('#shopNotice').filter({hasText:'구매했어요'}).waitFor();
+    const trade=data=>page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data});
+    assert.equal(bulk.quantity,2);
+    assert.ok((await trade(bulk)).ok());
+    assert.equal((await trade({...bulk,quantity:1})).status(),409);
+    const invalid=data=>trade({...bulk,ticket:require('node:crypto').randomUUID(),...data});
+    for(const n of [0,-1,1.5,'2'])assert.equal((await invalid({quantity:n})).status(),400);
+    assert.equal((await invalid({quantity:2,item:key})).status(),400);
+    assert.equal(quantity(sofa),5);
+    assert.equal(await wallet(),start-880);
+    const remaining=await wallet();
     db.prepare("INSERT INTO rewards VALUES(?,'fixture','low-balance',?,0,?)").run(id,-remaining,Date.now());
     const beforeQuantity=quantity(sofa);
-    await row(sofa).tap();await page.locator('#shopSubmit').tap();
-    await page.locator('#shopNotice').filter({hasText:/부족/}).waitFor();
+    await row(sofa).tap();
+    await page.locator('#shopLimit').filter({hasText:/부족/}).waitFor();
+    assert.ok(await page.locator('#shopSubmit').isDisabled());
+    assert.equal((await invalid({quantity:1})).status(),409);
     assert.equal(await wallet(),0);assert.equal(quantity(sofa),beforeQuantity);
     assert.deepEqual(errors,[]);
     console.log('PASS 360×780 shop filters, repeat purchases, idempotent receipts, shared quantity, server over-placement rejection, independent colors, cancel, both rooms, wallpaper, saved room API and balance');

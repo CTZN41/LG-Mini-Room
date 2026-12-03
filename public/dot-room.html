@@ -348,7 +348,13 @@
   <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
   <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
-  <p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
+  <p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p>
+    <fieldset id="shopQuantity" hidden><legend>구매 수량</legend>
+      <div class="shop-stepper"><button type="button" id="shopMinus" aria-label="수량 줄이기">−</button>
+      <input type="number" id="shopCount" aria-label="구매 수량" inputmode="numeric" min="1" step="1" value="1">
+      <button type="button" id="shopPlus" aria-label="수량 늘리기">＋</button></div>
+      <small id="shopLimit"></small></fieldset>
+    <p id="shopTotal" aria-live="polite" hidden></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
 <script>
   const shopPage=document.getElementById('decorShop');
