@@ -31,6 +31,17 @@ const headers={'X-Miniroom':'1'};
       const visitor=await join(guest,'guest','손님'+width);
       const peer=await join(other,'peer','구름'+width);
       const p=await guest.newPage(),h=await host.newPage();
+      const dreamHint='드림룸은 항상 공개돼요.';
+      const studio='A 롱 스튜디오';
+      async function checkBadge(space,message,layout=''){
+        await p.locator('#visit[data-space="'+space+'"]:visible').waitFor();
+        const badge=p.locator('.visit-room > .hint');
+        assert.equal(await badge.isVisible(),Boolean(message||layout));
+        assert.equal(await p.locator('#visibility').textContent(),message);
+        assert.equal(await p.locator('#visitLayout').textContent(),layout);
+        const separator=await p.locator('#visitLayout').evaluate(el=>getComputedStyle(el,'::before').content);
+        assert.equal(separator.includes('·'),Boolean(message&&layout));
+      }
       const errors=[];
       for(const tab of [p,h]){tab.on('pageerror',e=>errors.push(e.message));tab.setDefaultTimeout(15000)}
       await p.goto(base+'/members#search');await p.getByText('아직 추가한 친구가 없어요.').waitFor();
@@ -67,6 +78,13 @@ const headers={'X-Miniroom':'1'};
       await userRow('friends',owner).waitFor();await p.reload();await userRow('friends',owner).waitFor();
       assert.equal((await lists(guest)).outgoing.length,0);assert.equal((await lists(host)).incoming.length,0);
       assert.equal((await act(host,owner,visitor,'accept')).status(),200);
+      await post(host,'profile',{owner,nickname:'구름'+width,myPublic:true});
+      await p.reload();
+      await userRow('friends',owner).getByRole('button').tap();
+      await p.locator('#friendDetail').getByRole('link',{name:'마이룸 방문'}).tap();
+      await checkBadge('my','');
+      await post(host,'profile',{owner,nickname:'구름'+width,myPublic:false});
+      await p.goto(base+'/members#search');
       await userRow('friends',owner).getByRole('button').tap();
       await p.locator('#friendDetail:modal').getByRole('button',{name:'친구 삭제'}).tap();
       const ask=p.locator('#removeFriendDialog:modal');await ask.getByText('친구를 삭제할까요?').waitFor();
@@ -83,7 +101,13 @@ const headers={'X-Miniroom':'1'};
       }
       await befriend(host,owner);
       assert.ok((await post(other,'status',{owner:peer,message:'오늘도 좋은 하루 '.repeat(6).trim()})).ok());
+      await post(other,'profile',{owner:peer,nickname:'구름'+width,myPublic:true});
       await p.locator('#randomRoom').tap();await p.locator('#visitTitle').waitFor();
+      await checkBadge('dream',dreamHint);
+      await p.locator('#roomTabs').getByRole('link',{name:'마이룸',exact:true}).tap();
+      await checkBadge('my','');
+      await p.locator('#roomTabs').getByRole('link',{name:'드림룸',exact:true}).tap();
+      await checkBadge('dream',dreamHint);
       assert.equal(new URL(p.url()).searchParams.get('visit'),peer);
       const randomRoomUrl=p.url();
       assert.ok(await p.locator('#visitorStatus').evaluate(el=>el.scrollWidth>el.clientWidth));
@@ -136,6 +160,7 @@ const headers={'X-Miniroom':'1'};
       await h.locator('#shareRoom').tap();await h.locator('#shareLink:visible').waitFor();
       const dreamUrl=await h.locator('#shareLink').inputValue();await p.goto(dreamUrl);
       await p.locator('#visitLayout').getByText('A 롱 스튜디오',{exact:true}).waitFor();
+      await checkBadge('dream',dreamHint,studio);
       const shared=await (await guest.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream',layout:'A'}))).json();
       assert.deepEqual(shared.items.map(o=>[o.k,o.x,o.y]),[['sofa',28,20]]);
       const openShare=async()=>{
@@ -153,6 +178,7 @@ const headers={'X-Miniroom':'1'};
         assert.equal(await h.evaluate(()=>navigator.clipboard.readText()),url);
       }
       await p.goto(url);await p.locator('#visitLayout').getByText('A 롱 스튜디오',{exact:true}).waitFor();
+      await checkBadge('my','',studio);
       await p.locator('#visitNotes').tap();await p.locator('#guestbook:visible').waitFor();
       await p.locator('#noteBack').tap();
       await p.locator('#visitLayout').getByText('A 롱 스튜디오',{exact:true}).waitFor();

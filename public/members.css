@@ -153,7 +153,7 @@
 .social #visitCounts{display:block;line-height:1.4}
 .social #visitAvatar .result-avatar{width:32px;height:32px;font-size:20px}
 .social .visit-heading>a,.social #nextRandomRoom{flex:none}
-.social #visitLayout:not(:empty)::before{content:" · "}
+.social #visibility:not(:empty) + #visitLayout:not(:empty)::before{content:" · "}
 .social .visit-status-row p:empty,.social .visit-status-row:has(p:empty):has(button[hidden]){display:none}
 .social #visitFriend{margin-inline-start:auto}
 .social #nextRandomRoom{min-width:44px;min-height:44px}.social #nextRandomRoom[hidden]{display:none}
