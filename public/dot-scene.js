@@ -4,6 +4,7 @@ const DotScene = (() => {
   const products = Object.fromEntries(data.items.map(item => [item.k, item]));
   const decor=typeof RoomShop==='undefined'?{}:RoomShop.goods;
   for(const [k,g] of Object.entries(decor)){
+    if(RoomShop.isLight(k))continue; // Keep the original wall anchors and lamp sprites.
     if(g.base)products[k]={...products[g.base],k,n:g.name};
     else if(g.w)products[k]={k,n:g.name,c:'가구',w:g.w,d:g.d,wall:0,elev:0,layer:g.category==='러그'?0:1};
   }
@@ -1200,12 +1201,14 @@ const catWatching=raster(23,27,c=>{
       for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
       ctx.restore();
     }
-    if(o.k==='floor_lamp'&&kind!=='light-off'&&(kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
-      const x=s.w/2,y=12;
+    if((o.k==='floor_lamp'||o.k==='wall_light')&&kind!=='light-off'&&(kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
+      // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
+      const sconce=o.k==='wall_light',x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);
       glow.addColorStop(0,fx.dim?'rgba(255,209,108,.65)':'rgba(255,225,166,.95)');glow.addColorStop(1,'rgba(255,210,115,0)');
       ctx.fillStyle=glow;ctx.fillRect(x-24,y-24,48,48);
-      ctx.fillStyle='#ffe59e';ctx.fillRect(4,3,12,3);
+      ctx.fillStyle='#ffe59e';
+      if(sconce)ctx.fillRect(x-3,y-1,6,4);else ctx.fillRect(4,3,12,3);
     }
     if(o.k==='window'&&fx.curtain){
       ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
@@ -1706,6 +1709,35 @@ const catWatching=raster(23,27,c=>{
     }
     finishedBackgrounds.set(background,{wall,floor,art});return art;
   }
+  // While a smart switch is being linked: a dashed line from the switch to each light picked so far, numbered in
+  // the order they will come on, and a ring on the lights that can still be picked.
+  const DIGITS={'1':['010','110','010','010','111'],'2':['111','001','111','100','111'],'3':['111','001','111','001','111']};
+  function drawSwitchLinks(ctx,room,tone,ordered,links){
+    const mid=o=>{const {s,x,y}=place(room,tone,o);return [Math.round(x+s.w/2),Math.round(y+s.h/2)]};
+    const byId=new Map(ordered.map(o=>[o.id,o]));
+    const from=byId.get(links.from);
+    if(!from)return;
+    const start=mid(from);
+    ctx.save();
+    ctx.lineWidth=1;
+    const badge=(cx,cy,text,solid)=>{
+      ctx.fillStyle=solid?'#6a45c9':'#ffffff';ctx.strokeStyle='#6a45c9';
+      ctx.beginPath();ctx.arc(cx+.5,cy+.5,5.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      const rows=DIGITS[text];
+      if(rows){ctx.fillStyle=solid?'#ffffff':'#6a45c9';rows.forEach((row,j)=>[...row].forEach((bit,i)=>{if(bit==='1')ctx.fillRect(cx-1+i,cy-2+j,1,1)}))}
+      else{ctx.fillStyle='#6a45c9';ctx.fillRect(cx-2,cy,5,1);ctx.fillRect(cx,cy-2,1,5)}
+    };
+    ctx.setLineDash([3,2]);ctx.strokeStyle='#6a45c9';
+    links.to.forEach(id=>{
+      const light=byId.get(id);if(!light)return;
+      const end=mid(light);
+      ctx.beginPath();ctx.moveTo(start[0]+.5,start[1]+.5);ctx.lineTo(end[0]+.5,end[1]+.5);ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    for(const id of links.candidates){const light=byId.get(id);if(light){const [cx,cy]=mid(light);badge(cx,cy,'+',false)}}
+    links.to.forEach((id,i)=>{const light=byId.get(id);if(light){const [cx,cy]=mid(light);badge(cx,cy,String(i+1),true)}});
+    ctx.restore();
+  }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     if(outdoors)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
@@ -1762,6 +1794,7 @@ const catWatching=raster(23,27,c=>{
       }
     }
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
+    if(fx?.switchLinks)drawSwitchLinks(ctx,room,tone,ordered,fx.switchLinks);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
     if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);
     if(selected&&(!fx||fx.focusedProduct!==selected.id)){

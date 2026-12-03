@@ -38,7 +38,8 @@ withServer(async (base, file) => {
         await bag.locator('[data-bag="furniture"]').tap();
       }
       const cards = bag.locator('#bagItems [data-item]');
-      const keys = () => cards.evaluateAll(items => items.map(item => item.dataset.item).sort());
+      // The lights are basic pieces that every account has; the rest is what the account owns.
+      const keys = () => cards.evaluateAll(items => items.map(item => item.dataset.item).filter(k => !['wall_light', 'floor_lamp'].includes(k)).sort());
       await openFurniture('my');
       assert.deepEqual(await keys(), []);
       const grant = db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,?)');
@@ -51,7 +52,7 @@ withServer(async (base, file) => {
           await bag.locator('[data-item="'+item+'"] button').tap();
           await page.locator('#bagPlaceConfirm').tap();
           await page.locator('#overviewEdit').tap();
-          await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
+          await page.locator('body.room-overview:not(.personal-edit) #overviewEdit').waitFor();
           await page.evaluate(() => roomStorage.whenSynced());
           await openFurniture(space);
         }
