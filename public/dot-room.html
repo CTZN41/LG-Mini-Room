@@ -9,7 +9,10 @@
   <script>
     const entryParams=new URLSearchParams(location.search);
     if(entryParams.get('camera')==='resume')document.documentElement.classList.add('camera-return');
-    else if(location.pathname==='/inventory'){
+    else if(location.pathname==='/shop'){
+      document.documentElement.dataset.shopEntry='loading';
+      document.title='상점 · LG 미니룸';
+    }else if(location.pathname==='/inventory'){
       document.documentElement.dataset.inventoryEntry='loading';
       document.title='인벤토리 · LG 미니룸';
     }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
@@ -18,6 +21,9 @@
     }
   </script>
   <style>
+    html[data-shop-entry] body > :not(dialog):not(script){visibility:hidden}
+    html[data-shop-entry] #decorShop::backdrop{background:#ede9f1}
+    .shop-sprite{background-image:url('/furniture-atlas.png');image-rendering:pixelated}
     html[data-inventory-entry="loading"] #routineBag>:not(header):not(#bagFilters):not(#inventoryLoading){display:none!important}
     html[data-room-entry] :is(#editMode,#more,#roomListAll,#overview,.selection,#drawer,.bottom){display:none!important}
     #entryPoster{position:absolute;inset:3px;width:calc(100% - 6px);height:calc(100% - 6px);object-fit:contain;image-rendering:pixelated;pointer-events:none}
@@ -40,7 +46,7 @@
 <link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"></head>
 <body>
 <!-- notebook-hud --><header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
-<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/editor?space=dream&amp;app=thinq&amp;homeAction=shop" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header><!-- /notebook-hud -->
+<div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/shop?app=thinq" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header><!-- /notebook-hud -->
 <header class="top">
   <h1><span id="editHeading" hidden>배치 편집</span><canvas id="logo" aria-label="MY DOT ROOM"></canvas></h1>
   <nav id="rooms" aria-label="방 구조"></nav>
@@ -67,7 +73,8 @@
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span></header>
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
-      <div><button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>제품 놓기</button><button id="overviewExpand" hidden>방 크기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>인벤토리</button>
+      <div><button id="overviewExpand" hidden>방 크기</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
       <div id="expandPanel" hidden aria-live="polite">
         <div id="sizeModes" role="group" aria-label="방 크기"><button data-mode="grow" aria-pressed="true">넓히기</button><button data-mode="shrink" aria-pressed="false">줄이기</button></div>
         <strong><span id="expandTitle">방 넓히기</span> <span id="expandArea"></span></strong><span id="expandWallet"></span>
@@ -88,7 +95,7 @@
       </div>
       <div id="bagPlacement" hidden>
         <strong id="bagPlacementName"></strong><span id="bagPlacementHint">제품을 끌어 위치를 정하세요.</span>
-        <label id="placementColor" hidden>색상 <select id="placementVariant"></select></label>
+        <label id="placementColor" hidden>색상 변경 <select id="placementVariant"></select></label>
         <div><button id="bagPlaceCancel">취소</button><button id="bagPlaceConfirm">여기에 놓기</button></div>
       </div>
     </section>
@@ -112,7 +119,7 @@
     <div class="selection">
       <div class="selectedName"><img id="editPhoto" hidden alt=""><canvas id="sample" width="40" height="40" hidden></canvas><span><span id="name" role="status">제품을 눌러 선택</span><small id="unknownEditModel" hidden>모델명 미확인</small></span></div>
       <div id="actions" hidden>
-        <button id="ccw" aria-label="왼쪽 90도 회전" title="왼쪽 90도 (Shift+R)">↺ 90°</button><button id="flip" title="오른쪽 90도 (R)">↻ 90°</button><button id="aim" hidden>TV 쪽으로</button><button id="up" hidden aria-label="높이 올리기" title="높이 올리기 (])">높이＋</button><button id="down" hidden aria-label="높이 내리기" title="높이 내리기 ([)">높이−</button><button id="bedding" hidden>침구</button><button id="remove">삭제</button><button id="overlap" hidden>겹친 제품</button>
+        <button id="ccw" aria-label="왼쪽 90도 회전" title="왼쪽 90도 (Shift+R)">↺ 90°</button><button id="flip" title="오른쪽 90도 (R)">↻ 90°</button><button id="aim" hidden>TV 쪽으로</button><button id="up" hidden aria-label="높이 올리기" title="높이 올리기 (])">높이＋</button><button id="down" hidden aria-label="높이 내리기" title="높이 내리기 ([)">높이−</button><label id="selectedColor" hidden>색상 변경<select id="selectedVariant" aria-label="선택한 가구 색상 변경"></select></label><button id="bedding" hidden>침구</button><button id="remove">삭제</button><button id="overlap" hidden>겹친 제품</button>
       </div>
       <button id="pickAnother" hidden>다른 제품 놓기</button>
       <button id="undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
@@ -247,12 +254,17 @@
     clock.textContent=headerClock.textContent;
     headerClock.replaceWith(clock);
   }else headerClock?.remove();
-  if(root.dataset.roomEntry==='dream' && location.pathname==='/editor' && entryParams.get('app')==='thinq'){
+  if(root.dataset.roomEntry && location.pathname==='/editor' && entryParams.get('app')==='thinq'){
     const coin=document.getElementById('roomPoints');
     coin.onclick=event=>{
       if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!document.getElementById('roomEntryError').hidden)return;
       event.preventDefault();
       coin.dataset.openShop='pending';
+      const shop=document.getElementById('decorShop');
+      shop.querySelector('.close').onclick=()=>shop.close();
+      shop.addEventListener('close',()=>{delete coin.dataset.openShop},{once:true});
+      document.getElementById('shopNotice').textContent='보유 상품과 잔액을 확인하고 있어요.';
+      shop.showModal();
     };
   }
   const cameraReturn=root.classList.contains('camera-return');
@@ -333,8 +345,26 @@
   <nav aria-label="상점"><button data-shop="goods">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor">배치 가구</button><button data-shop="bedding">침구</button><button data-shop="finish">벽지·바닥</button></nav>
   <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
-  <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
+  <strong id="shopBalance"></strong><p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
+<script>
+  if(document.documentElement.dataset.shopEntry){
+    const shop=document.getElementById('decorShop');
+    shop.querySelectorAll('nav, #shopSubnav').forEach(el=>el.inert=true);
+    shop.setAttribute('aria-busy','true');
+    document.getElementById('shopNotice').textContent='보유 상품과 잔액을 확인하고 있어요.';
+    shop.querySelector('.close').onclick=()=>shop.close();
+    const source=document.referrer?new URL(document.referrer):null;
+    if(source?.origin===location.origin&&source.pathname!=='/shop'&&history.length>1)
+      history.replaceState({...history.state,shopCanReturn:true},'');
+    shop.addEventListener('close',()=>{
+      if(!document.documentElement.dataset.shopEntry||shop.open)return;
+      if(history.state?.shopCanReturn)history.back();
+      else location.replace('/miniroom/home?space=dream');
+    });
+    shop.showModal();
+  }
+</script>
 <dialog id="menu"><header><h2>방 메뉴</h2><button class="close" aria-label="메뉴 닫기">×</button></header>
   <button id="myRoomRoutines" hidden>내 루틴 관리</button>
   <button id="observationFile" hidden>관찰 기록 내려받기</button>

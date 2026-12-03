@@ -105,6 +105,7 @@ const pages = new Map([
     return ["/" + file, [file, "image/webp"]];
   }),
   ["/", ["index.html", "text/html; charset=utf-8"]],
+  ["/shop", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/inventory", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/editor", ["dot-room.html", "text/html; charset=utf-8"]],
   ["/dot-room.html", ["dot-room.html", "text/html; charset=utf-8"]],
@@ -183,18 +184,27 @@ const server = createServer(async (request, response) => {
   const [file, contentType] = page;
   try {
     const params=new URL(request.url,'http://localhost').searchParams;
-    const inRoom=file==='dot-room.html'&&params.get('app')==='thinq';
+    const inRoom=path==='/shop'||(file==='dot-room.html'&&params.get('app')==='thinq');
     const isMember=(file==='index.html'||file==='onboarding.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
     if(file==='members.html'&&!isMember)return redirect(params.has('visit')?'/login?'+new URLSearchParams({next:request.url}):'/login');
+    if(path==='/shop'&&!params.size)return redirect('/shop?app=thinq');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
     if(isMember && (file==='login.html' || (file==='onboarding.html' && isMember.intro_seen && params.get('replay')!=='1'))){
       const next=params.get('next');
-      return redirect(next&&/^\/(?:inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
+      return redirect(next&&/^\/(?:shop|inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
+    if(path==='/shop'&&!params.has('shopTab')){
+      const cards=Object.values(furniture.collection).filter(item=>item.w).map(item=>{
+        const frame=item.variants.base.views[0];
+        const name=item.name.replaceAll('&','&amp;').replaceAll('<','&lt;');
+        return `<li><span aria-hidden="true" class="shop-sprite" style="width:${frame.width}px;height:${frame.height}px;background-position:-${frame.x}px -${frame.y}px"></span>${name}</li>`;
+      }).join('');
+      body=Buffer.from(body.toString().replace('<ul id="shopGallery"></ul>',()=>'<ul id="shopGallery">'+cards+'</ul>'));
+    }
     if(file==='shop-catalog.js')
       body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);
     if(file==='index.html' && isMember?.intro_seen){

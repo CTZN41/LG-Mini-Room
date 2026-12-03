@@ -21,8 +21,8 @@ withServer(async(base,file)=>{
       owner:id,ticket:require('node:crypto').randomUUID(),kind:'buy',item:'art_01a_mint'}});
     assert.equal(rejected.status(),409);assert.equal(await wallet(),start);
     const open=async(space='dream')=>{
-      await page.goto(base+'/editor?space='+space+'&app=thinq&homeAction=shop');
-      await page.locator('#decorShop[open]').waitFor();
+      await page.goto(base+(space==='dream'?'/shop?app=thinq':'/editor?space=my&app=thinq&homeAction=shop'));
+      await page.locator('#decorShop[open]:not([aria-busy])').waitFor();
     };
     const row=key=>page.locator('#shopGallery [data-sku="'+key+'"] button');
     await open();await page.locator('#shopFilter').selectOption('소파');
@@ -32,21 +32,56 @@ withServer(async(base,file)=>{
     await row(sofa).filter({hasText:'방에 놓기'}).waitFor();
     assert.equal(await wallet(),start-150);
     const place=async(color,save=true)=>{
-      await row(sofa).tap();const select=page.locator('#placementVariant');
+      await row(sofa).filter({hasText:'방에 놓기'}).tap();const select=page.locator('#placementVariant');
       assert.equal(await select.locator('option').count(),4);
       await select.selectOption(color);
       await page.locator(save?'#bagPlaceConfirm':'#bagPlaceCancel').tap();
       await page.locator('#bagPlacement').waitFor({state:'hidden'});
+      if(save&&color==='mint'){
+        const inventoryBox=await page.locator('#overviewAdd').boundingBox(),view=await page.locator('#view').boundingBox();
+        assert.equal(await page.locator('#overviewAdd').innerText(),'인벤토리');
+        assert.ok(Math.abs(inventoryBox.x+inventoryBox.width/2-view.x-view.width/2)<3);
+        assert.ok(inventoryBox.y>view.y+view.height*.7&&inventoryBox.y+inventoryBox.height<=view.y+view.height);
+        assert.equal(await page.locator('#name').innerText(),'휴식 좌식 소파');
+        const tools=await page.locator('.studio>.selection').boundingBox();
+        assert.ok(Math.abs(tools.x+tools.width/2-view.x-view.width/2)<3&&tools.y+tools.height<=inventoryBox.y);
+        const zoom=await page.locator('#in').boundingBox();assert.ok(zoom&&tools.y+tools.height<=zoom.y);
+        const recolor=page.getByLabel('선택한 가구 색상 변경');
+        await recolor.selectOption('navy');await page.evaluate(()=>roomStorage.whenSynced());
+        const variants=()=>JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value).layouts.A.filter(o=>o.k===sofa).map(o=>o.variant);
+        assert.deepEqual(variants(),['navy']);
+        if(process.env.MINIROOM_FURNITURE_SCREENSHOT)await page.screenshot({path:process.env.MINIROOM_FURNITURE_SCREENSHOT});
+        await page.locator('#undo').tap();await page.evaluate(()=>roomStorage.whenSynced());assert.deepEqual(variants(),['mint']);
+      }
       await page.locator('#overviewEdit').tap();
       await page.evaluate(()=>roomStorage.whenSynced());
     };
-    await place('mint');await open();await place('navy');
-    await open();await place('charcoal',false);
+    async function buyAnother(){
+      const before=await wallet();
+      await row(sofa).filter({hasText:'하나 더 구매'}).tap();
+      const response=page.waitForResponse(r=>r.url().endsWith('/api/members/trade')&&r.request().method()==='POST');
+      await page.locator('#shopSubmit').tap();
+      const transaction=(await response).request().postDataJSON();
+      await page.locator('#shopNotice').filter({hasText:'구매했어요'}).waitFor();
+      const retry=await page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:transaction});
+      assert.ok(retry.ok());assert.equal(await wallet(),before-150);
+    }
+    await place('mint');await open();
+    assert.ok(await row(sofa).filter({hasText:'방에 놓기'}).isDisabled());
+    const layout=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value;
+    const duplicate=JSON.parse(layout);
+    duplicate.layouts.A.push({...duplicate.layouts.A.find(o=>o.k===sofa),id:999});
+    const denied=await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},
+      data:{owner:id,key:'dotroom',before:layout,value:JSON.stringify(duplicate)}});
+    assert.equal(denied.status(),409);assert.equal((await denied.json()).code,'furniture-limit');
+    await buyAnother();await place('navy');
+    await open('my');assert.ok(await row(sofa).filter({hasText:'방에 놓기'}).isDisabled());
+    await buyAnother();await place('charcoal',false);
     const room=async(space)=>(await (await page.request.get(base+'/api/members/room?id='+id+'&space='+space)).json());
     assert.deepEqual((await room('dream')).items.filter(o=>o.k===sofa).map(o=>o.variant),['mint','navy']);
     await open('my');await place('charcoal');
     assert.deepEqual((await room('my')).items.filter(o=>o.k===sofa).map(o=>o.variant),['charcoal']);
-    assert.equal(await wallet(),start-150);
+    assert.equal(await wallet(),start-450);
     await open();
     const different=await page.evaluate(()=>{
       const pose={k:'art_01a',x:10,y:10,f:0,turn:0,e:0};
@@ -61,8 +96,8 @@ withServer(async(base,file)=>{
     await page.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual((await room('dream')).finishes['벽지'],{sku:key,variant:'green'});
     assert.deepEqual((await room('my')).finishes,{});
-    assert.equal(await wallet(),start-280);
-    await open();await page.locator('#decorShop .close').tap();
+    assert.equal(await wallet(),start-580);
+    await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('html:not([data-room-entry]) #overview').waitFor();
     const pixelsChanged=await page.evaluate(()=>{
       const render=()=>{const source=DotScene.bg('A','pink'),c=document.createElement('canvas');
         c.width=source.width;c.height=source.height;
@@ -71,7 +106,24 @@ withServer(async(base,file)=>{
     });
     assert.ok(pixelsChanged,'wallpaper must draw on the room after reload');
     assert.equal(db.prepare('SELECT count(*) AS n FROM decor_owned WHERE owner=?').get(id).n,2);
+    await page.goto(base+'/inventory?space=dream&app=thinq');
+    await page.locator('#bagFilters [data-bag=furniture]').tap();
+    const card=page.locator('#bagItems [data-item="'+sofa+'"]');
+    assert.equal(await card.locator('button').count(),1);
+    const placeButton=card.getByRole('button',{name:/배치 완료/});
+    assert.ok(await placeButton.isDisabled());
+    assert.match(await card.innerText(),/보유 3개 · 배치 3개 · 남은 수량 0개/);
+    const saved=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value;
+    const packed=JSON.parse(saved);packed.layouts.A.splice(packed.layouts.A.findIndex(o=>o.k===sofa),1);
+    assert.ok((await page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{
+      owner:id,key:'dotroom',before:saved,value:JSON.stringify(packed)}})).ok());
+    await page.reload();await page.locator('#bagFilters [data-bag=furniture]').tap();
+    assert.match(await card.innerText(),/보유 3개 · 배치 2개 · 남은 수량 1개/);
+    await placeButton.tap();
+    const colors=await page.locator('#placementColor').boundingBox(),confirm=await page.locator('#bagPlaceConfirm').boundingBox();
+    assert.ok(colors&&confirm&&colors.y+colors.height<confirm.y);
+    await page.locator('#bagPlaceCancel').tap();
     assert.deepEqual(errors,[]);
-    console.log('PASS 360×780 shop filters, one purchase, two independent colors, cancel, both rooms, wallpaper, saved room API and balance');
+    console.log('PASS 360×780 shop filters, repeat purchases, idempotent receipts, shared quantity, server over-placement rejection, independent colors, cancel, both rooms, wallpaper, saved room API and balance');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

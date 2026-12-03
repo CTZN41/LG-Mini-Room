@@ -28,11 +28,18 @@ async function check(page,base,id){
         if(inRoom)await page.evaluate(()=>{window.hudTestDocument=document});
         try{
           await coin.locator(inRoom?'span':'svg').tap();
-          if(earlyCoin)assert.equal(await coin.getAttribute('data-open-shop'),'pending');
+          if(earlyCoin){
+            assert.equal(await coin.getAttribute('data-open-shop'),'pending');
+            assert.equal(await page.locator('#decorShop').isVisible(),true);
+          }else if(!inRoom){
+            await page.waitForURL(url=>url.pathname==='/shop');
+            assert.equal(await page.locator('#view').isVisible(),false);
+          }
         }finally{resume()}
         await page.getByRole('dialog',{name:title,exact:true}).waitFor();
         if(earlyCoin)await page.unroute(route);
         assert.equal(await page.locator('#shopTitle').innerText(),title);
+        if(inRoom)await page.locator('html:not([data-room-entry]) #shopGallery [data-sku]').first().waitFor();
         const layout=inRoom?await page.evaluate(()=>roomStorage.getItem('dotroom')):null;
         await page.getByRole('button',{name:'상점 닫기'}).tap();
         if(inRoom){
@@ -41,13 +48,28 @@ async function check(page,base,id){
           assert.equal(await page.evaluate(()=>roomStorage.getItem('dotroom')),layout);
           await page.locator('#overview').tap();
           assert.match(await page.locator('#overviewLocation').innerText(),/^A 롱 스튜디오/);
-        }
+        }else await page.waitForURL(base+path);
       }else{
         await page.locator(action).tap();
         await page.getByRole('heading',{name:title,exact:true}).first().waitFor();
       }
     }
   }
+  await page.goto(base+'/members#quests');
+  let release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const delayed='**/dot-editor.js';
+  await page.route(delayed,async route=>{await gate;await route.continue().catch(()=>{})});
+  try{
+    await page.locator('.quest-actions .shop').tap({noWaitAfter:true});
+    const shop=page.locator('#decorShop[open]');
+    await shop.waitFor();
+    assert.equal(await shop.getAttribute('aria-busy'),'true');
+    assert.ok(await shop.locator('#shopGallery li').count()>0);
+    assert.equal(await page.locator('#view').isVisible(),false);
+    await shop.locator('.close').tap({noWaitAfter:true});
+    await page.waitForURL(base+'/members#quests',{waitUntil:'commit'});
+  }finally{release();await page.unroute(delayed)}
   console.log('PASS home, Dream Room and guestbook: all nine HUD destinations, coin icon/number, same room and layout after shop closes');
 }
 module.exports=check;

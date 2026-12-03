@@ -13,7 +13,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
+import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -47,6 +47,7 @@ function database(){
     setupFriendRequests(conn);
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
+    setupFurnitureStock(conn);
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
@@ -121,7 +122,7 @@ export const notebookBalance=id=>walletSummary(database(),id);
 export function bootstrap(request){
   const user=memberFor(request);
   return user?{user:profile(user),bgm:bgmOf(user),floors:roomFloors(database(),user.id),lofts:roomLofts(database(),user.id),
-    decor:ownedDecor(database(),user.id),entries:entries(user.id)}:null;
+    decor:ownedDecor(database(),user.id),decorQuantities:decorQuantities(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
   const secure=request.socket.encrypted || process.env.MINIROOM_HTTPS==='1';
@@ -480,6 +481,8 @@ export async function serveMembers(request,response,url){
         if(collectionState)settleOldCollection(conn,user.id);
         let firstPlacement=false;
         if(prior!==data.value){
+          if(['dotroom','lg-miniroom.dot.my','lg-miniroom.dot.my.thinq'].includes(data.key))
+            verifyFurnitureLayout(conn,user.id,data.key,JSON.parse(prior),JSON.parse(data.value));
           if(data.key==='dotroom')verifyDreamLayout(conn,user.id,JSON.parse(prior),JSON.parse(data.value));
           if(data.key==='lg-miniroom.state'){
             const stock=JSON.parse(prior)?.stock||{},next=JSON.parse(data.value);

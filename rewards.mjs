@@ -24,7 +24,7 @@ function identity(key){
   return products().prepare('SELECT 1 FROM products WHERE category=? AND model_name=? LIMIT 1').get(category,code)?category+'/'+code:null;
 }
 export function setupRewards(db){
-  db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,PRIMARY KEY(owner,sku));
+  db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1),PRIMARY KEY(owner,sku));
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
@@ -98,6 +98,37 @@ export function setupDreamStock(db){
         db.prepare('INSERT OR IGNORE INTO dream_collections VALUES(?,?,?,?)').run(owner,key,dayAt(at),'legacy:'+key);
     }
     if(changed){s.revision++;writeDream(db,owner,s)}
+  }
+}
+const furnitureLayouts=['dotroom','lg-miniroom.dot.my','lg-miniroom.dot.my.thinq'];
+function placedFurnitureFor(db,id,except){
+  const counts={};
+  for(const key of furnitureLayouts){
+    if(key===except)continue;
+    for(const [sku,n] of Object.entries(shop.placedFurniture(readSave(db,id,key)?.layouts)))
+      counts[sku]=(counts[sku]||0)+n;
+  }
+  return counts;
+}
+export function setupFurnitureStock(db){
+  if(db.prepare('PRAGMA table_info(decor_owned)').all().some(column=>column.name==='quantity'))return;
+  db.exec('ALTER TABLE decor_owned ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1)');
+  const keep=db.prepare('UPDATE decor_owned SET quantity=? WHERE owner=? AND sku=?');
+  for(const {owner} of db.prepare('SELECT DISTINCT owner FROM decor_owned').all()){
+    for(const [sku,count] of Object.entries(placedFurnitureFor(db,owner)))if(count>1)keep.run(count,owner,sku);
+  }
+}
+export function decorQuantities(db,id){
+  return Object.fromEntries(db.prepare('SELECT sku,quantity FROM decor_owned WHERE owner=?').all(id).map(row=>[row.sku,row.quantity]));
+}
+export function verifyFurnitureLayout(db,id,key,prior,next){
+  if(!furnitureLayouts.includes(key))return;
+  const before=shop.placedFurniture(prior?.layouts),after=shop.placedFurniture(next?.layouts);
+  const increased=Object.entries(after).filter(([sku,n])=>n>(before[sku]||0));
+  if(!increased.length)return;
+  const elsewhere=placedFurnitureFor(db,id,key),owned=decorQuantities(db,id);
+  for(const [sku,count] of increased){
+    if(count+(elsewhere[sku]||0)>(owned[sku]||0))problem(409,'보유한 가구를 모두 배치했어요.','furniture-limit');
   }
 }
 export function verifyDreamLayout(db,id,prior,next){
@@ -267,11 +298,11 @@ export function trade(db,id,{ticket,kind,item}){
       const bundle=item==='retro-set',goods=bedding?shop.bedding[item]:bundle?shop.set:shop.goods[item];
       if(!bundle&&!bedding&&!Object.hasOwn(shop.goods,item))problem(400,'상점에서 상품을 골라 주세요.');
       const items=bundle?shop.set.items:[item],owned=ownedDecor(db,id);
-      if(items.some(k=>owned.includes(k)))problem(409,bedding?'이미 보유한 이불이에요.':'이미 보유한 장식이 포함돼 있어요.','already-owned');
+      if((bundle||!goods.w)&&items.some(k=>owned.includes(k)))problem(409,bedding?'이미 보유한 이불이에요.':'이미 보유한 장식이 포함돼 있어요.','already-owned');
       points=-goods.price;
       const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
       if(balance+points<0)problem(409,'포인트가 부족해요.');
-      const add=db.prepare('INSERT INTO decor_owned VALUES(?,?)');
+      const add=db.prepare('INSERT INTO decor_owned(owner,sku) VALUES(?,?) ON CONFLICT(owner,sku) DO UPDATE SET quantity=quantity+1');
       for(const sku of items)add.run(id,sku);
     }else{
       const model=identity(item);
