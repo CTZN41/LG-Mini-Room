@@ -55,7 +55,7 @@ const guestPages = new Map([
   ["/experience.css", ["experience.css", "text/css; charset=utf-8"]],
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
-const guestAssets = new Set(["/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
+const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.png","/apple-touch-icon.png","/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
 const pages = new Map([
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],
@@ -91,6 +91,10 @@ const pages = new Map([
   ["/members", ["members.html", "text/html; charset=utf-8"]],
   ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
   ["/reward-fx.css", ["reward-fx.css", "text/css; charset=utf-8"]],
+  ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json; charset=utf-8"]],
+  ["/icon-192.png", ["icon-192.png", "image/png"]],
+  ["/icon-512.png", ["icon-512.png", "image/png"]],
+  ["/apple-touch-icon.png", ["apple-touch-icon.png", "image/png"]],
   ["/reward-fx.js", ["reward-fx.js", "text/javascript; charset=utf-8"]],
   ["/quest-toast.js", ["quest-toast.js", "text/javascript; charset=utf-8"]],
   ["/visitor-routines.js", ["visitor-routines.js","text/javascript; charset=utf-8"]],
