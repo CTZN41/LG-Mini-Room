@@ -82,6 +82,8 @@ withServer(async base=>{
     assert.deepEqual(await at(6),[17,18],'반대편으로 넘어가지 않음');
     // A new product from the inventory snaps the same way before it is confirmed.
     const pick=async()=>{
+      const view=await page.locator('#view').boundingBox();
+      await page.touchscreen.tap(view.x+24,view.y+view.height*.22);
       await page.locator('#overviewAdd').tap();await page.locator('#bagItems [data-family="냉장고"]').tap();
       await page.locator('#bagItems [data-item="'+second+'"] .bag-unit').tap();await page.locator('#bagPlaceConfirm').waitFor();
     };

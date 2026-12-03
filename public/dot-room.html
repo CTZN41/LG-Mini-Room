@@ -117,12 +117,17 @@
     <section id="living" hidden aria-label="방 상호작용"><strong id="lifeTitle"></strong><div id="routineTools" role="group" aria-label="루틴 관리" hidden></div><span id="lifeDetail" role="status"></span><section id="previewChanges" hidden><h3>바뀔 값</h3><ul></ul></section><section id="runResults" aria-labelledby="runResultTitle" hidden><h3 id="runResultTitle">기기별 체험 실행 결과</h3><ul aria-live="polite"></ul></section><div id="lifeActions"></div></section></div>
     <div class="room-actions"><template id="dreamScanControl"><div class="camera"><button id="scanDream" hidden>＋ 가전 촬영</button></div></template></div>
     <div class="selection">
-      <div class="selectedName"><img id="editPhoto" hidden alt=""><canvas id="sample" width="40" height="40" hidden></canvas><span><span id="name" role="status">제품을 눌러 선택</span><small id="unknownEditModel" hidden>모델명 미확인</small></span></div>
-      <div id="actions" hidden>
-        <button id="ccw" aria-label="왼쪽 90도 회전" title="왼쪽 90도 (Shift+R)">↺ 90°</button><button id="flip" title="오른쪽 90도 (R)">↻ 90°</button><button id="aim" hidden>TV 쪽으로</button><button id="up" hidden aria-label="높이 올리기" title="높이 올리기 (])">높이＋</button><button id="down" hidden aria-label="높이 내리기" title="높이 내리기 ([)">높이−</button><label id="selectedColor" hidden>색상 변경<select id="selectedVariant" aria-label="선택한 가구 색상 변경"></select></label><button id="bedding" hidden>침구</button><button id="remove">삭제</button><button id="overlap" hidden>겹친 제품</button>
+      <div class="selection-info">
+        <div class="selectedName"><img id="editPhoto" hidden alt=""><canvas id="sample" width="40" height="40" hidden></canvas><span><span id="name" role="status">제품을 눌러 선택</span><small id="unknownEditModel" hidden>모델명 미확인</small></span></div>
+        <label id="selectedColor" hidden>색상 변경<select id="selectedVariant" aria-label="선택한 가구 색상 변경"></select></label>
       </div>
-      <button id="pickAnother" hidden>다른 제품 놓기</button>
-      <button id="undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
+      <div class="selection-tools">
+        <div id="actions" hidden>
+          <button id="ccw" aria-label="왼쪽 90도 회전" title="왼쪽 90도 (Shift+R)">↺ 90°</button><button id="flip" title="오른쪽 90도 (R)">↻ 90°</button><button id="aim" hidden>TV 쪽으로</button><button id="up" hidden aria-label="높이 올리기" title="높이 올리기 (])">높이＋</button><button id="down" hidden aria-label="높이 내리기" title="높이 내리기 ([)">높이−</button><button id="bedding" hidden>침구</button><button id="remove">삭제</button><button id="overlap" hidden>겹친 제품</button>
+        </div>
+        <button id="pickAnother" hidden>다른 제품 놓기</button>
+        <button id="undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
+      </div>
     </div>
   </section>
   <aside id="drawer">
