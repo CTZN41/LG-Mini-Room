@@ -32,12 +32,18 @@ withServer(async base => {
     assert.equal(await page.locator('#characterChoices button:visible').count(),12);
     assert.equal(await page.locator('#avatarChoices button:visible').count(),0);
     await page.locator('[data-group=people]').tap();
-    assert.deepEqual(await page.locator('#avatarChoices button:visible').allTextContents(),['남성','여성','대머리','도준','동현','민정','민','주원','유민']);
+    assert.deepEqual(await page.locator('#avatarChoices button:visible').allTextContents(),['남성','여성','대머리','도준','동현','민정','유민','주원','민']);
     assert.equal(await page.locator('#characterChoices button:visible').count(),0);
     for(const person of preferences.people){
       await page.locator('#avatarChoices button[value="'+person.id+'"]').tap();
       await page.locator('#framePreview img').evaluate(image=>image.decode());
       assert.equal(await page.locator('#frameName').textContent(),person.name);
+      if(person.id==='neutral'){
+        for(const selector of ['#avatarChoices [value="neutral"] img','#framePreview img']){
+          assert.deepEqual(await page.locator(selector).evaluate(img=>[img.clientWidth,img.clientHeight]),[28,36]);
+        }
+        if(process.env.PET_SHOTS)await page.screenshot({path:process.env.PET_SHOTS+'/neutral.png'});
+      }
     }
     if(process.env.PET_SHOTS)await page.screenshot({path:process.env.PET_SHOTS+'/people.png'});
     await page.locator('[data-group=characters]').tap();
