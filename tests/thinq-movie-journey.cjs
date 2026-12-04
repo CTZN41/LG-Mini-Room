@@ -48,7 +48,6 @@ async function check(base,browser,width,height) {
     await tap('배치 완료');
     await page.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
     await page.locator('#overview').tap();await page.locator('#roomListAll').waitFor();
-    await require('./support/place-movie-lighting.cjs')(page,base);
     const dream=await read('dotroom'),state=await read('lg-miniroom.state');
     assert.ok(state.collection.includes(tvKey));
     assert.equal(state.myFixtureId??null,null);
@@ -78,7 +77,12 @@ async function check(base,browser,width,height) {
     assert.ok(Math.hypot(cat.x-beforeCat.x,cat.y-beforeCat.y)>1);
     assert.ok(!await page.evaluate(()=>lastRoomFrame.curtain||lastRoomFrame.dim));
     assert.equal(await button('재생 종료').count(),0);
-    await tap('이 제품의 루틴 조합');await page.locator('[data-dex-id=B03]').tap();await page.locator('[data-register-card=B03]').tap();
+    await tap('이 제품의 루틴 조합');await page.locator('[data-dex-id=B03]').tap();
+    assert.match(await page.locator('#dreamDex:modal').innerText(),/함께 배치할 제품 · 조명스위치/);
+    await require('./support/place-movie-lighting.cjs')(page,base);
+    const arranged=await read('dotroom');
+    await page.goto(base+'/inventory?space=dream&book=1');await tap('드림룸 도감 열기');
+    await page.locator('[data-dex-id=B03]').tap();await page.locator('[data-register-card=B03]').tap();
     const row=page.locator('[data-routine-id=dex-B03].shelf-row');
     await row.waitFor();
     assert.equal((await read('lg-miniroom.state')).savedRoutines.length,1);
@@ -105,7 +109,7 @@ async function check(base,browser,width,height) {
     assert.deepEqual(movie.bindings,{TV:'my-tv-2','조명스위치':'my-light-1'});
     assert.equal(movie.exclusions['커튼'],'no_device');
     assert.deepEqual(stored.collection,state.collection);
-    assert.deepEqual(await read('dotroom'),dream);
+    assert.deepEqual(await read('dotroom'),arranged);
     await page.evaluate(()=>roomStorage.whenSynced());await page.reload();
     await page.locator('#roomListAll').tap();await tap('영화 보기');await button('재생 종료').waitFor();
     assert.match(await page.locator('#lifeDetail').innerText(),/침실 TV/);
