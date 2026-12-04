@@ -116,7 +116,9 @@ withServer(async (base,file)=>{
     await page.waitForTimeout(300);await shot('loft_5_grown');
 
     // Reload and a friend's view keep the colours and the stair.
-    await page.reload();await page.locator('body.personal-browse').waitFor();
+    await page.reload();
+    // The shell applies personal-browse before the saved room and its finishes are restored.
+    await page.waitForFunction(()=>window.fx&&DotScene.loftOf('A')?.list.length===4);
     assert.deepEqual(await page.evaluate(()=>DotScene.loftFinish('A')),{floor:'midnight',stair:'midnight',rail:'midnight'});
     assert.deepEqual(await stair(),picked);
     assert.equal(await page.evaluate(()=>DotScene.loftOf('A').list.length),4);
