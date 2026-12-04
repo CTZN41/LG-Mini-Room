@@ -23,7 +23,7 @@ withServer(async (base,file)=>{
       // 40평 바닥(2평 칸 5 x 4)에 4평 복층, 계단은 오른쪽 칸 앞으로 내려온다.
       const floor=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)floor.push([x,y]);
       db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(owner,'A',JSON.stringify(floor));
-      db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify([[0,0],[1,0]]),JSON.stringify({x:70,y:32,dir:'front'}));
+      db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify([[0,0],[1,0]]),JSON.stringify({x:70,y:62,dir:'front'}));
       await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[]});
       await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:1,k:'desk',x:20,y:4,f:0,e:0,lv:2},{id:2,k:'sofa',x:140,y:100,f:0,e:0}]}});
       const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
@@ -76,7 +76,7 @@ withServer(async (base,file)=>{
       const desk=(await items()).find(o=>o.id===1);
       const [nx,ny]=pick.split(',').map(Number);
       assert.equal(desk.lv,2);
-      assert.ok(desk.x>=nx*62&&desk.y>=ny*32&&desk.x<(nx+1)*62&&desk.y<(ny+1)*32,'새 칸 위 책상 '+JSON.stringify(desk));
+      assert.ok(desk.x>=nx*62&&desk.y>=ny*62&&desk.x<(nx+1)*62&&desk.y<(ny+1)*62,'새 칸 위 책상 '+JSON.stringify(desk));
       await page.locator('#loftViews [data-view=all]').tap();
       await page.locator('#overviewEdit').tap();
       if(shots)await page.screenshot({path:shots+'/'+name+'_2_built.png'});
@@ -85,7 +85,7 @@ withServer(async (base,file)=>{
       await page.reload();await page.locator('body.personal-browse').waitFor();
       assert.deepEqual(await loftCells(),want);
       assert.deepEqual((await items()).find(o=>o.id===1),desk);
-      assert.deepEqual(await page.evaluate(()=>{const s=DotScene.loftOf('A').stair;return [s.x,s.y,s.dir]}),[70,32,'front'],'계단은 그대로');
+      assert.deepEqual(await page.evaluate(()=>{const s=DotScene.loftOf('A').stair;return [s.x,s.y,s.dir]}),[70,62,'front'],'계단은 그대로');
       if(shots){
         await page.locator('#overview').tap();await page.waitForTimeout(400);
         await page.screenshot({path:shots+'/'+name+'_3_reload.png'});
@@ -94,7 +94,7 @@ withServer(async (base,file)=>{
       await page.close();
     }
     await grow('loft-straight','2,0',['0,0','1,0','2,0'],[112,0]);
-    await grow('loft-corner','0,1',['0,0','0,1','1,0'],[0,34]);
+    await grow('loft-corner','0,1',['0,0','0,1','1,0'],[0,64]);
     console.log('PASS 복층 4평 → 6평 일자와 6평 ㄱ자, 한 번 차감, 다음 + 다시 계산, 새 칸 가구, 새로고침 유지');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

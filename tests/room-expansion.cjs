@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 const fridge='catalog:fridge:M876GBC472';
-const shots='C:/Users/aicam/Desktop/';
+const shots=require('node:os').tmpdir()+'/';
 
 // Dream room A grows by 2평 blocks on a grid: in front (+y) or to the right (+x) of the floor, chosen with a +.
 // The base room is the 2 x 2 blocks 0,0 .. 1,1.
@@ -15,7 +15,7 @@ withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   let db;
   try{
-    db=new DatabaseSync(file);
+    db=new DatabaseSync(file);db.exec('PRAGMA busy_timeout=5000');
     const H={'X-Miniroom':'1'};
     async function member(name){
       const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -79,14 +79,24 @@ withServer(async (base,file)=>{
     await one.page.locator('#expandArea').filter({hasText:'지금 12평'}).waitFor();
     assert.deepEqual(await one.cells(),['0,2','0,3']);assert.equal(await one.wallet(),700);
     await one.page.locator('#expandCancel').tap();await one.page.locator('#expandPanel').waitFor({state:'hidden'});
-    assert.deepEqual(await one.page.evaluate(()=>[DotScene.onFloor('A',30,120),DotScene.onFloor('A',90,80)]),[true,false],'① 12평 L자');
-    assert.deepEqual(await one.place(2,20,110),[20,110,true],'새 바닥에 냉장고');
-    const corner=await one.place(2,80,110);assert.ok(corner[1]+11<=64||corner[0]+15<=62,'L자 빈 곳에는 안 놓임: '+corner);
+    assert.deepEqual(await one.page.evaluate(()=>[DotScene.onFloor('A',30,220),DotScene.onFloor('A',90,145)]),[true,false],'① 12평 L자');
+    assert.deepEqual(await one.place(2,20,200),[20,200,true],'새 바닥에 냉장고');
+    const corner=await one.place(2,80,200);assert.ok(corner[1]+11<=124||corner[0]+15<=62,'L자 빈 곳에는 안 놓임: '+corner);
     await one.page.screenshot({path:shots+'grid_L.png'});
     await one.page.reload();await one.page.locator('body.personal-browse').waitFor();
     assert.deepEqual(await one.cells(),['0,2','0,3']);
     assert.equal((await one.items()).find(o=>o.id===1).x,90,'기존 가구 위치 유지');
 
+    await one.page.goto(base+'/editor?space=my&app=thinq');
+    await one.page.locator('body.personal-browse').waitFor();
+    assert.deepEqual(await one.cells(),[]);
+    assert.deepEqual(await one.page.evaluate(()=>{const r=DotScene.roomData('A');return [r.W,r.D]}),[124,124]);
+    await one.page.locator('#overview').tap();await one.page.locator('#overviewEdit').tap();
+    await one.page.locator('#overviewExpand').tap();await one.choose('2,0');await buy(one).tap();
+    await one.page.locator('#expandArea').filter({hasText:'지금 10평'}).waitFor();
+    await one.page.reload();await one.page.locator('body.personal-browse').waitFor();
+    assert.deepEqual(await one.cells(),['2,0']);assert.equal(await one.wallet(),550);
+    await one.openEditor();assert.deepEqual(await one.cells(),['0,2','0,3']);
     // 계정 2
     const two=await member('grid-both');
     await two.openEditor();await two.setCoins(1000);
@@ -99,10 +109,10 @@ withServer(async (base,file)=>{
     await two.page.locator('#scene').screenshot({path:shots+'grid_choose_right.png'});
     await buy(two).tap();await two.page.locator('#expandArea').filter({hasText:'지금 16평'}).waitFor();
     assert.equal(await two.wallet(),400);
-    assert.deepEqual(await two.page.evaluate(()=>DotScene.roomData('A').walls),{left:96,back:186},'오른쪽으로 넓히면 뒷벽도 이어짐');
+    assert.deepEqual(await two.page.evaluate(()=>DotScene.roomData('A').walls),{left:186,back:186},'오른쪽으로 넓히면 뒷벽도 이어짐');
     await two.page.locator('#expandCancel').tap();await two.page.locator('#expandPanel').waitFor({state:'hidden'});
     assert.deepEqual(await two.place(2,150,10),[150,10,true],'오른쪽 새 바닥에 냉장고');
-    assert.ok((await two.place(2,150,80))[1]+11<=64,'오른쪽 앞 빈 곳에는 안 놓임');
+    assert.ok((await two.place(2,150,145))[1]+11<=124,'오른쪽 앞 빈 곳에는 안 놓임');
     await two.page.screenshot({path:shots+'grid_16.png'});
     const view=await (await one.page.request.get(base+'/api/members/room?'+new URLSearchParams({id:two.owner,space:'dream',layout:'A'}))).json();
     assert.deepEqual(view.floor.cells.map(c=>c.join(',')).sort(),['0,2','1,2','2,0','2,1'],'친구 화면도 같은 모양');
@@ -147,6 +157,18 @@ withServer(async (base,file)=>{
     assert.equal(retry.status(),200);assert.equal((await retry.json()).charged,0);
     assert.equal(await old.wallet(),3850);
     assert.deepEqual(await readFloor(),[...previous,[2,0]]);
+    // Simulate a pre-square save and run startup twice against the disposable DB.
+    const previousLayout={layouts:{A:[{id:91,k:fridge,x:25,y:69},{id:92,k:fridge,x:138,y:32}]}};
+    db.prepare("UPDATE saves SET value=? WHERE owner=? AND key='dotroom'").run(JSON.stringify(previousLayout),old.owner);
+    db.prepare('DELETE FROM room_geometry_versions WHERE version=1').run();
+    const {migrateSquareFloors}=await import('../rewards.mjs');
+    for(let startup=0;startup<2;startup++){
+      db.exec('BEGIN IMMEDIATE');migrateSquareFloors(db);db.exec('COMMIT');
+      const restored=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(old.owner).value);
+      assert.deepEqual(restored.layouts.A.map(o=>[o.id,o.y]),[[91,129],[92,62]]);
+      assert.deepEqual(await readFloor(),[...previous,[2,0]]);
+      assert.equal(await old.wallet(),3850);
+    }
     assert.deepEqual([...one.errors,...two.errors,...old.errors],[]);
     console.log('PASS 바닥 칸 확장: 취소·잔액 부족·한 번 차감·12평 L자·12평 직사각형·오른쪽 16평·친구 화면·예전 계정');
   }finally{db?.close();await browser.close()}

@@ -14,7 +14,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
+import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {lifeScenes} from './public/routine-templates.mjs';
@@ -60,6 +60,7 @@ function database(){
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
     setupFurnitureStock(conn);
+    migrateSquareFloors(conn);
     if(conn.prepare('PRAGMA table_info(members)').all().some(col=>col.name==='login_hash'))
       conn.exec('ALTER TABLE members DROP COLUMN login_hash');
     const columns=new Set(conn.prepare('PRAGMA table_info(members)').all().map(col=>col.name));
@@ -199,7 +200,7 @@ function roomPreview(id,space,viewer,room='A'){
     ...(shop.goods[o.k]?.variants&&Object.hasOwn(shop.goods[o.k].variants,o.variant)?{variant:o.variant}:{}),
     ...(o.k==='bed'&&Object.hasOwn(shop.bedding,o.bedding)&&owned.has(o.bedding)?{bedding:o.bedding}:{})
   }));
-  const floor=space==='dream'?roomFloors(database(),id)[room]||null:null,loft=space==='dream'?roomLofts(database(),id)[room]||null:null;
+  const floor=roomFloors(database(),id)[space==='my'?'my-'+room:room]||null,loft=space==='dream'?roomLofts(database(),id)[room]||null:null;
   const finishes={};
   for(const group of ['벽지','바닥']){
     const choice=layout?.finishes?.[room]?.[group],good=choice&&shop.goods[choice.sku];

@@ -32,14 +32,16 @@ withServer(async (base,file)=>{
     for(const add of [[[2,0],[2,1]],[[0,2],[1,2]],[[3,0],[3,1]],[[2,2],[3,2]]]){
       const r=await api('room-expand',{room:'A',ticket:t(floor.length),add,from:floor});assert.equal(r.status,200,JSON.stringify(r.body));floor=r.body.floor.cells;
     }
-    let r=await api('loft-build',{room:'A',ticket:t('loft'),cells:[[0,0]],stair:{x:20,y:32,dir:'front'}});assert.equal(r.status,200,JSON.stringify(r.body));
+    let r=await api('loft-build',{room:'A',ticket:t('loft'),cells:[[0,0]],stair:{x:20,y:62,dir:'front'}});assert.equal(r.status,200,JSON.stringify(r.body));
     r=await api('loft-expand',{room:'A',ticket:t('l1'),add:[[1,0]],from:[[0,0]]});assert.equal(r.status,200);
     r=await api('loft-expand',{room:'A',ticket:t('l2'),add:[[2,0]],from:[[0,0],[1,0]]});assert.equal(r.status,200);
-    const purchase=await api('trade',{kind:'buy',item:'bedding_star',ticket:t('bedding')});
-    assert.equal(purchase.status,200);
-    const spent=await wallet();assert.equal(spent,3000-8*150-3*150-120);
-    const items=[{id:1,k:'floor_lamp',x:230,y:58,f:0,e:0},{id:2,k:'sofa',x:90,y:80,f:0,e:0},
-      {id:3,k:'bed',x:128,y:4,f:1,turn:3,e:0,lv:2,bedding:'bedding_star',routineIds:['night']},{id:4,k:'desk',x:4,y:4,f:0,e:0,lv:2}];
+    // This saved room predates retirement of the bedding SKU.
+    db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,1)').run(owner,'bedding_star');
+    const purchase=await api('trade',{kind:'buy',item:'art_05a',ticket:t('bed')});
+    assert.equal(purchase.status,200,JSON.stringify(purchase.body));
+    const spent=await wallet();assert.equal(spent,3000-8*150-3*150-180);
+    const items=[{id:1,k:'floor_lamp',x:230,y:118,f:0,e:0},{id:2,k:'sofa',x:90,y:80,f:0,e:0},
+      {id:3,k:'art_05a',x:128,y:4,f:1,turn:3,e:0,lv:2,bedding:'bedding_star',routineIds:['night']},{id:4,k:'desk',x:4,y:4,f:0,e:0,lv:2}];
     await api('save',{key:'dotroom',before:null,value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:items}})});
 
     await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const p=DotScene.paint;DotScene.paint=function(...a){window.painted=a[3];return p.apply(this,a)}}));
@@ -81,7 +83,7 @@ withServer(async (base,file)=>{
     assert.equal(db.prepare("SELECT count(*) n FROM shop_receipts WHERE owner=? AND kind='shrink'").get(owner).n,1);
     let saved=await layout();
     assert.deepEqual(saved.layouts.A.map(o=>o.id).sort(),[2,3,4]);assert.deepEqual(saved.stash.map(o=>o.k),['floor_lamp']);
-    assert.equal(await page.evaluate(()=>DotScene.onFloor('A',3*62+30,32+16)),false,'뺀 칸에는 가구를 놓을 수 없음');
+    assert.equal(await page.evaluate(()=>DotScene.onFloor('A',3*62+30,62+16)),false,'뺀 칸에는 가구를 놓을 수 없음');
     await shot('shrink_1_lamp_done');
 
     // ② Loft 6평: the block the stair climbs onto cannot go first; the end block (2,0) can, and the bed on it
@@ -92,13 +94,13 @@ withServer(async (base,file)=>{
     assert.match(await detail(),/계단이 이 칸으로 올라와요/);
     await tapCell('2,0','loft');
     await page.locator('#shrinkDetail').filter({hasText:'돌려받을 코인: 150'}).waitFor();
-    assert.match(await detail(),/복층 6평 → 4평/);assert.match(await detail(),/보관함으로 이동할 가구: 침대/);
+    assert.match(await detail(),/복층 6평 → 4평/);assert.match(await detail(),/보관함으로 이동할 가구: 살대 원목 침대/);
     await shot('shrink_2_loft_preview');
     await page.locator('#expandBuy').tap();
     await page.locator('#expandArea').filter({hasText:'복층 4평'}).waitFor();
     assert.equal(await wallet(),spent+300);
     saved=await layout();
-    assert.deepEqual(saved.stash.find(o=>o.k==='bed'),items[2],'침대는 이불·루틴 설정째 보관');
+    assert.deepEqual(saved.stash.find(o=>o.k==='art_05a'),items[2],'침대는 이불·루틴 설정째 보관');
     assert.deepEqual(await page.evaluate(()=>DotScene.loftOf('A').list),[[0,0],[1,0]]);
     await shot('shrink_2_loft_done');
 
@@ -122,8 +124,8 @@ withServer(async (base,file)=>{
     assert.equal(await page.evaluate(()=>DotScene.loftOf('A')),null);
     assert.equal((await (await page.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream'}))).json()).floor.cells.length,floor.length-1);
     saved=await layout();
-    assert.deepEqual(saved.layouts.A.map(o=>o.id),[2]);assert.deepEqual(saved.stash.map(o=>o.k).sort(),['bed','desk','floor_lamp']);
-    assert.ok(saved.ownedFurniture.includes('bed')&&saved.ownedFurniture.includes('desk')&&saved.ownedFurniture.includes('floor_lamp'),'보관함 가구 목록');
+    assert.deepEqual(saved.layouts.A.map(o=>o.id),[2]);assert.deepEqual(saved.stash.map(o=>o.k).sort(),['art_05a','desk','floor_lamp']);
+    assert.ok(saved.ownedFurniture.includes('art_05a')&&saved.ownedFurniture.includes('desk')&&saved.ownedFurniture.includes('floor_lamp'),'보관함 가구 목록');
     assert.equal(await wallet(),spent+600);
     assert.equal(db.prepare('SELECT count(*) n FROM room_refunds WHERE owner=?').get(owner).n,4);
     assert.deepEqual(errors,[]);
@@ -132,18 +134,18 @@ withServer(async (base,file)=>{
     await page.locator('body.room-overview').waitFor();
     await page.locator('#overviewEdit').tap();await page.locator('#overviewAdd').tap();
     await page.locator('#bagFilters [data-bag=furniture]').tap();
-    await page.locator('#bagItems [data-item=bed] .bag-unit').tap();
+    await page.locator('#bagItems [data-item=art_05a] .bag-unit').tap();
     await page.locator('#bagPlaceConfirm').tap();
-    await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.some(o=>o.k==='bed'));
+    await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.some(o=>o.k==='art_05a'));
     saved=await layout();
-    const restoredBed=saved.layouts.A.find(o=>o.k==='bed');
+    const restoredBed=saved.layouts.A.find(o=>o.k==='art_05a');
     assert.deepEqual([restoredBed.bedding,restoredBed.routineIds],['bedding_star',['night']]);
-    assert.ok(!saved.stash.some(o=>o.k==='bed'));
+    assert.ok(!saved.stash.some(o=>o.k==='art_05a'));
     await page.keyboard.press('Control+z');
-    await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).stash?.some(o=>o.k==='bed'));
+    await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).stash?.some(o=>o.k==='art_05a'));
     const undone=await layout();
-    assert.ok(!undone.layouts.A.some(o=>o.k==='bed'));
-    assert.equal(undone.stash.find(o=>o.k==='bed').bedding,'bedding_star');
+    assert.ok(!undone.layouts.A.some(o=>o.k==='art_05a'));
+    assert.equal(undone.stash.find(o=>o.k==='art_05a').bedding,'bedding_star');
     assert.deepEqual(errors,[]);
 
     // Server rules on a second account: base 8평, the 40% guide, a block with no receipt, the old 8→12평 receipt.
@@ -154,7 +156,7 @@ withServer(async (base,file)=>{
     const cells=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)cells.push([x,y]);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(id2,'A',JSON.stringify(cells));
     const loft16=[[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[0,2],[0,3]];
-    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(id2,'A',JSON.stringify(loft16),JSON.stringify({x:200,y:32,dir:'front'}));
+    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(id2,'A',JSON.stringify(loft16),JSON.stringify({x:200,y:62,dir:'front'}));
     assert.equal((await quote({layer:'ground',cell:[1,1],from:cells,loftFrom:loft16})).body.code,'base');
     const limited=await quote({layer:'ground',cell:[4,3],from:cells,loftFrom:loft16});
     assert.equal(limited.status,409);assert.equal(limited.body.error,'복층을 14평까지 줄이면 1층을 줄일 수 있어요.');
