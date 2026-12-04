@@ -867,8 +867,9 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 .personal-browse:not(.room-overview) #roomBelow:has(#roomList:not([hidden])){
   flex:none;max-height:none;min-width:0;overflow:visible
 }
-#roomList{margin-top:4px;min-width:0;color:#352b41}
+#roomList{margin-top:4px;min-width:0;color:#352b41;container:room-list / inline-size}
 #roomList header{display:flex;align-items:center;gap:6px;height:32px;background:transparent}
+#roomList header>*{white-space:nowrap}
 #roomList h2{margin:0;color:#304c75;font:15px Jua,sans-serif}
 #dreamDex{box-sizing:border-box;width:min(94vw,460px);max-height:85dvh;padding:12px;border-radius:14px}
 #dreamDex[open]{display:flex;flex-direction:column}
@@ -877,7 +878,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #dreamDex section button,#dreamDex summary{display:block;width:100%;min-height:44px;margin:3px 0;text-align:left}
 #dreamDex summary{display:list-item;cursor:pointer;padding:9px 4px;box-sizing:border-box}
 #dreamDex h3{font-size:15px}#dreamDex details p{margin:0 8px 10px}
-#roomList #dreamDexOpen{font-size:12px;color:#643e77;text-decoration:underline}
+#roomList #dreamDexOpen{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;min-height:32px;padding:0 4px;font-size:12px;color:#643e77;text-decoration:underline}
 #dexPersonal{box-sizing:border-box;width:min(94vw,460px);max-height:85dvh;padding:14px;border-radius:14px}
 #dexPersonal form{display:flex;flex-direction:column;max-height:76dvh;gap:8px}
 #dexPersonal header{display:flex;align-items:center;justify-content:space-between}
@@ -887,6 +888,15 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #roomListSubtitle{font:9px Silkscreen,monospace;color:#8498b2}
 #roomList button{border:0;box-shadow:none;background:transparent;color:inherit;border-radius:8px}
 #roomList #roomListAll{margin-left:auto;min-height:32px;padding:0 2px;color:#bd3975;font:11px Silkscreen,sans-serif}
+#dreamDexOpen:not([hidden])+#roomListAll{margin-left:0}
+@container room-list (max-width:335px){
+  #roomList header:has(#dreamDexOpen:not([hidden])) #roomListSubtitle{display:none}
+}
+@container room-list (max-width:270px){
+  #roomList header{gap:4px}
+  #roomList h2{font-size:14px}
+  #roomList #dreamDexOpen{padding-inline:2px}
+}
 #roomListItems{display:flex;align-items:center;gap:4px;height:73px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
 #roomListItems button{flex:0 0 clamp(57px,calc((100% - 12px)/4),67px);min-width:0;min-height:55px;padding:1px 0;display:grid;justify-items:center;gap:4px;font-size:12px}
 #roomListItems button>span:last-child{font-size:11px;letter-spacing:-.25px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
