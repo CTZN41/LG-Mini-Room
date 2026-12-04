@@ -1465,7 +1465,7 @@ const curledCat=catRaster(23,27,c=>{
     }
   }
   function drawCat(ctx,p,fx) {
-    if(actor.human&&fx.myTap){drawRoomHuman(ctx,p,fx);return}
+    if(actor.human&&fx.actorTap){drawRoomHuman(ctx,p,fx);return}
     if(actor.human){
       ctx.drawImage(actor.human,Math.round(p.x)-11,Math.round(p.y)-24);
       return;
@@ -1476,19 +1476,19 @@ const curledCat=catRaster(23,27,c=>{
     if(stepping)cat=fx.facingSide?actor.walkSide:fx.facingAway?actor.walkBack:actor.walkFront;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(fx.facingLeft)ctx.scale(-1,1);
-    if(fx.myTap&&actor.roomPoses&&fx.facingAway&&!fx.facingSide)cat=actor.roomPoses.back;
+    if(fx.actorTap&&actor.roomPoses&&fx.facingAway&&!fx.facingSide)cat=actor.roomPoses.back;
     if(fx.reaction)drawReactingCat(ctx,fx.reaction,fx);
     else ctx.drawImage(cat,-11,-24);
     ctx.restore();
   }
 
-  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false,directMy=false,once=0},direction){
+  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false,directTap=false,once=0},direction){
     if(perchPose){
       ctx.drawImage(perchPose==='jump'?actor.side:actor.sit,-11,-24);
       return;
     }
     const ease=settle*settle*(3-2*settle);
-    const roomPoses=directMy&&actor.roomPoses;
+    const roomPoses=directTap&&actor.roomPoses;
     if(kind==='tv'||kind==='switch'||kind==='inspect'){
       const watching=direction.facingAway?(roomPoses?.back||actor.back):direction.facingSide?actor.side:actor.front;
       ctx.drawImage(watching,-11,-24);
@@ -1540,7 +1540,7 @@ const curledCat=catRaster(23,27,c=>{
       // Look up at the food, then two happy hops.
       const look=Math.min(1,pulse(progress,.04,.94)*2);
       lift=-1+4*look;lean=1+look;
-      ctx.translate(0,-Math.round(3*(pulse(directMy?once:progress,.22,.38)+pulse(directMy?once:progress,.42,.58))*ease));
+      ctx.translate(0,-Math.round(3*(pulse(directTap?once:progress,.22,.38)+pulse(directTap?once:progress,.42,.58))*ease));
     }else if(kind==='lamp'){
       lift=2;lean=1;
     }else if(kind==='vacuum'){
@@ -1564,7 +1564,7 @@ const curledCat=catRaster(23,27,c=>{
       const sourceY=y+Math.round(lift*weight);
       ctx.drawImage(sprite,0,sourceY,sprite.width,1,-11+Math.round(lean*ease*weight),y-24,sprite.width,1);
     }
-    if(kind==='fridge'&&(!directMy||once<1))drawHearts(ctx,directMy?once:progress,ease);
+    if(kind==='fridge'&&(!directTap||once<1))drawHearts(ctx,directTap?once:progress,ease);
   }
 
   // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper

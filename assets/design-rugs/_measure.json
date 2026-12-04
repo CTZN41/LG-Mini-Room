@@ -1,0 +1,98 @@
+{
+ "rug_01_mint_oval": {
+  "w": 27,
+  "d": 16,
+  "size": [
+   88,
+   45
+  ],
+  "anchor": [
+   33,
+   1
+  ]
+ },
+ "rug_02_cream_shag": {
+  "w": 28,
+  "d": 16,
+  "size": [
+   90,
+   46
+  ],
+  "anchor": [
+   33,
+   1
+  ]
+ },
+ "rug_03_pink_floral": {
+  "w": 25,
+  "d": 15,
+  "size": [
+   82,
+   42
+  ],
+  "anchor": [
+   31,
+   1
+  ]
+ },
+ "rug_04_mint_stripe": {
+  "w": 28,
+  "d": 15,
+  "size": [
+   88,
+   45
+  ],
+  "anchor": [
+   31,
+   1
+  ]
+ },
+ "rug_05_pink_flower": {
+  "w": 21,
+  "d": 18,
+  "size": [
+   80,
+   41
+  ],
+  "anchor": [
+   37,
+   1
+  ]
+ },
+ "rug_06_lavender_checker": {
+  "w": 27,
+  "d": 14,
+  "size": [
+   84,
+   43
+  ],
+  "anchor": [
+   29,
+   1
+  ]
+ },
+ "rug_07_fringe_kilim": {
+  "w": 24,
+  "d": 14,
+  "size": [
+   78,
+   40
+  ],
+  "anchor": [
+   29,
+   1
+  ]
+ },
+ "rug_08_blue_wave": {
+  "w": 28,
+  "d": 19,
+  "size": [
+   96,
+   49
+  ],
+  "anchor": [
+   39,
+   1
+  ]
+ }
+}

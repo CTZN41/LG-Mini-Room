@@ -43,7 +43,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       if(event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))dialog.close();
     });
   }
-  const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
+  const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','air-quiet':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
   function routineSymbol(step){
     const icon=element('span',stepIcons[step?.operation]||'✦');
     icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;

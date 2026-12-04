@@ -21,7 +21,7 @@ withServer(async base=>{
         const collectedCount='수집 '+(initialCount+1)+'/'+total;
         await bag.locator('[data-bag=routine]').tap();await bag.locator('[data-mode=book]').tap();
         await bag.getByRole('button',{name:'드림룸 도감 열기'}).tap();await sheet.locator('[data-dex-id=B03]').tap();
-        assert.match(await sheet.innerText(),/수집한 기본 제품/);
+        assert.match(await sheet.innerText(),/함께 배치할 제품/);
         assert.equal(await sheet.locator('[data-register-card]').count(),0);
         await sheet.locator('.close').tap();
         const item={id:key,category:'TV',modelCode:'55LX1QKNA',displayName:'LG 올레드 포제'};
@@ -43,6 +43,8 @@ withServer(async base=>{
           await shop.getByRole('button',{name,exact:true}).tap();
           const count=await page.evaluate(group=>RoomShop.listings.buy.filter(sku=>
             ['벽지','바닥'].includes(RoomShop.goods[sku]?.category)===(group==='벽지·바닥')).length,name);
+          const more=shop.locator('#shopMore');
+          while(await more.isVisible())await more.tap();
           assert.equal(await shop.locator('#shopGallery li').count(),name==='판매'?0:count);
           assert.ok(await shop.locator('#shopConfirm').isHidden());
           if(name==='판매')assert.match(await shop.locator('#shopNotice').innerText(),/없어요/);
