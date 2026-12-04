@@ -1,5 +1,6 @@
-import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
+import {movieTemplate,applianceTemplates,lifeScenes} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
+import {lookupPlan,legacyCards} from './public/dream-dex.mjs';
 
 export function visitCounts(conn,owner,day){
   return conn.prepare(`SELECT COUNT(CASE WHEN day=? THEN 1 END) AS today, COUNT(*) AS total
@@ -47,37 +48,96 @@ export function setupFriendRequests(db){
 }
 
 const templates=[movieTemplate,...applianceTemplates];
-const titles=Object.fromEntries(templates.map(t=>[t.id,t.name]));
 export const operations={
   'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],
   'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'wash-normal':['washer','표준 세탁'],
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
-// Publish only catalog descriptions. The discovery source and personal configurations stay private.
-export function discoveredRecipes(saves){
-  return templates.filter(t=>['collection','my_room','example_room'].includes(saves['lg-miniroom.discovered.'+t.id]))
-    .map(t=>({name:t.name,steps:t.actions.map(a=>({
-      operation:a.actionId,label:operations[a.actionId][1],required:a.required
-    }))}));
+const scenes=new Map(lifeScenes.map(scene=>[scene.id,scene]));
+Object.assign(operations,{'light-on':['light','조명 켜기'],'tv-off':['tv','TV 끄기'],'air-off':['air','냉방 종료'],'robot-pause':['robot_vacuum','청소 일시 정지']});
+for(const scene of lifeScenes)for(const step of scene.steps)operations[step.operation]??=[step.kind,step.label];
+
+const periods=['아침','활동 시간','저녁','밤'];
+function publicPeriod(time){
+  if(typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return '시간 제한 없음';
+  const hour=Number(time.slice(0,2));
+  return hour<6||hour>=20?'밤':hour<9?'아침':hour<17?'활동 시간':'저녁';
+}
+// Only deliberately published outdoor thresholds belong here, never a weather reading or location.
+const weatherLabels={minTemp:'더운 날',maxTemp:'쌀쌀한 날',minHumidity:'습한 날',maxHumidity:'건조한 날',rain:'비 오는 날',precipitation:'눈·진눈깨비'};
+function publicWeather(c){
+  return Object.entries(weatherLabels).filter(([k])=>c?.[k]!=null&&c[k]!==false).map(([,label])=>label).join(' · ');
+}
+function importWeather(copy){
+  return copy.weatherHint?String(copy.weatherHint).split(' · ').filter(w=>Object.values(weatherLabels).includes(w)).join(' · '):publicWeather(copy.weather);
+}
+function publicStep(operation,required){
+  if(typeof operation!=='string'||!Object.hasOwn(operations,operation))return null;
+  const [kind,label]=operations[operation];
+  return {operation,kind,label,required};
+}
+export function discoveredRecipes(saves,earned){
+  if(earned)return earned.filter(id=>!id.includes('-')).map(lookupPlan).filter(Boolean).map(plan=>({
+    dexId:plan.id,name:plan.name,steps:plan.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))
+  }));
+  const legacy=templates.filter(t=>!scenes.has(t.id)&&saves['lg-miniroom.discovered.'+t.id]==='collection')
+    .map(t=>({name:t.name,steps:t.actions.map(a=>publicStep(a.actionId,a.required))}));
+  for(const scene of lifeScenes){
+    if(saves['lg-miniroom.discovered.'+scene.id]==='dream_context'||scene.id==='movie-night'&&saves['lg-miniroom.discovered.movie-night']==='collection'){
+      legacy.push({sceneId:scene.id,name:scene.name,timeBand:scene.unlock.band||'시간 제한 없음',steps:scene.steps});
+    }
+  }
+  return legacy;
 }
 export function publicRecipes(saves){
-  const home=JSON.parse(saves['lg-miniroom.state']||saves['lg-miniroom.state.thinq']||'{}');
+  const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
-  for(const r of home.savedRoutines||[]){
+  for(const r of homes.flatMap(home=>home.savedRoutines||[])){
     if(!r||typeof r.templateId!=='string'||!Array.isArray(r.actions)||!r.bindings)continue;
+    const card=lookupPlan(r.dexId||legacyCards[r.sceneId||r.templateId]);
+    if(card){
+      const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
+      if(recipes.some(recipe=>recipe.share===share))continue;
+      const c=r.condition||{};
+      const weatherHint=publicWeather(c);
+      recipes.push({share,dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
+        steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))});
+      continue;
+    }
+    const scene=scenes.get(r.sceneId??r.templateId);
     const steps=[];
     for(const a of r.actions){
-      const operation=a?.operation||a?.actionId;
-      if(!Object.hasOwn(operations,operation)||!r.bindings[a.actionId])continue;
-      steps.push({operation,required:a.required!==false,label:operations[operation][1]});
+      if(!a||!Object.hasOwn(r.bindings,a.actionId)||!r.bindings[a.actionId])continue;
+      const step=publicStep(a.operation||a.actionId,a.required!==false);
+      if(step)steps.push(r.personal&&step.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step);
     }
-    const name=r.custom?r.name:titles[r.templateId];
-    if(!steps.length||typeof name!=='string')continue;
-    // No private device ID, account display name, schedule or room-item ID leaves the owner's snapshot.
+    if(!steps.length)continue;
+    const template=templates.find(t=>t.id===r.templateId);
+    const name=scene?.name||template?.name||(r.custom?'사용자 루틴':null);
+    if(!name)continue;
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
-    recipes.push({share,name:name.slice(0,32),steps});
+    const weatherHint=publicWeather(r.condition);
+    if(recipes.some(recipe=>recipe.share===share))continue;
+    recipes.push({share,...(r.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+      ...(weatherHint?{weatherHint}:{}),steps});
   }
   return recipes;
+}
+
+// Imports are independent snapshots. Old rows may contain the owner's private title.
+function readImport(row){
+  const copy=JSON.parse(row.recipe);
+  const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
+  if(card)return {id:row.id,share:row.share,dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
+    weatherHint:importWeather(copy),
+    steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))};
+  const scene=scenes.get(copy.sceneId);
+  const name=scene?.name||templates.find(t=>t.name===copy.name)?.name||'사용자 루틴';
+  const weatherHint=importWeather(copy);
+  return {id:row.id,share:row.share,...(copy.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,
+    timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
+    ...(weatherHint?{weatherHint}:{}),
+    steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return copy.personal&&step?.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step}).filter(Boolean)};
 }
 export function notes(db,owner,space){
   return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
@@ -115,6 +175,6 @@ export function readComments(db,viewer,owner,last){
     DO UPDATE SET last_comment=max(last_comment,excluded.last_comment)`).run(viewer,owner,Math.min(last,newest));
 }
 export function listImports(db,owner){
-  return db.prepare('SELECT id,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)
-    .map(r=>({id:r.id,...JSON.parse(r.recipe)}));
+  return db.prepare('SELECT id,share,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)
+    .map(readImport);
 }

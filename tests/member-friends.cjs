@@ -63,7 +63,7 @@ withServer(async base=>{
     await page.locator('#noteBack').tap();await page.getByRole('button',{name:/^설정한 루틴 [1-9]\d*개$/}).tap();
     await page.getByRole('heading',{name:'주인의 설정한 루틴',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isVisible());
-    const orb=page.getByRole('button',{name:/저녁 휴식 ·/});
+    const orb=page.getByRole('button',{name:/사용자 루틴 ·/});
     await orb.waitFor();assert.equal(await orb.locator('.routine-symbol').textContent(),'📺');
     assert.equal(await page.locator('#bookCount').textContent(),'1개');
     await orb.tap();
@@ -117,13 +117,13 @@ withServer(async base=>{
     assert.equal(firstSave.points,beforeImport.points+10);
     assert.equal(firstSave.counts.friend,1);
     assert.deepEqual(firstSave.history.filter(e=>e.kind==='friend').map(e=>e.points),[10]);
-    await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).waitFor();
+    await manageSaved();await page.getByRole('button',{name:'사용자 루틴',exact:true}).waitFor();
     await page.evaluate(()=>roomStorage.whenSynced());
-    await page.reload();await manageSaved();await page.getByRole('button',{name:'저녁 휴식',exact:true}).click();
+    await page.reload();await manageSaved();await page.getByRole('button',{name:'사용자 루틴',exact:true}).click();
     await page.getByRole('button',{name:'재생 종료'}).waitFor();
     const state=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')));
     assert.deepEqual(Object.values(state.savedRoutines[0].bindings),['my-tv-2']);assert.deepEqual(state.savedRoutines[0].condition,{time:'19:45',days:'weekend'});
-    await page.goto(base+'/members#copies');await page.getByRole('link',{name:'저녁 휴식 · 내 기기에 맞추기'}).tap();
+    await page.goto(base+'/members#copies');await page.getByRole('link',{name:'사용자 루틴 · 내 기기에 맞추기'}).tap();
     assert.equal(await page.getByLabel('TV 켜기 · 필수').inputValue(),'my-tv-2');
     assert.match(await sheet.locator('summary').innerText(),/주말 · 19:45/);
     await sheet.locator('summary').tap();await sheet.getByLabel('반복').selectOption('');
@@ -139,7 +139,7 @@ withServer(async base=>{
     await page.waitForFunction(points=>document.getElementById('questPoints').textContent===String(points),repeatSave.points);
     await page.getByRole('link',{name:'내 레벨',exact:true}).tap();await page.locator('#levelBig').waitFor();
     assert.equal(await page.locator('#levelBig').innerText(),'LV.1');
-    await page.goto(url);await page.getByRole('button',{name:'저녁 휴식 보기'}).tap();
+    await page.goto(url);await page.getByRole('button',{name:'사용자 루틴 보기'}).tap();
     const settings=await host.newPage();await settings.goto(base+'/members#profile');
     await settings.locator('#accountDetails summary').tap();
     await settings.getByLabel('내 마이룸도 공개').uncheck();await settings.getByRole('button',{name:'설정 저장'}).tap();
@@ -165,7 +165,15 @@ withServer(async base=>{
     await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isHidden());
     await page.getByRole('button',{name:'루틴 도감 닫기'}).tap();
-    assert.ok((await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+    // A client cannot award itself a card. Acquire and place a real catalogue model.
+    assert.ok(!(await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+    const hp=await host.newPage();await hp.goto(base+'/editor?space=dream');
+    await hp.addLocatorHandler(hp.locator('.fx-level .fx-close'),async b=>b.tap());
+    const tv='catalog:tv:55LX1QKNA';
+    await require('./support/capture-appliance.cjs')(hp,{id:tv,modelCode:'55LX1QKNA',category:'TV',displayName:'LG 올레드 포제'});
+    await hp.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();await hp.locator('#storedBook').tap();
+    await hp.locator('[data-item="'+tv+'"] .bag-unit').tap();await hp.locator('#bagPlaceConfirm').tap();
+    await hp.getByRole('button',{name:'배치 완료',exact:true}).tap();await hp.evaluate(()=>roomStorage.whenSynced());
     const dreamBook=async()=>await (await guest.request.get(base+'/api/members/room?id='+source+'&space=dream')).json();
     const dream=await dreamBook();assert.deepEqual(dream.recipes,[]);
     assert.deepEqual(dream.discoveries.map(r=>r.name),['영화 보기']);

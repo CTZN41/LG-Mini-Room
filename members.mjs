@@ -15,10 +15,21 @@ import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
-import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
-let db;
-export function startDemoScheduler(){
+import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
+import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
+import {lifeScenes} from './public/routine-templates.mjs';
+import {dexStatus} from './dream-dex-history.mjs';
+let db,lookupSceneWeather;
+export function archiveWeather(sample){if(sample?.weather)recordObservation(database(),sample,Date.now())}
+export function startDemoScheduler(weatherContext){
+  lookupSceneWeather=weatherContext;
+  let checking=false,lastCheck=-Infinity;
   function tick(){
+    if(!checking&&Date.now()-lastCheck>=60_000){
+      checking=true;lastCheck=Date.now();
+      Promise.all([tickDreamScenes(database(),weatherContext),tickDexSchedules(database(),new Date(),weatherContext)])
+        .catch(e=>console.error('드림룸 조건 확인 실패',e.name)).finally(()=>{checking=false});
+    }
     try{tickSchedules(database(),new Date())}
     catch(error){console.error('미니룸 체험 예약 확인 실패',error.code||error.name)}
   }
@@ -42,7 +53,7 @@ function database(){
     attempts INTEGER NOT NULL DEFAULT 0, window_end INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS uid_sequence(singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_uid INTEGER NOT NULL);
     INSERT OR IGNORE INTO uid_sequence VALUES(1,0);`);
-  setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
+  setupSceneHistory(conn);setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
   conn.exec('BEGIN IMMEDIATE');
   try{
     setupFriendRequests(conn);
@@ -203,7 +214,7 @@ function roomPreview(id,space,viewer,room='A'){
     if(kept.length)finishes.loft=Object.fromEntries(kept);
   }
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
-    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves,dexStatus(database(),row.id).earned):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
@@ -215,6 +226,7 @@ export async function serveMembers(request,response,url){
     if(method==='GET'){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
+      if(path==='dream-discoveries')return send(200,{ids:earnedDreamScenes(conn,user.id),dex:dexStatus(conn,user.id)});
       if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
       if(path==='device-status'){
@@ -312,7 +324,7 @@ export async function serveMembers(request,response,url){
       return send(200,result);
     }
     if(path==='trade'){
-      const receipt=trade(conn,user.id,data);
+      const receipt=trade(conn,user.id,data);syncPlacementWindows(conn,user.id,Date.now());
       return send(200,receipt.kind==='buy'?{...receipt,decorQuantities:decorQuantities(conn,user.id)}:receipt);
     }
     if(path==='dream-photo')return send(200,receiveDreamPhoto(conn,user.id,data));
@@ -506,7 +518,15 @@ export async function serveMembers(request,response,url){
           data.message===undefined?null:statusMessage(data.message),user.id);
       return send(200,{ok:true,user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(user.id))});
     }
+    if(path==='dream-discoveries'){
+      return send(200,{ids:await checkDreamScenes(conn,user.id,lookupSceneWeather),dex:dexStatus(conn,user.id)});
+    }
     if(path==='save'){
+      if(lifeScenes.some(s=>data.key==='lg-miniroom.discovered.'+s.id)){
+        // Old clients can finish their save queue; viewing a card never grants a scene.
+        if(data.value==='catalog')return send(200,{ok:true});
+        fail(400,'생활 장면은 저장된 드림룸의 배치와 환경에서 확인해요.');
+      }
       if(!validKey(data.key))fail(400,'알 수 없는 저장 항목입니다.');
       if(data.value!==null)validateEntry(data.key,data.value);
       const result=atomic(conn,()=>{
@@ -525,11 +545,23 @@ export async function serveMembers(request,response,url){
               fail(409,'수집 수량이 바뀌었어요. 새로고침해 주세요.');
           }
           if(collectionState&&data.value){
+            const next=JSON.parse(data.value);
+            const cards=next.savedRoutines.filter(r=>r?.dexId);
+            if(cards.length){
+              const earned=new Set(dexStatus(conn,user.id).earned);
+              const imports=new Map(listImports(conn,user.id).map(r=>[r.id,r.dexId]));
+              for(const card of cards){
+                const valid=card.importId?imports.get(card.importId)===card.dexId&&card.templateId==='dex-import-'+card.importId:
+                  earned.has(card.dexId)&&card.templateId==='dex-'+card.dexId;
+                if(!valid)fail(409,'발견했거나 가져온 도감 카드를 확인해 주세요.');
+              }
+            }
             const oldKeys=new Set(JSON.parse(prior)?.collection||[]);
             creditCollection(conn,user.id,JSON.parse(data.value).collection.filter(key=>!oldKeys.has(key)));
           }
           if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
           else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);
+          if(data.key==='dotroom'||data.key==='lg-miniroom.state')syncPlacementWindows(conn,user.id,Date.now());
           if(data.value&&(data.key==='dotroom'||collectionState))firstPlacement=creditFirstPlacement(conn,user.id);
         }
         return {ok:true,collectionState,firstPlacement};

@@ -1251,7 +1251,7 @@ const curledCat=catRaster(23,27,c=>{
     if(fx.reaction?.itemId===o.id)drawTapEffect(ctx,o,s,fx,originX,originY);
     const kind=fx.appliances?.[o.id];
     const robotAlreadyLit=kind==='robot_vacuum'&&fx.reaction?.itemId===o.id;
-    if(kind&&!robotAlreadyLit&&!['light-off','light-dim','tv-on'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);
+    if(kind&&!robotAlreadyLit&&!['light-on','light-off','light-dim','tv-on','tv-off','air-off','robot-pause'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);
     if((kind==='tv-on'||(o.id===fx.tv&&fx.playing))&&!rear(o)){
       const tv=o.k==='tvset',[x,y,w,h]=s.screen||products[o.k].screen||(tv?[17,3,39,27]:[2,3,25,20]);
       ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
@@ -1266,7 +1266,7 @@ const curledCat=catRaster(23,27,c=>{
       for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
       ctx.restore();
     }
-    if((o.k==='floor_lamp'||o.k==='wall_light')&&kind!=='light-off'&&(kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
+    if((o.k==='floor_lamp'||o.k==='wall_light')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
       const sconce=o.k==='wall_light',x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);

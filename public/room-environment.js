@@ -13,10 +13,12 @@ async function startRoomEnvironment(view,getPlace,online,label){
     const age=now-Date.parse(sample?.observedAt),fresh=age>=0&&age<=90*60000;
     const rain=fresh&&typeof sample.raining==='boolean'?(sample.raining?'rain':'dry'):'unknown';
     const precipitation=fresh?(sample.precipitation??(rain==='rain'?'rain':'none')):'none';
-    showPrecipitation(precipitation);
+    showPrecipitation(precipitation);view.dataset.precipitation=precipitation;
     const temperature=fresh&&Number.isFinite(sample.temperature)?String(sample.temperature):'';
-    const changed=view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature;
-    view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
+    const humidity=fresh&&Number.isFinite(sample.humidity)?String(sample.humidity):'';
+    const observedAt=fresh?sample.observedAt:'';
+    const changed=view.dataset.humidity!==humidity||view.dataset.observedAt!==observedAt||view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature;
+    view.dataset.humidity=humidity;view.dataset.observedAt=observedAt;view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
     if(changed)queueMicrotask(()=>view.dispatchEvent(new Event('room-environment')));
     if(!label)return place?.id;
     const time=local.toISOString().slice(11,16);

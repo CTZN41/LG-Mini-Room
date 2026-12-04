@@ -1,5 +1,5 @@
-import {actions,movieTemplate,applianceTemplates} from './routine-templates.mjs';
-export {actions,movieTemplate,applianceTemplates};
+import {actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
+export {actions,movieTemplate,applianceTemplates,lifeScenes};
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
 export function reloadCollection(){readState()}
 import {demoModels} from './demo-models.mjs';
@@ -216,8 +216,12 @@ function sampleAppliances(home){
 }
 // Discoveries are shared across rooms. One key per template makes concurrent discoveries independent.
 export const discoveryPrefix='lg-miniroom.discovered.';
-export function discovery(id){return roomStorage.getItem(discoveryPrefix+id)}
-export function rememberPreview(id,source){
+export {placedKinds,hasDreamPair,matchingScenes,discoverySource} from './scene-discovery.mjs';
+export function discovery(id){
+  const source=roomStorage.getItem(discoveryPrefix+id);
+  return (id==='movie-night'&&source==='collection'||source===(lifeScenes.some(scene=>scene.id===id)?'dream_context':'collection'))?source:null;
+}
+export function rememberDream(id,source){
   if(!discovery(id))roomStorage.setItem(discoveryPrefix+id,source);
 }
 export async function inventoryHome(){
@@ -233,7 +237,7 @@ export async function inventoryHome(){
   for(const [room,items] of Object.entries(layout?.layouts||{})){
     if(Array.isArray(items))for(const item of items)if(item.deviceId&&item.bundleId==null)locations[item.deviceId]=room;
   }
-  return {mode:home.mode,records:stored?.savedRoutines||[],placed,registered,locations};
+  return {mode:home.mode,preferences:stored?.scenePreferences||{},place:stored?.weatherPlace,records:stored?.savedRoutines||[],placed,registered,locations};
 }
 function catalogKey(k){
   return k===model?'tvset':k;
@@ -290,7 +294,7 @@ export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
       const next={...record};
       if(!replaceCondition&&previous?.condition)next.condition=previous.condition;
       if(!replaceCondition&&previous?.demoSchedule)next.demoSchedule=true;
-      if(!next.condition?.time||next.condition.rain||next.condition.minTemp!=null||!next.demoSchedule)delete next.demoSchedule;
+      if(!next.condition||!next.demoSchedule||(!next.dexId&&!next.personal&&(!next.condition.time||next.condition.rain||next.condition.minTemp!=null)))delete next.demoSchedule;
       if(next.condition===null)delete next.condition;
       s.savedRoutines.push(next);
       if(equipSpace)setEquipment(s,equipSpace,next);
@@ -314,14 +318,15 @@ export function routine(bindings,template=movieTemplate,deviceOptions=candidates
 // These actions simulate the room sprites. The inventory supplies the individual unit IDs.
 const customActions=[
   {...actions[0],label:'TV 켜기'},
-  {...actions[1],label:'밝기 30%'},
+  {...actions[1],label:'조명 밝기 조절'},
   {...actions[1],actionId:'light-off',value:0,label:'조명 끄기'},
+  ...['air','purifier'].map(kind=>({actionId:kind+'-on',kind,capability:'power.set',value:true,label:kind==='air'?'에어컨 켜기':'공기청정기 켜기'})),
   ...new Set(applianceTemplates.flatMap(t=>t.actions))
 ];
 export function customOptions(device){
   const key=typeof DotScene!=='undefined'?(DotScene.products[device.k]?.behaviorKey||device.k):device.k;
-  const kind=key==='floor_lamp'?'light':['tvset','standbyme'].includes(key)?'tv':
-    Object.keys(applianceGroups).find(group=>applianceGroups[group].keys.includes(key));
+  const kind=device.kind||(key==='floor_lamp'?'light':['tvset','standbyme'].includes(key)?'tv':
+    Object.keys(applianceGroups).find(group=>applianceGroups[group].keys.includes(key)));
   return customActions.filter(a=>a.kind===kind&&(!device.capability||device.capability===a.capability));
 }
 export function customRoutine(name,steps,recordId){

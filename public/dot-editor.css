@@ -870,6 +870,20 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #roomList{margin-top:4px;min-width:0;color:#352b41}
 #roomList header{display:flex;align-items:center;gap:6px;height:32px;background:transparent}
 #roomList h2{margin:0;color:#304c75;font:15px Jua,sans-serif}
+#dreamDex{box-sizing:border-box;width:min(94vw,460px);max-height:85dvh;padding:12px;border-radius:14px}
+#dreamDex[open]{display:flex;flex-direction:column}
+#dreamDex header{display:flex;align-items:center;justify-content:space-between}
+#dreamDex section{overflow:auto;overscroll-behavior:contain}
+#dreamDex section button,#dreamDex summary{display:block;width:100%;min-height:44px;margin:3px 0;text-align:left}
+#dreamDex summary{display:list-item;cursor:pointer;padding:9px 4px;box-sizing:border-box}
+#dreamDex h3{font-size:15px}#dreamDex details p{margin:0 8px 10px}
+#roomList #dreamDexOpen{font-size:12px;color:#643e77;text-decoration:underline}
+#dexPersonal{box-sizing:border-box;width:min(94vw,460px);max-height:85dvh;padding:14px;border-radius:14px}
+#dexPersonal form{display:flex;flex-direction:column;max-height:76dvh;gap:8px}
+#dexPersonal header{display:flex;align-items:center;justify-content:space-between}
+#dexPersonal section{overflow:auto;overscroll-behavior:contain}
+#dexPersonal label{display:grid;gap:4px;padding:6px 0}
+#dexPersonal :is(select,input,button){min-height:40px;max-width:100%}
 #roomListSubtitle{font:9px Silkscreen,monospace;color:#8498b2}
 #roomList button{border:0;box-shadow:none;background:transparent;color:inherit;border-radius:8px}
 #roomList #roomListAll{margin-left:auto;min-height:32px;padding:0 2px;color:#bd3975;font:11px Silkscreen,sans-serif}

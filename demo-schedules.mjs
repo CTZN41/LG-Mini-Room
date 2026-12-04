@@ -15,12 +15,23 @@ export function lastScheduledRun(db,owner,routine){
 }
 
 function due(record,now){
+  if(record?.dexId||record?.personal)return false;
   if(record?.demoSchedule!==true||typeof record.templateId!=='string'||!record.condition?.time||needsWeather(record.condition))return false;
   try{return evaluateRule(record.condition,{now}).status==='match'}catch{return false}
 }
 
-export function tickSchedules(db,now){
-  const clock=seoulClock(now),slot=clock.date+' '+clock.time;
+export async function tickDexSchedules(db,now,lookup){
+  const homes=db.prepare("SELECT value FROM saves WHERE key='lg-miniroom.state' AND instr(value,'demoSchedule')>0").all();
+  const contexts=new Map();
+  for(const {value} of homes)for(const r of JSON.parse(value).savedRoutines||[]){
+    if(!(r.dexId||r.personal)||!r.demoSchedule||!r.condition||!needsWeather(r.condition)||!r.place||contexts.has(r.place))continue;
+    contexts.set(r.place,Promise.resolve().then(()=>lookup(r.place)).then(c=>c?.weather).catch(()=>null));
+  }
+  await Promise.all([...contexts].map(async ([place,result])=>contexts.set(place,await result)));
+  tickSchedules(db,now,contexts);
+}
+export function tickSchedules(db,now,contexts=null){
+  const clock=seoulClock(now);
   const homes=db.prepare("SELECT owner,value FROM saves WHERE key='lg-miniroom.state' AND instr(value,'demoSchedule')>0").all();
   const claim=db.prepare(`INSERT OR IGNORE INTO demo_scheduled_runs(owner,routine,slot,results)
     SELECT owner,?,?,'[]' FROM saves WHERE owner=? AND key='lg-miniroom.state' AND value=?`);
@@ -28,7 +39,14 @@ export function tickSchedules(db,now){
   for(const {owner,value} of homes){
     const state=JSON.parse(value);
     for(const record of state.savedRoutines){
-      if(!due(record,now))continue;
+      if(contexts){
+        if(!(record.dexId||record.personal)||!record.demoSchedule||!record.condition)continue;
+        try{if(evaluateRule(record.condition,{now:new Date(now).toISOString(),weather:contexts.get(record.place)}).status!=='match')continue}catch{continue}
+      }else if(!due(record,now))continue;
+      // Early morning belongs to the preceding night's continuous interval.
+      const night=record.condition.band==='밤'&&clock.time<'06:00';
+      const date=night?seoulClock(new Date(now).getTime()-86400000).date:clock.date;
+      const slot=contexts?date+' '+(record.condition.time||record.condition.band||'하루'):clock.date+' '+clock.time;
       atomic(db,()=>{
         // Recheck the saved snapshot while claiming this minute, including across two servers.
         if(!claim.run(record.templateId,slot,owner,value).changes)return;
@@ -39,9 +57,9 @@ export function tickSchedules(db,now){
         for(const action of actions){
           if(typeof action?.actionId!=='string')continue;
           const actionId=action.actionId,deviceId=record.bindings?.[actionId],operation=action.operation||actionId;
-          const check=deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation}):
+          const check=deviceId&&operation==='guide'?{actionId,deviceId,operation,status:'manual'}:deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation}):
             {actionId,operation,status:action.required?'failed':'excluded'};
-          if(action.required&&check.status!=='ready')missingRequired=true;
+          if(action.required&&!['ready','manual'].includes(check.status))missingRequired=true;
           if(Object.hasOwn(operations,operation))check.label=operations[operation][1];
           checks.push(check);
         }

@@ -78,8 +78,14 @@ withServer(async base=>{
     await scan(null);
     assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
     await scan(tv);await tap('인벤토리에 보관');await tap('인벤토리 보기');
-    assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);assert.deepEqual(await read('dotroom'),initial);
+    assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);
+    const collectedLayout=await read('dotroom');
+    if(initial)assert.deepEqual(collectedLayout,initial);
+    else assert.ok(!Object.values(collectedLayout?.layouts||{}).flat().some(o=>o.k===tvKey));
     await p.locator('#bagItems .bag-unit').tap();await tap('여기에 놓기');await tap('배치 완료');
+    await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
+    await p.locator('#overview').tap();
+    await p.locator('#roomListAll').waitFor();
     // Tap an opaque, visible pixel on the TV that this new member actually placed.
     const tvPoint=await p.evaluate(key=>{
       const layout=JSON.parse(roomStorage.getItem('dotroom'));
@@ -87,16 +93,20 @@ withServer(async base=>{
       const tv=items.find(item=>item.k===key),pos=DotScene.place(layout.room,layout.theme,tv);
       const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect();
       for(let y=2;y<pos.s.h-2;y++)for(let x=2;x<pos.s.w-2;x++){
-        if(DotScene.hits(layout.room,layout.theme,items,pos.x+x,pos.y+y)[0]!==tv)continue;
+        if(![[0,0],[-2,0],[2,0],[0,-2],[0,2]].every(([dx,dy])=>DotScene.hits(layout.room,layout.theme,items,pos.x+x+dx,pos.y+y+dy)[0]===tv))continue;
         const point=[rect.left+(pos.x+x+.5)*rect.width/canvas.width,rect.top+(pos.y+y+.5)*rect.height/canvas.height];
-        if(document.querySelector('#view').contains(document.elementFromPoint(...point)))return point;
+        return point;
       }
       throw Error('배치한 TV를 터치할 수 없습니다.');
     },tvKey);
-    await p.touchscreen.tap(...tvPoint);
+    const view=await p.locator('#view').boundingBox();
+    await p.locator('#view').tap({position:{x:tvPoint[0]-view.x,y:tvPoint[1]-view.y}});
     assert.equal(await p.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
-    await tap('영화 보기');await tap('재생 종료');
-    await p.locator('#myLink').tap();
+    await tap('영화 보기 도감');
+    await p.locator('[data-register-card=B03]').tap();
+    await p.locator('#lifeActions [data-routine-id=dex-B03]').waitFor();
+    assert.deepEqual((await read('lg-miniroom.state')).savedRoutines[0].bindings,{});
+
     assert.equal(await p.locator('#scanDream').count(),0);
     await p.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();
     const myLayout=await read('lg-miniroom.dot.my');
@@ -107,27 +117,28 @@ withServer(async base=>{
     await p.locator('#libraryDemo').tap();await p.locator('#library .close').tap();
     const bag=p.locator('#routineBag'),unitId='my-tv-2';
     await p.locator('#sideInventory').tap();await bag.locator('[data-family=TV]').tap();
-    await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();
-    await p.locator('#overviewEdit').waitFor();
-    if(await p.locator('#bagPlaceConfirm').isVisible())await tap('여기에 놓기');
-    await tap('배치 완료');
-    await openShelf(p);await tap('＋ 추가');await tap('직접 만들기');
-    await p.getByLabel('루틴 이름').fill('영화 준비');
-    await p.getByRole('combobox',{name:"침실 TV",exact:true}).selectOption('tv-on');
-    await tap('미리보기');await tap('내 루틴에 저장');await openShelf(p);await tap('영화 준비');await tap('재생 종료');
-    await p.evaluate(()=>roomStorage.whenSynced());const state=await read('lg-miniroom.state');
-    assert.equal(state.cameraAppliances?.length||0,0);assert.equal(state.savedRoutines.length,1);
-    assert.deepEqual(Object.values(state.savedRoutines[0].bindings),[unitId]);
-    await openShelf(p);await tap('＋ 추가');await tap('영화 보기 연결');
-    await p.getByLabel('재생할 TV').selectOption(unitId);
-    await tap('미리보기');await tap('내 루틴에 저장');await openShelf(p);await tap('영화 보기');await tap('재생 종료');
+    const bedroom=bag.locator('[data-unit="my-tv-2"] .bag-unit');
+    if(await bedroom.isEnabled()){
+      await bedroom.tap();await p.locator('#bagPlaceConfirm').tap();await tap('배치 완료');
+      await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
+      await p.locator('#overview').tap();
+    }else{
+      assert.ok(Object.values((await read('lg-miniroom.dot.my')).layouts).flat().some(o=>o.deviceId===unitId));
+      await p.locator('#sideMiniroom').tap();
+    }
+    await openShelf(p);await tap('내 설정');
+    const settings=p.locator('#dexPersonal:modal');
+    await settings.getByLabel('TV 켜기 · 필수').selectOption(unitId);
+    await settings.getByRole('button',{name:'내 루틴에 저장'}).tap();
+    await tap('영화 보기');await tap('재생 종료');
     await p.evaluate(()=>roomStorage.whenSynced());
-    const movie=(await read('lg-miniroom.state')).savedRoutines.find(record=>record.templateId==='movie-night');
-    assert.equal(movie.bindings['tv-on'],unitId);assert.equal(movie.exclusions['curtain-close'],'no_device');
+    const state=await read('lg-miniroom.state'),movie=state.savedRoutines[0];
+    assert.equal(state.cameraAppliances?.length||0,0);assert.equal(state.savedRoutines.length,1);
+    assert.equal(movie.templateId,'dex-B03');assert.equal(movie.bindings.TV,unitId);assert.equal(movie.exclusions['커튼'],'no_device');
     // A full session store must leave the signed-in account and the editor in agreement.
     const layoutKey='lg-miniroom.dot.my',beforeStow=await read(layoutKey);
-    await p.locator('#sideInventory').tap();await bag.locator('[data-bag=appliance]').tap();
-    await bag.locator('[data-family=TV]').tap();await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();
+    await p.goto(base+'/editor?space=my&homeAction=device&deviceId='+unitId);
+    await p.locator('#registeredPlace').filter({hasText:'방에서 보기'}).tap();
     await p.evaluate(()=>{
       const original=Storage.prototype.setItem;
       Storage.prototype.setItem=function(key,value){
@@ -139,7 +150,7 @@ withServer(async base=>{
     });
     await tap('수납');assert.deepEqual(await read(layoutKey),beforeStow,'계정 저장 실패 뒤 배치를 유지해야 합니다.');
     await tap('수납');await p.evaluate(()=>roomStorage.whenSynced());
-    assert.ok(!(await read(layoutKey)).layouts.A.some(o=>o.deviceId===movie.bindings['tv-on']));
+    assert.ok(!(await read(layoutKey)).layouts.A.some(o=>o.deviceId===movie.bindings.TV));
     await p.locator('#undo').tap();await p.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual(await read(layoutKey),beforeStow);
     await tap('배치 완료');
@@ -152,7 +163,7 @@ withServer(async base=>{
     await next.locator('#myLink').tap();
     // The room link slides first and opens the page about 0.2s later.
     await next.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();await openShelf(next);
-    await next.getByRole('button',{name:'영화 준비',exact:true}).tap();
+    await next.getByRole('button',{name:'영화 보기',exact:true}).tap();
     assert.match(await next.locator('#lifeDetail').innerText(),/침실 TV/);assert.deepEqual(errors,[]);
     console.log('PASS fresh signup, camera cancellation and dream collection, registered appliance isolation, placement, custom routine and separate-browser replay');
   }finally{await browser.close()}
