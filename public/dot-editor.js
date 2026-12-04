@@ -2709,7 +2709,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     const mist=reaction?.kind==='humidifier'?{itemId:reaction.itemId,
       phase:still() ? .42 : ((now-started)%2800)/2800}:null;
-    const rest=resting&&!walking&&list().includes(resting.item)?{itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item)}:null;
+    const rest=resting&&!walking&&list().includes(resting.item)?{
+      itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item),heading:M.heading(resting.item)
+    }:null;
     return {cat,rest,actorTap:!!reaction?.directTap||!!resting,reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
