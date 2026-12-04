@@ -1157,7 +1157,7 @@ const curledCat=catRaster(23,27,c=>{
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
-    if(kind==='lamp'||kind==='humidifier')return; // These effects also apply during the approach.
+    if(['lamp','humidifier','tv','switch','inspect'].includes(kind))return; // These effects also apply during the approach.
     if(kind==='monitor'){if(!rear(o)&&s.glass)drawMonitorGame(ctx,s,o.f,fx.time);return}
     const localX=x=>o.f?s.w-x:x;
     if(fx.reaction.perchPose)return;
@@ -1189,7 +1189,8 @@ const curledCat=catRaster(23,27,c=>{
     }else if(kind==='styler'){
       drawSteam(ctx,s.w,progress);
     }else if(kind==='fridge'){
-      if(!rear(o))drawOpenFridge(ctx,o,s,fx.reaction.settle??1);
+      const open=fx.reaction.human?pulse(fx.reaction.once,.08,.86):(fx.reaction.settle??1);
+      if(open>.03&&!rear(o))drawOpenFridge(ctx,o,s,open);
     }else if(kind==='vacuum'){
       // Short vibration strokes at the motor, timed just before the cat recoils.
       if(progress>.1&&progress<.39){
@@ -1297,14 +1298,124 @@ const curledCat=catRaster(23,27,c=>{
     }
     if(['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
-      actor={human:pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)))};
+      const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
+      actor={key,human,back:humanBack(human,key)};
       return;
     }
     const front=pose(22,22),side=pose(22,22,{side:true}),walk=pose(22,21,{side:true,step:true});
-    actor={front,back:side,side,walkFront:pose(22,21,{step:true}),walkSide:walk,walkBack:walk,
+    actor={key,roomPoses:roomAnimalPoses(key),front,back:side,side,walkFront:pose(22,21,{step:true}),walkSide:walk,walkBack:walk,
       sit:pose(22,19,{side:true}),wind:pose(22,20,{side:true}),sleep:pose(23,14,{side:true})};
   }
+  // Small, dedicated rear and resting silhouettes, anchored at (11,24) like the front art.
+  // The head is drawn separately so ears and beaks keep their shape when the body settles.
+  const coats={
+    squirrel:['#363849','#766c80','#c5b5ba'],mouse:['#a6a2b2','#ebe6ef','#fff6f3'],
+    shiba:['#9b502a','#e49b49','#ffda91'],puppy:['#9797a6','#ede9eb','#fffafa'],
+    dachshund:['#302b37','#49414a','#ac6c45'],rabbit:['#9d899b','#f4e9ec','#fff8fc'],
+    pony:['#633c33','#a56542','#dc9c66'],sheep:['#a29097','#eeded5','#fff6e8'],
+    hamster:['#655f6a','#aaa5a7','#fff0dc'],rooster:['#764733','#c28248','#ffd080'],
+    chick:['#ab7433','#f4c44c','#fff193']
+  };
+  function roomAnimalPoses(key){
+    const [edge,coat,light]=coats[key];
+    function make(sleep){
+      const img=canvas(23,27),g=img.getContext('2d');
+      const box=(x,y,w,h,c)=>rect(g,x,y,w,h,c);
+      function oval(x,y,w,h,c){
+        box(x+2,y,w-4,h,c);box(x,y+2,w,h-4,c);
+        box(x+1,y+1,w-2,h-2,c);
+      }
+      const y=sleep?12:8;
+      oval(4,16,15,8,edge);oval(5,16,13,7,coat);
+      if(key==='squirrel'||key==='shiba'){oval(1,13,7,9,edge);oval(2,14,5,6,light)}
+      if(key==='mouse'){box(1,20,4,2,'#cb939d');box(0,16,2,5,'#cb939d')}
+      oval(5,y,14,12,edge);oval(6,y+1,12,10,coat);
+      if(key==='rabbit'){
+        for(const x of [7,13]){box(x,y-6,4,8,edge);box(x+1,y-5,2,7,light)}
+      }else if(['mouse','hamster','squirrel'].includes(key)){
+        for(const x of [4,15]){oval(x,y-3,6,6,edge);box(x+1,y-2,3,3,light)}
+      }else if(['puppy','dachshund','sheep'].includes(key)){
+        for(const x of [3,16]){oval(x,y+2,5,8,edge);box(x+1,y+3,3,5,coat)}
+        if(key==='sheep'){oval(7,y-1,9,5,light);oval(12,y,6,4,light)}
+      }else if(key==='rooster'||key==='chick'){
+        if(key==='rooster'){box(8,y-3,3,4,'#b44b48');box(11,y-4,3,5,'#da5b4d')}
+        box(18,y+5,3,2,'#d79237');
+      }else{
+        for(const x of [6,14]){box(x,y-2,4,5,edge);box(x+1,y-3,2,5,coat)}
+        if(key==='pony'){box(9,y-1,4,12,edge);box(11,y,2,9,'#825138')}
+      }
+      if(sleep){box(14,y+5,3,1,edge);box(17,y+4,1,1,edge)}
+      else{box(7,21,3,2,light);box(14,21,3,2,light)}
+      return img;
+    }
+    return {back:make(false),sleep:make(true)};
+  }
+  // Paint the back of the head inside the source silhouette. The original hair outline,
+  // clothing, height and foot anchor stay identical as the person turns towards the device.
+  function humanBack(front,key){
+    const tile=canvas(23,27),g=tile.getContext('2d');
+    g.drawImage(front,0,0);
+    const pixels=g.getImageData(0,0,23,27);
+    const colors=key==='neutral'?[[255,226,210],[233,186,170]]:
+      key==='man'?[[85,55,53],[106,68,61]]:[[104,67,61],[129,81,71]];
+    for(let y=5;y<14;y++)for(let x=3;x<20;x++){
+      const i=(y*23+x)*4;
+      if(!pixels.data[i+3])continue;
+      const inner=[-1,1,-23,23].every(d=>pixels.data[i+4*d+3]>150);
+      if(inner)pixels.data.set(colors[y>=12||x<7?1:0],i);
+    }
+    g.putImageData(pixels,0,0);
+    return tile;
+  }
+  function drawRoomHuman(ctx,p,fx){
+    const r=fx.reaction,kind=r?.kind,t=r?.once??0;
+    const sweep=kind==='vacuum'?Math.sin(Math.PI*2*t):0;
+    const step=fx.walking&&Math.floor(fx.time/120)%2;
+    const bend=['washer','dehumidifier','vacuum'].includes(kind)?2:0;
+    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
+    if(fx.facingLeft)ctx.scale(-1,1);
+    ctx.translate(Math.round(2*sweep),0);
+    const sprite=fx.facingAway?actor.back:actor.human;
+    ctx.drawImage(sprite,-11,-24+bend-(step?1:0),23,27-bend);
+    if(step)rect(ctx,2,-2,3,2,'#644d53');
+    if(r){
+      const hand=(x,y)=>{
+        rect(ctx,3,-11,4,3,'#c89ca1');
+        rect(ctx,6,Math.min(-10,y),2,Math.abs(-10-y)+2,'#f3c7b8');
+        rect(ctx,7,y,x-6,2,'#ffe2ce');
+      };
+      const box=(x,y,w,h,c)=>rect(ctx,x,y,w,h,c);
+      if(kind==='tv'||kind==='air'||kind==='robot_vacuum'){
+        const y=t<.76?-14:-10;
+        hand(10,y);box(9,y-3,4,5,'#344158');box(10,y-2,2,2,kind==='robot_vacuum'?'#8bd7dc':'#d8d9dd');
+      }else if(kind==='vacuum'){
+        const nozzle=13+Math.round(6*sweep);
+        hand(9,-10);box(8,-13,4,5,'#64516a');
+        for(let i=0;i<9;i++)box(Math.round(10+(nozzle-10)*i/8),-9+i,2,2,'#a5b6bd');
+        box(nozzle-2,-2,7,2,'#514959');
+      }else if(kind==='fridge'){
+        hand(t<.55?12:9,-10);
+        if(t>.45){box(9,-13,4,6,'#84bfcb');box(10,-15,2,2,'#467886');box(10,-12,1,3,'#d6f7ef')}
+      }else if(kind==='washer'){
+        hand(11,-8);
+        if(r.dryer?t>.42:t<.58){box(8,-10,6,4,'#b0c4df');box(9,-10,5,1,'#e4edf5')}
+      }else if(kind==='styler'){
+        hand(11,-14);
+        if(t<.68){box(10,-17,1,3,'#655865');box(7,-14,8,2,'#d8aaa5');box(9,-12,5,5,'#eed3bf')}
+      }else if(kind==='dehumidifier'){
+        hand(10,-8);
+        if(t>.25&&t<.82){box(8,-8,6,5,'#729ba8');box(9,-7,4,2,'#c3e7eb')}
+      }else if(kind==='monitor'){
+        hand(12,-8+Math.round(Math.sin(4*Math.PI*t)));box(8,-6,7,1,'#878396');
+      }else{
+        const raised=t<.8&&['switch','lamp','humidifier','purifier'].includes(kind);
+        hand(raised?11:9,raised?-14:-10);
+      }
+    }
+    ctx.restore();
+  }
   function drawCat(ctx,p,fx) {
+    if(actor.human&&fx.myTap){drawRoomHuman(ctx,p,fx);return}
     if(actor.human){
       ctx.drawImage(actor.human,Math.round(p.x)-11,Math.round(p.y)-24);
       return;
@@ -1315,17 +1426,24 @@ const curledCat=catRaster(23,27,c=>{
     if(stepping)cat=fx.facingSide?actor.walkSide:fx.facingAway?actor.walkBack:actor.walkFront;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(fx.facingLeft)ctx.scale(-1,1);
-    if(fx.reaction)drawReactingCat(ctx,fx.reaction);
+    if(fx.myTap&&actor.roomPoses&&fx.facingAway&&!fx.facingSide)cat=actor.roomPoses.back;
+    if(fx.reaction)drawReactingCat(ctx,fx.reaction,fx);
     else ctx.drawImage(cat,-11,-24);
     ctx.restore();
   }
 
-  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false}){
+  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false,directMy=false,once=0},direction){
     if(perchPose){
       ctx.drawImage(perchPose==='jump'?actor.side:actor.sit,-11,-24);
       return;
     }
     const ease=settle*settle*(3-2*settle);
+    const roomPoses=directMy&&actor.roomPoses;
+    if(kind==='tv'||kind==='switch'||kind==='inspect'){
+      const watching=direction.facingAway?(roomPoses?.back||actor.back):direction.facingSide?actor.side:actor.front;
+      ctx.drawImage(watching,-11,-24);
+      return;
+    }
     if(kind==='styler'){
       // Lower the entire silhouette towards the paws before curling up.
       if(ease<0.65){
@@ -1333,7 +1451,7 @@ const curledCat=catRaster(23,27,c=>{
         ctx.drawImage(actor.sit,-11,-24+drop,23,27-drop);
       }else{
         const breath=Math.round(pulse(progress,.05,.85));
-        ctx.drawImage(actor.sleep,-11,-24-breath,23,27+breath);
+        ctx.drawImage(roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
       }
       return;
     }
@@ -1344,7 +1462,7 @@ const curledCat=catRaster(23,27,c=>{
     if(kind==='monitor'){
       // Back to the room, head bobbing as the paws mash the buttons.
       const bob=Math.round(ease*(Math.floor(progress*16)%2));
-      ctx.drawImage(actor.back,-11,-24+bob,23,27-bob);
+      ctx.drawImage(roomPoses?.back||actor.back,-11,-24+bob,23,27-bob);
       return;
     }
     let lean=0,lift=0,sprite=actor.side;
@@ -1353,6 +1471,17 @@ const curledCat=catRaster(23,27,c=>{
       lift=(wall?2:0)+gust;
       lean=-gust;
       sprite=actor.wind;
+      if(roomPoses&&actor.key==='rabbit'){
+        // A rabbit's long ears lower towards the nape for the whole gust.
+        ctx.drawImage(actor.side,0,9,23,18,-11,-15,23,18);
+        rect(ctx,-7,-16,9,3,'#c9b8c5');rect(ctx,-8,-16,7,1,'#f9eff2');
+        return;
+      }
+      if(roomPoses&&['chick','rooster'].includes(actor.key)){
+        ctx.drawImage(actor.side,-11,-24);
+        rect(ctx,-5,-9+Math.round(gust),3,1,coats[actor.key][2]);
+        return;
+      }
     }else if(kind==='purifier'){
       const sniff=pulse(progress,.24,.46)+pulse(progress,.52,.77);
       lift=pulse(progress,.03,.94)+sniff;
@@ -1361,7 +1490,7 @@ const curledCat=catRaster(23,27,c=>{
       // Look up at the food, then two happy hops.
       const look=Math.min(1,pulse(progress,.04,.94)*2);
       lift=-1+4*look;lean=1+look;
-      ctx.translate(0,-Math.round(3*(pulse(progress,.22,.38)+pulse(progress,.42,.58))*ease));
+      ctx.translate(0,-Math.round(3*(pulse(directMy?once:progress,.22,.38)+pulse(directMy?once:progress,.42,.58))*ease));
     }else if(kind==='lamp'){
       lift=2;lean=1;
     }else if(kind==='vacuum'){
@@ -1385,7 +1514,7 @@ const curledCat=catRaster(23,27,c=>{
       const sourceY=y+Math.round(lift*weight);
       ctx.drawImage(sprite,0,sourceY,sprite.width,1,-11+Math.round(lean*ease*weight),y-24,sprite.width,1);
     }
-    if(kind==='fridge')drawHearts(ctx,progress,ease);
+    if(kind==='fridge'&&(!directMy||once<1))drawHearts(ctx,directMy?once:progress,ease);
   }
 
   // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper
