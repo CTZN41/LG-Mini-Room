@@ -201,6 +201,7 @@
   <button id="registeredPlace" class="primary"></button>
 </dialog>
 <dialog id="dreamDex" aria-labelledby="dreamDexTitle"><header><h2 id="dreamDexTitle">드림룸 루틴 도감</h2><button class="close" aria-label="도감 닫기">×</button></header><section></section></dialog>
+<dialog id="dexPersonal" aria-labelledby="dexPersonalTitle"><form><header><h2 id="dexPersonalTitle">내 기기에 맞추기</h2><button type="button" class="close" aria-label="설정 닫기">×</button></header><section></section><output role="status"></output><button type="submit">내 루틴에 저장</button></form></dialog>
 <dialog id="routineBag" aria-labelledby="bagTitle">
   <header><h2 id="bagTitle">인벤토리</h2><button class="close" aria-label="인벤토리 닫기">×</button></header>
   <p id="inventoryLoading" role="alert" hidden><span></span> <button type="button" onclick="location.reload()">다시 시도</button></p>
@@ -431,11 +432,7 @@
     <div class="condition-actions"><button type="button" id="conditionCheck">지금 조건 확인</button><button type="button" id="conditionRun" hidden>방에서 가상 실행</button><button type="submit">조건 저장</button><button type="button" id="conditionClear">조건 해제</button></div>
   </form>
 </dialog>
-<dialog id="batch" aria-labelledby="batchTitle">
-  <header><h2 id="batchTitle">여러 루틴 설정</h2><button class="close" aria-label="설정 닫기">×</button></header>
-  <div id="batchList" aria-label="설정할 루틴"></div>
-  <footer><span id="batchStatus" role="status"></span><button id="batchSave" disabled>선택한 루틴 저장</button></footer>
-</dialog>
+
 <dialog id="sofaRoutines" aria-labelledby="lifeTitle">
   <button type="button" id="sofaDismiss" aria-label="닫기" title="닫기"><span aria-hidden="true"></span></button>
   <div id="sofaSheetBody"></div>

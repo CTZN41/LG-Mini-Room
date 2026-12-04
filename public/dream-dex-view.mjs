@@ -1,6 +1,6 @@
 import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan} from './dream-dex.mjs';
 
-export function createDexView(model,member){
+export function createDexView(model,member,register){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const localKey='miniroom.demo.dream-dex.v1';
   let cache=member?null:JSON.parse(localStorage.getItem(localKey)||'null');
@@ -31,6 +31,10 @@ export function createDexView(model,member){
     const p=selected,unlocked=earned.has(p.id);
     content.append(button('전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.join(' + ')));
     if(!unlocked){content.append(node('p','수집한 기본 제품을 내 드림룸에 함께 배치해 보세요.'));return}
+    function registration(id){
+      const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
+    }
+    content.append(registration(p.id));
     const active=pinned()===p;
     content.append(button(active?'힌트 장착 해제':'이 도감 힌트 장착',()=>{
       model.update(s=>{if(active)delete s.dreamDexPin;else s.dreamDexPin=p.id});
@@ -52,6 +56,7 @@ export function createDexView(model,member){
         const plan=cardPlan(p,v);
         row.append(node('p',i===2?plan.guidance:(missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지')+' · '+condition));
         if(i===2&&plan.steps.length)row.append(node('p',plan.steps.map(s=>s.label+' · '+(s.required?'필수':'선택')).join(' / ')));
+        if(i===2)row.append(registration(v.id));
         content.append(row);
       }
     }
@@ -59,7 +64,7 @@ export function createDexView(model,member){
   dialog.querySelector('.close').onclick=()=>dialog.close();
   roomButton.onclick=()=>show(pinned()?.id);
   renderButton();
-  return {open:()=>show(null),count:()=>ready?earned.size:null,
+  return {open:(id)=>show(id),count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);

@@ -96,7 +96,7 @@ const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.
 for(const asset of ['/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json'])guestAssets.add(asset);
 const pages = new Map([
   ['/dream-dex.json',['dream-dex.json','application/json']],
-  ...['dream-dex','dream-dex-view'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
+  ...['dream-dex','dream-dex-view','dex-personal'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
   ["/profile-frame-picker.js",["profile-frame-picker.js","text/javascript; charset=utf-8"]],
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],

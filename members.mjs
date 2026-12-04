@@ -15,7 +15,7 @@ import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
-import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
+import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {lifeScenes} from './public/routine-templates.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
@@ -27,7 +27,8 @@ export function startDemoScheduler(weatherContext){
   function tick(){
     if(!checking&&Date.now()-lastCheck>=60_000){
       checking=true;lastCheck=Date.now();
-      tickDreamScenes(database(),weatherContext).catch(e=>console.error('드림룸 도감 확인 실패',e.name)).finally(()=>{checking=false});
+      Promise.all([tickDreamScenes(database(),weatherContext),tickDexSchedules(database(),new Date(),weatherContext)])
+        .catch(e=>console.error('드림룸 조건 확인 실패',e.name)).finally(()=>{checking=false});
     }
     try{tickSchedules(database(),new Date())}
     catch(error){console.error('미니룸 체험 예약 확인 실패',error.code||error.name)}
@@ -203,7 +204,7 @@ function roomPreview(id,space,viewer,room='A'){
       finishes[group]={sku:choice.sku,variant:choice.variant};
   }
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
-    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves,dexStatus(database(),row.id).earned):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
@@ -532,6 +533,17 @@ export async function serveMembers(request,response,url){
               fail(409,'수집 수량이 바뀌었어요. 새로고침해 주세요.');
           }
           if(collectionState&&data.value){
+            const next=JSON.parse(data.value);
+            const cards=next.savedRoutines.filter(r=>r?.dexId);
+            if(cards.length){
+              const earned=new Set(dexStatus(conn,user.id).earned);
+              const imports=new Map(listImports(conn,user.id).map(r=>[r.id,r.dexId]));
+              for(const card of cards){
+                const valid=card.importId?imports.get(card.importId)===card.dexId&&card.templateId==='dex-import-'+card.importId:
+                  earned.has(card.dexId)&&card.templateId==='dex-'+card.dexId;
+                if(!valid)fail(409,'발견했거나 가져온 도감 카드를 확인해 주세요.');
+              }
+            }
             const oldKeys=new Set(JSON.parse(prior)?.collection||[]);
             creditCollection(conn,user.id,JSON.parse(data.value).collection.filter(key=>!oldKeys.has(key)));
           }

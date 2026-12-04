@@ -294,7 +294,7 @@ export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
       const next={...record};
       if(!replaceCondition&&previous?.condition)next.condition=previous.condition;
       if(!replaceCondition&&previous?.demoSchedule)next.demoSchedule=true;
-      if(!next.condition?.time||next.condition.rain||next.condition.minTemp!=null||!next.demoSchedule)delete next.demoSchedule;
+      if(!next.condition||!next.demoSchedule||(!next.dexId&&!next.personal&&(!next.condition.time||next.condition.rain||next.condition.minTemp!=null)))delete next.demoSchedule;
       if(next.condition===null)delete next.condition;
       s.savedRoutines.push(next);
       if(equipSpace)setEquipment(s,equipSpace,next);
@@ -318,7 +318,7 @@ export function routine(bindings,template=movieTemplate,deviceOptions=candidates
 // These actions simulate the room sprites. The inventory supplies the individual unit IDs.
 const customActions=[
   {...actions[0],label:'TV 켜기'},
-  {...actions[1],label:'밝기 30%'},
+  {...actions[1],label:'조명 밝기 조절'},
   {...actions[1],actionId:'light-off',value:0,label:'조명 끄기'},
   ...['air','purifier'].map(kind=>({actionId:kind+'-on',kind,capability:'power.set',value:true,label:kind==='air'?'에어컨 켜기':'공기청정기 켜기'})),
   ...new Set(applianceTemplates.flatMap(t=>t.actions))

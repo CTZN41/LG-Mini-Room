@@ -101,8 +101,11 @@ withServer(async base=>{
     },tvKey);
     await p.touchscreen.tap(...tvPoint);
     assert.equal(await p.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
-    await tap('영화 보기');await tap('재생 종료');
-    await p.locator('#myLink').tap();
+    await tap('영화 보기 도감');
+    await p.locator('[data-register-card=B03]').tap();
+    await p.locator('#lifeActions [data-routine-id=dex-B03]').waitFor();
+    assert.deepEqual((await read('lg-miniroom.state')).savedRoutines[0].bindings,{});
+
     assert.equal(await p.locator('#scanDream').count(),0);
     await p.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();
     const myLayout=await read('lg-miniroom.dot.my');
@@ -122,19 +125,15 @@ withServer(async base=>{
       assert.ok(Object.values((await read('lg-miniroom.dot.my')).layouts).flat().some(o=>o.deviceId===unitId));
       await p.locator('#sideMiniroom').tap();
     }
-    await openShelf(p);await tap('＋ 추가');await tap('직접 만들기');
-    await p.getByLabel('루틴 이름').fill('영화 준비');
-    await p.getByRole('combobox',{name:"침실 TV",exact:true}).selectOption('tv-on');
-    await tap('미리보기');await tap('내 루틴에 저장');await openShelf(p);await tap('영화 준비');await tap('재생 종료');
-    await p.evaluate(()=>roomStorage.whenSynced());const state=await read('lg-miniroom.state');
-    assert.equal(state.cameraAppliances?.length||0,0);assert.equal(state.savedRoutines.length,1);
-    assert.deepEqual(Object.values(state.savedRoutines[0].bindings),[unitId]);
-    await openShelf(p);await tap('＋ 추가');await tap('영화 보기 연결');
-    await p.getByLabel('재생할 TV').selectOption(unitId);
-    await tap('미리보기');await tap('내 루틴에 저장');await openShelf(p);await tap('영화 보기');await tap('재생 종료');
+    await openShelf(p);await tap('내 설정');
+    const settings=p.locator('#dexPersonal:modal');
+    await settings.getByLabel('TV 켜기 · 필수').selectOption(unitId);
+    await settings.getByRole('button',{name:'내 루틴에 저장'}).tap();
+    await tap('영화 보기');await tap('재생 종료');
     await p.evaluate(()=>roomStorage.whenSynced());
-    const movie=(await read('lg-miniroom.state')).savedRoutines.find(record=>record.templateId==='movie-night');
-    assert.equal(movie.bindings['tv-on'],unitId);assert.equal(movie.exclusions['curtain-close'],'no_device');
+    const state=await read('lg-miniroom.state'),movie=state.savedRoutines[0];
+    assert.equal(state.cameraAppliances?.length||0,0);assert.equal(state.savedRoutines.length,1);
+    assert.equal(movie.templateId,'dex-B03');assert.equal(movie.bindings.TV,unitId);assert.equal(movie.exclusions['커튼'],'no_device');
     // A full session store must leave the signed-in account and the editor in agreement.
     const layoutKey='lg-miniroom.dot.my',beforeStow=await read(layoutKey);
     await p.goto(base+'/editor?space=my&homeAction=device&deviceId='+unitId);
@@ -150,7 +149,7 @@ withServer(async base=>{
     });
     await tap('수납');assert.deepEqual(await read(layoutKey),beforeStow,'계정 저장 실패 뒤 배치를 유지해야 합니다.');
     await tap('수납');await p.evaluate(()=>roomStorage.whenSynced());
-    assert.ok(!(await read(layoutKey)).layouts.A.some(o=>o.deviceId===movie.bindings['tv-on']));
+    assert.ok(!(await read(layoutKey)).layouts.A.some(o=>o.deviceId===movie.bindings.TV));
     await p.locator('#undo').tap();await p.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual(await read(layoutKey),beforeStow);
     await tap('배치 완료');
@@ -163,7 +162,7 @@ withServer(async base=>{
     await next.locator('#myLink').tap();
     // The room link slides first and opens the page about 0.2s later.
     await next.locator('html:not([data-room-entry]) body.personal-browse[data-space=my]').waitFor();await openShelf(next);
-    await next.getByRole('button',{name:'영화 준비',exact:true}).tap();
+    await next.getByRole('button',{name:'영화 보기',exact:true}).tap();
     assert.match(await next.locator('#lifeDetail').innerText(),/침실 TV/);assert.deepEqual(errors,[]);
     console.log('PASS fresh signup, camera cancellation and dream collection, registered appliance isolation, placement, custom routine and separate-browser replay');
   }finally{await browser.close()}

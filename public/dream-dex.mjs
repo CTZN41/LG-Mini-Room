@@ -5,6 +5,40 @@ export {catalog};
 export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fresh-morning':'B01-01','hot-humid-comfort':'B01-02'};
 const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기'};
 const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
+const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.id,[p,v]])]));
+export function lookupPlan(id){const card=cards.get(id);return card?cardPlan(...card):null}
+export function matchesProduct(unit,family){
+  if(unit.kind==='light'&&family==='조명스위치')return true;
+  if(unit.kind==='tv'&&family==='TV')return true;
+  if(unit.kind==='curtain')return family==='커튼';
+  const [,kind,code]=String(stockKey(unit.k)).split(':');
+  if(kind==='washer'&&family!=='세탁기'){
+    const sub=(typeof ProductCatalog!=='undefined'?ProductCatalog.productType?.(unit.k):undefined)??unit.subtype;
+    return family===(sub==='세탁기'?'독립형세탁기':sub);
+  }
+  return family===(kind==='sensor'?sensors[code]:families[kind]);
+}
+const devices={
+  TV:['tv','tv-on','TV 켜기'],조명스위치:['light','light-on','조명 켜기'],
+  에어컨:['air','air-cool','냉방'],공기청정기:['purifier','air-clean','자동 청정'],
+  로봇청소기:['robot_vacuum','robot-clean','바닥 청소'],커튼:['curtain','curtain-close','커튼 닫기']
+};
+function planSteps(parent,detail){
+  const id=detail?.id||parent.id;
+  let families=[...parent.products,...(detail?.extra||[])];
+  if(id==='B03')families.push('조명스위치','커튼');
+  return [...new Set(families)].map(family=>{
+    let [kind,operation,label]=devices[family]||['guide','guide',family+' 확인'];
+    if(family==='TV'&&id==='B19-01'){operation='tv-off';label='TV 끄기'}
+    if(family==='에어컨'&&id==='B05-03'){operation='air-off';label='냉방 종료'}
+    if(family==='조명스위치'&&id==='B19-01'){operation='light-off';label='조명 끄기'}
+    if(family==='조명스위치'&&parent.id==='B03'){operation='light-dim';label='조명 밝기 조절'}
+    if(family==='로봇청소기'&&['B35','B37'].includes(parent.id)){operation='robot-pause';label='청소 일시 정지'}
+    if(family==='로봇청소기'&&id==='B13-02'){operation='guide';label='청소 완료 확인'}
+    return {family,kind,operation,actionId:family,label,required:parent.products.includes(family),
+      ...(operation==='air-cool'?{value:24}:operation==='light-dim'?{value:30}:{})};
+  });
+}
 export function dexProducts(items,state,washerType){
   const kinds=new Set();
   const owned=new Set((state?.collection||[]).map(stockKey));
@@ -77,8 +111,8 @@ export function cardPlan(parent,detail=null){
     if(term==='dry')defaults.maxHumidity=40;
     if(term==='snowOrMixed')defaults.precipitation=['snow','mixed'];
   }
-  return {id,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
-    defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps:mapped?.steps||[],
-    guidance:detail?.routine||null};
+  return {id,name:detail?.name||parent.name,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
+    defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps:planSteps(parent,detail),
+    guidance:detail?.routine||parent.products.join(' · ')+ ' 준비'};
 }
 

@@ -1,0 +1,179 @@
+import {lookupPlan,matchesProduct} from './dream-dex.mjs';
+import {validateRule,needsWeather} from './routine-conditions.mjs';
+import {places} from './routine-places.mjs';
+
+export function compileCard(plan, units, {prior, copy, picks={}, values={}, condition, place}={}){
+  const templateId=copy?'dex-import-'+copy.id:'dex-'+plan.id;
+  const bindings={},exclusions={},actions=[],ambiguous=[];
+  for(const step of plan.steps){
+    const options=units.filter(unit=>matchesProduct(unit,step.family));
+    let selected=picks[step.actionId]??prior?.bindings[step.actionId];
+    if(selected===undefined&&!copy&&!prior&&options.length===1)selected=options[0].id;
+    if(!options.some(unit=>unit.id===selected))selected='';
+    if(selected)bindings[step.actionId]=selected;
+    else{
+      exclusions[step.actionId]=options.length?'unselected':'no_device';
+      if(options.length&&step.required)ambiguous.push(step.actionId);
+    }
+    const value=values[step.actionId]??prior?.actions?.find(a=>a.actionId===step.actionId)?.value??step.value;
+    if(step.operation==='air-cool'&&(!Number.isInteger(value)||value<18||value>30))throw Error('냉방 온도는 18~30℃로 설정하세요.');
+    if(step.operation==='light-dim'&&(!Number.isInteger(value)||value<1||value>100))throw Error('조명 밝기는 1~100%로 설정하세요.');
+    actions.push({...step,...(value!=null?{value}:{})});
+  }
+  const rule=condition===undefined?(prior?prior.condition:copy?null:plan.defaults):condition;
+  if(rule&&Object.keys(rule).length)validateRule(rule);
+  return {ambiguous,record:{templateId,anchorId:'my-room',templateVersion:1,custom:true,dexId:plan.id,name:plan.name,
+    actions,bindings,exclusions,condition:rule&&Object.keys(rule).length?{...rule}:null,place:place??prior?.place??null,
+    ...(copy?{importId:copy.id}:{}),guidance:plan.guidance}};
+}
+
+export function createPersonalEditor({model,afterSave,notice,member}){
+  const dialog=document.getElementById('dexPersonal'),form=dialog.querySelector('form');
+  function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+  const fields=dialog.querySelector('section'),status=dialog.querySelector('output');
+  dialog.querySelector('.close').onclick=()=>dialog.close();
+  async function open(id,{copy=null,quick=false,prior=null,seedDevice=null}={}){
+    const direct=id==null,plan=direct?null:lookupPlan(id);
+    if(!direct&&!plan)throw Error('도감 카드를 찾을 수 없어요.');
+    if(!direct&&!copy&&!prior){
+      let earned;
+      if(member){
+        const r=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
+        if(!r.ok)throw Error('내 도감을 다시 열어 주세요.');
+        earned=(await r.json()).dex.earned;
+      }else earned=JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')||'{}').earned||[];
+      if(!earned.includes(id))throw Error('내 드림룸에서 먼저 발견해 주세요.');
+    }
+    const key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
+    prior??=model.state.savedRoutines.find(r=>r.templateId===key);
+    const units=model.registeredAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
+    const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
+    const save=async record=>{
+      if(member&&model.homeSource==='demo'&&record.condition)record.demoSchedule=true;
+      model.saveRoutines([record],{replaceCondition:true});await globalThis.miniroomStorage?.whenSynced?.();
+      if(dialog.open)dialog.close();afterSave(record);
+    };
+    if(quick&&prior){afterSave(prior);return}
+    if(quick&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
+    fields.replaceChildren();status.textContent='';
+    dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
+    if(plan)fields.append(node('p',plan.guidance));
+    fields.append(node('p','실제 가전은 작동하지 않아요. 시간·날씨 조건을 저장하면 체험 기기에서 일치하는 날에 한 번 실행해요.'));
+    if(copy)fields.append(node('p','친구의 힌트 · '+[copy.timeBand,copy.weatherHint].filter(Boolean).join(' · ')));
+    function field(title,el){el.setAttribute('aria-label',title);const label=node('label',title);label.append(el);fields.append(label);return el}
+    function select(title,options,value){const el=document.createElement('select');for(const [key,label] of options)el.add(new Option(label,key));el.value=value??'';return field(title,el)}
+    function input(title,type,value,min,max){const el=document.createElement('input');el.type=type;el.value=value??'';if(min!=null){el.min=min;el.max=max}return field(title,el)}
+    const title=direct?input('루틴 이름','text',prior?.name||copy?.name||''):null;
+    if(title){title.maxLength=32;title.required=true}
+    const actionHeading=node('h3','무엇을 할까요?');fields.append(actionHeading);
+    const drafts=[];
+    if(direct){
+      const compatible=units.filter(d=>model.customOptions(d).length);
+      function addStep(old,bound){
+        const options=copy&&old?compatible.filter(d=>model.customOptions(d).some(a=>a.actionId===old.operation)):compatible;
+        const box=node('fieldset',''),unit=select('가전',[['',old?.required===false?'이 동작 제외':'기기 선택'],...options.map(d=>[d.id,d.name||(typeof ProductCatalog!=='undefined'&&ProductCatalog.unitTitle(d,globalThis.DotScene?.products?.[d.k]))||d.k])],bound);
+        if(copy&&old)box.append(node('legend',old.label+(old.required?' · 필수':' · 선택')));
+        const operation=select('동작',[],'');
+        const value=input('설정값','number','');
+        function setValue(){
+          const cool=operation.value==='air-cool',dim=operation.value==='light-dim';
+          value.parentNode.hidden=!cool&&!dim;value.disabled=!cool&&!dim;
+          value.parentNode.firstChild.textContent=cool?'냉방 목표 온도 (℃)':'조명 밝기 (%)';
+          value.setAttribute('aria-label',value.parentNode.firstChild.textContent);value.min=cool?18:1;value.max=cool?30:100;
+          value.value=typeof old?.value==='number'&&old.operation===operation.value?old.value:copy?'':cool?24:30;
+        }
+        function refresh(){
+          const selected=compatible.find(d=>d.id===unit.value);
+          const options=selected?model.customOptions(selected).filter(a=>!copy||!old||a.actionId===old.operation):[];
+          operation.replaceChildren(...options.map(a=>new Option(a.label||a.actionId,a.actionId)));
+          if(options.some(a=>a.actionId===old?.operation))operation.value=old.operation;
+          operation.disabled=!selected;setValue();
+        }
+        unit.onchange=refresh;operation.onchange=setValue;refresh();
+        const remove=node('button','동작 빼기');remove.type='button';remove.onclick=()=>box.remove();
+        box.append(unit.parentNode,operation.parentNode,value.parentNode,remove);add.before(box);
+        drafts.push({box,unit,operation,value,optional:old?.required===false});
+      }
+      const add=node('button','동작 추가');add.type='button';fields.append(add);
+      add.onclick=()=>addStep();add.disabled=!compatible.length;
+      if(prior)for(const step of prior.actions)addStep(step,prior.bindings[step.actionId]);
+      else if(copy)for(const step of copy.steps)addStep(step);
+      else addStep(null,seedDevice);
+      if(!compatible.length){
+        fields.append(node('p','동작을 지원하는 가전을 먼저 등록해 주세요.'));
+        const link=node('a','등록 가전 열기');link.href='/editor?space=my&homeAction=registered';fields.append(link);
+      }
+    }
+    const picks={},values={};
+    for(const step of initial.record.actions){
+      const options=units.filter(d=>matchesProduct(d,step.family));
+      const label=step.label+(step.required?' · 필수':' · 선택');
+      picks[step.actionId]=select(label,[['',options.length?(step.required?'기기 선택':'제외'):'연결할 기기 없음'],...options.map(d=>[d.id,d.name||d.modelCode||d.k])],initial.record.bindings[step.actionId]);
+      picks[step.actionId].disabled=!options.length;
+      if(step.operation==='air-cool'||step.operation==='light-dim'){
+        const ac=step.operation==='air-cool';
+        values[step.actionId]=input(ac?'냉방 목표 온도 (℃)':'조명 밝기 (%)','number',copy&&!prior?'':step.value,ac?18:1,ac?30:100);
+      }
+    }
+    const rule=initial.record.condition||{};
+    const when=node('h3','언제 할까요?');
+    const mode=select('시작 방식',[['','선택하세요'],['manual','직접 시작'],['context','시간·날씨 조건']],copy&&!prior?'':Object.keys(rule).length?'context':'manual');
+    const group=document.createElement('fieldset');fields.append(group);
+    const days=select('반복 요일',[['daily','매일'],['weekday','평일'],['weekend','주말'],['pick','요일 직접 선택']],Array.isArray(rule.days)?'pick':rule.days||'daily');
+    const dow=node('div','');fields.append(dow);
+    const weekdays=[1,2,3,4,5,6,0].map(day=>{
+      const check=document.createElement('input');check.type='checkbox';check.value=day;check.checked=Array.isArray(rule.days)&&rule.days.includes(day);
+      const label=node('label','일월화수목금토'[day]+'요일');label.prepend(check);dow.append(label);return check;
+    });
+    days.onchange=()=>dow.hidden=days.value!=='pick';days.onchange();
+    const band=select('시간대',[['','제한 없음'],...['하루','아침','활동 시간','저녁','밤'].map(x=>[x,x])],rule.band);
+    const time=input('정확한 한국 시각','time',rule.time);
+    const range={};
+    for(const [key,label,min,max] of [['minTemp','실외 기온 이상 (℃)',-50,60],['maxTemp','실외 기온 이하 (℃)',-50,60],['minHumidity','실외 습도 이상 (%)',0,100],['maxHumidity','실외 습도 이하 (%)',0,100]])
+      range[key]=input(label,'number',rule[key],min,max);
+    const rain=select('강수',[['','제한 없음'],['rain','비'],['snow','눈·진눈깨비']],rule.rain?'rain':rule.precipitation?'snow':'');
+    const place=select('실외 날씨 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],copy&&!prior?'':initial.record.place);
+    while(group.nextSibling)group.append(group.nextSibling);
+    actionHeading.before(when,mode.parentNode,group);
+    mode.onchange=()=>{group.hidden=mode.value!=='context';group.disabled=group.hidden};mode.onchange();
+    const submit=form.querySelector('[type=submit]');submit.disabled=false;
+    form.onsubmit=async e=>{
+      e.preventDefault();if(submit.disabled)return;submit.disabled=true;
+      try{
+        if(!mode.value)throw Error('내 시작 방식을 선택하세요.');
+        const condition={};
+        if(mode.value==='context'){
+          if(time.value&&band.value)throw Error('시각과 시간대 중 하나를 선택하세요.');
+          if(time.value)condition.time=time.value;
+          if(time.value||days.value!=='daily')condition.days=days.value==='pick'?weekdays.filter(c=>c.checked).map(c=>Number(c.value)):days.value;
+          if(band.value)condition.band=band.value;
+          for(const [k,input] of Object.entries(range))if(input.value!=='')condition[k]=input.valueAsNumber;
+          if(rain.value==='rain')condition.rain=true;
+          if(rain.value==='snow')condition.precipitation=['snow','mixed'];
+          validateRule(condition);
+          if(needsWeather(condition)&&!place.value)throw Error('내 날씨 지역을 선택하세요.');
+        }
+        if(direct){
+          const active=drafts.filter(d=>d.box.isConnected);
+          const selected=active.filter(d=>!d.optional||d.unit.value);
+          const next=model.customRoutine(title.value,selected.map(d=>({deviceId:d.unit.value,operation:d.operation.value})),key);
+          next.actions.forEach((step,i)=>{
+            if(selected[i].value.disabled)return;
+            const n=selected[i].value.valueAsNumber;
+            if(!Number.isInteger(n)||n<Number(selected[i].value.min)||n>Number(selected[i].value.max))throw Error('기기 설정값을 확인해 주세요.');
+            step.value=n;
+          });
+          await save({...next,personal:true,condition:Object.keys(condition).length?condition:null,place:place.value||null,...(copy?{importId:copy.id}:{})});return;
+        }
+        const numbers={};
+        for(const [key,input] of Object.entries(values))if(picks[key].value)numbers[key]=input.valueAsNumber;
+        const next=compileCard(plan,model.registeredAppliances(),{prior,copy,condition,place:place.value||null,
+          picks:Object.fromEntries(Object.entries(picks).map(([key,input])=>[key,input.value])),values:numbers});
+        if(next.ambiguous.length)throw Error('실행할 '+next.ambiguous.join(', ')+' 기기를 선택하세요.');
+        await save(next.record);
+      }catch(error){status.textContent=error.message}finally{submit.disabled=false}
+    };
+    if(!dialog.open)dialog.showModal();
+  }
+  return (id,options)=>open(id,options).catch(error=>notice(error.message));
+}

@@ -1,5 +1,6 @@
 import {movieTemplate,applianceTemplates,lifeScenes} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
+import {lookupPlan,legacyCards} from './public/dream-dex.mjs';
 
 export function visitCounts(conn,owner,day){
   return conn.prepare(`SELECT COUNT(CASE WHEN day=? THEN 1 END) AS today, COUNT(*) AS total
@@ -53,7 +54,8 @@ export const operations={
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
 const scenes=new Map(lifeScenes.map(scene=>[scene.id,scene]));
-for(const scene of lifeScenes)for(const step of scene.steps)operations[step.operation]=[step.kind,step.label];
+Object.assign(operations,{'light-on':['light','조명 켜기'],'tv-off':['tv','TV 끄기'],'air-off':['air','냉방 종료'],'robot-pause':['robot_vacuum','청소 일시 정지']});
+for(const scene of lifeScenes)for(const step of scene.steps)operations[step.operation]??=[step.kind,step.label];
 
 const periods=['아침','활동 시간','저녁','밤'];
 function publicPeriod(time){
@@ -62,19 +64,22 @@ function publicPeriod(time){
   return hour<6||hour>=20?'밤':hour<9?'아침':hour<17?'활동 시간':'저녁';
 }
 // Only deliberately published outdoor thresholds belong here, never a weather reading or location.
-function publicThresholds(condition){
-  const out={};
-  if(Number.isFinite(condition?.minTemp)&&condition.minTemp>=-50&&condition.minTemp<=60)out.minTemp=condition.minTemp;
-  if(Number.isFinite(condition?.minHumidity)&&condition.minHumidity>=0&&condition.minHumidity<=100)out.minHumidity=condition.minHumidity;
-  if(condition?.rain===true)out.rain=true;
-  return out;
+const weatherLabels={minTemp:'더운 날',maxTemp:'쌀쌀한 날',minHumidity:'습한 날',maxHumidity:'건조한 날',rain:'비 오는 날',precipitation:'눈·진눈깨비'};
+function publicWeather(c){
+  return Object.entries(weatherLabels).filter(([k])=>c?.[k]!=null&&c[k]!==false).map(([,label])=>label).join(' · ');
+}
+function importWeather(copy){
+  return copy.weatherHint?String(copy.weatherHint).split(' · ').filter(w=>Object.values(weatherLabels).includes(w)).join(' · '):publicWeather(copy.weather);
 }
 function publicStep(operation,required){
   if(typeof operation!=='string'||!Object.hasOwn(operations,operation))return null;
   const [kind,label]=operations[operation];
   return {operation,kind,label,required};
 }
-export function discoveredRecipes(saves){
+export function discoveredRecipes(saves,earned){
+  if(earned)return earned.filter(id=>!id.includes('-')).map(lookupPlan).filter(Boolean).map(plan=>({
+    dexId:plan.id,name:plan.name,steps:plan.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))
+  }));
   const legacy=templates.filter(t=>!scenes.has(t.id)&&saves['lg-miniroom.discovered.'+t.id]==='collection')
     .map(t=>({name:t.name,steps:t.actions.map(a=>publicStep(a.actionId,a.required))}));
   for(const scene of lifeScenes){
@@ -89,22 +94,32 @@ export function publicRecipes(saves){
   const recipes=[];
   for(const r of homes.flatMap(home=>home.savedRoutines||[])){
     if(!r||typeof r.templateId!=='string'||!Array.isArray(r.actions)||!r.bindings)continue;
+    const card=lookupPlan(r.dexId||legacyCards[r.sceneId||r.templateId]);
+    if(card){
+      const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
+      if(recipes.some(recipe=>recipe.share===share))continue;
+      const c=r.condition||{};
+      const weatherHint=publicWeather(c);
+      recipes.push({share,dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
+        steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))});
+      continue;
+    }
     const scene=scenes.get(r.sceneId??r.templateId);
     const steps=[];
     for(const a of r.actions){
       if(!a||!Object.hasOwn(r.bindings,a.actionId)||!r.bindings[a.actionId])continue;
       const step=publicStep(a.operation||a.actionId,a.required!==false);
-      if(step)steps.push(step);
+      if(step)steps.push(r.personal&&step.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step);
     }
     if(!steps.length)continue;
     const template=templates.find(t=>t.id===r.templateId);
     const name=scene?.name||template?.name||(r.custom?'사용자 루틴':null);
     if(!name)continue;
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
-    const weather=r.shareWeather===true?publicThresholds(r.condition):{};
+    const weatherHint=publicWeather(r.condition);
     if(recipes.some(recipe=>recipe.share===share))continue;
-    recipes.push({share,...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
-      ...(Object.keys(weather).length?{weather}:{}),steps});
+    recipes.push({share,...(r.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+      ...(weatherHint?{weatherHint}:{}),steps});
   }
   return recipes;
 }
@@ -112,13 +127,17 @@ export function publicRecipes(saves){
 // Imports are independent snapshots. Old rows may contain the owner's private title.
 function readImport(row){
   const copy=JSON.parse(row.recipe);
+  const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
+  if(card)return {id:row.id,share:row.share,dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
+    weatherHint:importWeather(copy),
+    steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))};
   const scene=scenes.get(copy.sceneId);
   const name=scene?.name||templates.find(t=>t.name===copy.name)?.name||'사용자 루틴';
-  const weather=publicThresholds(copy.weather);
-  return {id:row.id,share:row.share,...(scene?{sceneId:scene.id}:{}),name,
+  const weatherHint=importWeather(copy);
+  return {id:row.id,share:row.share,...(copy.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,
     timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
-    ...(Object.keys(weather).length?{weather}:{}),
-    steps:(copy.steps||[]).map(s=>publicStep(s.operation,s.required!==false)).filter(Boolean)};
+    ...(weatherHint?{weatherHint}:{}),
+    steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return copy.personal&&step?.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step}).filter(Boolean)};
 }
 export function notes(db,owner,space){
   return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer

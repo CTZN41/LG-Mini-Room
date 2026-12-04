@@ -18,10 +18,11 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       await prepareDevices();
       await ProductCatalog.loadModels();
       const model=await import('/state.js'),home=await model.inventoryHome();
+      const {matchesProduct}=await import('/dream-dex.mjs');
       return home.registered.map(unit=>{
         ProductCatalog.restore(DotScene.products,unit.k);
         const options=model.customOptions(unit);
-        return {unit,kinds:new Set(options.map(op=>op.kind)),operations:new Set(options.map(op=>op.actionId))};
+        return {unit,matches:family=>matchesProduct(unit,family),kinds:new Set(options.map(op=>op.kind)),operations:new Set(options.map(op=>op.actionId))};
       });
     }catch{return null}
   }
@@ -29,7 +30,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const remaining=units?.slice();
     const result=[];
     for(const step of recipe.steps){
-      const index=remaining?.findIndex(d=>(step.operation==='air-on'||step.operation==='purifier-on'?d.kinds.has(step.kind):d.operations.has(step.operation)));
+      const index=remaining?.findIndex(d=>step.family?d.matches(step.family):(step.operation==='air-on'||step.operation==='purifier-on'?d.kinds.has(step.kind):d.operations.has(step.operation)));
       result.push(remaining?(index>=0?remaining.splice(index,1)[0].unit:false):null);
     }
     return result;
@@ -50,6 +51,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   function showDetail(room,recipe,units){
     const matching=compatibility(recipe,units);
     const timing=[recipe.timeBand||'시간 제한 없음'];
+    if(recipe.weatherHint)timing.push(recipe.weatherHint);
     if(recipe.weather?.minTemp!=null)timing.push('바깥 기온 '+recipe.weather.minTemp+'℃ 이상');
     if(recipe.weather?.minHumidity!=null)timing.push('바깥 습도 '+recipe.weather.minHumidity+'% 이상');
     $('publicTiming').textContent='공유 조건 · '+timing.join(' · ');

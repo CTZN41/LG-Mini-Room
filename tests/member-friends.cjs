@@ -165,7 +165,15 @@ withServer(async base=>{
     await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
     assert.ok(await page.locator('#bookLegend').isHidden());
     await page.getByRole('button',{name:'루틴 도감 닫기'}).tap();
-    assert.ok((await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+    // A client cannot award itself a card. Acquire and place a real catalogue model.
+    assert.ok(!(await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());
+    const hp=await host.newPage();await hp.goto(base+'/editor?space=dream');
+    await hp.addLocatorHandler(hp.locator('.fx-level .fx-close'),async b=>b.tap());
+    const tv='catalog:tv:55LX1QKNA';
+    await require('./support/capture-appliance.cjs')(hp,{id:tv,modelCode:'55LX1QKNA',category:'TV',displayName:'LG 올레드 포제'});
+    await hp.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();await hp.locator('#storedBook').tap();
+    await hp.locator('[data-item="'+tv+'"] .bag-unit').tap();await hp.locator('#bagPlaceConfirm').tap();
+    await hp.getByRole('button',{name:'배치 완료',exact:true}).tap();await hp.evaluate(()=>roomStorage.whenSynced());
     const dreamBook=async()=>await (await guest.request.get(base+'/api/members/room?id='+source+'&space=dream')).json();
     const dream=await dreamBook();assert.deepEqual(dream.recipes,[]);
     assert.deepEqual(dream.discoveries.map(r=>r.name),['영화 보기']);

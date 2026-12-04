@@ -38,13 +38,18 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation}){
     return {...result,reason:'저장된 연결이 변경됐어요'};
   if(!Object.hasOwn(operations,operation)||devices(state).get(deviceId)!==operations[operation][0])
     return {...result,reason:'체험 응답을 지원하지 않는 기기예요'};
+  if((routine.personal||routine.dexId)&&['air-cool','light-dim'].includes(operation)){
+    const cool=operation==='air-cool',value=action.value;
+    if(!Number.isInteger(value)||value<(cool?18:1)||value>(cool?30:100))return {...result,reason:'기기 설정값을 확인해 주세요'};
+    return {...result,status:'ready',value};
+  }
   return {...result,status:'ready'};
 }
 export function applyDemoStep(db,owner,result){
   if(result.status!=='ready')return result;
   const {deviceId,operation}=result;
   db.prepare('INSERT INTO demo_power VALUES(?,?,?) ON CONFLICT(owner,device_id) DO UPDATE SET power=excluded.power')
-    .run(owner,deviceId,operation==='light-off'?'off':'on');
+    .run(owner,deviceId,['light-off','air-off','tv-off','robot-pause'].includes(operation)?'off':'on');
   return {...result,status:'confirmed'};
 }
 export function runDemoStep(db,owner,request){
