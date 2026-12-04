@@ -351,6 +351,13 @@ async function showVisitor(target,sequence){
 }
 async function startVisit(){
   document.body.classList.add('visiting');
+  const home=document.querySelector('.side a');
+  home.href='/miniroom/home';
+  home.removeAttribute('aria-current');
+  const back=document.createElement('a');
+  back.className='visit-back';back.href='/members#profile';
+  back.setAttribute('aria-label','설정으로 돌아가기');back.textContent='‹';
+  document.querySelector('.profile').prepend(back);
   const routines=createVisitorRoutineBook({
     api:memberRequest,myId:()=>meId,currentRoom:()=>visitedRoom?.space===requestedSpace?visitedRoom:null,prepareDevices:prepareVisitDevices,onCount:visitRoutineCount,
     report:error=>{showStatusNotice(byId('copyStatus'),error.message)},
