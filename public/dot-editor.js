@@ -2159,24 +2159,32 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(!up(from)&&!up(to))return groundRoute(from,to);
     if(up(from)&&up(to))return routeShape(from,[from,to],to);
     const L=M.loftOf(room());if(!L?.stair)return null;
-    const leg=stairLeg(L),ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
-    const walk=ground&&!ground.stop?ground.points:up(to)?[from,leg.front]:[leg.front,to];
+    const leg=stairLeg(L);
+    if(up(from)&&groundFurnitureBlocks().some(block=>insideBlock(block,leg.front.gx,leg.front.gy))){
+      return routeShape(from,[from,leg.deck],to,leg.deck);
+    }
+    const ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
+    if(up(to)&&ground?.stop)return ground;
+    const walk=ground?.points||(up(to)?[from,leg.front]:[leg.front,to]);
     const points=up(to)?[...walk,leg.foot,leg.top,leg.deck,to]:[from,leg.deck,leg.top,leg.foot,...walk];
-    return {...routeShape(from,points,to),climb:true};
+    return {...routeShape(from,points,to,ground?.stop),climb:true};
+  }
+  function insideBlock([x1,y1,x2,y2],x,y){return x>x1&&x<x2&&y>y1&&y<y2}
+  function groundFurnitureBlocks(){
+    return list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+      const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
+    });
   }
   function groundRoute(from,to){
     if(!from||from.gx==null||to.gx==null)return null;
     const {W,D}=M.roomData(room());
-    const blocks=list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
-      const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
-    });
+    const blocks=groundFurnitureBlocks();
     const stair=M.loftOf(room())?.stair;
     if(stair)blocks.push([stair.x0-catMargin,stair.y0-catMargin,stair.x1+catMargin,stair.y1+catMargin]);
-    const contains=([x1,y1,x2,y2],x,y)=>x>x1&&x<x2&&y>y1&&y<y2;
     // A seat or a newly placed item may contain the starting point. Only the
     // first straight segment may leave it; the remainder cannot enter it again.
-    const exitBlocks=blocks.filter(block=>!contains(block,from.gx,from.gy));
-    const free=(x,y,obstacles=blocks)=>M.onFloor(room(),x,y)&&!obstacles.some(block=>contains(block,x,y));
+    const exitBlocks=blocks.filter(block=>!insideBlock(block,from.gx,from.gy));
+    const free=(x,y,obstacles=blocks)=>M.onFloor(room(),x,y)&&!obstacles.some(block=>insideBlock(block,x,y));
     const clear=(a,b)=>{
       if(!free(b.gx,b.gy))return false;
       const obstacles=a===from?exitBlocks:blocks;

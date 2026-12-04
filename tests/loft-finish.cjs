@@ -124,6 +124,25 @@ withServer(async (base,file)=>{
     assert.deepEqual(view.finishes.loft,{floor:'midnight',stair:'midnight',rail:'midnight'});
     assert.deepEqual(view.loft.stair,{x:picked[0],y:32,dir:'front'});
     await page.locator('#overview').tap();await page.waitForTimeout(400);await shot('loft_6_reload');
+    // A cabinet immediately beyond the last tread blocks the approach from the ground floor.
+    const cabinet=await page.evaluate(()=>{
+      const s=DotScene.loftOf('A').stair;
+      const o={id:12,k:'art_02a',x:0,y:s.y1+1,e:0,f:0};
+      o.x=Math.round((s.x0+s.x1-DotScene.dims(o).w)/2);
+      return o;
+    });
+    db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,1)').run(owner,cabinet.k);
+    const previous=await saved();
+    previous.layouts.A.push(cabinet);
+    await page.evaluate(async layout=>{
+      roomStorage.setItem('dotroom',JSON.stringify(layout));await roomStorage.whenSynced();
+    },previous);
+    await page.reload();await page.locator('body.personal-browse').waitFor();
+    await page.locator('#overview').tap();
+    await require('./support/tap-room-item.cjs')(page,1,'dotroom');
+    await page.waitForFunction(()=>window.fx?.walking);
+    await page.waitForFunction(()=>window.fx?.cat&&!fx.walking);
+    assert.equal(await page.evaluate(()=>fx.cat.gz||0),0,'a blocked stair entrance must keep the character downstairs');
     assert.deepEqual(errors,[]);
     console.log('PASS 복층 꾸미기·계단 이동: 미드나잇 블루(전체·부위별), 계단 탭으로 이동, 새 계단으로 오르기, 2평 확장 마감 유지, 새로고침·친구 화면');
   }finally{db.close();await browser.close()}
