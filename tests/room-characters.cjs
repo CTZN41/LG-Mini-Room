@@ -66,11 +66,12 @@ withServer(async base => {
       }
     }
     await page.goto(base+'/members#profile');
-    await page.locator('#accountDetails summary').tap();
-    await page.locator('#profileForm label').filter({has:page.locator('[value="cat"]')}).tap();
-    await page.locator('#settingsAnimals button[value="shiba"]').tap();
-    await page.locator('#profileForm button.primary').tap();
-    await page.waitForFunction(()=>document.querySelector('#settingsAnimals').hidden);
+    await page.getByRole('button',{name:'프로필 꾸미기',exact:true}).tap();
+    await page.locator('#frameDialog [data-pane=avatarChoices]').tap();
+    await page.locator('#avatarChoices button[value=cat]').tap();
+    await page.locator('#characterChoices button[value=shiba]').tap();
+    await page.locator('#applyFrame').tap();
+    await page.locator('#frameDialog').waitFor({state:'hidden'});
     const updated=await (await page.request.get(base+'/api/members/me')).json();
     assert.equal(updated.user.sceneCharacter,'shiba');
     for(const character of ids){
