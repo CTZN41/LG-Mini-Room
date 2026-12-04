@@ -640,7 +640,7 @@
     if(mode==='shrink'){
       expansionPlan.chosen.clear();expansionTicket=null;
       shrinkPlan={room,layer:'ground',chosen:null};shrinkTicket=null;
-      showFloor(false);showShrink();
+      showFloor(true);showShrink();
     }else{
       M.setShrink(room,null);shrinkPlan=null;showFloor(true);showExpansionWallet();
     }
@@ -684,7 +684,25 @@
     const buy=$('expandBuy');$('expandCancel').textContent=P.chosen?'취소':'닫기';
     $('expandWallet').textContent='';$('expandWallet').classList.remove('short');
     if(!P.chosen){
-      line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      // Use the same rules as the selected-cell preview and the server.
+      const candidates=choices.map(cell=>{
+        const key=cell.join(',');
+        const issue=P.layer==='loft'?shrinkRules.loftIssue(plan,loft,key):shrinkRules.groundIssue(plan,floor,loft,key);
+        return {key,issue};
+      });
+      const available=candidates.find(candidate=>!candidate.issue);
+      if(available){
+        const pick=document.createElement('button');
+        pick.type='button';pick.textContent='줄일 수 있는 끝 칸 선택';
+        bindTapButton(pick,()=>chooseShrink(available.key));
+        line('').append(pick);
+        line('−를 눌러 다른 끝 칸을 직접 고를 수도 있어요.');
+      }else if(candidates.length){
+        const blocked=candidates.find(candidate=>candidate.issue.code==='loft-limit')||candidates[0];
+        line(blocked.issue.message);
+      }else{
+        line(P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      }
       buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
     }
     if(issue){
