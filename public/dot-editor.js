@@ -106,6 +106,7 @@
   const backupKey=()=>storeKey+'.before-wood';
   let ordered=[],displayed=[], storageOK=!homePreview, ready=false;
   const list=()=>layouts[room], id=()=>next++;
+  const minZoom=1, maxZoom=6;
   const camera={zoom:1,k:1,x:0,y:0,left:0,top:0};
   const bounds={A:[12,8,410,346],B:[12,8,404,313],C:[12,8,400,327]};
   // A larger (or previewed) room moves the art right and adds depth at the bottom-left.
@@ -433,7 +434,7 @@
     view.dataset.zoom=String(camera.zoom);
     life?.positionScanMarker();
     if(!selected)$('name').textContent=browseHint();
-    $('out').disabled=camera.zoom<=1.001;$('in').disabled=camera.zoom>=3.599;
+    $('out').disabled=camera.zoom<=minZoom;$('in').disabled=camera.zoom>=maxZoom;
   }
   function home(){
     const [l,t,r,b]=roomBounds(room);
@@ -442,7 +443,7 @@
   function local(x,y){const rect=view.getBoundingClientRect();return {x:(x-rect.left)/previewScale,y:(y-rect.top)/previewScale}}
   function native(p){return {x:(p.x-camera.left)/camera.k,y:(p.y-camera.top)/camera.k}}
   function zoomAt(z,p={x:view.clientWidth/2,y:view.clientHeight/2},anchor=native(p)){
-    camera.zoom=Math.max(1,Math.min(3.6,z));
+    camera.zoom=Math.max(minZoom,Math.min(maxZoom,z));
     fit();camera.x=anchor.x+(view.clientWidth/2-p.x)/camera.k;
     camera.y=anchor.y+(view.clientHeight/2-p.y)/camera.k;fit();
   }
