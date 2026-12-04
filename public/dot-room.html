@@ -307,7 +307,7 @@
     if(user&&!cameraReturn&&!entryParams.has('visit')){
       try{
         const cached=JSON.parse(sessionStorage.getItem('miniroom.poster.'+user.id+'.'+target));
-        if(cached?.owner===user.id&&cached.image.startsWith('data:image/png;base64,')){
+        if(cached?.owner===user.id&&(cached.character||'cat')===(user.character||'cat')&&cached.image.startsWith('data:image/png;base64,')){
           const poster=get('entryPoster');poster.src=cached.image;poster.hidden=false;
         }
       }catch{/* Private browsing can disable this optional preview. */}

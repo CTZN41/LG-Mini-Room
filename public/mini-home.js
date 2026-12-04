@@ -152,7 +152,7 @@ function showLastScene(target){
   if(!owner)return;
   try{
     const previous=JSON.parse(sessionStorage.getItem('miniroom.poster.'+owner+'.'+target));
-    if(previous?.owner!==owner||!previous.image?.startsWith('data:image/png;base64,'))return;
+    if(previous?.owner!==owner||(previous.character||'cat')!==byId('sheet').dataset.character||!previous.image?.startsWith('data:image/png;base64,'))return;
     const poster=new Image();
     poster.id='roomPoster';poster.alt=roomName[target]+'의 마지막 배치';poster.src=previous.image;
     byId('roomImage').before(poster);
@@ -397,6 +397,13 @@ async function startVisit(){
 if(visitId)void startVisit();
 else{
   const portrait=document.querySelector('.avatar');
-  portrait.onclick=()=>openProfileFrames(user=>MiniPortrait.draw(portrait,user));
+  portrait.onclick=()=>openProfileFrames((user,characterChanged)=>{
+    MiniPortrait.draw(portrait,user);
+    if(characterChanged){
+      byId('sheet').dataset.character=user.character;
+      for(const job of readers.values())job.finish();
+      previews.clear();loadPreview(requestedSpace);
+    }
+  });
   requestRoom(spaceFromURL());
 }
