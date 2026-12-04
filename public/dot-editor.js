@@ -491,7 +491,7 @@
     if(ProductCatalog.componentOnly(k)||(life&&!life.canAdd(k,unitId)))return;
     const blocked=life?.switchBlocked(k);
     if(blocked){notice(blocked);return}
-    if(life&&RoomShop.goods[k]?.variants)return startBagPlacement({k},()=>drawerOpen(false));
+    if(life&&RoomShop.goods[k]?.variants&&!RoomShop.isLight(k))return startBagPlacement({k,id:unitId},()=>drawerOpen(false));
     const o=newPlacement(k);if(!o)return;
     checkpoint();life?.bindUnit(o,unitId);list().push(o);select(o);drawerOpen(false);
     const persisted=save();refresh();fit();reveal();if(persisted){life?.placementClue(o);return o}
