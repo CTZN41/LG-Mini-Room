@@ -51,6 +51,11 @@ async function placed(page,code){
     await page.locator('#overviewEdit').tap();
     await page.locator('body.personal-browse').waitFor();
     const original=await placed(page,'W20EGZ');assert.ok(original);
+    // Saving a placement keeps overview open. Return to the room before scanning again.
+    if(await page.locator('body.room-overview').count()){
+      await page.locator('#overview').tap();
+      await page.locator('body.room-overview').waitFor({state:'detached'});
+    }
     if(previous){
       const storage=await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
       await page.goto(base+dream);
