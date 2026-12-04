@@ -1,6 +1,7 @@
 import { catalogBodies } from './catalog-bodies.mjs';
 import { getCardPhoto } from './catalog-preview.mjs';
 import { readCatalogPhoto } from './catalog-photo.mjs';
+import {readFileSync} from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
@@ -12,19 +13,19 @@ let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 // https://www.lge.co.kr/refrigerators/h875gga011 and https://www.lge.co.kr/refrigerators/h875gga031
 const interiorFeatures=new Map([['H875GGA011','신선플러스 트레이'],['H875GGA031','1단 접이식 선반']]);
 function catalogLabels(db, held){
-  const rows=db.prepare(`SELECT category,model_name,product_name,fridge_display_name,door_color,door_material,appearance
-    FROM products WHERE product_id IN (SELECT MIN(product_id) FROM products GROUP BY category,model_name)
+  const rows=db.prepare(`SELECT category,product_type,model_name,product_name,fridge_display_name,door_color,door_material,appearance
+    FROM catalog_product_types WHERE product_id IN (SELECT MIN(product_id) FROM products GROUP BY category,model_name)
     ORDER BY category,model_name`).all();
   return rows.map(r=>{
     const color=r.door_color||r.appearance?.match(/(?:본체|세탁기) 색상 ([^·]+)/)?.[1]?.trim()||'';
     return [r.category,r.model_name,r.fridge_display_name||r.product_name,color,
-      r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase())];
+      r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase()),...(r.product_type!==r.category?[null,r.product_type]:[])];
   });
 }
 
 // Keep one search result per existing collection key (category, model). The lowest
 // product_id is also the canonical photo when opening an older saved placement.
-const matchesFor = () => `FROM products p WHERE p.category=? AND ${eligibleProduct()} AND (
+const matchesFor = filtered => `FROM ${filtered?'catalog_product_types':'products'} p WHERE p.category=? ${filtered?'AND p.product_type=?':''} AND ${eligibleProduct()} AND (
   instr(lower(p.model_name),lower(?)) OR instr(lower(p.product_name),lower(?)) OR
   EXISTS (SELECT 1 FROM product_components c WHERE c.product_id=p.product_id
           AND instr(lower(c.component_model),lower(?))))`;
@@ -48,8 +49,8 @@ function eligibleProduct(){
   return `upper(trim(p.model_name)) NOT IN (SELECT code FROM (${blockedCodes()}) WHERE code IS NOT NULL)`;
 }
 function cameraProducts(db){
-  const rows=db.prepare(`SELECT p.product_id,p.category,p.model_name,p.product_name,p.fridge_display_name
-    FROM products p JOIN (SELECT MIN(p.product_id) AS id FROM products p WHERE ${eligibleProduct()}
+  const rows=db.prepare(`SELECT p.product_id,p.category,p.product_type,p.model_name,p.product_name,p.fridge_display_name
+    FROM catalog_product_types p JOIN (SELECT MIN(p.product_id) AS id FROM products p WHERE ${eligibleProduct()}
       GROUP BY upper(trim(p.model_name)) HAVING count(DISTINCT p.category)=1) canon ON canon.id=p.product_id
     ORDER BY p.category,p.model_name`).all();
   const labels=new Map();
@@ -60,7 +61,7 @@ function cameraProducts(db){
     }
   }
   return rows.map(p=>({
-    id:String(p.product_id), brand:'LG', modelCode:p.model_name, category:p.category,
+    id:String(p.product_id), brand:'LG', modelCode:p.model_name, category:p.category, productType:p.product_type,
     displayName:p.fridge_display_name||p.product_name, source:'LG 미니룸 제품 DB',
     labelCodes:labels.get(p.model_name.trim().toUpperCase())||[]
   }));
@@ -71,9 +72,9 @@ function scanLookup(db,code){
     return {status:'review_required',reasons:['retired_sale']};
   if(hasCameraIndex && db.prepare('SELECT 1 FROM camera_held WHERE model_code=?').get(code))
     return {status:'review_required',reasons:['sale_package']};
-  const lookup=db.prepare(`SELECT p.category,p.model_name AS model,p.product_id AS id,
+  const lookup=db.prepare(`SELECT p.category,p.product_type AS productType,p.model_name AS model,p.product_id AS id,
       coalesce(nullif(p.fridge_display_name,''),p.product_name) AS displayName
-    FROM products p JOIN (SELECT min(product_id) AS id FROM products
+    FROM catalog_product_types p JOIN (SELECT min(product_id) AS id FROM products
       WHERE upper(trim(model_name))=? GROUP BY category) canon ON canon.id=p.product_id
     ORDER BY p.category`);
   let matches=lookup.all(code);
@@ -89,7 +90,17 @@ function scanLookup(db,code){
 }
 
 function openCatalog(){
-  db??=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||defaultDB,{readOnly:true});
+  if(!db){
+    const catalog=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||defaultDB,{readOnly:true});
+    try{
+      // Older or read-only deployments can use the same view without modifying their DB.
+      if(!catalog.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_product_types'").get()){
+        const sql=readFileSync(new URL('./scripts/catalog-product-types.sql',import.meta.url),'utf8');
+        catalog.exec(sql.replace('CREATE VIEW','CREATE TEMP VIEW'));
+      }
+      db=catalog;
+    }catch(error){catalog.close();throw error}
+  }
   const current=db.prepare('PRAGMA data_version').get().data_version;
   if(current!==version){
     version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
@@ -111,7 +122,9 @@ export async function serveCatalog(url, response, request) {
     response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':reusable?'private, max-age=60':'no-store'}).end(JSON.stringify(body));
   }
   const q=url.searchParams;
-  const category=q.get('category')||'';
+  const requested=q.get('category')||'';
+  const washerType=requested==='워시타워'||requested==='워시콤보'?requested:'';
+  const category=washerType?'세탁기':requested;
   try {
     openCatalog();
     if(url.pathname==='/api/catalog/camera-products')return json(200,cameraFeed??=cameraProducts(db));
@@ -149,9 +162,9 @@ export async function serveCatalog(url, response, request) {
     if(url.pathname==='/api/catalog/product'){
       const id=Number(q.get('id'));
       if(!Number.isSafeInteger(id)||id<1)return json(400,{error:'invalid_product'});
-      const product=db.prepare(`SELECT p.product_id AS id,p.category,p.model_name AS model,p.title_model AS titleModel,
+      const product=db.prepare(`SELECT p.product_id AS id,p.category,p.product_type AS productType,p.model_name AS model,p.title_model AS titleModel,
         p.group_id AS appearanceGroup,g.photo_subject AS subject,p.photo_review_status AS photoStatus
-        FROM products p JOIN appearance_groups g USING(group_id) WHERE p.product_id=?`).get(id);
+        FROM catalog_product_types p JOIN appearance_groups g USING(group_id) WHERE p.product_id=?`).get(id);
       if(!product)return json(404,{error:'product_missing'});
       const components=db.prepare(`SELECT c.component_group_id AS componentGroup,c.component_role AS role,
         c.component_model AS model,c.evidence,c.specification,unit.category AS category,g.photo_subject AS subject
@@ -167,8 +180,9 @@ export async function serveCatalog(url, response, request) {
     const query=(q.get('q')||'').trim().slice(0,100);
     const offset=Number(q.get('offset')||0);
     if(!Number.isSafeInteger(offset)||offset<0)return json(400,{error:'invalid_offset'});
-    const matches=matchesFor();
-    const args=[category,query,query,query];
+    const type=q.get('productType')||washerType;
+    const matches=matchesFor(Boolean(type));
+    const args=type?[category,type,query,query,query]:[category,query,query,query];
     const total=db.prepare('SELECT COUNT(DISTINCT p.model_name) AS n '+matches).get(...args).n;
     const rows=db.prepare(`WITH page AS (SELECT (SELECT MIN(canon.product_id) FROM products canon WHERE canon.category=p.category AND canon.model_name=p.model_name) AS id ${matches}
       GROUP BY p.model_name ORDER BY (p.model_name=?) DESC,p.model_name LIMIT 16 OFFSET ?)

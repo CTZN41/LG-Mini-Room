@@ -55,6 +55,7 @@ def build(source, version):
             for table, name, sql in db.execute("SELECT tbl_name,name,sql FROM src.sqlite_schema WHERE type IN ('index','view') AND sql IS NOT NULL ORDER BY name"):
                 if table in TABLES or name == "scan_code_matches":
                     db.execute(sql)
+            db.execute(Path(__file__).with_name("catalog-product-types.sql").read_text(encoding="utf-8"))
             if db.execute("PRAGMA main.foreign_key_check").fetchone():
                 raise ValueError("Development catalog has broken references")
             db.commit()

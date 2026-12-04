@@ -383,6 +383,10 @@
       if(unit){name.classList.add('list-title');name.textContent=ProductCatalog.unitTitle(unit,item)}
       else ProductCatalog.labelItem(name,item,null,hints);
       b.append(pic,name);
+      if(item.catalogFamily==='세탁기'||item.washerStyle||item.catalogFamily==='건조기'){
+        const type=document.createElement('small');
+        type.textContent=ProductCatalog.productType(item.k)||item.catalogFamily||'세탁기';b.append(type);
+      }
       if(life&&(life.isAppliance(item.k)||cat==='가구')){
         const status=document.createElement('small');status.id='placement-'+index;status.className='placement-status';
         b.setAttribute('aria-label',Array.from(name.childNodes,n=>n.textContent).join(' · '));b.setAttribute('aria-describedby',status.id);
@@ -3664,6 +3668,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     vanity:'욕실 가구',shower:'욕실 가구',wall_light:'조명',floor_lamp:'조명'
   };
   function bagFamily(item){
+    const type=ProductCatalog.productType(item.k);
+    if(type)return type;
     if(item.catalogFamily)return item.catalogFamily;
     if(item.washerStyle)return '세탁기';
     return furnitureFamilies[item.k]||item.c;
@@ -4570,7 +4576,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     }
     const exact=ProductCatalog.matchModel(result.category,code);
     if(!exact)throw Error('이 제품은 아직 방에 등록할 수 없어요.');
-    const unit={id:exact,modelCode:code,category:result.category,
+    const unit={id:exact,modelCode:code,category:result.category,productType:result.productType,
       displayName:result.displayName||ProductCatalog.productTitle(exact,code),imageUrl:''};
     if($('library').open){
       if(review)reviewCameraProduct(unit);else acceptCameraProduct(unit);
@@ -4697,7 +4703,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       let n=0;while(n<code.length&&code[n]===original.modelCode[n])n++;
       return n;
     };
-    const related=catalog.filter(row=>row.category===original.category&&row.modelCode!==original.modelCode)
+    const related=catalog.filter(row=>(row.productType||row.category)===(original.productType||original.category)&&row.modelCode!==original.modelCode)
       .sort((a,b)=>prefixLength(b.modelCode)-prefixLength(a.modelCode)||a.modelCode.localeCompare(b.modelCode)).slice(0,2);
     candidates.append(choice(original,'촬영한 모델',true),...related.map(row=>choice(row,'같은 제품군')));
   }
@@ -4787,7 +4793,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     $('scanBadge').classList.toggle('owned',!isNew);
     $('collectedName').textContent=ProductCatalog.productTitle(exact,record.displayName.replaceAll(record.modelCode,'').trim()||item.catalogFamily||record.category);
     $('collectedUse').textContent=record.modelCode;
-    $('scanFamily').textContent=item.catalogFamily||record.category;
+    $('scanFamily').textContent=bagFamily(item);
     $('scanChoiceError').textContent='';
     M.thumbnail($('collectedPic'),exact,tone());
     showProductPhoto('collectedPhoto',$('collectedPic'),exact);

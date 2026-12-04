@@ -22,7 +22,10 @@
    npm.cmd run test:team
    ```
 
-**개발용 제품 DB**는 [저장소의 압축 파일](data/dev-catalog/catalog.sqlite.gz)로 공유한다. [버전·SHA-256 목록](data/dev-catalog/manifest.json)에 압축 파일과 설치된 DB의 해시가 각각 있다. 설치 명령은 두 값을 검증하고 기존 DB가 있으면 그대로 둔다. 개발판 `2026-11-30.2`에는 14개 제품군 3,249행과 제품 사진 2,554장이 들어 있다. 모니터 101종을 포함하며 카메라 라벨 별칭 993개를 조회할 수 있다. 모델·제품 ID·라벨은 원본과 같고 사진은 긴 변 최대 192px의 WebP다. 원본 사진 화질이나 S3 전환을 검수할 때는 운영용 제품 DB를 사용한다.
+**개발용 제품 DB**는 [저장소의 압축 파일](data/dev-catalog/catalog.sqlite.gz)로 공유한다. [버전·SHA-256 목록](data/dev-catalog/manifest.json)에 압축 파일과 설치된 DB의 해시가 각각 있다. 설치 명령은 두 값을 검증하고 기존 DB가 있으면 그대로 둔다. 개발판 `2026-12-04.1`에는 14개 제품군 3,249행과 제품 사진 2,554장이 들어 있다. 모니터 101종을 포함하며 카메라 라벨 별칭 993개를 조회할 수 있다. 모델·제품 ID·라벨은 원본과 같고 사진은 긴 변 최대 192px의 WebP다. 원본 사진 화질이나 S3 전환을 검수할 때는 운영용 제품 DB를 사용한다.
+
+세탁 가전의 수집·배치 키는 기존 `products.category`를 사용한다. SQLite 뷰 `catalog_product_types`의 `product_type`으로 세탁기·워시타워·워시콤보·건조기를 각각 조회한다. 제품 ID로 기존 사진과 연결되며 검수 승인으로 추가한 제품도 즉시 반영된다. 카탈로그 목록 API에서 예를 들어 `/api/catalog?category=세탁기&productType=워시타워`로 필터링할 수 있다. 기존 설치에는 `npm.cmd run db:setup`을 실행하면 제품 데이터를 유지하면서 뷰를 추가한다.
+
 
 로컬 체험에는 AWS 로그인이나 별도 키가 필요 없다. 회원·방 저장 데이터는 각 PC에서 별도로 생성된다. 제품 DB를 갱신하는 담당자는 Python과 Pillow가 설치된 환경에서 `python scripts/build-dev-catalog.py "검수한 원본 제품 DB 경로" 새버전`을 실행한 뒤 압축 파일과 목록을 함께 반영한다.
 

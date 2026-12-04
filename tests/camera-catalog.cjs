@@ -44,6 +44,35 @@ withServer(async base => {
       assert.ok(!labels.has(code),code); labels.add(code);
     }
   }
+  // Family keys remain stable for saved rooms. The three browse lists must partition the washer family.
+  const types=['세탁기','워시타워','워시콤보'];
+  const listed=new Set();
+  for(const productType of types){
+    const expected=new Set(feed.filter(p=>p.category==='세탁기'&&p.productType===productType).map(p=>p.modelCode));
+    assert.ok(expected.size>0,productType);
+    for(let offset=0;offset<expected.size;offset+=16){
+      const params=new URLSearchParams({category:'세탁기',productType,offset});
+      const page=await (await fetch(base+'/api/catalog?'+params)).json();
+      assert.equal(page.total,expected.size);
+      for(const row of page.rows){
+        assert.ok(expected.has(row.model)&&!listed.has(row.model),row.model);
+        listed.add(row.model);
+      }
+    }
+  }
+  assert.equal(listed.size,feed.filter(p=>p.category==='세탁기').length);
+  for(const [code,type] of [['W20EGZ','워시타워'],['FC2521EQ6C','워시콤보'],['FG19WNR','세탁기'],['RG19WN','건조기'],['RG18WN','건조기']]){
+    const scan=await lookup(code,'collectible');
+    assert.equal(scan.productType,type);
+    const details=await (await fetch(base+'/api/catalog/product?id='+scan.id)).json();
+    assert.equal(details.id,scan.id);
+    assert.equal(details.model,code);
+    const photo=await fetch(base+'/api/catalog/photo?id='+scan.id);
+    assert.equal(photo.status,200);
+    assert.ok((await photo.arrayBuffer()).byteLength>0);
+    assert.equal(details.productType,type);
+    assert.equal(details.category,type==='건조기'?'건조기':'세탁기');
+  }
   const dryer=feed.find(p=>p.modelCode==='RD21GSGR');
   assert.ok(dryer.labelCodes.includes('RD21GSGR.AKOR'));
   const registered=await lookup('RD21GSGR.AKOR','collectible');
