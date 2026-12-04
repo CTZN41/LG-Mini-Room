@@ -89,6 +89,11 @@ withServer(async (base,file)=>{
     const deckItems=blocked.layouts.A;
     deckItems.find(o=>o.id===1).y=0;
     deckItems.push({id:6,k:'art_03d',x:108,y:20,f:0,e:0,lv:2});
+    // Span the actual depth of a square loft tile, including the far edge.
+    const tileDepth=await page.evaluate(()=>DotScene.blockSize('A').d),bedDepth=bed.y1-bed.y0;
+    const beds=Math.ceil(tileDepth/bedDepth);
+    db.prepare('UPDATE decor_owned SET quantity=? WHERE owner=? AND sku=?').run(beds,owner,'art_05a');
+    for(let i=1;i<beds;i++)deckItems.push({...deckItems.find(o=>o.id===1),id:6+i,y:Math.min(i*bedDepth,tileDepth-bedDepth)});
     const changed=await post('save',{key:'dotroom',before,value:JSON.stringify(blocked)});
     assert.ok(changed.ok(),await changed.text());
     await page.reload();await waitForScene();
@@ -97,7 +102,7 @@ withServer(async (base,file)=>{
     await page.waitForFunction(()=>window.fx?.walking);
     await settle();
     const stopped=await page.evaluate(()=>({x:fx.cat.gx,z:fx.cat.gz,rest:fx.rest}));
-    assert.ok(stopped.z===z && stopped.x<108 && !stopped.rest,'가로막힌 복층에서 의자로 순간이동하지 않고 막힌 쪽에서 멈춤');
+    assert.ok(stopped.z===z && stopped.x<108 && !stopped.rest,'가로막힌 복층에서 의자로 순간이동하지 않고 막힌 쪽에서 멈춤 '+JSON.stringify(stopped));
     assert.deepEqual(errors,[]);
     console.log('PASS 쉬기: 복층 의자에 앉기, 복층 침대를 피해 계단으로 내려가기, 침대에서 자고 일어나기, 식탁 의자에 앉기');
   }finally{db.close();await browser.close()}
