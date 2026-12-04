@@ -539,24 +539,57 @@ const DotScene = (() => {
   const robotTravel=8;
   const directionGuideProducts=new Set(['vacuum','robot_vacuum','puri_p','puri_m','puri_b','tower_ac']);
   const rear=o=>heading(o)===1||heading(o)===2;
+  const storedViews=new Map();
+  function storedSprite(o){
+    const item=products[o.k];
+    if(typeof ProductCatalog==='undefined'||!ProductCatalog.storedSprites?.()||!ProductCatalog.hasModel(o.k)||ProductCatalog.reviewedArt(o.k))return;
+    const part=item.hasDock&&['mobile','station'].includes(o.robotPart)?o.robotPart+'-':'';
+    const view=part+(rear(o)?'rear':'front'),key=o.k+'|'+view;
+    if(!storedViews.has(key)){
+      storedViews.set(key,null);
+      const query=new URLSearchParams({...ProductCatalog.spriteModel(o.k),view});
+      fetch('/api/catalog/sprite?'+query).then(async response=>{
+        if(!response.ok){if(response.status!==404)throw Error('sprite fetch');return;}
+        const meta=JSON.parse(response.headers.get('X-Sprite-Meta'));
+        const im=await createImageBitmap(await response.blob());
+        try{if(im.width===meta.w&&im.height===meta.h)storedViews.set(key,prepareSprite(im,meta,false));}
+        finally{im.close();}
+      }).catch(()=>setTimeout(()=>storedViews.delete(key),30000));
+    }
+    return storedViews.get(key);
+  }
   function orientedSprite(o,t){
     if(decor[o.k]?.variants)return artSprite(o,decor[o.k]);
     if(o.k==='bed')return bedSprite(o,t);
+    const stored=storedSprite(o);
+    if(stored)return stored;
     const base=familySprite(o,t);
     const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
     if(!art||!base)return base;
     const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
     if(!images.has(key)){
-      const c=canvas(base.w,base.h),ctx=c.getContext('2d');
+      // A camera placeholder is only an icon. A collected canister gets a room-scale
+      // body comparable in width to the robot vacuum, with the same floor contact.
+      const generic=products[o.k].spriteKey==='camera_generic';
+      const c=generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
       const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
       ctx.imageSmoothingEnabled=false;ctx.drawImage(art,Math.floor((c.width-w)/2),c.height-h,w,h);
-      images.set(key,prepareSprite(c,base,false));
+      const anchor=generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
+      images.set(key,prepareSprite(c,anchor,false));
     }
     return images.get(key);
   }
   function familySprite(o,t){
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
     const key=(item.spriteKey||o.k)+part;
+    if(item.airAppearance){
+      const cacheKey='climate:'+item.airAppearance+':'+rear(o);
+      if(!images.has(cacheKey)){
+        const raw=CatalogArt.airConditioner(item.airAppearance,rear(o));
+        images.set(cacheKey,prepareSprite(raw.canvas,raw,false));
+      }
+      return images.get(cacheKey);
+    }
     if(item.body&&!item.nativeWasher){
       const back=rear(o),cacheKey=key+(back?'_rear':'');
       if(!images.has(cacheKey)){
@@ -1456,12 +1489,18 @@ const curledCat=catRaster(23,27,c=>{
   // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
   // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
   function drawResting(ctx,fx){
-    const {point:p,kind}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    // On screen, a seat's front vector points along (dx-dy, dx+dy) in the room projection.
+    const seatFront=actor.human&&kind==='sit'?frontStep(heading):null;
+    const facingLeft=seatFront?seatFront[0]<seatFront[1]:fx.facingLeft;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
-    if(fx.facingLeft)ctx.scale(-1,1);
+    if(facingLeft)ctx.scale(-1,1);
     if(actor.human){
       if(kind==='sleep'){ctx.rotate(-Math.PI/2);ctx.drawImage(actor.human,-24,-12-breath,23,27)}
-      else ctx.drawImage(actor.human,0,0,23,19,-11,-19,23,19);
+      else{
+        const [dx,dy]=seatFront;
+        ctx.drawImage(dx+dy<0?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
+      }
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
@@ -2148,5 +2187,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {catalogSprite:familySprite,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

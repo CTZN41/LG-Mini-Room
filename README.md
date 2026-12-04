@@ -24,6 +24,14 @@
 
 **개발용 제품 DB**는 [저장소의 압축 파일](data/dev-catalog/catalog.sqlite.gz)로 공유한다. [버전·SHA-256 목록](data/dev-catalog/manifest.json)에 압축 파일과 설치된 DB의 해시가 각각 있다. 설치 명령은 두 값을 검증하고 기존 DB가 있으면 그대로 둔다. 개발판 `2026-12-04.1`에는 14개 제품군 3,249행과 제품 사진 2,554장이 들어 있다. 모니터 101종을 포함하며 카메라 라벨 별칭 993개를 조회할 수 있다. 모델·제품 ID·라벨은 원본과 같고 사진은 긴 변 최대 192px의 WebP다. 원본 사진 화질이나 S3 전환을 검수할 때는 운영용 제품 DB를 사용한다.
 
+방에서 쓰는 가전 도트는 같은 제품 DB의 `catalog_sprite_images`에 투명 PNG로 저장하고, `catalog_sprite_views`가 제품과 방향을 연결한다. 설치할 때 `npm.cmd run db:setup`이 팀 배포본을 적용한다. 제품 특징을 변경한 관리자는 원본 사진이 있는 DB로 아래 명령을 순서대로 실행한다. 같은 그림을 쓰는 모델은 PNG를 공유한다. AI 검수로 바뀐 원본은 다시 가져와도 보존된다.
+
+```powershell
+node scripts/build-product-sprites.cjs data/lg_appliances.db data/product-sprites.pack.gz
+node scripts/install-product-sprites.mjs data/lg_appliances.db
+node tests/catalog-sprites.cjs
+```
+
 세탁 가전의 수집·배치 키는 기존 `products.category`를 사용한다. SQLite 뷰 `catalog_product_types`의 `product_type`으로 세탁기·워시타워·워시콤보·건조기를 각각 조회한다. 제품 ID로 기존 사진과 연결되며 검수 승인으로 추가한 제품도 즉시 반영된다. 카탈로그 목록 API에서 예를 들어 `/api/catalog?category=세탁기&productType=워시타워`로 필터링할 수 있다. 기존 설치에는 `npm.cmd run db:setup`을 실행하면 제품 데이터를 유지하면서 뷰를 추가한다.
 
 
