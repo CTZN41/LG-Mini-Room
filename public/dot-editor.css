@@ -875,7 +875,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #roomListItems button{flex:0 0 clamp(57px,calc((100% - 12px)/4),67px);min-width:0;min-height:55px;padding:1px 0;display:grid;justify-items:center;gap:4px;font-size:12px}
 #roomListItems button>span:last-child{font-size:11px;letter-spacing:-.25px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .room-list-icon{display:grid;place-items:center;width:clamp(38px,12vw,52px);aspect-ratio:1;background:#ffd6e9;border:1px solid #dcb9cf;border-radius:50%;color:#725482;font-size:19px}
-[data-space=dream] .room-list-icon{background:#ece5ff;border-color:#cec1e7}
+[data-space=dream] .room-list-icon{background:transparent;border-color:transparent}
 .room-list-icon canvas{width:70%;height:70%;image-rendering:pixelated}
 .add-routine .room-list-icon{border:1px dashed #c3bdc6;background:white;color:#706579}
 #roomListItems p{margin:0;color:#756a7b;font-size:12px;line-height:1.4}
