@@ -2730,7 +2730,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const rest=resting&&!walking&&list().includes(resting.item)?{
       itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item),heading:M.heading(resting.item)
     }:null;
-    return {cat,rest,actorTap:!!reaction?.directTap||!!resting,reaction:pose,mist,movingRobot,movingUnits,
+    return {cat,rest,actorTap:!!reaction?.directTap||!!resting||(walking&&!target),reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
       time:still()?0:now,walking:!perchDescent&&walking,facingAway:dy<0,facingLeft,
@@ -3077,16 +3077,17 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(o&&M.products[o.k].catalogFamily){setPanel('product');return}
     furniture=null;setPanel('idle');
   }
-  // 쉬기: a tap on a bed or a seat walks the character next to it, then it lies down or sits; the same piece again
-  // and it gets up beside it. Anything else tapped ends the rest.
+  // A second tap toggles rest only after the character has reached the furniture.
   let resting=null;
   function takeRest(o){
-    const now=performance.now();
-    if(resting?.item===o){resting=null;walking=false;start=null;target=null;draw();return}
-    start=position(now);target=o;reaction=null;
-    standing=standingPoint(o,'rest');started=now;
+    const now=performance.now(),current=position(now),sameItem=resting?.item===o;
+    if(sameItem&&walking)return;
+    // Keep the clear floor point for routing, with a screen offset from the seat to start the walk.
+    start=resting&&!walking?{...current,...M.restPoint(room(),resting.item)}:current;
+    target=sameItem?null:o;reaction=null;
+    standing=sameItem?current:standingPoint(o,'rest');started=now;
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
-    resting={item:o,kind:M.restKind(o)};
+    resting=sameItem?null:{item:o,kind:M.restKind(o)};
     draw();animate();
   }
   function beginRepair(){
