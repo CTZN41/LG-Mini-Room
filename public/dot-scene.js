@@ -591,17 +591,18 @@ const DotScene = (() => {
     const stored=storedSprite(o);
     if(stored)return stored;
     const base=familySprite(o,t);
-    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
+    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic'||products[o.k]?.catalogFamily==='조명')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
     if(!art||!base)return base;
     const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
     if(!images.has(key)){
       // A camera placeholder is only an icon. A collected canister gets a room-scale
       // body comparable in width to the robot vacuum, with the same floor contact.
       const generic=products[o.k].spriteKey==='camera_generic';
-      const c=generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
+      const light=products[o.k].catalogFamily==='조명';
+      const c=light?canvas(art.width,art.height):generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
       const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
       ctx.imageSmoothingEnabled=false;ctx.drawImage(art,Math.floor((c.width-w)/2),c.height-h,w,h);
-      const anchor=generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
+      const anchor=light?{ax:Math.floor(c.width/2),ay:c.height-1}:generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
       images.set(key,prepareSprite(c,anchor,false));
     }
     return images.get(key);
@@ -1341,7 +1342,7 @@ const curledCat=catRaster(23,27,c=>{
       for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
       ctx.restore();
     }
-    if((o.k==='floor_lamp'||o.k==='wall_light')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
+    if((o.k==='floor_lamp'||o.k==='wall_light'||products[o.k]?.catalogFamily==='조명')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
       const sconce=o.k==='wall_light',x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);

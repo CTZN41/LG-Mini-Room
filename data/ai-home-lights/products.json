@@ -1,0 +1,23 @@
+[
+  {
+    "model": "LKW-LB032-W",
+    "name": "헤이홈 스마트 전구 화이트",
+    "url": "https://www.lge.co.kr/product/home-iot-product/lkw-lb032-w",
+    "photo": "https://www.lge.co.kr/kr/images/home-iot-product/md10451829/gallery/medium01.jpg",
+    "sha256": "c9f9e8395a8139773c2dc32fea1cfee0c8fff17ac21558f07535e1cb6bae4569"
+  },
+  {
+    "model": "LKW-LB032-R",
+    "name": "헤이홈 스마트 전구 컬러",
+    "url": "https://www.lge.co.kr/product/home-iot-product/lkw-lb032-r",
+    "photo": "https://www.lge.co.kr/kr/images/home-iot-product/md10451828/gallery/medium02.jpg",
+    "sha256": "bfa4ebd29709b37b33ac1a2c49afa9a5ae400fea1967ff7e5058f9ef755c1a54"
+  },
+  {
+    "model": "GKW-MD082",
+    "name": "헤이홈 스마트 무드등",
+    "url": "https://www.lge.co.kr/product/home-iot-product/gkw-md082",
+    "photo": "https://www.lge.co.kr/kr/images/home-iot-product/md10451844/gallery/medium01.jpg",
+    "sha256": "7046f5ce74136be4ac564fe22602992fa2efd785cbb377eab4e8bc9bc533365e"
+  }
+]

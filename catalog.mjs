@@ -66,7 +66,7 @@ function cameraProducts(db){
     }
   }
   return rows.map(p=>({
-    id:String(p.product_id), brand:'LG', modelCode:p.model_name, category:p.category, productType:p.product_type,
+    id:String(p.product_id), brand:p.category==='조명'&&p.product_name.startsWith('헤이홈 ')?'헤이홈':'LG', modelCode:p.model_name, category:p.category, productType:p.product_type,
     displayName:p.fridge_display_name||p.product_name, source:'LG 미니룸 제품 DB',
     labelCodes:labels.get(p.model_name.trim().toUpperCase())||[]
   }));

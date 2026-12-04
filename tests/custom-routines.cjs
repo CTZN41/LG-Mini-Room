@@ -33,7 +33,7 @@ const base=process.argv[2]||'http://127.0.0.1:4173';
       await page.getByLabel('루틴 이름').fill('잘 때 불 끄기');assert.ok(await button('미리보기').isDisabled());
       await choose('침실 조명','light-off');
       const original=await scene();await click('미리보기');
-      assert.match(await detail(),/침실 조명.*조명 끄기.*실제 가전은 작동하지 않아요/);
+      assert.match(await detail(),/침실 조명.*조명 끄기.*미니룸 안에서만 실행해요/);
       assert.notEqual(await scene(),original);assert.deepEqual(await records(),[emptyRoomRecord]);
       await page.goBack();await page.locator('#composer[open]').waitFor();
       assert.equal(await scene(),original);assert.equal(await page.getByLabel('루틴 이름').inputValue(),'잘 때 불 끄기');

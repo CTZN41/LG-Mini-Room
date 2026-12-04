@@ -17,7 +17,7 @@ async function check(browser,width,height,unit,name,operation){
   try{
     await page.goto(base+'/editor?space=my');
     await tap('내 가전으로 가능한 루틴 1개 보기');await tap(offer);
-    assert.match(await page.locator('#lifeDetail').innerText(),/미배치.*실제 가전은 작동하지 않아요/);
+    assert.match(await page.locator('#lifeDetail').innerText(),/미배치.*미니룸 안에서만 실행해요/);
     await tap('저장하지 않고 닫기');await btn('내 가전으로 가능한 루틴 1개 보기').waitFor();
     assert.deepEqual(await records(),[]);
     await tap('배치 편집');await tap('가전');await tap(unit.name);await tap('배치 완료');

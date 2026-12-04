@@ -58,7 +58,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     fields.replaceChildren();status.textContent='';
     dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
     if(plan)fields.append(node('p',plan.guidance));
-    fields.append(node('p','실제 가전은 작동하지 않아요. 시간·날씨 조건을 저장하면 체험 기기에서 일치하는 날에 한 번 실행해요.'));
+    fields.append(node('p','미니룸 안에서만 실행해요. 시간·날씨 조건을 저장하면 체험 기기에서 일치하는 날에 한 번 실행해요.'));
     if(copy)fields.append(node('p','친구의 힌트 · '+[copy.timeBand,copy.weatherHint].filter(Boolean).join(' · ')));
     function field(title,el){el.setAttribute('aria-label',title);const label=node('label',title);label.append(el);fields.append(label);return el}
     function select(title,options,value){const el=document.createElement('select');for(const [key,label] of options)el.add(new Option(label,key));el.value=value??'';return field(title,el)}

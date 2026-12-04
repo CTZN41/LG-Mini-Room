@@ -68,6 +68,34 @@ withServer(async(base,file)=>{
     assert.equal(await save(dream,sprites('catalog:switch:'+code,1)),200);
     assert.equal(await save(dream,sprites('catalog:switch:'+code,2)),409);
   }
+  const lights=['거실 조명','침실 조명'].map((name,i)=>({id:'lamp-'+i,name,category:'조명',modelCode:'LKW-LB032-W'}));
+  writeFileSync(devicesFile,JSON.stringify([...lights,lights[0]]));
+  const openLights=async()=>{
+    await page.goto(base+'/inventory?space=my&app=thinq');
+    await page.locator('html[data-inventory-entry=ready] #bagItems [data-family="조명"]').tap();
+  };
+  await openLights();
+  const rows=page.locator('#bagItems [data-unit]');
+  assert.equal(await rows.count(),2);
+  const placed=rows.filter({hasText:'거실 조명'}).locator('.bag-unit');
+  await placed.tap();await page.locator('#bagPlaceConfirm').tap();
+  await page.evaluate(()=>roomStorage.whenSynced());
+  await openLights();
+  assert.equal(await placed.isDisabled(),true);
+  assert.equal(await rows.filter({hasText:'침실 조명'}).locator('.bag-unit').isEnabled(),true);
+  const savedLights=JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,my).value).layouts.A.filter(o=>o.deviceId==='lamp-0');
+  assert.deepEqual(savedLights.map(o=>o.k),['catalog:light:LKW-LB032-W']);
+  for(const model of ['LKW-LB032-W','LKW-LB032-R','GKW-MD082']){
+    const scan=await (await page.request.get(base+'/api/catalog/scan?code='+model)).json();
+    assert.equal(scan.status,'collectible');
+    const query=new URLSearchParams({category:'조명',model});
+    for(const [resource,mime] of [['photo','image/webp'],['sprite','image/png']]){
+      const response=await page.request.get(base+'/api/catalog/'+resource+'?'+query);
+      assert.equal(response.status(),200);
+      assert.equal(response.headers()['content-type'],mime);
+    }
+  }
+  console.log('PASS registered ThinQ lamps · two aliases, duplicate ID, placement, reload, one placement per device');
   console.log('PASS Chrome 390×844 · account isolation, new dream switch stock, grants 2+2+3, deduplication, disconnect, paid stock shared across rooms, limits and retry');
  }finally{await browser.close();db.close()}
 },{nodeArgs:['--import','data:text/javascript;base64,'+Buffer.from(preload).toString('base64')]})

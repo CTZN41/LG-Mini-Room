@@ -1,3 +1,4 @@
+import {installAiHomeLights} from './install-ai-home-lights.mjs';
 import {installSprites} from './install-product-sprites.mjs';
 import {createHash, randomUUID} from 'node:crypto';
 import {link, open, readFile, unlink} from 'node:fs/promises';
@@ -80,4 +81,4 @@ async function setup() {
   }
 }
 
-setup().then(()=>console.log('제품 도트',installSprites(target))).catch(error => { console.error('제품 DB 설치 실패:', error.message); process.exitCode = 1; });
+setup().then(()=>installAiHomeLights(target)).then(()=>console.log('제품 도트',installSprites(target))).catch(error => { console.error('제품 DB 설치 실패:', error.message); process.exitCode = 1; });
