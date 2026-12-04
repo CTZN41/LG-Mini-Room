@@ -1,3 +1,4 @@
+import {purchasedFloors} from './room-floor-history.mjs';
 import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
 import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {scanModel} from './catalog.mjs';
@@ -28,6 +29,7 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
     CREATE TABLE IF NOT EXISTS thinq_light_grants(owner TEXT PRIMARY KEY REFERENCES members(id),gangs INTEGER NOT NULL,light_ids TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS room_expansions(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(owner,room));
+    CREATE TABLE IF NOT EXISTS studio_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_floors(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,left_blocks INTEGER NOT NULL,right_blocks INTEGER NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_lofts(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,stair TEXT NOT NULL,PRIMARY KEY(owner,room));
@@ -350,41 +352,28 @@ export function trade(db,id,{ticket,kind,item,quantity=1}){
 // and {left,right} counts are blocks in front of the left and right halves.
 const cellsKey=cells=>cells.map(([x,y])=>x+','+y).sort().join(';');
 export function roomFloors(db,id){
-  const floors={};
-  for(const r of db.prepare('SELECT room FROM room_expansions WHERE owner=?').all(id))floors[r.room]={cells:[[0,2],[1,2]]};
-  for(const r of db.prepare('SELECT room,left_blocks,right_blocks FROM room_floors WHERE owner=?').all(id)){
-    const cells=[];
-    for(let i=0;i<r.left_blocks;i++)cells.push([0,2+i]);
-    for(let i=0;i<r.right_blocks;i++)cells.push([1,2+i]);
-    floors[r.room]={cells};
+  const floors=purchasedFloors(db,id);
+  for(const row of db.prepare('SELECT room FROM studio_floors WHERE owner=?').all(id)){
+    floors[row.room]={...(floors[row.room]||{cells:[]}),geometry:'studio'};
   }
-  for(const r of db.prepare('SELECT room,cells FROM room_cells WHERE owner=?').all(id))floors[r.room]={cells:JSON.parse(r.cells)};
   return floors;
 }
-// Runs inside the member DB startup transaction. Existing purchases keep their cell IDs.
+// Pre-square installations can retain existing studios directly. Already migrated
+// installations need the pre-upgrade backup to distinguish original and later placements.
 export function migrateSquareFloors(db){
   db.exec('CREATE TABLE IF NOT EXISTS room_geometry_versions(version INTEGER PRIMARY KEY)');
-  if(db.prepare('SELECT 1 FROM room_geometry_versions WHERE version=1').get())return;
-  const oldDepth=32,newDepth=expansions.A.block.d;
-  const shift=y=>Math.floor(y/oldDepth)*(newDepth-oldDepth);
-  for(const {id} of db.prepare('SELECT id FROM members').all()){
-    const loft=db.prepare("SELECT stair FROM room_lofts WHERE owner=? AND room='A'").get(id);
-    if(!loft&&!roomFloors(db,id).A?.cells?.length)continue;
-    if(loft){
-      const stair=JSON.parse(loft.stair);
-      stair.y+=shift(stair.y);
-      db.prepare("UPDATE room_lofts SET stair=? WHERE owner=? AND room='A'").run(JSON.stringify(stair),id);
+  if(db.prepare('SELECT 1 FROM room_geometry_versions WHERE version=2').get())return;
+  if(!db.prepare('SELECT 1 FROM room_geometry_versions WHERE version=1').get()){
+    for(const {id} of db.prepare('SELECT id FROM members').all()){
+      const hasStudio=roomFloors(db,id).A?.cells.length||readSave(db,id,'dotroom')?.layouts?.A?.length||
+        db.prepare("SELECT 1 FROM room_lofts WHERE owner=? AND room='A'").get(id);
+      if(hasStudio)db.prepare("INSERT OR IGNORE INTO studio_floors VALUES(?,'A')").run(id);
     }
-    const saved=readSave(db,id,'dotroom');
-    let moved=false;
-    for(const item of saved?.layouts?.A||[]){
-      if(!Number.isFinite(item.y)||item.y<oldDepth)continue;
-      item.y+=shift(item.y);
-      moved=true;
-    }
-    if(moved)db.prepare("UPDATE saves SET value=? WHERE owner=? AND key='dotroom'").run(JSON.stringify(saved),id);
   }
-  db.prepare('INSERT INTO room_geometry_versions VALUES(1)').run();
+  db.exec('INSERT OR IGNORE INTO room_geometry_versions VALUES(1),(2)');
+}
+function floorPlan(db,id,room){
+  return expansions.forFloor(room,roomFloors(db,id)[room]);
 }
 // One purchase of the chosen blocks: coins and the larger floor are written in the same transaction, so a
 // failure leaves both untouched. Each new block must touch the floor (or another new block) and lie in front
@@ -452,7 +441,7 @@ const validStair=s=>s&&Number.isInteger(s.x)&&Number.isInteger(s.y)&&s.x>=0&&s.y
 // 계단 옮기기: the stair of a built loft moves, free, to another open edge of the loft. The page sends the stair it saw
 // (from); when another tab moved it meanwhile nothing changes. Sending the same move again just answers the result.
 export function moveLoftStair(db,id,{room,stair,from}){
-  const plan=expansions[room];
+  const plan=floorPlan(db,id,room);
   if(!plan?.loft||!validStair(stair)||!validStair(from))problem(400,'계단 위치를 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 바꿀 수 없어요.','loft-off');
   const same=(a,b)=>a.x===b.x&&a.y===b.y&&a.dir===b.dir;
@@ -468,7 +457,7 @@ export function moveLoftStair(db,id,{room,stair,from}){
   return {room,loft:roomLofts(db,id)[room]};
 }
 export function buildLoft(db,id,{ticket,room,cells,stair}){
-  const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  const plan=floorPlan(db,id,room),cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
     !stair||!Number.isInteger(stair.x)||!Number.isInteger(stair.y)||!['front','right'].includes(stair.dir))problem(400,'복층 정보를 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 만들 수 없어요.','loft-off');
@@ -502,7 +491,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
 // the loft may reach 40% of the ground floor (rounded down to blocks). A loft built larger under an earlier
 // rule is kept, but cannot grow until the floor allows it.
 export function expandLoft(db,id,{ticket,room,add,from}){
-  const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  const plan=floorPlan(db,id,room),cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
     !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
   if(plan.loft.enabled===false)problem(409,'지금은 복층을 넓힐 수 없어요.','loft-off');
@@ -579,7 +568,7 @@ function refundFor(db,id,room,layer,k){
 // inventory) is written in the same transaction, and the same ticket never refunds twice. With quote the server only
 // answers what would happen.
 export function shrinkRoom(db,id,{ticket,room,layer,cell,from,loftFrom,before,layout,quote}){
-  const plan=expansions[room],rules=expansions.shrink,ok=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
+  const plan=floorPlan(db,id,room),rules=expansions.shrink,ok=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(!plan||!['ground','loft'].includes(layer)||!ok(cell)||!Array.isArray(from)||!from.every(ok)||(loftFrom!=null&&(!Array.isArray(loftFrom)||!loftFrom.every(ok)))||
     (!quote&&(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof layout!=='string'||layout.length>900000||(before!=null&&typeof before!=='string'))))
     problem(400,'줄일 곳을 확인해 주세요.');

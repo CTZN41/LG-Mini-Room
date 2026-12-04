@@ -58,3 +58,25 @@ curl -fsS 'http://127.0.0.1:4173/api/catalog?category=TV'
 - 만들기: ffmpeg을 설치하고(`winget install Gyan.FFmpeg`) 내려받은 음원 폴더(`playlist.ko.json`이 있는 폴더)를 지정해 `node scripts/build-bgm.mjs "<폴더>"`를 실행한다. 이미 만든 파일은 건너뛰고 `--force`를 주면 다시 만든다. 결과는 `data/bgm/<id>.mp3`와 `data/bgm-tracks.json`이다.
 - 서버 반영: `data/bgm/` 폴더를 서버의 릴리스 밖(예: `/opt/lg-miniroom/data/bgm/`)에 복사하고 서비스에 `MINIROOM_BGM_DIR=/opt/lg-miniroom/data/bgm`을 지정한다. 릴리스 폴더를 바꿔도 음원을 다시 복사하지 않는다. Caddy는 따로 설정할 필요가 없고, Node가 `Range` 요청에 응답해 휴대폰에서 이어 듣기와 건너뛰기가 된다.
 - 확인: `curl -I https://<서버>/api/bgm/tracks`가 200이고, 목록의 `file` 하나를 `/bgm/<file>`로 요청해 `206` 또는 `200`과 `Content-Type: audio/mpeg`가 오는지 본다.
+
+
+## 정사각형 전환 전 드림룸의 배치 비율 복원
+
+처음부터 정사각형으로 만든 방은 8평 정사각형을 사용한다. 정사각형 변경(#159)을 거치지 않은 기존 회원 DB는 새 릴리스 초기화 때 기존 드림룸의 바닥 비율을 기록한다. 이미 #159를 실행한 환경에서는 전환 직전 회원 DB 백업으로 확인되는 방에만 복원 도구를 적용한다.
+
+서울 시연 서버의 전환 직전 백업 파일명은 `before-5efc430a1315926dfa56ca2431541d71411b8c01.sqlite`다. 운영 계정 DB 경로는 실행 중인 서비스 설정에서 확인한다. 아래 명령은 새 릴리스 디렉터리에서 실행한다.
+
+```sh
+node scripts/restore-studio-floors.mjs "$PRE_SQUARE_BACKUP" "$MEMBERS_DB"
+```
+
+기본 실행은 두 DB를 읽기 전용으로 열고 건수만 출력한다. `eligible`은 복원 가능, `changedSinceBackup`은 과거 좌표나 바닥 모양으로 확인할 수 없어 보류, `alreadyRestored`는 적용 완료다. 원본 백업과 현재 DB를 비교하므로 전환 뒤 누가 방을 편집하면 건수가 달라질 수 있다.
+
+배포할 때는 현재 회원 DB의 SQLite 온라인 백업을 확보한다. 새 릴리스와 격리된 사본에서 회원 API를 한 번 열어 스키마를 초기화하고 아래 적용 명령과 모바일 방 보기를 먼저 검증한다. 운영 반영 시에도 새 스키마 초기화 후 같은 명령을 실행한다. 실행 직전 데이터를 다시 비교하고 한 트랜잭션으로 처리한다.
+
+```sh
+node scripts/restore-studio-floors.mjs "$PRE_SQUARE_BACKUP" "$MEMBERS_DB" --apply
+node scripts/restore-studio-floors.mjs "$PRE_SQUARE_BACKUP" "$MEMBERS_DB"
+```
+
+기존에 지급한 코인이나 영수증에는 손대지 않는다. 재접속 후 소유자·방문자 화면에서 방 비율과 복층 계단을 확인한다. 보류된 방의 최근 배치를 검토할 때는 현재 회원 DB를 옛 백업으로 덮어쓰지 않는다.

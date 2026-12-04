@@ -183,8 +183,9 @@ const DotScene = (() => {
   const plansFor=room=>typeof RoomExpansion==='undefined'?null:RoomExpansion[room];
   // Floor geometry is shared with the purchase and loft rules.
   function blockSize(room){
-    return plansFor(room)?.block||null;
+    return (expandedGeometry.get(room)||plansFor(room))?.block||null;
   }
+  const expandedGeometry=new Map();
   const cellKey=(cx,cy)=>cx+','+cy;
   // The blocks of the floor: the base 2 x 2 plus the bought ones ([cx,cy] pairs).
   function floorCells(room,bought){
@@ -307,7 +308,9 @@ const DotScene = (() => {
   // shape: {cells:[[cx,cy],...]} bought (or the older {left,right}); plan: null, or the list of chosen
   // cell keys while choosing (expansion mode). In expansion mode the canvas leaves room for one more block.
   function setExpansion(room,shape,plan=null){
-    const size=blockSize(room);
+    const geometry=typeof RoomExpansion==='undefined'?null:RoomExpansion.forFloor(room,shape);
+    expandedGeometry.set(room,geometry);
+    const size=geometry?.block;
     if(!size||!roomSources.has(room)){expansions.delete(room);return false}
     const bought=boughtCells(shape),cells=floorCells(room,bought);
 
@@ -315,7 +318,7 @@ const DotScene = (() => {
     let maxX=R.W,maxY=R.D;
     const reach=[...cells].map(k=>k.split(',').map(Number)).concat(plan?freeNeighbours(room,cells):[]);
     for(const [cx,cy] of reach){maxX=Math.max(maxX,(cx+1)*size.w);maxY=Math.max(maxY,(cy+1)*size.d)}
-    const pad={x:maxX-R.W,y:maxY-R.D},key=room+'|'+[...cells].sort().join(';')+'|'+pad.x+','+pad.y;
+    const pad={x:maxX-R.W,y:maxY-R.D},key=room+'|'+size.w+'x'+size.d+'|'+[...cells].sort().join(';')+'|'+pad.x+','+pad.y;
     if(!grownData.has(key)){
       const source=roomSources.get(room),first=Object.values(source.tones)[0];
       const shapeMap=floorMap(room,cells,pad,first.width,first.height),line=outlineColor(room,first);

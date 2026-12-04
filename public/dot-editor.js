@@ -575,7 +575,7 @@
   const personalFloor=accountData?.floors?.[space==='my'?'my-A':'A'];
   const floorBlocks=personalFloor&&!visitSpace?{A:personalFloor}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
-  const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
+  const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion.forFloor(r,ownedBlocks(r));
   const ownedBlocks=r=>floorBlocks[r]||{cells:[]};
   const ownedCount=r=>(ownedBlocks(r).cells||[]).length;
   function expansionOffer(){
@@ -640,7 +640,7 @@
     if(mode==='shrink'){
       expansionPlan.chosen.clear();expansionTicket=null;
       shrinkPlan={room,layer:'ground',chosen:null};shrinkTicket=null;
-      showFloor(false);showShrink();
+      showFloor(true);showShrink();
     }else{
       M.setShrink(room,null);shrinkPlan=null;showFloor(true);showExpansionWallet();
     }
@@ -684,7 +684,19 @@
     const buy=$('expandBuy');$('expandCancel').textContent=P.chosen?'취소':'닫기';
     $('expandWallet').textContent='';$('expandWallet').classList.remove('short');
     if(!P.chosen){
-      line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      const available=choices.find(c=>{
+        const k=c.join(',');
+        return !(P.layer==='loft'?shrinkRules.loftIssue(plan,loft,k):shrinkRules.groundIssue(plan,floor,loft,k));
+      });
+      if(available){
+        const pick=document.createElement('button');
+        pick.type='button';pick.textContent='줄일 수 있는 끝 칸 선택';
+        bindTapButton(pick,()=>chooseShrink(available.join(',')));line('').append(pick);
+      }else if(choices.length&&loft&&P.layer==='ground'){
+        const limit=Math.floor((floor.size-1)*.4)*plan.blockPyeong;
+        line(loftPyeong>limit?'1층을 줄이려면 먼저 복층을 '+limit+'평 이하로 줄여 주세요.':'복층이나 계단이 끝 칸을 사용 중이에요. 복층 또는 계단을 먼저 조정해 주세요.');
+      }
+      if(available||!choices.length)line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
       buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
     }
     if(issue){

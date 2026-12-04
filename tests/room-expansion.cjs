@@ -160,14 +160,15 @@ withServer(async (base,file)=>{
     // Simulate a pre-square save and run startup twice against the disposable DB.
     const previousLayout={layouts:{A:[{id:91,k:fridge,x:25,y:69},{id:92,k:fridge,x:138,y:32}]}};
     db.prepare("UPDATE saves SET value=? WHERE owner=? AND key='dotroom'").run(JSON.stringify(previousLayout),old.owner);
-    db.prepare('DELETE FROM room_geometry_versions WHERE version=1').run();
+    db.prepare('DELETE FROM room_geometry_versions').run();
     const {migrateSquareFloors}=await import('../rewards.mjs');
     for(let startup=0;startup<2;startup++){
       db.exec('BEGIN IMMEDIATE');migrateSquareFloors(db);db.exec('COMMIT');
       const restored=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(old.owner).value);
-      assert.deepEqual(restored.layouts.A.map(o=>[o.id,o.y]),[[91,129],[92,62]]);
+      assert.deepEqual(restored.layouts.A.map(o=>[o.id,o.y]),[[91,69],[92,32]]);
       assert.deepEqual(await readFloor(),[...previous,[2,0]]);
       assert.equal(await old.wallet(),3850);
+      assert.ok(db.prepare("SELECT 1 FROM studio_floors WHERE owner=? AND room='A'").get(old.owner));
     }
     assert.deepEqual([...one.errors,...two.errors,...old.errors],[]);
     console.log('PASS 바닥 칸 확장: 취소·잔액 부족·한 번 차감·12평 L자·12평 직사각형·오른쪽 16평·친구 화면·예전 계정');

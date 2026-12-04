@@ -8,6 +8,11 @@ const RoomExpansion={
   A:{space:'dream',basePyeong:8,blockPyeong:2,price:150,maxCellCoordinate:40,block:{w:62,d:62},
     loft:{enabled:true,price:150,height:.5,stair:{width:10,steps:10,tread:3}}}
 };
+// Existing expanded studios use the original 62 × 32 grid. The paid cell IDs stay the same.
+Object.defineProperty(RoomExpansion,'forFloor',{value:(room,floor)=>{
+  const plan=room==='A'?RoomExpansion.A:null;
+  return plan&&floor?.geometry==='studio' ? {...plan,block:{w:62,d:32}} : plan;
+}});
 // 줄이기 (shrink): which 2평 block can be taken away, shared by the page (to show −, reasons and blockers) and the
 // server (to refuse what the page would refuse). Floors are sets of 'x,y' block keys; the base 2 x 2 always stays.
 // Not enumerable, so code that walks the rooms above never sees it.
