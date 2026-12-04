@@ -1,3 +1,4 @@
+import {installSprites} from './install-product-sprites.mjs';
 import {createHash, randomUUID} from 'node:crypto';
 import {link, open, readFile, unlink} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -79,4 +80,4 @@ async function setup() {
   }
 }
 
-setup().catch(error => { console.error('제품 DB 설치 실패:', error.message); process.exitCode = 1; });
+setup().then(()=>console.log('제품 도트',installSprites(target))).catch(error => { console.error('제품 DB 설치 실패:', error.message); process.exitCode = 1; });

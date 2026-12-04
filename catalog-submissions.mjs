@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { scanModel } from './catalog.mjs';
 import sharp from 'sharp';
+import {ensureSpriteStore} from './catalog-sprites.mjs';
 
 export const categories = ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','AI 홈 허브','모니터'];
 export function fail(status,message){throw Object.assign(new Error(message),{status})}
@@ -30,7 +31,7 @@ export function publishProduct(row,photo,png){
   const db=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||fileURLToPath(new URL('./data/lg_appliances.db',import.meta.url)));
   try{
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE');
-    db.exec('CREATE TABLE IF NOT EXISTS reviewed_product_art(product_id INTEGER PRIMARY KEY REFERENCES products(product_id),receipt TEXT NOT NULL UNIQUE,png BLOB NOT NULL)');
+    ensureSpriteStore(db);
     if(!db.prepare('SELECT 1 FROM reviewed_product_art WHERE receipt=?').get(row.receipt)){
       checkSubmission({...row,consent:true});
       if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='catalog_photo_store'").get())fail(409,'원격 이미지 저장소 연결을 먼저 설정해 주세요.');

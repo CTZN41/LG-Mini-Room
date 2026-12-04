@@ -1127,5 +1127,33 @@ const CatalogArt=(()=>{
       return {...master,drumCenter:point(w/2,d,center),lid:washerFront==='opaqueDoor'?point(w-3,d,h-5):undefined};
     },true);
   }
-  return {robots:models,monitors,renderBody,standlessTV};
+  // Indoor units use the catalog's recorded installation type and finish.
+  function airConditioner(appearance,rear){
+    const type=appearance.split(' · ')[0];
+    const finishes=[
+      ['베이지',ivory],['크림 화이트',['#fff6e8','#ebe2d3','#c6bdae','#746d68']],
+      ['그레이',silver],['그린',['#ecf5e8','#c5d8c9','#a0b7ac','#587166']],
+      ['웨딩 스노우',['#ffffff','#eff1f6','#c7cedb','#777d89']]
+    ];
+    const paint=finishes.find(([name])=>appearance.includes(name))?.[1]||white;
+    const sizes={'벽걸이형':[13,4,14],'창호형':[7,5,46],'이동식':[8,7,34],
+      '천장형 원형':[9,9,7],'천장형 4Way':[9,9,7],'상업용 스탠드':[9,7,80]};
+    const [w,d,h]=sizes[type]||[6,5,80];
+    return sprite(w,d,h,rear,({box,bar,point,roundBody,ellipse})=>{
+      const edge=paint[3], trim=appearance.includes('로즈')?'#b78181':edge;
+      if(type==='천장형 원형'){
+        roundBody(w/2,d/2,0,14,14,h,paint);
+        const [x,y]=point(w/2,d/2,h);
+        ellipse(x,y,10,4,paint[2],edge);ellipse(x,y,7,2,paint[0]);
+      }else{
+        box(0,0,0,w,d,h,paint);
+        const levels=type==='벽걸이형'?[3,5]:type==='천장형 4Way'?[2,4]:
+          type==='스탠드형'?[h-8,h-10,7]:[h-4,h-7,h-10,h-13];
+        for(const z of rear?[4,6,8].filter(n=>n<h):levels)bar([1,d,z],[w-1,d,z],trim);
+        if(!rear&&type==='천장형 4Way')bar([w,1,3],[w,d-1,3],edge);
+      }
+      return {outlet:point(w/2,d,Math.max(3,h-7))};
+    },true);
+  }
+  return {robots:models,monitors,renderBody,standlessTV,airConditioner};
 })();
