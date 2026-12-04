@@ -72,10 +72,13 @@ withServer(async (base,file)=>{
     if(shots){await page.waitForTimeout(300);await page.screenshot({path:shots+'/shelf_1.png'})}
 
     await page.reload();await page.locator('body.personal-browse').waitFor();await waitForRoom();
+    // The stand is drawn before the TV on it (the loft's own ordering used to flip them, so the stand covered the TV).
+    const order=await page.evaluate(()=>{const all=JSON.parse(roomStorage.getItem('dotroom')).layouts.A;return DotScene.withLoft('A',DotScene.sorted('A',all)).filter(e=>!e.loft).map(o=>o.id)});
+    assert.ok(order.indexOf(1)<order.indexOf(2),'TV장 다음에 TV를 그림 '+order);
     const again=await check();
     assert.ok(Math.abs(again.tvBottom-again.standTop)<.6,'새로고침 뒤에도 TV장 위 '+JSON.stringify(again));
     if(shots){await page.locator('#overview').tap();await page.waitForTimeout(400);await page.screenshot({path:shots+'/shelf_2_reload.png'})}
     assert.deepEqual(errors,[]);
-    console.log('PASS 복층 TV장 위 TV: 윗면에 앉음(복층 높이 한 번만), 1층 물건은 복층 가구에 안 붙음, 새로고침 유지');
+    console.log('PASS 복층 TV장 위 TV: 윗면에 앉음(복층 높이 한 번만), TV장 다음에 그림, 1층 물건은 복층 가구에 안 붙음, 새로고침 유지');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
