@@ -1,6 +1,6 @@
 import furniture from './furniture-catalog.cjs';
 import roomShop from './public/shop-catalog.js';
-import {characters,sceneCharacter} from './room-characters.mjs';
+import {characters,people,sceneCharacter} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -100,7 +100,7 @@ const pages = new Map([
   ["/profile-frame-picker.js",["profile-frame-picker.js","text/javascript; charset=utf-8"]],
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],
-  ...[...Array.from(characters.keys()).flatMap(key=>[key,key+'-face']), 'man','woman','neutral'].map(key=>{
+  ...[...Array.from(characters.keys()).flatMap(key=>[key,key+'-face']), ...people.keys()].map(key=>{
     const path='characters/'+key+'.png';
     return ['/'+path,[path,'image/png']];
   }),

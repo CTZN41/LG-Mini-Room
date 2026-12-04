@@ -678,11 +678,13 @@ const DotScene = (() => {
   function footprintHolds(p,x,y){const {w,d}=dims(p);return x>=p.x&&x<p.x+w&&y>=p.y&&y<p.y+d}
   function centerOf(o){const {w,d}=dims(o);return [o.x+w/2,o.y+d/2]}
   // The highest furniture top under the item's center, or null on the floor.
+  // Only furniture on the same floor holds a thing: the ground floor and the loft deck do not mix.
+  const sameFloor=(a,b)=>(a.lv===2)===(b.lv===2);
   function surfaceUnder(room,o,items){
     if(!restsOnFurniture(products[o.k]))return null;
     const [cx,cy]=centerOf(o);let best=null;
     for(const p of items){
-      if(p===o||(o.id!=null&&p.id===o.id)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
+      if(p===o||(o.id!=null&&p.id===o.id)||!sameFloor(o,p)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
       const top=elevation(room,p)+surfaceHeight(room,p);
       if(!best||top>best.top)best={item:p,top};
     }
@@ -692,12 +694,14 @@ const DotScene = (() => {
   function settleOnFurniture(room,o,items){
     if(!restsOnFurniture(products[o.k]))return false;
     const surface=surfaceUnder(room,o,items);
-    o.e=surface?surface.top-products[o.k].elev-zone(room,o):0;
+    // e is measured from the item's own floor: on the loft, elevation() adds the deck height again by itself.
+    const deck=o.lv===2?lofts.get(room)?.z||0:0;
+    o.e=surface?surface.top-products[o.k].elev-zone(room,o)-deck:0;
     return !!surface;
   }
   // Items sitting on this piece of furniture, so they can move along with it.
   function restsOn(room,o,p){
-    if(!restsOnFurniture(products[o.k])||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
+    if(!restsOnFurniture(products[o.k])||!sameFloor(o,p)||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
     return Math.abs(elevation(room,o)-(elevation(room,p)+surfaceHeight(room,p)))<0.5;
   }
   function restingOn(room,p,items){
@@ -1307,7 +1311,7 @@ const curledCat=catRaster(23,27,c=>{
       }else g.drawImage(image,x,y,width,height);
       return sharpenRoomPose(tile);
     }
-    if(['man','woman','neutral'].includes(key)){
+    if(key.startsWith('person-')||['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
       const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
       actor={key,human,back:humanBack(human,key)};
@@ -1368,6 +1372,7 @@ const curledCat=catRaster(23,27,c=>{
     g.drawImage(front,0,0);
     const pixels=g.getImageData(0,0,23,27);
     const colors=key==='neutral'?[[255,226,210],[233,186,170]]:
+      key==='person-sleepy'?[[216,177,140],[167,125,97]]:
       key==='man'?[[85,55,53],[106,68,61]]:[[104,67,61],[129,81,71]];
     for(let y=5;y<14;y++)for(let x=3;x<20;x++){
       const i=(y*23+x)*4;
@@ -1997,7 +2002,9 @@ const curledCat=catRaster(23,27,c=>{
       merged.splice(at,0,piece);
     }
     // Things standing on the deck come after the deck blocks under them.
-    for(const o of merged.filter(e=>!e.loft&&e.lv===2)){
+    // Taken from the front back, each goes right after its deck block and ahead of the ones already moved, so the
+    // order sorted() gave them (furniture before what rests on it) is kept.
+    for(const o of merged.filter(e=>!e.loft&&e.lv===2).reverse()){
       const r=itemRect(o);let last=-1;
       merged.forEach((e,i)=>{if(e.loft==='cell'&&rectsMeet(r,e))last=i});
       const at=merged.indexOf(o);
