@@ -557,7 +557,6 @@ $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   Object.assign(current,user);
   toast('프로필을 적용했어요.');
 });
-$('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
 form('profileForm',async data=>{
   const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),message:data.get('message')});
