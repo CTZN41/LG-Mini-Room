@@ -995,10 +995,10 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #overviewTools #overviewLoft{background:#efe7ff}
 /* While planning a loft or a larger floor the panel needs the space of the zoom buttons; pinch still zooms. */
 .room-overview.building-loft .map-zoom,.room-overview.expanding-room .map-zoom{display:none!important}
-/* Floor views (전체 / 1층 / 복층) under the full-view header, and the loft growth panel. */
-.room-overview #overviewTools #loftViews:not([hidden]){position:absolute;top:104px;left:20px;display:flex;gap:4px;pointer-events:auto}
-.room-overview #overviewTools #loftViews button{flex:none;min-width:48px;min-height:34px;padding:2px 10px;font-size:12px}
-.room-overview #overviewTools #loftViews button[aria-pressed=true]{background:#ff8db8}
+/* Floor views (전체 / 1층 / 복층) and the loft growth panel. */
+#loftViews{flex:none;gap:4px}
+#loftViews button{min-width:48px;min-height:34px;padding:2px 10px;font-size:12px;background:#fff;color:#302735;border:1.5px solid #302735;border-radius:10px;box-shadow:0 2px #302735;white-space:nowrap}
+#loftViews button[aria-pressed=true]{background:#ff8db8}
 .room-overview.growing-loft #overviewTools>div:not(#loftGrowPanel),.room-overview.growing-loft #overviewHint,
 .room-overview.growing-loft .studio>.selection,.room-overview.growing-loft .map-zoom{display:none!important}
 .room-overview.growing-loft #overviewTools #loftGrowPanel{display:grid;gap:4px;padding:8px 10px;border:1.5px solid #302735;border-radius:12px;background:#fff;box-shadow:0 2px #302735}
@@ -1006,11 +1006,18 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 #loftGrowNote,#loftGrowWallet{font-size:12px;color:#5f5566}#loftGrowNote.bad,#loftGrowWallet.short{color:#b3264f;font-weight:700}
 .room-overview #loftGrowPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #loftGrowBuy{background:#ff9ec5}
-/* A robot cleaner on its rounds: time left and a stop button over the room. */
-#robotCleaning:not([hidden]){position:absolute;z-index:2;top:40px;left:8px;display:flex;align-items:center;gap:6px;padding:3px 3px 3px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735}
-#robotCleaning button{min-height:28px;padding:0 8px;border:1.5px solid #302735;border-radius:8px;background:#ff9ec5;font-size:11px}
-/* In the full view the floor buttons (전체 / 1층 / 복층) sit at the top left: the cleaning badge moves to the right, just under that row. */
-.room-overview #robotCleaning:not([hidden]){left:auto;right:8px;top:84px}
+/* Keep the floor controls and the cleaning status on one row at the edge of the room. */
+#roomStatusTools{position:absolute;z-index:2;top:40px;left:8px;right:8px;display:flex;align-items:center;gap:6px;pointer-events:none;container:room-status / inline-size}
+.room-overview #roomStatusTools{top:8px}
+.room-overview .room-stage:has(#overviewHint:not([hidden])) #roomStatusTools{top:38px}
+#roomStatusTools button{pointer-events:auto}
+#robotCleaning:not([hidden]){display:flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735;white-space:nowrap}
+.room-overview #robotCleaning{margin-left:auto}
+#robotCleaning button{min-height:28px;padding:0 8px;border:1.5px solid #302735;border-radius:8px;background:#ff9ec5;font-size:11px;box-shadow:none}
+@container room-status (max-width:365px){
+  #loftViews:not([hidden]) + #robotCleaning .cleaning-detail{display:none}
+  #roomStatusTools:has(#robotCleaning:not([hidden])) #loftViews button{min-width:40px;padding-inline:6px}
+}
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
 body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
 #overviewHint[hidden]{display:none!important}
