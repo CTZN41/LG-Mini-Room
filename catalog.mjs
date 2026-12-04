@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const defaultDB = fileURLToPath(new URL('./data/lg_appliances.db', import.meta.url));
 let blockedModels, cameraFeed, hasCameraIndex;
+let hasSpriteStore;
 let hasPhotoBlob, catalogBucket, hasAIIntake;
 let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 // Checked against the refrigerator compartment specs on LG's model pages:
@@ -19,7 +20,7 @@ function catalogLabels(db, held){
     FROM catalog_product_types WHERE product_id IN (SELECT MIN(product_id) FROM products GROUP BY category,model_name)
     ORDER BY category,model_name`).all();
   return rows.map(r=>{
-    const color=r.door_color||r.appearance?.match(/(?:본체|세탁기) 색상 ([^·]+)/)?.[1]?.trim()||'';
+    const color=r.category==='에어컨' ? r.appearance||'' : r.door_color||r.appearance?.match(/(?:본체|세탁기) 색상 ([^·]+)/)?.[1]?.trim()||'';
     return [r.category,r.model_name,r.fridge_display_name||r.product_name,color,
       r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase()),
       ...(r.product_type!==r.category?[arts.get(r.product_id)||null,r.product_type]:arts.has(r.product_id)?[arts.get(r.product_id)]:[])];
@@ -109,6 +110,7 @@ function openCatalog(){
   const current=db.prepare('PRAGMA data_version').get().data_version;
   if(current!==version){
     version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
+    hasSpriteStore=!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_sprite_views'").get() && !!db.prepare('SELECT 1 FROM catalog_sprite_views WHERE receipt IS NULL LIMIT 1').get();
     hasPhotoBlob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
     const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
     catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
@@ -135,6 +137,7 @@ export async function serveCatalog(url, response, request) {
     openCatalog();
     if(url.pathname==='/api/catalog/ai-version'||(url.pathname==='/api/catalog/models'&&q.get('labels')==='1')){
       const rev=hasAIIntake?db.prepare('SELECT coalesce(max(id),0) AS rev FROM ai_review_events').get().rev:0;
+      response.setHeader('X-Catalog-Sprites',hasSpriteStore?'1':'0');
       response.setHeader('X-Catalog-Art-Version',String(rev));
       if(url.pathname==='/api/catalog/ai-version')return json(200,{rev});
     }
@@ -149,6 +152,20 @@ export async function serveCatalog(url, response, request) {
     if(url.pathname==='/api/catalog/models')return json(200,modelIndex??=db.prepare('SELECT DISTINCT category,model_name FROM products ORDER BY category,model_name').all().map(row=>[row.category,row.model_name]));
     if(url.pathname==='/api/catalog/bundles')return json(200,[]);
     if(url.pathname==='/api/catalog/bodies')return json(200,bodyIndex??=catalogBodies(db));
+    if(url.pathname==='/api/catalog/sprite'){
+      if(!hasSpriteStore)return json(404,{error:'sprite_missing'});
+      const view=q.get('view')||'front',id=q.get('id');
+      const sprite=db.prepare(`SELECT i.png,v.meta,v.asset,v.receipt FROM catalog_sprite_views v JOIN catalog_sprite_images i USING(asset)
+        WHERE v.view=? AND v.product_id=${id?'?':'(SELECT min(product_id) FROM products WHERE category=? AND model_name=?)'}`)
+        .get(view,...(id?[id]:[category,q.get('model')||'']));
+      if(!sprite)return json(404,{error:'sprite_missing'});
+      const headers={'Content-Type':'image/png','Cache-Control':'private, no-cache','X-Sprite-Meta':sprite.meta};
+      if(!sprite.receipt){
+        headers.ETag='"'+sprite.asset+'"';
+        if(request?.headers['if-none-match']===headers.ETag){response.writeHead(304,headers).end();return;}
+      }
+      response.writeHead(200,headers).end(sprite.png);return;
+    }
     if(url.pathname==='/api/catalog/photo'){
       const byId=q.has('id');
       const photo=db.prepare(`SELECT i.image_id,i.sha256,i.mime_type FROM products p JOIN images i USING(image_id)

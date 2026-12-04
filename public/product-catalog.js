@@ -184,9 +184,9 @@ const ProductCatalog=(()=>{
     }
     return result;
   }
-  const heldSales=new Set();
+  const heldSales=new Set(),spriteModels=new Map();
   const reviewedArt=new Map();
-  let artVersion=0;
+  let artVersion=0,storedSprites=false;
   async function loadModels(){
     const response=await fetch('/api/catalog/models?labels=1',{cache:'no-cache',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('제품 DB 연결 실패');
@@ -208,8 +208,9 @@ const ProductCatalog=(()=>{
         if(!title.includes(category)&&!knownType)title+=' '+category;
         labels.set(key,{key,code,title,productType,short:compactTitle(title,category),interior,traits:[color,material]});
       }
-      modelKeys.add(key);modelLookup.set(category+'|'+code.toUpperCase(),key);
+      spriteModels.set(key,{category,model:code});modelKeys.add(key);modelLookup.set(category+'|'+code.toUpperCase(),key);
     }
+    storedSprites=response.headers.get('X-Catalog-Sprites')==='1';
     artVersion=Number(response.headers.get('X-Catalog-Art-Version')||0);
     if(!modelKeys.size)throw Error('지원되는 제품 모델이 없어요.');
   }
@@ -260,6 +261,7 @@ const ProductCatalog=(()=>{
       const sprite=mounted?'wall_ac':'tower_ac', art=products[sprite];
       Object.assign(item,{w:art.w,d:art.d,wall:art.wall,elev:art.elev,layer:art.layer,
         behaviorKey:sprite,spriteKey:sprite});
+      item.airAppearance=labels.get(key)?.traits[0];
     }
     if(f.slug==='sensor'){
       item.spriteKey=model==='TMSMAA4W'?'db_sensor_motion':model==='TMSTAA4W'?'db_sensor_climate':'db_sensor_air';
@@ -439,5 +441,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {spriteModel:key=>spriteModels.get(key),storedSprites:()=>storedSprites,artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();
