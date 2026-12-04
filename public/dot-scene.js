@@ -655,14 +655,25 @@ const DotScene = (() => {
   }
   // Items on the loft (lv: 2) stand on its deck.
   const elevation=(r,o)=>products[o.k].elev+(o.e??0)+(products[o.k].wall?0:zone(r,o))+(o.lv===2?lofts.get(r)?.z||0:0);
-  // Monitors and small decor rest on furniture tops. Heights are the flat top in elevation
-  // units; null uses the drawn height (desk and table props are left out of their tops).
-  const surfaceTops={dresser:null,decor_dresser:null,bookshelf:null,nightstand:9,desk:12,dining:11,
-    coffee:null,decor_coffee:null,island:null,counter:null,stool:null,decor_stool:null,bench:null,wardrobe:null};
-  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'))}
+  // Small decor, monitors and TVs rest on furniture. Every standing piece of furniture has a top: a few older pieces
+  // have a measured flat top (desk and table props are left out of it); seats and beds hold things on the seat or the
+  // mattress, about half their drawn height; everything else on its drawn top.
+  const surfaceTops={nightstand:9,desk:12,dining:11};
+  const seatShare={sofa:.5,chair:.45,bench:.55,bed:.5};
+  const shopKind=k=>typeof RoomShop!=='undefined'?RoomShop.goods?.[k]?.category:null;
+  const seatKinds={'소파':.5,'의자':.45,'침대':.5};
+  function isSurface(p){
+    const item=products[p?.k];
+    if(!item||item.wall||!item.layer||item.c!=='가구')return false;
+    if(['floor_lamp','wall_light','shower'].includes(p.k)||shopKind(p.k)==='러그'||shopKind(p.k)==='조명')return false;
+    return true;
+  }
+  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'||item.catalogFamily==='TV'))}
   function surfaceHeight(room,p){
-    const fixed=surfaceTops[p.k];
-    return fixed??topElevation(room,p)-elevation(room,p);
+    if(Object.hasOwn(surfaceTops,p.k))return surfaceTops[p.k];
+    const drawn=topElevation(room,p)-elevation(room,p);
+    const seat=seatShare[p.k]??seatKinds[shopKind(p.k)];
+    return seat?Math.round(drawn*seat*10)/10:drawn;
   }
   function footprintHolds(p,x,y){const {w,d}=dims(p);return x>=p.x&&x<p.x+w&&y>=p.y&&y<p.y+d}
   function centerOf(o){const {w,d}=dims(o);return [o.x+w/2,o.y+d/2]}
@@ -671,7 +682,7 @@ const DotScene = (() => {
     if(!restsOnFurniture(products[o.k]))return null;
     const [cx,cy]=centerOf(o);let best=null;
     for(const p of items){
-      if(p===o||(o.id!=null&&p.id===o.id)||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,cx,cy))continue;
+      if(p===o||(o.id!=null&&p.id===o.id)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
       const top=elevation(room,p)+surfaceHeight(room,p);
       if(!best||top>best.top)best={item:p,top};
     }
@@ -686,11 +697,11 @@ const DotScene = (() => {
   }
   // Items sitting on this piece of furniture, so they can move along with it.
   function restsOn(room,o,p){
-    if(!restsOnFurniture(products[o.k])||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,...centerOf(o)))return false;
+    if(!restsOnFurniture(products[o.k])||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
     return Math.abs(elevation(room,o)-(elevation(room,p)+surfaceHeight(room,p)))<0.5;
   }
   function restingOn(room,p,items){
-    if(!Object.hasOwn(surfaceTops,p.k))return [];
+    if(!isSurface(p))return [];
     return items.filter(o=>o!==p&&restsOn(room,o,p));
   }
   function project(room,x,y,z) {
@@ -1157,7 +1168,7 @@ const curledCat=catRaster(23,27,c=>{
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
-    if(kind==='lamp'||kind==='humidifier')return; // These effects also apply during the approach.
+    if(['lamp','humidifier','tv','switch','inspect'].includes(kind))return; // These effects also apply during the approach.
     if(kind==='monitor'){if(!rear(o)&&s.glass)drawMonitorGame(ctx,s,o.f,fx.time);return}
     const localX=x=>o.f?s.w-x:x;
     if(fx.reaction.perchPose)return;
@@ -1189,7 +1200,8 @@ const curledCat=catRaster(23,27,c=>{
     }else if(kind==='styler'){
       drawSteam(ctx,s.w,progress);
     }else if(kind==='fridge'){
-      if(!rear(o))drawOpenFridge(ctx,o,s,fx.reaction.settle??1);
+      const open=fx.reaction.human?pulse(fx.reaction.once,.08,.86):(fx.reaction.settle??1);
+      if(open>.03&&!rear(o))drawOpenFridge(ctx,o,s,open);
     }else if(kind==='vacuum'){
       // Short vibration strokes at the motor, timed just before the cat recoils.
       if(progress>.1&&progress<.39){
@@ -1297,14 +1309,124 @@ const curledCat=catRaster(23,27,c=>{
     }
     if(['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
-      actor={human:pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)))};
+      const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
+      actor={key,human,back:humanBack(human,key)};
       return;
     }
     const front=pose(22,22),side=pose(22,22,{side:true}),walk=pose(22,21,{side:true,step:true});
-    actor={front,back:side,side,walkFront:pose(22,21,{step:true}),walkSide:walk,walkBack:walk,
+    actor={key,roomPoses:roomAnimalPoses(key),front,back:side,side,walkFront:pose(22,21,{step:true}),walkSide:walk,walkBack:walk,
       sit:pose(22,19,{side:true}),wind:pose(22,20,{side:true}),sleep:pose(23,14,{side:true})};
   }
+  // Small, dedicated rear and resting silhouettes, anchored at (11,24) like the front art.
+  // The head is drawn separately so ears and beaks keep their shape when the body settles.
+  const coats={
+    squirrel:['#363849','#766c80','#c5b5ba'],mouse:['#a6a2b2','#ebe6ef','#fff6f3'],
+    shiba:['#9b502a','#e49b49','#ffda91'],puppy:['#9797a6','#ede9eb','#fffafa'],
+    dachshund:['#302b37','#49414a','#ac6c45'],rabbit:['#9d899b','#f4e9ec','#fff8fc'],
+    pony:['#633c33','#a56542','#dc9c66'],sheep:['#a29097','#eeded5','#fff6e8'],
+    hamster:['#655f6a','#aaa5a7','#fff0dc'],rooster:['#764733','#c28248','#ffd080'],
+    chick:['#ab7433','#f4c44c','#fff193']
+  };
+  function roomAnimalPoses(key){
+    const [edge,coat,light]=coats[key];
+    function make(sleep){
+      const img=canvas(23,27),g=img.getContext('2d');
+      const box=(x,y,w,h,c)=>rect(g,x,y,w,h,c);
+      function oval(x,y,w,h,c){
+        box(x+2,y,w-4,h,c);box(x,y+2,w,h-4,c);
+        box(x+1,y+1,w-2,h-2,c);
+      }
+      const y=sleep?12:8;
+      oval(4,16,15,8,edge);oval(5,16,13,7,coat);
+      if(key==='squirrel'||key==='shiba'){oval(1,13,7,9,edge);oval(2,14,5,6,light)}
+      if(key==='mouse'){box(1,20,4,2,'#cb939d');box(0,16,2,5,'#cb939d')}
+      oval(5,y,14,12,edge);oval(6,y+1,12,10,coat);
+      if(key==='rabbit'){
+        for(const x of [7,13]){box(x,y-6,4,8,edge);box(x+1,y-5,2,7,light)}
+      }else if(['mouse','hamster','squirrel'].includes(key)){
+        for(const x of [4,15]){oval(x,y-3,6,6,edge);box(x+1,y-2,3,3,light)}
+      }else if(['puppy','dachshund','sheep'].includes(key)){
+        for(const x of [3,16]){oval(x,y+2,5,8,edge);box(x+1,y+3,3,5,coat)}
+        if(key==='sheep'){oval(7,y-1,9,5,light);oval(12,y,6,4,light)}
+      }else if(key==='rooster'||key==='chick'){
+        if(key==='rooster'){box(8,y-3,3,4,'#b44b48');box(11,y-4,3,5,'#da5b4d')}
+        box(18,y+5,3,2,'#d79237');
+      }else{
+        for(const x of [6,14]){box(x,y-2,4,5,edge);box(x+1,y-3,2,5,coat)}
+        if(key==='pony'){box(9,y-1,4,12,edge);box(11,y,2,9,'#825138')}
+      }
+      if(sleep){box(14,y+5,3,1,edge);box(17,y+4,1,1,edge)}
+      else{box(7,21,3,2,light);box(14,21,3,2,light)}
+      return img;
+    }
+    return {back:make(false),sleep:make(true)};
+  }
+  // Paint the back of the head inside the source silhouette. The original hair outline,
+  // clothing, height and foot anchor stay identical as the person turns towards the device.
+  function humanBack(front,key){
+    const tile=canvas(23,27),g=tile.getContext('2d');
+    g.drawImage(front,0,0);
+    const pixels=g.getImageData(0,0,23,27);
+    const colors=key==='neutral'?[[255,226,210],[233,186,170]]:
+      key==='man'?[[85,55,53],[106,68,61]]:[[104,67,61],[129,81,71]];
+    for(let y=5;y<14;y++)for(let x=3;x<20;x++){
+      const i=(y*23+x)*4;
+      if(!pixels.data[i+3])continue;
+      const inner=[-1,1,-23,23].every(d=>pixels.data[i+4*d+3]>150);
+      if(inner)pixels.data.set(colors[y>=12||x<7?1:0],i);
+    }
+    g.putImageData(pixels,0,0);
+    return tile;
+  }
+  function drawRoomHuman(ctx,p,fx){
+    const r=fx.reaction,kind=r?.kind,t=r?.once??0;
+    const sweep=kind==='vacuum'?Math.sin(Math.PI*2*t):0;
+    const step=fx.walking&&Math.floor(fx.time/120)%2;
+    const bend=['washer','dehumidifier','vacuum'].includes(kind)?2:0;
+    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
+    if(fx.facingLeft)ctx.scale(-1,1);
+    ctx.translate(Math.round(2*sweep),0);
+    const sprite=fx.facingAway?actor.back:actor.human;
+    ctx.drawImage(sprite,-11,-24+bend-(step?1:0),23,27-bend);
+    if(step)rect(ctx,2,-2,3,2,'#644d53');
+    if(r){
+      const hand=(x,y)=>{
+        rect(ctx,3,-11,4,3,'#c89ca1');
+        rect(ctx,6,Math.min(-10,y),2,Math.abs(-10-y)+2,'#f3c7b8');
+        rect(ctx,7,y,x-6,2,'#ffe2ce');
+      };
+      const box=(x,y,w,h,c)=>rect(ctx,x,y,w,h,c);
+      if(kind==='tv'||kind==='air'||kind==='robot_vacuum'){
+        const y=t<.76?-14:-10;
+        hand(10,y);box(9,y-3,4,5,'#344158');box(10,y-2,2,2,kind==='robot_vacuum'?'#8bd7dc':'#d8d9dd');
+      }else if(kind==='vacuum'){
+        const nozzle=13+Math.round(6*sweep);
+        hand(9,-10);box(8,-13,4,5,'#64516a');
+        for(let i=0;i<9;i++)box(Math.round(10+(nozzle-10)*i/8),-9+i,2,2,'#a5b6bd');
+        box(nozzle-2,-2,7,2,'#514959');
+      }else if(kind==='fridge'){
+        hand(t<.55?12:9,-10);
+        if(t>.45){box(9,-13,4,6,'#84bfcb');box(10,-15,2,2,'#467886');box(10,-12,1,3,'#d6f7ef')}
+      }else if(kind==='washer'){
+        hand(11,-8);
+        if(r.dryer?t>.42:t<.58){box(8,-10,6,4,'#b0c4df');box(9,-10,5,1,'#e4edf5')}
+      }else if(kind==='styler'){
+        hand(11,-14);
+        if(t<.68){box(10,-17,1,3,'#655865');box(7,-14,8,2,'#d8aaa5');box(9,-12,5,5,'#eed3bf')}
+      }else if(kind==='dehumidifier'){
+        hand(10,-8);
+        if(t>.25&&t<.82){box(8,-8,6,5,'#729ba8');box(9,-7,4,2,'#c3e7eb')}
+      }else if(kind==='monitor'){
+        hand(12,-8+Math.round(Math.sin(4*Math.PI*t)));box(8,-6,7,1,'#878396');
+      }else{
+        const raised=t<.8&&['switch','lamp','humidifier','purifier'].includes(kind);
+        hand(raised?11:9,raised?-14:-10);
+      }
+    }
+    ctx.restore();
+  }
   function drawCat(ctx,p,fx) {
+    if(actor.human&&fx.myTap){drawRoomHuman(ctx,p,fx);return}
     if(actor.human){
       ctx.drawImage(actor.human,Math.round(p.x)-11,Math.round(p.y)-24);
       return;
@@ -1315,17 +1437,24 @@ const curledCat=catRaster(23,27,c=>{
     if(stepping)cat=fx.facingSide?actor.walkSide:fx.facingAway?actor.walkBack:actor.walkFront;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(fx.facingLeft)ctx.scale(-1,1);
-    if(fx.reaction)drawReactingCat(ctx,fx.reaction);
+    if(fx.myTap&&actor.roomPoses&&fx.facingAway&&!fx.facingSide)cat=actor.roomPoses.back;
+    if(fx.reaction)drawReactingCat(ctx,fx.reaction,fx);
     else ctx.drawImage(cat,-11,-24);
     ctx.restore();
   }
 
-  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false}){
+  function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false,directMy=false,once=0},direction){
     if(perchPose){
       ctx.drawImage(perchPose==='jump'?actor.side:actor.sit,-11,-24);
       return;
     }
     const ease=settle*settle*(3-2*settle);
+    const roomPoses=directMy&&actor.roomPoses;
+    if(kind==='tv'||kind==='switch'||kind==='inspect'){
+      const watching=direction.facingAway?(roomPoses?.back||actor.back):direction.facingSide?actor.side:actor.front;
+      ctx.drawImage(watching,-11,-24);
+      return;
+    }
     if(kind==='styler'){
       // Lower the entire silhouette towards the paws before curling up.
       if(ease<0.65){
@@ -1333,7 +1462,7 @@ const curledCat=catRaster(23,27,c=>{
         ctx.drawImage(actor.sit,-11,-24+drop,23,27-drop);
       }else{
         const breath=Math.round(pulse(progress,.05,.85));
-        ctx.drawImage(actor.sleep,-11,-24-breath,23,27+breath);
+        ctx.drawImage(roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
       }
       return;
     }
@@ -1344,7 +1473,7 @@ const curledCat=catRaster(23,27,c=>{
     if(kind==='monitor'){
       // Back to the room, head bobbing as the paws mash the buttons.
       const bob=Math.round(ease*(Math.floor(progress*16)%2));
-      ctx.drawImage(actor.back,-11,-24+bob,23,27-bob);
+      ctx.drawImage(roomPoses?.back||actor.back,-11,-24+bob,23,27-bob);
       return;
     }
     let lean=0,lift=0,sprite=actor.side;
@@ -1353,6 +1482,17 @@ const curledCat=catRaster(23,27,c=>{
       lift=(wall?2:0)+gust;
       lean=-gust;
       sprite=actor.wind;
+      if(roomPoses&&actor.key==='rabbit'){
+        // A rabbit's long ears lower towards the nape for the whole gust.
+        ctx.drawImage(actor.side,0,9,23,18,-11,-15,23,18);
+        rect(ctx,-7,-16,9,3,'#c9b8c5');rect(ctx,-8,-16,7,1,'#f9eff2');
+        return;
+      }
+      if(roomPoses&&['chick','rooster'].includes(actor.key)){
+        ctx.drawImage(actor.side,-11,-24);
+        rect(ctx,-5,-9+Math.round(gust),3,1,coats[actor.key][2]);
+        return;
+      }
     }else if(kind==='purifier'){
       const sniff=pulse(progress,.24,.46)+pulse(progress,.52,.77);
       lift=pulse(progress,.03,.94)+sniff;
@@ -1361,7 +1501,7 @@ const curledCat=catRaster(23,27,c=>{
       // Look up at the food, then two happy hops.
       const look=Math.min(1,pulse(progress,.04,.94)*2);
       lift=-1+4*look;lean=1+look;
-      ctx.translate(0,-Math.round(3*(pulse(progress,.22,.38)+pulse(progress,.42,.58))*ease));
+      ctx.translate(0,-Math.round(3*(pulse(directMy?once:progress,.22,.38)+pulse(directMy?once:progress,.42,.58))*ease));
     }else if(kind==='lamp'){
       lift=2;lean=1;
     }else if(kind==='vacuum'){
@@ -1385,7 +1525,7 @@ const curledCat=catRaster(23,27,c=>{
       const sourceY=y+Math.round(lift*weight);
       ctx.drawImage(sprite,0,sourceY,sprite.width,1,-11+Math.round(lean*ease*weight),y-24,sprite.width,1);
     }
-    if(kind==='fridge')drawHearts(ctx,progress,ease);
+    if(kind==='fridge'&&(!directMy||once<1))drawHearts(ctx,directMy?once:progress,ease);
   }
 
   // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper
@@ -1552,9 +1692,48 @@ const curledCat=catRaster(23,27,c=>{
   function fillPoly(ctx,pts,color){
     ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=color;ctx.fill();
   }
-  const WOOD={front:'#b07c4f',frontLight:'#c99561',right:'#8b5a36',edge:'#6b4529',ink:'#22182a',
-    rail:'#e3b57e',railMid:'#c48c58',railDark:'#8f5d35',spindle:'#e8c091',spindleDark:'#a8733f',
-    post:'#d09a62',postDark:'#9a663b',tread:'#e2b07a',riser:'#c48a55',string:'#9b6a42'};
+  // 복층 꾸미기: four finishes, each in three parts (deck floor with its slab edge, stair, railing). A room keeps one
+  // choice per part, so the whole set or a single part can change; new blocks and a moved stair use the same choice.
+  const loftSets={
+    wood:{name:'원목',floor:null,slab:{front:'#b07c4f',frontLight:'#c99561',right:'#8b5a36',edge:'#6b4529'},
+      stair:{tread:'#e2b07a',riser:'#c48a55',string:'#9b6a42'},
+      rail:{rail:'#e3b57e',railMid:'#c48c58',railDark:'#8f5d35',spindle:'#e8c091',spindleDark:'#a8733f',post:'#d09a62',postDark:'#9a663b'}},
+    terrazzo:{name:'아이보리 테라조',floor:{base:'#f2ecdf',line:'#e2d9c8',tile:16,chips:['#a89c8a','#7f7a76','#d6b49b','#c9c2b5']},
+      slab:{front:'#d9d0c0',frontLight:'#ece6d9',right:'#c0b5a3',edge:'#8d8273'},
+      stair:{tread:'#f6ecd4',riser:'#e5d6b6',string:'#c2b08c'},
+      rail:{rail:'#55555b',railMid:'#404046',railDark:'#26262b',spindle:'#5d5d63',spindleDark:'#323237',post:'#4c4c52',postDark:'#2a2a2f'}},
+    midnight:{name:'미드나잇 블루',floor:{base:'#8196ab',line:'#62788f',tile:8,shade:'#7488a0'},
+      slab:{front:'#4f6279',frontLight:'#6a7f97',right:'#3b4c62',edge:'#2c3a4d'},
+      stair:{tread:'#3a4a82',riser:'#2a3765',string:'#1d264a'},
+      rail:{rail:'#eef1f5',railMid:'#bfc7d1',railDark:'#838d99',spindle:'#dde2e8',spindleDark:'#9aa4b0',post:'#cdd4dc',postDark:'#8e98a4'}},
+    terracotta:{name:'테라코타',floor:{base:'#c4643f',line:'#9c4a2e',tile:10,shade:'#b65a37'},
+      slab:{front:'#a3502f',frontLight:'#bd6a45',right:'#863f24',edge:'#62301b'},
+      stair:{tread:'#e6d2a6',riser:'#cfb788',string:'#ab9064'},
+      rail:{rail:'#6e4b2b',railMid:'#573a20',railDark:'#3c2716',spindle:'#7c5734',spindleDark:'#4b311c',post:'#6c4a2b',postDark:'#402a18'}}
+  };
+  const loftParts=['floor','stair','rail'];
+  const loftFinishes=new Map(); // kept apart from the loft itself, so growing, shrinking or rebuilding keeps it
+  function loftFinish(room){const f=loftFinishes.get(room)||{};return Object.fromEntries(loftParts.map(k=>[k,loftSets[f[k]]?f[k]:'wood']))}
+  function setLoftFinish(room,finish){loftFinishes.set(room,{...(finish||{})})}
+  // The colours the loft pieces are drawn with, for the room being painted.
+  function loftPalette(finish){
+    const f=Object.fromEntries(loftParts.map(k=>[k,loftSets[finish?.[k]]?finish[k]:'wood']));
+    return {ink:'#22182a',...loftSets[f.floor].slab,...loftSets[f.stair].stair,...loftSets[f.rail].rail,floorPattern:loftSets[f.floor].floor};
+  }
+  let WOOD=loftPalette({});
+  // A tiled or terrazzo deck: base colour, grout lines every `tile` floor units and, for terrazzo, small chips.
+  function drawDeckPattern(ctx,room,c,z,pat){
+    const p=(x,y)=>project(room,x,y,z),{x0,y0,x1,y1,cx,cy}=c;
+    fillPoly(ctx,[p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)],pat.base);
+    if(pat.shade)for(let x=x0;x<x1;x+=pat.tile)for(let y=y0;y<y1;y+=pat.tile)
+      if(((x-x0)/pat.tile+(y-y0)/pat.tile)%2===1)fillPoly(ctx,[p(x,y),p(Math.min(x1,x+pat.tile),y),p(Math.min(x1,x+pat.tile),Math.min(y1,y+pat.tile)),p(x,Math.min(y1,y+pat.tile))],pat.shade);
+    for(let x=x0+pat.tile;x<x1;x+=pat.tile)pxLine(ctx,p(x,y0),p(x,y1),pat.line);
+    for(let y=y0+pat.tile;y<y1;y+=pat.tile)pxLine(ctx,p(x0,y),p(x1,y),pat.line);
+    if(pat.chips){
+      let seed=(cx*73856093)^(cy*19349663);const rand=()=>((seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff);
+      for(let i=0;i<70;i++){const [px,py]=p(x0+rand()*(x1-x0),y0+rand()*(y1-y0));ctx.fillStyle=pat.chips[i%pat.chips.length];ctx.fillRect(Math.round(px),Math.round(py),i%5?1:2,1)}
+    }
+  }
   // A square wooden beam standing from z0 up to z1 at a floor point: lit face, shaded face, dark outline.
   function drawBeam(ctx,room,x,y,z0,z1,width=4){
     const [bx,by]=project(room,x,y,z0),[,ty]=project(room,x,y,z1),h=by-ty,half=width/2;
@@ -1600,7 +1779,9 @@ const curledCat=catRaster(23,27,c=>{
     }
     if(openRight)fillPoly(ctx,[p(x1,y0,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x1,y0,z-LOFT_SLAB)],WOOD.right);
     ctx.save();ctx.beginPath();[p(x0,y0,z),p(x1,y0,z),p(x1,y1,z),p(x0,y1,z)].forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-    ctx.closePath();ctx.clip();ctx.drawImage(floorArt,0,-Math.round(z*data.zf));ctx.restore();
+    ctx.closePath();ctx.clip();
+    if(WOOD.floorPattern)drawDeckPattern(ctx,room,c,z,WOOD.floorPattern);else ctx.drawImage(floorArt,0,-Math.round(z*data.zf));
+    ctx.restore();
     if(openFront){pxLine(ctx,p(x0,y1,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x0,y1,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
     if(openRight){pxLine(ctx,p(x1,y0,z),p(x1,y1,z),WOOD.edge);pxLine(ctx,p(x1,y0,z-LOFT_SLAB),p(x1,y1,z-LOFT_SLAB),WOOD.ink)}
     // Open edges facing away (the inner side of the ㄱ): no face shows, only the deck edge and its railing.
@@ -1700,6 +1881,59 @@ const curledCat=catRaster(23,27,c=>{
     const z=P.layer==='loft'?lofts.get(room)?.z||0:0,R=roomData(room),a=(px-R.ox)/2,b=py-R.oy+z*data.zf,x=(a+b)/2,y=(b-a)/2,{w:bw,d:bd}=blockSize(room);
     const hit=P.choices.find(([cx,cy])=>x>=cx*bw&&x<=(cx+1)*bw&&y>=cy*bd&&y<=(cy+1)*bd);
     return hit?cellKey(...hit):null;
+  }
+  // 계단 옮기기: every place the stair can go is outlined on the floor (pink when free, grey when something is in the
+  // way); where it stands now keeps a purple outline. The chosen place shows the real stair.
+  function drawStairChoices(ctx,room){
+    const {choices,home}=lofts.get(room).preview.stairs,p=(x,y)=>project(room,x,y,0);
+    const outline=(b,fill,stroke,dash)=>{
+      ctx.beginPath();[p(b.x0,b.y0),p(b.x1,b.y0),p(b.x1,b.y1),p(b.x0,b.y1)].forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));
+      ctx.closePath();ctx.setLineDash(dash);ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.fill();ctx.stroke();
+    };
+    ctx.save();ctx.lineWidth=1;
+    for(const c of choices)outline(c,c.free?'rgba(255,158,197,.22)':'rgba(110,100,120,.18)',c.free?'#ff77a8':'#8d8496',[3,2]);
+    if(home)outline(home,'rgba(150,112,230,.12)','#6a45c9',[1,2]);
+    ctx.restore();
+  }
+  // The stair place under a canvas point on the floor (its footprint, or the nearest one close by), or -1.
+  function stairChoiceAt(room,px,py){
+    const choices=lofts.get(room)?.preview?.stairs?.choices;if(!choices)return -1;
+    const R=roomData(room),a=(px-R.ox)/2,b=py-R.oy,x=(a+b)/2,y=(b-a)/2;
+    let best=-1,near=12;
+    choices.forEach((c,i)=>{
+      const inside=x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1,d=Math.hypot(x-(c.x0+c.x1)/2,y-(c.y0+c.y1)/2)-(inside?100:0);
+      if(d<near){near=d;best=i}
+    });
+    return best;
+  }
+  // Is a canvas point on the stair (its footprint or its slope up to the loft)?
+  function stairAt(room,px,py){
+    const L=lofts.get(room),s=L?.stair;if(!s)return false;
+    const p=(x,y,z)=>project(room,x,y,z),q=s.dir==='front'
+      ?[p(s.x0,s.y0,L.z),p(s.x1,s.y0,L.z),p(s.x1,s.y1,0),p(s.x0,s.y1,0)]
+      :[p(s.x0,s.y0,L.z),p(s.x1,s.y0,0),p(s.x1,s.y1,0),p(s.x0,s.y1,L.z)];
+    let inside=false;
+    for(let i=0,j=q.length-1;i<q.length;j=i++){
+      const [xi,yi]=q[i],[xj,yj]=q[j];
+      if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi)inside=!inside;
+    }
+    return inside;
+  }
+  // A small picture of a loft finish (or one part of it) for the finish picker.
+  function loftSwatch(canvasEl,finish,part=null){
+    const g=canvasEl.getContext('2d'),P=loftPalette(finish),w=canvasEl.width,h=canvasEl.height;
+    g.clearRect(0,0,w,h);g.imageSmoothingEnabled=false;
+    const show=k=>!part||part===k;
+    if(show('floor')){
+      const pat=P.floorPattern;g.fillStyle=pat?pat.base:'#d9a46c';g.fillRect(0,0,w,h*.62);
+      g.fillStyle=pat?pat.line:'#c48a55';const t=pat?Math.max(6,pat.tile):10;
+      for(let x=t;x<w;x+=t)g.fillRect(x,0,1,h*.62);for(let y=t;y<h*.62;y+=t)g.fillRect(0,y,w,1);
+      if(pat?.chips)for(let i=0;i<40;i++){g.fillStyle=pat.chips[i%pat.chips.length];g.fillRect((i*37)%w,(i*23)%Math.round(h*.6),1,1)}
+      g.fillStyle=P.front;g.fillRect(0,h*.62,w,4);
+    }
+    if(show('stair'))for(let i=0;i<4;i++){g.fillStyle=P.riser;g.fillRect(6+i*8,h-10-i*6,10,10+i*6);g.fillStyle=P.tread;g.fillRect(6+i*8,h-12-i*6,10,3)}
+    if(show('rail')){g.fillStyle=P.rail;g.fillRect(w*.45,h*.18,w*.5,3);g.fillStyle=P.railDark;g.fillRect(w*.45,h*.18+3,w*.5,1);
+      for(let x=w*.48;x<w*.95;x+=6){g.fillStyle=P.spindle;g.fillRect(Math.round(x),h*.18+4,2,h*.3)}}
   }
   // The growth block under a canvas point (read on the deck plane), or null.
   function loftGrowthAt(room,px,py){
@@ -1801,6 +2035,9 @@ const curledCat=catRaster(23,27,c=>{
   }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
+    WOOD=loftPalette(loftFinishes.get(room));
+    // A character up on the loft or the stair is drawn after the loft piece it stands on.
+    let catHeld=!!(fx?.cat?.gz>0);
     if(outdoors)ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
     const view=viewKey(room);
     const base=outdoors?imageFor('outside:'+(wood?'wood':'room')+':'+view+':'+tone):wood?images.get('wood:'+view+':'+tone):bg(room,tone);
@@ -1822,10 +2059,12 @@ const curledCat=catRaster(23,27,c=>{
       if(o.loft){
         ctx.save();if(loft.preview)ctx.globalAlpha=.85;
         if(o.loft==='cell')drawLoftCell(ctx,room,o,background);else drawStair(ctx,room);
-        ctx.restore();continue;
+        ctx.restore();
+        if(catHeld&&fx.cat.gx>=o.x0-1&&fx.cat.gx<=o.x1+1&&fx.cat.gy>=o.y0-1&&fx.cat.gy<=o.y1+1)catHeld=false;
+        continue;
       }
       const {s,x,y}=place(room,tone,o);
-      if(fx && !catPainted && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
+      if(fx && !catPainted && !catHeld && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
         drawCat(ctx,fx.cat,fx);catPainted=true;
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
@@ -1840,6 +2079,7 @@ const curledCat=catRaster(23,27,c=>{
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
     if(fx?.switchLinks)drawSwitchLinks(ctx,room,tone,ordered,fx.switchLinks);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
+    if(loft?.preview?.stairs)drawStairChoices(ctx,room);
     if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);
     if(selected&&(!fx||fx.focusedProduct!==selected.id)){
       mark(ctx,room,tone,selected,blocked);
@@ -1855,5 +2095,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

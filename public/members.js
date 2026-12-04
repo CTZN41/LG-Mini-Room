@@ -381,14 +381,14 @@ async function route(){
     if(view==='search')await loadFriends();
     if(view==='profile'){
       renderPreferences();
-      if(['profile','status','frames'].includes(params.get('edit')))$('accountDetails').open=true;
+      if(['profile','status'].includes(params.get('edit')))$('accountDetails').open=true;
     }
     if(['quests','balance','coupons'].includes(view))showWallet(await api('wallet'));
     if(request!==version)return;
     allowed.find(p=>p.dataset.view===view).hidden=false;$('sheet').scrollTop=0;
-    if(view==='profile'&&params.get('edit')==='profile')$('profileHeading').scrollIntoView({block:'start'});
+    if(view==='profile'&&params.get('edit')==='profile')$('chooseFrame').scrollIntoView({block:'start'});
     if(view==='coupons')QuestToast.arrive(current.id,location.href);
-    if(view==='profile'&&params.get('edit')==='status')$('messageForm').elements.message.focus();
+    if(view==='profile'&&params.get('edit')==='status')$('profileForm').elements.message.focus();
   }catch(e){if(request===version){report(e);$('status').append(' ',link('친구 찾기','/members#search'))}}
 }
 form('search',async data=>{
@@ -545,47 +545,27 @@ async function savePreference(key,value){
 }
 for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
 $('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
-let draftAnimal,animalList;
-const settingsAnimals=$('settingsAnimals');
-function selectAnimal(id){
-  draftAnimal=id;
-  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',id);
-  for(const button of settingsAnimals.children)button.setAttribute('aria-pressed',String(button.value===id));
-}
-for(const input of $('profileForm').elements.avatar){
-  input.onclick=async()=>{
-    settingsAnimals.hidden=input.value!=='cat';
-    if(settingsAnimals.hidden)return;
-    try{
-      animalList??=api('profile-frames');
-      MiniPortrait.animalOptions(settingsAnimals,(await animalList).characters,selectAnimal);
-      selectAnimal(draftAnimal);
-    }catch(error){animalList=null;toast(error.message)}
-  };
-}
 function profile(me){
-  current=me.user;MiniPortrait.draw($('equippedPortrait'),current);
-  $('messageForm').elements.message.value=current.statusMessage||'';
-  $('profileForm').elements.avatar.value=current.avatar;
-  settingsAnimals.hidden=true;selectAnimal(current.character);
-  $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
+  current=me.user;
+  const fields=$('profileForm').elements;
+  fields.nickname.value=current.nickname;
+  fields.myPublic.checked=current.myPublic;
+  fields.message.value=current.statusMessage||'';
   $('setCredentials').hidden=!me.needsCredentials;
 }
 $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   Object.assign(current,user);
-  MiniPortrait.draw($('equippedPortrait'),current);
-  $('profileForm').elements.avatar.value=current.avatar;
-  settingsAnimals.hidden=true;selectAnimal(current.character);
   toast('프로필을 적용했어요.');
-});
-form('messageForm',async data=>{
-  const result=await api('status',{message:data.get('message')});
-  current.statusMessage=result.message;$('messageForm').elements.message.value=result.message;
-  toast('상태 메시지를 저장했어요.');
 });
 $('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
-form('profileForm',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar'),...(data.get('avatar')==='cat'&&draftAnimal!==current.character?{character:draftAnimal}:{})});profile(await api('me'));toast('설정을 저장했어요.')});
+form('profileForm',async data=>{
+  const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),message:data.get('message')});
+  current=user;
+  $('profileForm').elements.nickname.value=user.nickname;
+  $('profileForm').elements.message.value=user.statusMessage;
+  toast('설정을 저장했어요.');
+});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
