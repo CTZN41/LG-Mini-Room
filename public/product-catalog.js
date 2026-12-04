@@ -107,7 +107,7 @@ const ProductCatalog=(()=>{
     ['dehumid','제습기','DQ203PCCA',10,9,'dehumidifier'],['robot','로봇청소기','R560BL1',8,8,'robot_vacuum'],
     ['stick','무선청소기','A912PM',6,6,'vacuum'],['cleaner','청소기',null,8,8],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
     ['sensor','센서','TMSA2A4W',4,4],['switch','조명 스위치','TMCS2W4W',5,1],
-    ['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5]
+    ['light','조명','LKW-LB032-W',4,4,'floor_lamp'],['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5]
   ].map(([slug,name,model,w,d,behavior])=>({slug,name,model,w,d,behavior}));
   function keyFor(family,model){
     if(family.slug==='washer'){
@@ -132,6 +132,7 @@ const ProductCatalog=(()=>{
     에어컨:/벽걸이|창호형|이동식|상업용\s*스탠드|[124]\s*Way|타워(?:Ⅱ|Ⅰ)?|뷰(?:Ⅱ|Ⅰ)?(?: 프로)?|위너|칸|쿨(?: 프로)?|듀얼|사계절/i
   };
   function compactTitle(title,category){
+    if(category==='조명')return title;
     if(category==='청소기')return title.replace(/^LG(?:전자)?\s*/,'');
     if(category==='AI 홈 허브')return title.replace(/^LG\s+/,'').replace(/\s+AI 홈 허브$/,'');
     if(category==='센서'||category==='조명 스위치')return title.replace(/^LG\s+/,'').replace(/^스마트\s+/,'');
@@ -203,7 +204,7 @@ const ProductCatalog=(()=>{
       if(held)heldSales.add(key);else heldSales.delete(key);
       if(rawName){
         let title=salesName({name:rawName,model:code},category).replace(/^LG전자(?=\s)/,'LG').replace(/\bDIOS\b/g,'디오스');
-        const knownType=category==='세탁기'&&/워시타워|워시콤보|통돌이/.test(title)||
+        const knownType=category==='조명'||category==='세탁기'&&/워시타워|워시콤보|통돌이/.test(title)||
           category==='냉장고'&&/냉동고|와인셀러/.test(title);
         if(!title.includes(category)&&!knownType)title+=' '+category;
         labels.set(key,{key,code,title,productType,short:compactTitle(title,category),interior,traits:[color,material]});
@@ -254,6 +255,7 @@ const ProductCatalog=(()=>{
     const item={...washer,k:key,n:f.name+' '+model,c:'가전',w:f.w,d:f.d,elev:0,wall:0,layer:1,
       modelCode:model,spriteKey:washer?.spriteKey||'db_'+f.slug,catalogFamily:f.name,
       behaviorKey:f.behavior,photoUrl:'/api/catalog/photo?'+new URLSearchParams({category:f.name,model,v:'3'})};
+    if(f.slug==='light')item.spriteKey='floor_lamp';
     if(f.slug==='cleaner')item.spriteKey='camera_generic';
     if(f.slug==='ac'){
       // In the reviewed indoor-unit catalog SQ/SW, WQ and TN are mounted units.

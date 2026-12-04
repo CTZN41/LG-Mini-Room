@@ -109,7 +109,7 @@ export {demoModels};
 function matchedAccountDevices(devices){
   return devices.flatMap(d=>{
     if(d.category==='조명'||d.k==='floor_lamp'){
-      return [{...d,k:'floor_lamp',kind:'light',capability:d.capability||'brightness.set'}];
+      return [{...d,k:ProductCatalog.matchModel('조명',d.modelCode)||'floor_lamp',registeredLight:true,kind:'light',capability:d.capability||'brightness.set'}];
     }
     const k=ProductCatalog.matchModel(d.category,d.modelCode);
     if(!k)return [];
@@ -143,9 +143,9 @@ export function registeredAppliances(){
   const base=homeSource==='demo'?sampleAppliances(state):accountDevices;
   return uniqueDevices(base.concat(cameraDevices(state)));
 }
-// The floor lamp uses the furniture drawer. Keep its device ID available to saved routines.
+// Only the sample lamp is furniture-only. ThinQ lights are individual registered devices.
 export function inventoryAppliances(units=registeredAppliances()){
-  return units.filter(d=>d.k!=='floor_lamp');
+  return units.filter(d=>d.k!=='floor_lamp'||d.registeredLight);
 }
 function uniqueDevices(devices){
   const byId=new Map();

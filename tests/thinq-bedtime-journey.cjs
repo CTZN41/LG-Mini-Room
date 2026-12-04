@@ -54,7 +54,7 @@ async function check(base,browser,width,height,account){
     await page.waitForFunction(({bed,lamp})=>lastDraw.sleepBed===bed&&lastDraw.tucked===1&&lastDraw.appliances[lamp]==='light-off',{bed,lamp});
     const frame=await baseline();
     assert.ok(frame.dim);assert.notDeepEqual(frame.light,before.light);
-    assert.match(await page.locator('#lifeDetail').innerText(),/침실 조명.*조명 끄기.*실제 가전은 작동하지 않아요/);
+    assert.match(await page.locator('#lifeDetail').innerText(),/침실 조명.*조명 끄기.*미니룸 안에서만 실행해요/);
   }
   try{
     const joined=await page.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},

@@ -5,7 +5,7 @@ import { scanModel } from './catalog.mjs';
 import sharp from 'sharp';
 import {ensureSpriteStore} from './catalog-sprites.mjs';
 
-export const categories = ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','AI 홈 허브','모니터'];
+export const categories = ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'];
 export function fail(status,message){throw Object.assign(new Error(message),{status})}
 
 export function checkSubmission(input){

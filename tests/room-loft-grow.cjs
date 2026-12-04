@@ -27,7 +27,7 @@ withServer(async (base,file)=>{
     const loft12=[[0,0],[1,0],[2,0],[3,0],[0,1],[0,2]];
     db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify(loft12),JSON.stringify({x:200,y:62,dir:'front'}));
     assert.ok((await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[fridge],dreamLayout:{},myLayout:{},savedRoutines:[]})).ok());
-    const start=[{id:1,k:'bed',x:2,y:2,f:0,e:0,lv:2},{id:2,k:'coffee',x:12,y:70,f:0,e:0},{id:3,k:fridge,x:150,y:130,f:0,e:0},{id:4,k:'sofa',x:120,y:100,f:0,e:0}];
+    const start=[{id:1,k:'bed',x:2,y:2,f:0,e:0,lv:2},{id:2,k:'coffee',x:12,y:70,f:0,e:0},{id:3,k:fridge,x:72,y:78,f:0,e:0},{id:4,k:'sofa',x:120,y:100,f:0,e:0}];
     assert.ok((await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:start}})).ok());
     const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
     db.prepare("INSERT INTO rewards VALUES(?,'test','top',?,0,?)").run(owner,1000-await wallet(),Date.now());
@@ -71,7 +71,7 @@ withServer(async (base,file)=>{
     await page.locator('#overviewLoft').filter({hasText:'복층 넓히기'}).tap();await page.locator('#loftGrowPanel').waitFor();
     await page.locator('#loftGrowSize').filter({hasText:'복층 12평 / 최대 16평'}).waitFor();
     await page.locator('#loftGrowWallet').filter({hasText:'보유 코인 1000'}).waitFor();
-    assert.deepEqual(await choices(),['1,1','2,1','1,2','0,3'],'벽을 따라 이어지는 칸과 거실 쪽으로 꺾는 칸 (계단 칸 제외)');
+    assert.deepEqual(await choices(),['2,1','1,2','0,3'],'벽을 따라 이어지는 칸과 거실 쪽으로 꺾는 칸 (계단 칸 제외)');
     const tapChoice=async key=>{
       const at=await page.evaluate(key=>{
         const L=DotScene.loftOf('A'),{w,d}=DotScene.blockSize('A'),[cx,cy]=key.split(',').map(Number);
@@ -80,6 +80,10 @@ withServer(async (base,file)=>{
       },key);
       await page.touchscreen.tap(at.x,at.y);
     };
+    assert.match(await page.locator('#loftGrowNote').innerText(),/1층에서 물건을 옮긴 뒤/);
+    await tapChoice('1,1');assert.ok(await page.locator('#loftGrowBuy').isDisabled());
+    const stale=await page.request.post(base+'/api/members/loft-expand',{headers:H,data:{owner,room:'A',ticket:'saved-layout-change-123',from:loft12,add:[[0,3]],layoutKey:'dotroom',before:'outdated'}});
+    assert.equal((await stale.json()).code,'layout-changed');assert.equal(await wallet(),1000);
     await tapChoice('0,3');
     await page.locator('#loftGrowBuy').filter({hasText:'2평 확장 · 150코인'}).waitFor();
     await page.screenshot({path:shots+'loft_grow_preview.png'});
@@ -87,7 +91,7 @@ withServer(async (base,file)=>{
     await page.locator('#loftGrowSize').filter({hasText:'복층 14평 / 최대 16평'}).waitFor();
     assert.equal(await wallet(),850,'14평: 150코인 한 번');
     assert.deepEqual(await loftCells(),['0,0','0,1','0,2','0,3','1,0','2,0','3,0']);
-    assert.deepEqual(await choices(),['1,1','2,1','1,2','1,3','0,4'],'다음 +는 바뀐 외곽 기준으로');
+    assert.deepEqual(await choices(),['2,1','1,2','1,3','0,4'],'다음 +는 바뀐 외곽 기준으로');
     await tapChoice('0,4');await page.locator('#loftGrowBuy').filter({hasText:'2평 확장 · 150코인'}).waitFor();await page.locator('#loftGrowBuy').tap();
     await page.locator('#loftGrowSize').filter({hasText:'복층 16평 / 최대 16평'}).waitFor();
     assert.equal(await wallet(),700,'16평: 150코인 한 번');
@@ -98,7 +102,7 @@ withServer(async (base,file)=>{
     assert.equal(over.status(),409);assert.equal((await over.json()).code,'loft-limit');assert.equal(await wallet(),700,'18평은 차감 없음');
     await page.locator('#loftGrowCancel').tap();await page.locator('#loftGrowPanel').waitFor({state:'hidden'});
     // 사용자가 둔 침대·가전·계단 위치는 그대로
-    assert.deepEqual((await items()).map(o=>[o.id,o.x,o.y]),[[1,2,2],[2,18,70],[3,150,130],[4,120,100]]);
+    assert.deepEqual((await items()).map(o=>[o.id,o.x,o.y]),[[1,2,2],[2,18,70],[3,72,78],[4,120,100]]);
     assert.deepEqual(await page.evaluate(()=>{const s=DotScene.loftOf('A').stair;return [s.x,s.y,s.dir]}),[200,62,'front']);
 
     // 복층 보기: 침대를 새 복층 바닥(왼쪽 벽 끝 두 칸)으로 옮긴다.

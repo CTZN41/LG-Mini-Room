@@ -43,7 +43,7 @@ async function check(browser, width, height, spec) {
     await tap('공기청정기 배치');await tap('배치 완료');
     const dream=await pixels();
     await tap(spec.routine+' 미리보기');await button('재생 종료').waitFor();
-    assert.match(await page.locator('#lifeDetail').innerText(),new RegExp(spec.operation+'.*자동 청정.*실제 가전은 작동하지 않아요'));
+    assert.match(await page.locator('#lifeDetail').innerText(),new RegExp(spec.operation+'.*자동 청정.*미니룸 안에서만 실행해요'));
     assert.notEqual(await pixels(),dream);
     await page.goBack();await button(spec.routine+' 미리보기').waitFor();assert.equal(await pixels(),dream);
     await tap(spec.routine+' 미리보기');await tap('내 방에 맞추기');
