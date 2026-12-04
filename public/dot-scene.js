@@ -16,12 +16,39 @@ const DotScene = (() => {
     brush.drawImage(furnitureAtlas,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
     return tile;
   }
-  function artSprite(o,info){
+  function colourBody(source,rgb){
+    const brush=canvas(source.width,source.height).getContext('2d');
+    brush.drawImage(source,0,0);
+    const image=brush.getImageData(0,0,source.width,source.height),pixels=image.data;
+    for(let i=0;i<pixels.length;i+=4){
+      if(!pixels[i+3])continue;
+      const light=(pixels[i]*.299+pixels[i+1]*.587+pixels[i+2]*.114)/255;
+      for(let c=0;c<3;c++){
+        // Use the original luminance for wood grain, textile patterns and the outline.
+        pixels[i+c]=light<.65 ? rgb[c]*(.14+.86*light/.65)
+          : rgb[c]+(255-rgb[c])*(light-.65)/.35*.72;
+      }
+    }
+    brush.putImageData(image,0,0);
+    return brush.canvas;
+  }
+  function artSprite(o,info,tone){
     const color=Object.hasOwn(info.variants,o.variant)?o.variant:'base';
-    const direction=[0,3,2,1][heading(o)],key=o.k+':'+color+':'+direction;
+    const direction=[0,3,2,1][heading(o)],lamp=RoomShop.isLight(o.k);
+    if(lamp&&color==='base')return familySprite(o,tone);
+    const key=[o.k,color,direction,lamp?tone:''].join(':');
     if(!furnitureSprites.has(key)){
-      const rect=info.variants[color].views[direction],mirror=Boolean(o.f);
-      furnitureSprites.set(key,prepareSprite(cropFurniture(rect,mirror),{ax:mirror?rect.width-rect.ax:rect.ax,ay:rect.ay},false));
+      let art,anchor;
+      if(lamp){
+        const original=familySprite(o,tone);
+        art=original.im;anchor=original;
+      }else{
+        const rect=info.variants.base.views[direction],mirror=Boolean(o.f);
+        art=cropFurniture(rect,mirror);
+        anchor={ax:mirror?rect.width-rect.ax:rect.ax,ay:rect.ay};
+      }
+      if(color!=='base')art=colourBody(art,info.variants[color].rgb);
+      furnitureSprites.set(key,prepareSprite(art,anchor,false));
     }
     return furnitureSprites.get(key);
   }
@@ -559,7 +586,7 @@ const DotScene = (() => {
     return storedViews.get(key);
   }
   function orientedSprite(o,t){
-    if(decor[o.k]?.variants)return artSprite(o,decor[o.k]);
+    if(decor[o.k]?.variants)return artSprite(o,decor[o.k],t);
     if(o.k==='bed')return bedSprite(o,t);
     const stored=storedSprite(o);
     if(stored)return stored;
