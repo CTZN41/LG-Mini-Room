@@ -1,4 +1,5 @@
 import furniture from './furniture-catalog.cjs';
+import {characters} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -80,6 +81,10 @@ const pages = new Map([
   ["/profile-frame-picker.js",["profile-frame-picker.js","text/javascript; charset=utf-8"]],
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],
+  ...[...Array.from(characters.keys()).flatMap(key=>[key,key+'-face']), 'man','woman','neutral'].map(key=>{
+    const path='characters/'+key+'.png';
+    return ['/'+path,[path,'image/png']];
+  }),
   ...Array.from(frames.keys(),level=>{
     const path='profile-frames/'+level+'.png';
     return ['/'+path,[path,'image/png']];
@@ -238,7 +243,7 @@ const server = createServer(async (request, response) => {
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
     }
     if(file==='mini-home.html' && /^\d{8}$/.test(isMember.id)){
-      body=Buffer.from(body.toString().replace('id="sheet"',`id="sheet" data-owner="${isMember.id}"`));
+      body=Buffer.from(body.toString().replace('id="sheet"',`id="sheet" data-owner="${isMember.id}" data-character="${characters.has(isMember.room_character)?isMember.room_character:'cat'}"`));
     }
     // Revalidate shared code on navigation so a deployment takes effect immediately.
     // HTML embeds the member's current snapshot and must always be served fresh.

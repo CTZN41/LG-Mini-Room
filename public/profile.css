@@ -1,6 +1,6 @@
 .avatars{min-width:0;border:0;padding:0;margin:6px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .avatars legend{font-weight:700;margin-bottom:6px}
 #join .avatars label,#profileForm .avatars label{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;min-height:58px;margin:0;padding:3px;border:1.5px solid #292332;border-radius:12px;background:#fff1f7;font-size:12px;cursor:pointer}
-.avatars span{font-size:20px}.avatars label:has(:checked){box-shadow:inset 0 0 0 2px #cf477c}.avatars label:focus-within{outline:2px solid #682d95}
+.avatars label img{width:30px;height:30px;object-fit:contain;image-rendering:pixelated}.avatars label:has(:checked){box-shadow:inset 0 0 0 2px #cf477c}.avatars label:focus-within{outline:2px solid #682d95}
 .avatars input[type=radio]{position:absolute;opacity:0;width:1px;height:1px}
 #join .publish{display:flex;align-items:center;gap:8px}#join .publish input{width:18px;height:18px}

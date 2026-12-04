@@ -1511,7 +1511,7 @@
     if(!account||!personalRoom||visitSpace)return;
     try{
       const owner=JSON.parse(account.textContent).user.id;
-      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image}));
+      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image,character:accountData?.user.character||'cat'}));
     }catch{/* The room still works when optional preview storage is full. */}
   }
   let getWeatherPlace;
@@ -1522,7 +1522,7 @@
       const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
         catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
       });
-      await Promise.all([models,M.load(activeRooms),online&&ProductCatalog.loadBodies().catch(error=>{
+      await Promise.all([models,M.load(activeRooms),visitSpace?null:M.useCharacter(accountData?.user.character),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
@@ -1535,6 +1535,7 @@
         const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
         const body=await response.json().catch(()=>({}));
         if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
+        await M.useCharacter(body.owner.character);
         visited=body;
       }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
       if(visited.floor)floorBlocks.A=visited.floor;
@@ -1887,16 +1888,16 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   const recipeFor=k=>templates.find(t=>t.actions.some(a=>a.kind===groupFor(k)));
   const tapKind=k=>k==='dryer'?'washer':k?.startsWith('fridge_')?'fridge':['vacuum','robot_vacuum','humidifier','dehumidifier'].includes(k)?k:M.products[k]?.catalogFamily==='모니터'?'monitor':null;
   const tapDescriptions={
-    air:'고양이가 에어컨 바람을 맞으며 귀를 살짝 접어요.',
-    purifier:'고양이가 공기청정기 앞에서 코를 들고 바람 냄새를 맡아요.',
-    dehumidifier:'고양이가 제습기 옆에 앉아 표시등을 바라봐요.',
-    humidifier:'고양이가 가습기 옆에 앉아 가습기를 바라봐요.',
-    washer:'고양이가 세탁조 안에서 도는 양말을 눈으로 따라가요.',
-    styler:'고양이가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
-    fridge:'고양이가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
-    vacuum:'청소기가 떨리면 고양이가 한 발 물러났다가 다시 들여다봐요.',
-    robot_vacuum:'고양이가 움직이는 로봇청소기를 눈으로 따라가요.',
-    monitor:'고양이가 모니터 앞에 앉아 게임을 해요.'
+    air:'에어컨 앞에서 시원한 바람을 맞아요.',
+    purifier:'캐릭터가 공기청정기 앞에서 코를 들고 바람 냄새를 맡아요.',
+    dehumidifier:'캐릭터가 제습기 옆에 앉아 표시등을 바라봐요.',
+    humidifier:'캐릭터가 가습기 옆에 앉아 가습기를 바라봐요.',
+    washer:'캐릭터가 세탁조 안에서 도는 양말을 눈으로 따라가요.',
+    styler:'캐릭터가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
+    fridge:'캐릭터가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
+    vacuum:'청소기가 떨리면 캐릭터가 한 발 물러났다가 다시 들여다봐요.',
+    robot_vacuum:'캐릭터가 움직이는 로봇청소기를 눈으로 따라가요.',
+    monitor:'캐릭터가 모니터 앞에 앉아 게임을 해요.'
   };
   let recipe=null,recipeBindings={},recipeEffects={};
   function remember(t){
@@ -2257,7 +2258,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     standing=standingPoint(item,kind,patrol,clearance);started=Math.max(now,perchDescent?.until||0);
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
     reaction={itemId:item.id,kind,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
-    if(kind==='purifier'){
+    if(kind==='purifier' && M.canClimbCatTower()){
       const {x,y,s}=M.place(room(),tone(),item);
       if(s.perch){
         const anchor=([px,py])=>({x:x+(item.f?s.w-1-px:px),y:y+py,depth:item.x+item.y});
@@ -4276,7 +4277,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       return d?d.name+' '+a.label:groups[a.kind].label+' 제외';
     });
     if(cleaningRuns.length){
-      summary.push('고양이는 옆에서 청소기를 지켜봐요');
+      summary.push('캐릭터는 옆에서 청소기를 지켜봐요');
       if(!cleaningRuns[0].path.length)summary.push(blockedRobotMessage(cleaningRuns[0].item));
     }
     return summary.join(' · ')+' · 실제 가전은 작동하지 않아요';
