@@ -105,7 +105,7 @@ const ProductCatalog=(()=>{
     ['washer','세탁기','FG19WNR',12,10,'wash_m'],['dryer','건조기','RD20WNR',12,11],
     ['purifier','공기청정기','AS235DWSA',8,8,'puri_p'],['humid','가습기','AW141YBW',9,9,'humidifier'],
     ['dehumid','제습기','DQ203PCCA',10,9,'dehumidifier'],['robot','로봇청소기','R560BL1',8,8,'robot_vacuum'],
-    ['stick','무선청소기','A912PM',6,6,'vacuum'],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
+    ['stick','무선청소기','A912PM',6,6,'vacuum'],['cleaner','청소기',null,8,8],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
     ['sensor','센서','TMSA2A4W',4,4],['switch','조명 스위치','TMCS2W4W',5,1],
     ['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5]
   ].map(([slug,name,model,w,d,behavior])=>({slug,name,model,w,d,behavior}));
@@ -132,6 +132,7 @@ const ProductCatalog=(()=>{
     에어컨:/벽걸이|창호형|이동식|상업용\s*스탠드|[124]\s*Way|타워(?:Ⅱ|Ⅰ)?|뷰(?:Ⅱ|Ⅰ)?(?: 프로)?|위너|칸|쿨(?: 프로)?|듀얼|사계절/i
   };
   function compactTitle(title,category){
+    if(category==='청소기')return title.replace(/^LG(?:전자)?\s*/,'');
     if(category==='AI 홈 허브')return title.replace(/^LG\s+/,'').replace(/\s+AI 홈 허브$/,'');
     if(category==='센서'||category==='조명 스위치')return title.replace(/^LG\s+/,'').replace(/^스마트\s+/,'');
     const text=title.replace(/360˚/g,'360°').replace(/(타워|뷰)II/g,'$1Ⅱ').replace(/(타워|뷰)I/g,'$1Ⅰ');
@@ -184,16 +185,21 @@ const ProductCatalog=(()=>{
     return result;
   }
   const heldSales=new Set();
+  const reviewedArt=new Map();
+  let artVersion=0;
   async function loadModels(){
     const response=await fetch('/api/catalog/models?labels=1',{cache:'no-cache',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('제품 DB 연결 실패');
     const rows=await response.json();
     if(!Array.isArray(rows)||!rows.length)throw Error('제품 DB에 모델이 없어요.');
-    for(const [category,code,rawName,color,material,interior,held,,productType] of rows){
+    families.find(f=>f.slug==='cleaner').model=null;
+    for(const [category,code,rawName,color,material,interior,held,art,productType] of rows){
       const family=families.find(f=>f.name===category);
       if(!family)continue;
+      if(!family.model&&!held)family.model=code;
       const key=keyFor(family,code);
       if(componentOnly(key))continue;
+      if(art && reviewedArt.get(key)?.src!=='data:image/png;base64,'+art){const img=new Image();img.artVersion=(reviewedArt.get(key)?.artVersion||0)+1;img.src='data:image/png;base64,'+art;await img.decode();reviewedArt.set(key,img)}
       if(held)heldSales.add(key);else heldSales.delete(key);
       if(rawName){
         let title=salesName({name:rawName,model:code},category).replace(/^LG전자(?=\s)/,'LG').replace(/\bDIOS\b/g,'디오스');
@@ -204,6 +210,7 @@ const ProductCatalog=(()=>{
       }
       modelKeys.add(key);modelLookup.set(category+'|'+code.toUpperCase(),key);
     }
+    artVersion=Number(response.headers.get('X-Catalog-Art-Version')||0);
     if(!modelKeys.size)throw Error('지원되는 제품 모델이 없어요.');
   }
   const hasModel=key=>modelKeys.has(key);
@@ -211,7 +218,7 @@ const ProductCatalog=(()=>{
   function cameraModel(record){
     const {modelCode,category,displayName}=record;
     const aliases={'워시타워':'세탁기','워시콤보':'세탁기','김치냉장고':'냉장고','와인셀러':'냉장고','컨버터블 패키지':'냉장고','세탁 건조기':'세탁기','의류건조기':'건조기',
-      '스탠바이미':'TV','가습 공기청정기':'공기청정기','청소기':/로봇|로보킹|로보틱|R9|M9/i.test(displayName)?'로봇청소기':'무선청소기'};
+      '스탠바이미':'TV','가습 공기청정기':'공기청정기','청소기':/로봇|로보킹|로보틱|R9|M9/i.test(displayName)?'로봇청소기':/무선|코드제로/i.test(displayName)?'무선청소기':'청소기'};
     const family=Object.hasOwn(aliases,category)?aliases[category]:category;
     return {family,exact:matchModel(family,modelCode)||families.map(f=>matchModel(f.name,modelCode)).find(Boolean)};
   }
@@ -227,7 +234,7 @@ const ProductCatalog=(()=>{
     let art=null;
     if(category==='스탠바이미')art=products.standbyme;
     else if(Object.hasOwn(native,family))art=products[native[family]];
-    else if(f)art=restore(products,keyFor(f,f.model));
+    else if(f?.model && f.slug!=='cleaner')art=restore(products,keyFor(f,f.model));
     const item={...(art||{w:7,d:7,wall:0,elev:0,layer:1}),k:key,c:'가전',cameraArt:true,
       spriteKey:art?(art.spriteKey||art.k):'camera_generic',behaviorKey:art&&(art.behaviorKey||art.k),
       modelCode,n:displayName,salesName:displayName,catalogFamily:category,photoUrl:record.imageUrl||''};
@@ -246,6 +253,7 @@ const ProductCatalog=(()=>{
     const item={...washer,k:key,n:f.name+' '+model,c:'가전',w:f.w,d:f.d,elev:0,wall:0,layer:1,
       modelCode:model,spriteKey:washer?.spriteKey||'db_'+f.slug,catalogFamily:f.name,
       behaviorKey:f.behavior,photoUrl:'/api/catalog/photo?'+new URLSearchParams({category:f.name,model,v:'3'})};
+    if(f.slug==='cleaner')item.spriteKey='camera_generic';
     if(f.slug==='ac'){
       // In the reviewed indoor-unit catalog SQ/SW, WQ and TN are mounted units.
       const mounted=/^(SQ|SW|WQ|TN)/.test(model);
@@ -387,6 +395,7 @@ const ProductCatalog=(()=>{
         {...f,productType:'워시콤보',model:'FC2521EQ6C'}
       ]:[f]);
       for(const f of browseFamilies){
+        if(!f.model)continue;
         const b=document.createElement('button'),name=document.createElement('strong'),model=document.createElement('small');
         name.textContent=f.productType||f.name;model.textContent=f.model;b.append(thumbnail(product(f,f.model)),name,model);
         b.onclick=()=>{family=f;offset=0;search.value='';list()};familiesBox.append(b);
@@ -430,5 +439,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();

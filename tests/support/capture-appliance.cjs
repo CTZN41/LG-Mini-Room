@@ -15,10 +15,11 @@ module.exports=async function capture(page,item,button='#scanDream'){
     });
     parent.postMessage({type:'lgcam.ready'},origin);
   </script>`;
-  const handler=route=>route.fulfill({contentType:'text/html',body:html});
+  const handler=route=>route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   await page.route(endpoint,handler);
   try{
     const before=page.url();
+    if(button==='#scanDream')await page.waitForFunction(()=>typeof document.getElementById('libraryButton')?.onclick==='function');
     const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator(button).tap()]);
     assert.equal(await picker.element().getAttribute('capture'),'environment');
     const frameLoaded=page.waitForResponse(endpoint);

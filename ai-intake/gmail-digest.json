@@ -1,0 +1,167 @@
+{
+  "id": "miniroomAiDigestV1",
+  "name": "미니룸 · AI 제품 사후 검수",
+  "active": false,
+  "nodes": [
+    {
+      "id": "miniroom-digest-0",
+      "name": "한국 시간 09·12·18시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 9,12,18 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "miniroom-digest-1",
+      "name": "검수 묶음 준비",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        245,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/digest",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-digest-2",
+      "name": "발송할 제품이 있음",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        490,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "send",
+              "leftValue": "={{ $json.send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "miniroom-digest-3",
+      "name": "Gmail 제품 사진과 도트 발송",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        735,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { raw: $json.raw } }}",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2"
+      }
+    },
+    {
+      "id": "miniroom-digest-4",
+      "name": "발송 완료 기록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/digest/ack",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { token: $('검수 묶음 준비').first().json.token, messageId: $json.id } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "한국 시간 09·12·18시": {
+      "main": [
+        [
+          {
+            "node": "검수 묶음 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검수 묶음 준비": {
+      "main": [
+        [
+          {
+            "node": "발송할 제품이 있음",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발송할 제품이 있음": {
+      "main": [
+        [
+          {
+            "node": "Gmail 제품 사진과 도트 발송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail 제품 사진과 도트 발송": {
+      "main": [
+        [
+          {
+            "node": "발송 완료 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

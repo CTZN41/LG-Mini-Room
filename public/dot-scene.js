@@ -542,6 +542,19 @@ const DotScene = (() => {
   function orientedSprite(o,t){
     if(decor[o.k]?.variants)return artSprite(o,decor[o.k]);
     if(o.k==='bed')return bedSprite(o,t);
+    const base=familySprite(o,t);
+    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
+    if(!art||!base)return base;
+    const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
+    if(!images.has(key)){
+      const c=canvas(base.w,base.h),ctx=c.getContext('2d');
+      const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
+      ctx.imageSmoothingEnabled=false;ctx.drawImage(art,Math.floor((c.width-w)/2),c.height-h,w,h);
+      images.set(key,prepareSprite(c,base,false));
+    }
+    return images.get(key);
+  }
+  function familySprite(o,t){
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
     const key=(item.spriteKey||o.k)+part;
     if(item.body&&!item.nativeWasher){

@@ -1081,3 +1081,10 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-overview #overviewTools #stairSave{background:#b79cf2}
 .room-overview #overviewTools #loftStairMove{min-height:34px;font-size:12px;background:#f3eff3}
 #shrinkDetail #shrinkStairMove{min-height:34px;padding:0 14px;margin-top:2px;border:1.5px solid #302735;border-radius:8px;background:#efe7ff;box-shadow:0 2px #302735;font-size:12px;font-weight:700}
+
+#productRequest{width:min(94vw,420px);max-height:88dvh;overflow:auto}
+#requestForm{display:grid;gap:12px;padding:12px}
+#requestForm fieldset:not([hidden]),#requestForm label{display:grid;gap:6px}
+#requestForm fieldset{margin:0;padding:10px;min-width:0}
+#requestForm input:not([type=checkbox]),#requestForm select{width:100%;min-height:42px;font:inherit}
+#requestForm label:has(input[type=checkbox]){display:block}
