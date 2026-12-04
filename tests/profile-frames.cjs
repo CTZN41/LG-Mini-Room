@@ -17,7 +17,7 @@ withServer(async(base,file)=>{
     const a=await member('frame-moon','별빛 오르골'),b=await member('frame-light','불 켜진 미니룸'),viewer=await member('frame-view','테두리 비교');
     const get=async(user,path)=>(await user.page.request.get(base+'/api/members/'+path)).json();
     for(const user of [a,b,viewer]){
-      await user.page.addLocatorHandler(user.page.locator('.fx-level .fx-close'),button=>button.tap());
+      await user.page.addLocatorHandler(user.page.locator('body:not(:has(dialog:modal)) .fx-level .fx-close'),button=>button.tap());
     }
     const choose=(level)=>a.page.locator('#frameChoices button[value="'+level+'"]');
     const prefs=()=>get(a,'profile-frames');
@@ -56,6 +56,45 @@ withServer(async(base,file)=>{
     assert.equal(await a.page.locator('#level').textContent(),'LV.99');
     await a.page.goto(base+'/?tab=menu');
     await a.page.locator('#menuPortrait[data-frame="90"]').waitFor();
+    await a.page.goto(base+'/members#profile');
+    const settings=a.page.locator('#accountDetails');
+    const customize=a.page.locator('.pref-card').getByRole('button',{name:'프로필 꾸미기',exact:true});
+    assert.equal(await customize.evaluate(el=>el.previousElementSibling.id),'toneName');
+    await settings.locator('summary').tap();
+    assert.deepEqual(await settings.getByRole('button').allTextContents(),['설정 저장','로그아웃']);
+    const fields=a.page.locator('#profileForm');
+    await fields.getByLabel('닉네임',{exact:true}).fill('아침별');
+    await fields.getByLabel('상태 메시지').fill('놀러 오세요');
+    await fields.getByLabel('내 마이룸도 공개').check();
+    await customize.tap();
+    const dialog=a.page.getByRole('dialog',{name:'프로필 꾸미기 · 테두리'});
+    await dialog.getByRole('button',{name:'아바타',exact:true}).tap();
+    await a.page.locator('#avatarChoices').getByRole('button',{name:'여성'}).tap();
+    await a.page.locator('#applyFrame').tap();await a.page.locator('#frameDialog').waitFor({state:'hidden'});
+    assert.equal((await get(a,'me')).user.nickname,'별빛 오르골');
+    assert.equal(await fields.getByLabel('닉네임',{exact:true}).inputValue(),'아침별');
+    const writes=[];
+    a.page.on('request',r=>{if(r.method()==='POST')writes.push(new URL(r.url()).pathname)});
+    await fields.getByRole('button',{name:'설정 저장'}).tap();
+    await a.page.getByText('설정을 저장했어요.',{exact:true}).waitFor();
+    assert.deepEqual(writes,['/api/members/profile']);
+    const expected={nickname:'아침별',myPublic:true,statusMessage:'놀러 오세요',avatar:'woman',frameLevel:90};
+    const checkProfile=async()=>{
+      const {user}=await get(a,'me');
+      for(const [field,value] of Object.entries(expected))assert.equal(user[field],value,field);
+    };
+    await checkProfile();
+    assert.ok((await a.post('profile',{nickname:expected.nickname,myPublic:expected.myPublic})).ok());
+    await checkProfile();
+    assert.equal((await a.post('profile',{nickname:'실패한 변경',myPublic:false,message:'가'.repeat(61)})).status(),400);
+    await checkProfile();
+    await a.page.reload();await settings.locator('summary').tap();
+    assert.equal(await fields.getByLabel('상태 메시지').inputValue(),expected.statusMessage);
+    assert.equal(await fields.getByLabel('닉네임',{exact:true}).inputValue(),expected.nickname);
+    assert.ok(await fields.getByLabel('내 마이룸도 공개').isChecked());
+    await fields.getByLabel('상태 메시지').fill('');
+    await fields.getByRole('button',{name:'설정 저장'}).tap();await a.page.getByText('설정을 저장했어요.',{exact:true}).waitFor();
+    assert.equal((await get(a,'me')).user.statusMessage,'');
     setLevel(b,99);assert.equal((await b.post('profile-frame',{level:99})).status(),200);
     for(const peer of [a,b]){
       assert.ok((await viewer.post('friend',{friend:peer.id,action:'request'})).ok());

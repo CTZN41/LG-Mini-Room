@@ -32,8 +32,8 @@ withServer(async base=>{
     assert.ok(!(await p.locator('body').innerText()).includes(id),'home does not print the UID');
     assert.equal(user.avatar,'neutral');assert.equal(user.myPublic,false);
     const old=(await get(host,'find?q=00000007')).members[0];assert.equal(old.avatar,'cat');assert.equal(old.nickname,'기존 회원');
-    await p.locator('#editMessage').tap();await p.locator('#messageForm input').fill('주말의 미니룸');
-    await p.locator('#messageForm .primary').tap();await p.locator('#toast').getByText('상태 메시지를 저장했어요.',{exact:true}).waitFor();
+    await p.locator('#editMessage').tap();await p.locator('#profileForm [name=message]').fill('주말의 미니룸');
+    await p.locator('#profileForm .primary').tap();await p.locator('#toast').getByText('설정을 저장했어요.',{exact:true}).waitFor();
     const settings=p.locator('#accountDetails');
     assert.doesNotMatch(await settings.innerText(),/항상 공개|환경 설정|우리 집 위치|소개 다시 보기|내 계정|가져온 루틴/);
     await settings.getByRole('checkbox',{name:'내 마이룸도 공개'}).waitFor();
@@ -74,20 +74,22 @@ withServer(async base=>{
     await p.waitForURL(base+'/miniroom/home?space=dream');
     await p.locator('.avatar').tap();await p.locator('#closeFrames').tap();
     await p.locator('.settings-tab').tap();await p.locator('#accountDetails summary').tap();
-    await p.locator('#profileForm .avatars label').filter({hasText:'여성'}).tap();
-    await p.locator('#profileForm button').tap();await p.locator('#toast').getByText('설정을 저장했어요.').waitFor();
+    await p.getByRole('button',{name:'프로필 꾸미기',exact:true}).tap();
+    await p.locator('#frameDialog [data-pane=avatarChoices]').tap();
+    await p.locator('#avatarChoices button[value=woman]').tap();
+    await p.locator('#applyFrame').tap();await p.locator('#frameDialog').waitFor({state:'hidden'});
     await p.locator('#logout').tap();await p.waitForURL('**/login');
     await p.locator('#login [name=username]').fill('p2-owner');await p.locator('#login [name=password]').fill('123456');
     await p.locator('#login .primary').tap();await p.waitForURL(base+'/');
     await p.goto(base+'/miniroom/home?space=my');
     await p.locator('#editMessage').getByText('주말의 미니룸').waitFor();
-    assert.equal(await p.locator('.avatar').textContent(),'👩');
+    await p.locator('.avatar .portrait-face img[src="/characters/woman.png"]').waitFor();
     await p.locator('#bgm strong').filter({hasText:named}).waitFor();
     assert.equal((await get(visitor,'me')).user.statusMessage,'');
     await v.goto(base+'/members#search');
     await v.getByLabel('닉네임 또는 회원 ID').fill('바람');
     await v.getByRole('button',{name:'검색',exact:true}).tap();
-    await v.locator('#results .result-avatar').getByText('👩',{exact:true}).waitFor();
+    await v.locator('#results .result-avatar img[src="/characters/woman.png"]').waitFor();
     await p.goto(base+'/editor?space=dream&app=thinq');
     await p.locator('body.personal-browse').waitFor();
     const stamp=await p.evaluate(async()=>{

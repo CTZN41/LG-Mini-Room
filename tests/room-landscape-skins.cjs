@@ -68,8 +68,8 @@ withServer(async base=>{
     await page.locator('body.room-overview.personal-edit').waitFor();
     assert.equal((await backdrop('#view','day')).image,images.get('blossom'));
     await page.locator('#overviewEdit').tap();
-    await page.waitForURL(base+'/miniroom/home?space=dream');
-    await page.locator('#roomTab').tap();
+    await page.locator('body.room-overview:not(.personal-edit)').waitFor();
+    await home();await page.locator('#roomTab').tap();
     await page.locator('#myLink').tap();await page.locator('body[data-space=my]').waitFor();
     assert.equal((await backdrop('#view','day')).image,images.get('blossom'));
 
