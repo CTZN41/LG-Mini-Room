@@ -5,6 +5,9 @@ async function openProfileFrames(onApply){
     document.body.insertAdjacentHTML('beforeend',`<dialog id="frameDialog" aria-labelledby="frameTitle">
 <header><h2 id="frameTitle">프로필 꾸미기 · 테두리</h2><button type="button" id="closeFrames" aria-label="닫기">×</button></header>
 <div class="frame-summary"><span id="framePreview"></span><div><small id="frameAccountLevel"></small><strong id="frameName"></strong></div></div>
+<nav class="portrait-sections" aria-label="꾸미기 항목"><button type="button" data-pane="frameChoices">테두리</button><button type="button" data-pane="avatarChoices">아바타</button></nav>
+<div id="avatarChoices" class="portrait-options" aria-label="프로필 아바타 선택" hidden></div>
+<div id="characterChoices" class="portrait-options" aria-label="방 캐릭터 선택" hidden></div>
 <div id="frameChoices" aria-label="테두리 선택"></div><p id="frameError" role="alert"></p>
 <button type="button" id="applyFrame" class="primary">적용</button></dialog>`);
     dialog=document.getElementById('frameDialog');
@@ -19,6 +22,20 @@ async function openProfileFrames(onApply){
     return result;
   };
   const session=Symbol();dialog.pickerSession=session;
+  const characterGrid=byId('characterChoices'),avatarGrid=byId('avatarChoices');
+  let activePane,refreshName=()=>{};
+  function pane(active){
+    activePane=active;characterGrid.hidden=true;
+    for(const button of dialog.querySelectorAll('[data-pane]')){
+      const chosen=button.dataset.pane===active;
+      byId(button.dataset.pane).hidden=!chosen;
+      button.setAttribute('aria-pressed',String(chosen));
+      if(chosen)byId('frameTitle').textContent='프로필 꾸미기 · '+button.textContent;
+      button.onclick=()=>pane(button.dataset.pane);
+    }
+    refreshName();
+  }
+  pane('frameChoices');characterGrid.replaceChildren();avatarGrid.replaceChildren();
   apply.disabled=true;grid.replaceChildren();error.textContent='';
   byId('framePreview').hidden=true;byId('frameAccountLevel').textContent='';byId('frameName').textContent='테두리 불러오는 중…';
   byId('closeFrames').onclick=()=>dialog.close();
@@ -26,12 +43,34 @@ async function openProfileFrames(onApply){
   try{
     const [{user},data]=await Promise.all([request('me'),request('profile-frames')]);
     if(!dialog.open||dialog.pickerSession!==session)return;
-    let selected=data.equipped;
+    let selected=data.equipped,character=user.character,avatar=user.avatar;
+    const avatarLabels={cat:'내 캐릭터',man:'남성',woman:'여성',neutral:'중성'};
+    refreshName=()=>{
+      const animal=data.characters.find(c=>c.id===character)?.name;
+      byId('frameName').textContent=activePane==='avatarChoices'?(avatar==='cat'?animal:avatarLabels[avatar]):data.frames.find(f=>f.level===selected)?.name;
+    };
+    function option(grid,id,label,src,choose){
+      const button=document.createElement('button'),img=new Image();
+      button.type='button';button.value=id;img.alt='';img.src=src;
+      button.append(img,document.createTextNode(label));button.onclick=choose;grid.append(button);
+    }
+    function refresh(){
+      refreshName();
+      MiniPortrait.draw(byId('framePreview'),{...user,frameLevel:selected,character,avatar});
+      for(const button of characterGrid.children)button.setAttribute('aria-pressed',String(button.value===character));
+      for(const button of avatarGrid.children){
+        button.setAttribute('aria-pressed',String(button.value===avatar));
+        if(button.value==='cat')button.firstChild.src=MiniPortrait.image('cat',character);
+      }
+    }
+    MiniPortrait.animalOptions(characterGrid,data.characters,id=>{character=id;refresh()});
+    for(const [id,label] of Object.entries(avatarLabels)){
+      option(avatarGrid,id,label,MiniPortrait.image(id,character),()=>{avatar=id;characterGrid.hidden=id!=='cat';refresh()});
+    }
     const preview=frame=>{
       selected=frame.level;
       byId('framePreview').hidden=false;
-      MiniPortrait.draw(byId('framePreview'),{...user,frameLevel:selected});
-      byId('frameName').textContent=frame.name;
+      refresh();
       for(const option of grid.children)option.setAttribute('aria-pressed',String(Number(option.value)===selected));
     };
     byId('frameAccountLevel').textContent='내 레벨 · Lv.'+data.level;
@@ -48,8 +87,8 @@ async function openProfileFrames(onApply){
     apply.onclick=async()=>{
       apply.disabled=true;
       try{
-        const result=await request('profile-frame',{owner:user.id,level:selected});
-        onApply({...user,frameLevel:result.equipped});
+        const result=await request('profile-frame',{owner:user.id,level:selected,...(avatar===user.avatar?{}:{avatar}),...(character===user.character?{}:{character})});
+        onApply(result.user,result.user.sceneCharacter!==user.sceneCharacter);
         if(dialog.pickerSession===session)dialog.close();
       }catch(e){error.textContent=e.message}
       finally{if(dialog.pickerSession===session)apply.disabled=false}

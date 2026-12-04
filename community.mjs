@@ -121,7 +121,7 @@ function readImport(row){
     steps:(copy.steps||[]).map(s=>publicStep(s.operation,s.required!==false)).filter(Boolean)};
 }
 export function notes(db,owner,space){
-  return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND space=? ORDER BY n.id DESC LIMIT 50`).all(owner,space);
 }
 // Guestbook tab: both rooms in one list, each entry tagged with its room. My Room notes are only
@@ -129,7 +129,7 @@ export function notes(db,owner,space){
 // Each note carries its comments for this viewer. Only the note's writer and the room owner may comment.
 // A private comment is visible to those two; everyone else gets a placeholder with no author or text.
 export function allNotes(db,owner,includeMy,viewer=''){
-  const rows=db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  const rows=db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND (space='dream' OR ?) ORDER BY n.id DESC LIMIT 50`).all(owner,includeMy?1:0);
   if(!rows.length)return rows;
   const seen=db.prepare('SELECT last_comment FROM comment_reads WHERE viewer=? AND owner=?').get(viewer,owner)?.last_comment??0;

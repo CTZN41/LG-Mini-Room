@@ -884,6 +884,26 @@ const curl=[
 ];
 const foldedSide = ['............','............','...ss......ss',
   '..sppooossopp#','...soggosgggo#',...sideHead.slice(5)];
+// Resolve fine facial features once at the room's native resolution. Only opaque
+// colour contributes to the neighbourhood so transparent edges do not turn dark.
+function sharpenRoomPose(tile){
+  const ctx=tile.getContext('2d'),{width:w,height:h}=tile;
+  const frame=ctx.getImageData(0,0,w,h),output=frame.data,source=new Uint8ClampedArray(output);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=(y*w+x)*4;
+    if(source[i+3]<64)continue;
+    const neighbours=[i-4,i+4,i-4*w,i+4*w];
+    const weight=neighbours.reduce((sum,n)=>sum+source[n+3],0);
+    if(!weight)continue;
+    for(let channel=0;channel<3;channel++){
+      const mean=neighbours.reduce((sum,n)=>sum+source[n+channel]*source[n+3],0)/weight;
+      const value=source[i+channel];
+      output[i+channel]=value+0.32*(value-mean);
+    }
+  }
+  ctx.putImageData(frame,0,0);
+  return tile;
+}
 // Scale2x rounds diagonal steps using existing palette pixels. Resolve the four
 // samples into one room pixel once, so the room canvas and hit tests stay 1:1.
 function catRaster(w,h,draw){
@@ -903,7 +923,7 @@ function catRaster(w,h,draw){
   dest.putImageData(frame,0,0);
   brush.clearRect(0,0,w,h);brush.imageSmoothingEnabled=true;
   brush.drawImage(large,0,0,w,h);
-  return source;
+  return sharpenRoomPose(source);
 }
 function catPose(head,{side=false,sitting=false,back=false,step=false}={}){
   return catRaster(23,27,c=>{
@@ -1250,11 +1270,49 @@ const curledCat=catRaster(23,27,c=>{
       ctx.restore();
     }
   }
+  // Every pose uses the same foot anchor as the original cat (11, 24).
+  const catPoses={front:catImage,back:catBack,side:catWatching,walkFront:walkingFront,walkBack:walkingBack,walkSide:walkingSide,
+    sit:seatedWatcher,wind:windCat,sleep:curledCat};
+  let actor=catPoses;
+  async function useCharacter(key){
+    if(!key||key==='cat'){actor=catPoses;return}
+    const image=new Image();
+    image.src='/characters/'+encodeURIComponent(key)+'.png';
+    await image.decode();
+    // Source art for these characters looks to the left; the movement code mirrors a right-facing pose.
+    const mirror=['mouse','shiba','dachshund','pony','sheep','rooster'].includes(key);
+    function pose(width,height,{side=false,step=false}={}){
+      const tile=canvas(23,27),g=tile.getContext('2d');
+      const x=Math.floor((23-width)/2),y=24-height;
+      if(side&&mirror){g.translate(23,0);g.scale(-1,1)}
+      g.imageSmoothingQuality='high';
+      if(step){
+        // Lift one paw without moving the rest of the silhouette.
+        const sole=3,w=image.naturalWidth,h=image.naturalHeight,cut=h*(height-sole)/height;
+        g.drawImage(image,0,0,w,cut,x,y,width,height-sole);
+        g.drawImage(image,0,cut,w/2,h-cut,x,24-sole,width/2,sole-1);
+        g.drawImage(image,w/2,cut,w/2,h-cut,x+width/2,24-sole,width/2,sole);
+      }else g.drawImage(image,x,y,width,height);
+      return sharpenRoomPose(tile);
+    }
+    if(['man','woman','neutral'].includes(key)){
+      const scale=Math.min(22/image.width,24/image.height);
+      actor={human:pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)))};
+      return;
+    }
+    const front=pose(22,22),side=pose(22,22,{side:true}),walk=pose(22,21,{side:true,step:true});
+    actor={front,back:side,side,walkFront:pose(22,21,{step:true}),walkSide:walk,walkBack:walk,
+      sit:pose(22,19,{side:true}),wind:pose(22,20,{side:true}),sleep:pose(23,14,{side:true})};
+  }
   function drawCat(ctx,p,fx) {
+    if(actor.human){
+      ctx.drawImage(actor.human,Math.round(p.x)-11,Math.round(p.y)-24);
+      return;
+    }
     const stepping=fx.walking && Math.floor(fx.time/110)%2===1;
-    let cat=fx.facingAway?catBack:catImage;
-    if(fx.facingSide)cat=catWatching;
-    if(stepping)cat=fx.facingSide?walkingSide:fx.facingAway?walkingBack:walkingFront;
+    let cat=fx.facingAway?actor.back:actor.front;
+    if(fx.facingSide)cat=actor.side;
+    if(stepping)cat=fx.facingSide?actor.walkSide:fx.facingAway?actor.walkBack:actor.walkFront;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(fx.facingLeft)ctx.scale(-1,1);
     if(fx.reaction)drawReactingCat(ctx,fx.reaction);
@@ -1264,7 +1322,7 @@ const curledCat=catRaster(23,27,c=>{
 
   function drawReactingCat(ctx,{kind,progress,wall,perchPose,settle=1,gazeX=0,gazeY=0,watchingCleaner=false}){
     if(perchPose){
-      ctx.drawImage(perchPose==='jump'?catWatching:seatedWatcher,-11,-24);
+      ctx.drawImage(perchPose==='jump'?actor.side:actor.sit,-11,-24);
       return;
     }
     const ease=settle*settle*(3-2*settle);
@@ -1272,29 +1330,29 @@ const curledCat=catRaster(23,27,c=>{
       // Lower the entire silhouette towards the paws before curling up.
       if(ease<0.65){
         const drop=Math.round(9*ease);
-        ctx.drawImage(seatedWatcher,-11,-24+drop,23,27-drop);
+        ctx.drawImage(actor.sit,-11,-24+drop,23,27-drop);
       }else{
         const breath=Math.round(pulse(progress,.05,.85));
-        ctx.drawImage(curledCat,-11,-24-breath,23,27+breath);
+        ctx.drawImage(actor.sleep,-11,-24-breath,23,27+breath);
       }
       return;
     }
     if(kind==='humidifier'||kind==='dehumidifier'){
-      ctx.drawImage(seatedWatcher,-11,-24);
+      ctx.drawImage(actor.sit,-11,-24);
       return;
     }
     if(kind==='monitor'){
       // Back to the room, head bobbing as the paws mash the buttons.
       const bob=Math.round(ease*(Math.floor(progress*16)%2));
-      ctx.drawImage(catBack,-11,-24+bob,23,27-bob);
+      ctx.drawImage(actor.back,-11,-24+bob,23,27-bob);
       return;
     }
-    let lean=0,lift=0,sprite=catWatching;
+    let lean=0,lift=0,sprite=actor.side;
     if(kind==='air'){
       const gust=Math.sin(Math.PI*progress);
       lift=(wall?2:0)+gust;
       lean=-gust;
-      sprite=windCat;
+      sprite=actor.wind;
     }else if(kind==='purifier'){
       const sniff=pulse(progress,.24,.46)+pulse(progress,.52,.77);
       lift=pulse(progress,.03,.94)+sniff;
@@ -1312,7 +1370,7 @@ const curledCat=catRaster(23,27,c=>{
       ctx.translate(-Math.round(6*recoil*ease),-Math.round(2*pulse(progress,.15,.32)*ease));
       lean=2*pulse(progress,.63,.99)-recoil;lift=recoil;
     }else if(kind==='robot_vacuum'){
-      if(watchingCleaner)sprite=seatedWatcher;
+      if(watchingCleaner)sprite=actor.sit;
       lift=-1+gazeY;lean=1+gazeX;
     }else{
       const angle=washerAngle(progress);
@@ -1797,5 +1855,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

@@ -16,6 +16,9 @@ withServer(async(base,file)=>{
     }
     const a=await member('frame-moon','별빛 오르골'),b=await member('frame-light','불 켜진 미니룸'),viewer=await member('frame-view','테두리 비교');
     const get=async(user,path)=>(await user.page.request.get(base+'/api/members/'+path)).json();
+    for(const user of [a,b,viewer]){
+      await user.page.addLocatorHandler(user.page.locator('.fx-level .fx-close'),button=>button.tap());
+    }
     const choose=(level)=>a.page.locator('#frameChoices button[value="'+level+'"]');
     const prefs=()=>get(a,'profile-frames');
     function setLevel(user,level){
@@ -66,6 +69,11 @@ withServer(async(base,file)=>{
     await p.goto(base+'/members#search');
     for(const level of [90,99])await p.locator('#friends [data-frame="'+level+'"]').waitFor();
     const sizes=await p.locator('#friends .framed-portrait').evaluateAll(nodes=>nodes.map(n=>[n.offsetWidth,n.offsetHeight,n.firstChild.offsetWidth,n.firstChild.offsetHeight]));
+    for(const face of await p.locator('#friends .portrait-face').all()){
+      const box=await face.boundingBox(),image=await face.locator('img').boundingBox();
+      assert.ok(image.x>=box.x+2 && image.y>=box.y+2);
+      assert.ok(image.x+image.width<=box.x+box.width-2 && image.y+image.height<=box.y+box.height-2);
+    }
     assert.equal(sizes.length,2);assert.deepEqual(sizes[0],sizes[1]);
     await p.evaluate(()=>document.fonts.ready);
     if(process.env.FRAME_SCREENSHOT)await p.screenshot({path:process.env.FRAME_SCREENSHOT});

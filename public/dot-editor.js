@@ -1511,7 +1511,7 @@
     if(!account||!personalRoom||visitSpace)return;
     try{
       const owner=JSON.parse(account.textContent).user.id;
-      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image}));
+      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image,character:accountData?.user.sceneCharacter||'cat'}));
     }catch{/* The room still works when optional preview storage is full. */}
   }
   let getWeatherPlace;
@@ -1522,7 +1522,7 @@
       const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
         catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
       });
-      await Promise.all([models,M.load(activeRooms),online&&ProductCatalog.loadBodies().catch(error=>{
+      await Promise.all([models,M.load(activeRooms),visitSpace?null:M.useCharacter(accountData?.user.sceneCharacter),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
@@ -1535,6 +1535,7 @@
         const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
         const body=await response.json().catch(()=>({}));
         if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
+        await M.useCharacter(body.owner.sceneCharacter);
         visited=body;
       }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
       if(visited.floor)floorBlocks.A=visited.floor;
@@ -1887,16 +1888,16 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   const recipeFor=k=>templates.find(t=>t.actions.some(a=>a.kind===groupFor(k)));
   const tapKind=k=>k==='dryer'?'washer':k?.startsWith('fridge_')?'fridge':['vacuum','robot_vacuum','humidifier','dehumidifier'].includes(k)?k:M.products[k]?.catalogFamily==='모니터'?'monitor':null;
   const tapDescriptions={
-    air:'고양이가 에어컨 바람을 맞으며 귀를 살짝 접어요.',
-    purifier:'고양이가 공기청정기 앞에서 코를 들고 바람 냄새를 맡아요.',
-    dehumidifier:'고양이가 제습기 옆에 앉아 표시등을 바라봐요.',
-    humidifier:'고양이가 가습기 옆에 앉아 가습기를 바라봐요.',
-    washer:'고양이가 세탁조 안에서 도는 양말을 눈으로 따라가요.',
-    styler:'고양이가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
-    fridge:'고양이가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
-    vacuum:'청소기가 떨리면 고양이가 한 발 물러났다가 다시 들여다봐요.',
-    robot_vacuum:'고양이가 움직이는 로봇청소기를 눈으로 따라가요.',
-    monitor:'고양이가 모니터 앞에 앉아 게임을 해요.'
+    air:'에어컨 앞에서 시원한 바람을 맞아요.',
+    purifier:'캐릭터가 공기청정기 앞에서 코를 들고 바람 냄새를 맡아요.',
+    dehumidifier:'캐릭터가 제습기 옆에 앉아 표시등을 바라봐요.',
+    humidifier:'캐릭터가 가습기 옆에 앉아 가습기를 바라봐요.',
+    washer:'캐릭터가 세탁조 안에서 도는 양말을 눈으로 따라가요.',
+    styler:'캐릭터가 김이 오르는 스타일러 앞에 몸을 말고 잠들어요.',
+    fridge:'캐릭터가 냉장고를 열고 가득 찬 음식을 보며 행복해해요.',
+    vacuum:'청소기가 떨리면 캐릭터가 한 발 물러났다가 다시 들여다봐요.',
+    robot_vacuum:'캐릭터가 움직이는 로봇청소기를 눈으로 따라가요.',
+    monitor:'캐릭터가 모니터 앞에 앉아 게임을 해요.'
   };
   let recipe=null,recipeBindings={},recipeEffects={};
   async function earnRoutineExperience(action,templateId,{details,product}={}){
@@ -2239,6 +2240,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     return point||spawn();
   }
   function watch(tv){
+    if(M.isHuman()){target=tv;return}
     const current=position(performance.now());
     if(target===tv&&standing)return;
     start=current;target=tv;standing=standingPoint(tv);
@@ -2247,6 +2249,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     if(walking)animate();
   }
   function approachAppliance(item,kind){
+    if(M.isHuman()){
+      target=item;
+      if(kind==='robot_vacuum')startCleaning(item);
+      return;
+    }
     const now=performance.now();
     start=position(now);target=item;
     const patrol=kind==='robot_vacuum'?robotPath(item,null):null;
@@ -2254,7 +2261,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     standing=standingPoint(item,kind,patrol,clearance);started=Math.max(now,perchDescent?.until||0);
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
     reaction={itemId:item.id,kind,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
-    if(kind==='purifier'){
+    if(kind==='purifier' && M.canClimbCatTower()){
       const {x,y,s}=M.place(room(),tone(),item);
       if(s.perch){
         const anchor=([px,py])=>({x:x+(item.f?s.w-1-px:px),y:y+py,depth:item.x+item.y});
@@ -2397,7 +2404,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const active=cleaningRuns[0]||reaction;
     if(perchDescent){
       pose={kind:'purifier',itemId:perchDescent.itemId,perchPose:cat.perchPose};
-    }else if(active&&!walking){
+    }else if(active&&!walking&&!M.isHuman()){
       const elapsed=Math.max(0,now-active.arrives);
       const progress=still() ? 0.7 : (elapsed%reactionCycleMs)/reactionCycleMs;
       const settle=still()?1:Math.min(1,elapsed/450);
@@ -2918,7 +2925,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       return {item,itemId:item.id,path,kind:'robot_vacuum'};
     });
     const clearance=cleanerClearance(cleaningRuns);
-    standing=standingPoint(target,'cleaning',cleaningRuns[0].path,clearance);
+    standing=M.isHuman()?current:standingPoint(target,'cleaning',cleaningRuns[0].path,clearance);
     walking=!still()&&Math.hypot(standing.x-current.x,standing.y-current.y)>1;
     for(const run of cleaningRuns)run.arrives=now+(walking?approachMs:0);
     // The cleaning routine sends each cleaner on the same wandering round as a tap does.
@@ -3722,6 +3729,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     return furnitureFamilies[item.k]||item.c;
   }
   let bagFilter='appliance',bagGroup='',applianceScope=my?'my':'dream',routineMode='mine';
+  let furnitureScope='가구';
   let inventorySnapshot=null,homeLookupFailed=false;
   function stored(key){return JSON.parse(roomStorage.getItem(key)||'null')}
   function editFinish(key){
@@ -3737,6 +3745,28 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     };
     $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply(null);
     dialog.showModal();
+  }
+  function renderFinishInventory(host){
+    const keys=[...purchasedDecor].filter(key=>RoomShop.goods[key]?.category===furnitureScope);
+    bookProgress(null,0,furnitureScope+' '+keys.length+'종');
+    host.classList.remove('book-families');
+    if(!keys.length){
+      const empty=document.createElement('li');
+      empty.textContent='보유한 '+(furnitureScope==='벽지'?'벽지가':'바닥재가')+' 없어요.';
+      host.append(empty);
+    }
+    for(const key of keys){
+      const info=RoomShop.goods[key],row=document.createElement('li'),button=document.createElement('button');
+      const sample=document.createElement('canvas'),label=document.createElement('span'),action=document.createElement('span');
+      row.dataset.finish=key;
+      sample.width=48;sample.height=42;sample.setAttribute('aria-hidden','true');
+      sample.getContext('2d').drawImage(M.surfaceTexture(key),0,0,sample.width,sample.height);
+      label.textContent=info.name;
+      action.className='bag-placement-action';action.textContent='적용';
+      button.type='button';button.className='bag-unit';button.disabled=readOnly;
+      button.append(sample,label,action);button.onclick=()=>editFinish(key);
+      row.append(button);host.append(row);
+    }
   }
   function furnitureEntries(){
     return RoomShop.inventoryFurniture.filter(k=>furnitureQuantity(k)>0).map(k=>({k}));
@@ -3765,6 +3795,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const host=$('bagItems'),routines=filter==='routine';
     bagFilter=filter;bagGroup=group;
     $('bagGroupNav').hidden=true;
+    $('furnitureScope').hidden=filter!=='furniture';
+    for(const b of $('furnitureScope').children)b.setAttribute('aria-pressed',String(b.dataset.kind===furnitureScope));
     $('applianceScope').hidden=filter!=='appliance';$('routineScope').hidden=!routines;
     for(const b of $('applianceScope').children)b.setAttribute('aria-pressed',String(b.dataset.scope===applianceScope));
     for(const b of $('routineScope').children)b.setAttribute('aria-pressed',String(b.dataset.mode===routineMode));
@@ -3779,6 +3811,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       return;
     }
     const basicFurniture=filter==='furniture';
+    if(basicFurniture&&furnitureScope!=='가구'){renderFinishInventory(host);return}
     const counts=new Map();
     for(const item of list()){
       if(item.exhibit||!visible(item))continue;
@@ -3812,16 +3845,6 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     else if(applianceScope==='dream')bookProgress(entries.length,ProductCatalog.collectibleCount(),'수집');
     else bookProgress(null,0,(applianceScope==='all'?'전체 가전':'등록 가전')+' '+entries.length+'개');
     host.classList.toggle('book-families',!basicFurniture&&!group&&entries.length>0);
-    if(basicFurniture&&editMode&&!readOnly){
-      for(const key of purchasedDecor){
-        const info=RoomShop.goods[key];
-        if(!['벽지','바닥'].includes(info?.category))continue;
-        const row=document.createElement('li'),button=document.createElement('button');
-        row.dataset.finish=key;button.type='button';button.textContent=info.name+' · 마감 적용';
-        button.onclick=()=>editFinish(key);row.append(button);host.append(row);
-      }
-      if(!entries.length&&host.childElementCount)return;
-    }
     if(!entries.length){
       const empty=document.createElement('li');
       empty.textContent=basicFurniture?'표시할 가구가 없어요.':applianceScope==='dream'?'가전 촬영으로 제품을 모아 보세요.':homeLookupFailed?'등록 목록을 불러오지 못했어요.':'표시할 가전이 없어요.';
@@ -3894,10 +3917,10 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const content=document.createElement('button');content.type='button';content.className='bag-unit';
       content.append(pic,label);
       const place=document.createElement('span');place.className='bag-placement-action';
-      place.textContent='배치 완료';
+      place.textContent=basicFurniture?'배치':'배치 완료';
       const otherSpace=d.from&&d.from!==space;
       content.disabled=otherSpace?(d.from==='my'?!!location:(dreamPlaced.get(model.stockKey(d.k))||0)>=dreamOwned(dreamState,d.k)):!canAdd(d.k,d.id);
-      content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' 배치 완료');
+      content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' '+place.textContent);
       content.setAttribute('aria-description','보유 '+owned+(basicFurniture?'개':'대'));
       content.onclick=()=>{
         if(otherSpace){locationAssignInventory(d);return}
@@ -4384,7 +4407,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       return d?d.name+' '+a.label:groups[a.kind].label+' 제외';
     });
     if(cleaningRuns.length){
-      summary.push('고양이는 옆에서 청소기를 지켜봐요');
+      summary.push('캐릭터는 옆에서 청소기를 지켜봐요');
       if(!cleaningRuns[0].path.length)summary.push(blockedRobotMessage(cleaningRuns[0].item));
     }
     return summary.join(' · ')+' · 실제 가전은 작동하지 않아요';
@@ -5494,7 +5517,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       do{more()}while(shown<visibleCount&&shown<keys.length);
       if(pendingTrade())resumeTrade(pendingTrade());
     }
-    function openShop(tab='decor'){showShop(tab);if(!shop.open)shop.show()}
+    function openShop(tab='decor'){showShop(tab);shop.removeAttribute('aria-busy');if(!shop.open)shop.show()}
     if((space==='dream'||my)&&!readOnly&&location.pathname==='/editor'){
       $('roomPoints').onclick=event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -5515,6 +5538,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     });
     for(const b of $('applianceScope').children)b.onclick=()=>{
       applianceScope=b.dataset.scope;bagGroups.delete('appliance');bagPages.clear();navigateBag('appliance','');
+    };
+    for(const b of $('furnitureScope').children)b.onclick=()=>{
+      furnitureScope=b.dataset.kind;showBagItems('furniture');$('bagItems').scrollTop=0;
     };
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
