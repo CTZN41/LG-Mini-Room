@@ -1427,6 +1427,7 @@
     if(!open&&overviewCamera?.room===room){
       const {x,y,zoom}=overviewCamera;Object.assign(camera,{x,y,zoom});fit();
     }else home();
+    updateTools();
     if(!open){overviewCamera=null;overviewFromHome=false}
     button.focus({preventScroll:true});
   }

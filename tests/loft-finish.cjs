@@ -39,7 +39,7 @@ withServer(async (base,file)=>{
     const tap=async point=>{const at=await screen(point);await page.touchscreen.tap(at.x,at.y)};
 
     await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
-    await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
+    await page.locator('#overview').tap();await page.locator('#loftViews').waitFor();await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
 
     // 1. 보관함 → 가구 → 복층: the whole set, then one part on its own, then the whole set again.
     const openLoftTab=async()=>{
