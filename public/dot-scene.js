@@ -212,17 +212,18 @@ const DotScene = (() => {
   }
   // For each pixel of the larger canvas: the source pixel index in the original art, -1 for the backdrop,
   // or OUTLINE for an open edge that faces away (no wall and no matching edge in the original art).
-  function floorMap(room,cells,pad,srcW,srcH){
+  function floorMap(room,cells,pad,srcW,srcH,maxDepth=Infinity){
     const R=data.rooms[room].pink,{ox,oy,W,D}=R,zf=data.zf,{w:cw,d:cd}=blockSize(room),H=wallHeight(room);
     const has=(cx,cy)=>cells.has(cellKey(cx,cy)),{rows,cols}=wallRuns(cells);
-    const Lend=rows*cd,Bend=cols*cw,Ex=pad.x,Ey=pad.y;
+    const rowEnd=cy=>Math.min((cy+1)*cd,maxDepth);
+    const Lend=rowEnd(rows-1),Bend=cols*cw,Ex=pad.x,Ey=pad.y;
     const w=srcW+2*Ex+2*Ey,h=srcH+Ex+Ey,X0=ox+2*Ey,map=new Int32Array(w*h);
     let maxCx=0,maxCy=0;for(const k of cells){const [cx,cy]=k.split(',').map(Number);maxCx=Math.max(maxCx,cx);maxCy=Math.max(maxCy,cy)}
     // Copy phase along one axis: next to the far edge borrow the original edge, at the wall keep the wall,
     // otherwise borrow the inner half of the original so no original edge shows inside the new floor.
-    const phase=(v,cell,size,full,edge,wall)=>{
-      if(edge&&v>(cell+1)*size-2)return (cell+1)*size-full;
-      if(wall||cell===0)return 0;
+    const phase=(v,cell,size,full,edge,end=(cell+1)*size)=>{
+      if(edge&&v>end-2)return end-full;
+      if(cell===0)return 0;
       let src=v-size*(cell-1);if(src>full-2)src-=size;return v-src;
     };
     for(let Y=0;Y<h;Y++)for(let X=0;X<w;X++){
@@ -231,11 +232,11 @@ const DotScene = (() => {
       const offer=(zz,x,y,t=null)=>{if(zz>z){z=zz;sx=x;sy=y;tag=t}};
       // Floor top (z = 0).
       const x0=(a+b)/2,y0=(b-a)/2;
-      if(x0>=0&&y0>=0){
+      if(x0>=0&&y0>=0&&y0<=maxDepth){
         const cx=Math.min(Math.floor(x0/cw),Math.max(0,Math.ceil(x0/cw)-1)),cy=Math.min(Math.floor(y0/cd),Math.max(0,Math.ceil(y0/cd)-1));
         if(has(cx,cy)){
           const openX=x0<cx*cw+.6&&!has(cx-1,cy)&&!(cx===0&&y0<=Lend),openY=y0<cy*cd+.6&&!has(cx,cy-1)&&!(cy===0&&x0<=Bend);
-          offer(0,phase(x0,cx,cw,W,!has(cx+1,cy),false),phase(y0,cy,cd,D,!has(cx,cy+1),false),openX||openY?OUTLINE:null);
+          offer(0,phase(x0,cx,cw,W,!has(cx+1,cy)),phase(y0,cy,cd,D,!has(cx,cy+1),rowEnd(cy)),openX||openY?OUTLINE:null);
         }
       }
       // Walls continued along the first column (left wall, x = 0) and the first row (back wall, y = 0).
@@ -250,16 +251,16 @@ const DotScene = (() => {
       // Edges facing the viewer, below the floor: the front (+y) and right (+x) sides of each block.
       // They reach a hair above the floor so the edge row is never left empty; the floor wins where it exists.
       for(let cy=0;cy<=maxCy;cy++){
-        const ye=(cy+1)*cd,x=a+ye,zz=(a+2*ye-b)/zf,cx=Math.floor(x/cw);
+        const ye=rowEnd(cy),x=a+ye,zz=(a+2*ye-b)/zf,cx=Math.floor(x/cw);
         if(zz>=.75||zz<-8||x<0||!has(cx,cy)||has(cx,cy+1))continue;
         const open=x<cx*cw+.6&&!has(cx-1,cy)&&cx>0;
-        offer(Math.min(zz,-1e-3),phase(x,cx,cw,W,!has(cx+1,cy),false),ye-D,open?OUTLINE:null);
+        offer(Math.min(zz,-1e-3),phase(x,cx,cw,W,!has(cx+1,cy)),ye-D,open?OUTLINE:null);
       }
       for(let cx=0;cx<=maxCx;cx++){
         const xe=(cx+1)*cw,y=xe-a,zz=(xe+y-b)/zf,cy=Math.floor(y/cd);
-        if(zz>=.75||zz<-8||y<0||!has(cx,cy)||has(cx+1,cy))continue;
+        if(zz>=.75||zz<-8||y<0||y>maxDepth||!has(cx,cy)||has(cx+1,cy))continue;
         const open=y<cy*cd+.6&&!has(cx,cy-1)&&cy>0;
-        offer(Math.min(zz,-1e-3),xe-W,phase(y,cy,cd,D,!has(cx,cy+1),false),open?OUTLINE:null);
+        offer(Math.min(zz,-1e-3),xe-W,phase(y,cy,cd,D,!has(cx,cy+1),rowEnd(cy)),open?OUTLINE:null);
       }
       const i=Y*w+X;
       if(tag===OUTLINE){map[i]=OUTLINE;continue}
@@ -307,6 +308,26 @@ const DotScene = (() => {
     }
     return [...out.values()].sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
   }
+  function installGrownRoom(room,key,cells,pad,maxDepth){
+    const source=roomSources.get(room),first=Object.values(source.tones)[0];
+    const shapeMap=floorMap(room,cells,pad,first.width,first.height,maxDepth),line=outlineColor(room,first);
+    const overlay=applyMap(source.overlay,shapeMap,false,line);
+    for(const [tone,im] of Object.entries(source.tones))installRoom(key,tone,applyMap(im,shapeMap,true,line),overlay);
+  }
+  // My Room has a square base floor. Keep the back wall and the original layout coordinates.
+  function setMyRoomFloor(room){
+    const R=data.rooms[room].pink,{W,D}=R,key=room+'|my-square';
+    if(W<=D)return;
+    if(!grownData.has(key)){
+      const {w,d}=blockSize(room),cells=floorCells(room,[]);
+      for(let cy=Math.ceil(D/d);cy*d<W;cy++)
+        for(let cx=0;cx*w<W;cx++)cells.add(cellKey(cx,cy));
+      const pad={x:0,y:W-D};
+      installGrownRoom(room,key,cells,pad,W);
+      grownData.set(key,{...R,ox:R.ox+2*pad.y,D:W,pad,wall:wallHeight(room)});
+    }
+    expansions.set(room,key);
+  }
   // shape: {cells:[[cx,cy],...]} bought (or the older {left,right}); plan: null, or the list of chosen
   // cell keys while choosing (expansion mode). In expansion mode the canvas leaves room for one more block.
   function setExpansion(room,shape,plan=null){
@@ -320,10 +341,7 @@ const DotScene = (() => {
     for(const [cx,cy] of reach){maxX=Math.max(maxX,(cx+1)*size.w);maxY=Math.max(maxY,(cy+1)*size.d)}
     const pad={x:maxX-R.W,y:maxY-R.D},key=room+'|'+[...cells].sort().join(';')+'|'+pad.x+','+pad.y;
     if(!grownData.has(key)){
-      const source=roomSources.get(room),first=Object.values(source.tones)[0];
-      const shapeMap=floorMap(room,cells,pad,first.width,first.height),line=outlineColor(room,first);
-      const overlay=applyMap(source.overlay,shapeMap,false,line);
-      for(const [tone,im] of Object.entries(source.tones))installRoom(key,tone,applyMap(im,shapeMap,true,line),overlay);
+      installGrownRoom(room,key,cells,pad);
       const {rows,cols}=wallRuns(cells);
       let W=R.W,D=R.D;for(const k of cells){const [cx,cy]=k.split(',').map(Number);W=Math.max(W,(cx+1)*size.w);D=Math.max(D,(cy+1)*size.d)}
       grownData.set(key,{...R,src:undefined,woodOverlay:undefined,ox:R.ox+2*pad.y,W,D,cells,block:size,
@@ -2137,5 +2155,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setMyRoomFloor,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

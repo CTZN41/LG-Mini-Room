@@ -90,7 +90,7 @@
   }
   const personalRoom=online&&(space==='dream'||space==='my');
   view.classList.toggle('personal-landscape',personalRoom);
-  // A member's 마이룸 and 드림룸 are one room, A 롱 스튜디오 (it grows with coins instead of adding rooms).
+  // A member's 마이룸 and 드림룸 each use room A. Only 드림룸 can grow with coins.
   // Items saved in the old B and C rooms are no longer placed, so they return to the inventory.
   const activeRooms=personalRoom?['A']:Object.keys(M.names);
   let cDisplayVersion=0;
@@ -1649,6 +1649,7 @@
       document.body.classList.add('visit-room');
     }
     for(const [r,blocks] of Object.entries(floorBlocks))M.setExpansion(r,blocks);
+    if((visitSpace||space)==='my')M.setMyRoomFloor('A');
     for(const [r,loft] of Object.entries(roomLofts))M.setLoft(r,loft);
     if(online){
       if(compareWashers){
