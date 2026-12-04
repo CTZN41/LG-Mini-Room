@@ -69,6 +69,7 @@ withServer(async(base,file)=>{
     await customize.tap();
     const dialog=a.page.getByRole('dialog',{name:'프로필 꾸미기 · 테두리'});
     await dialog.getByRole('button',{name:'아바타',exact:true}).tap();
+    await a.page.locator('[data-group=people]').tap();
     await a.page.locator('#avatarChoices').getByRole('button',{name:'여성'}).tap();
     await a.page.locator('#applyFrame').tap();await a.page.locator('#frameDialog').waitFor({state:'hidden'});
     assert.equal((await get(a,'me')).user.nickname,'별빛 오르골');

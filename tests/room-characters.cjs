@@ -29,12 +29,18 @@ withServer(async base => {
     await page.goto(base+'/miniroom/home');
     await page.locator('.avatar[data-frame]').tap();
     await page.locator('[data-pane="avatarChoices"]').tap();
-    assert.deepEqual(await page.locator('#avatarChoices button').allTextContents(),['남성','여성','중성']);
     assert.equal(await page.locator('#characterChoices button:visible').count(),12);
-    const humans=await page.locator('#avatarChoices button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().top));
-    assert.equal(new Set(humans).size,1,'세 사람 아바타가 같은 줄에 표시된다');
-    const firstAnimal=await page.locator('#characterChoices button').first().boundingBox();
-    assert.ok(firstAnimal.y>humans[0]);
+    assert.equal(await page.locator('#avatarChoices button:visible').count(),0);
+    await page.locator('[data-group=people]').tap();
+    assert.deepEqual(await page.locator('#avatarChoices button:visible').allTextContents(),['남성','여성','대머리','도준','동현','민정','민','주원','유민']);
+    assert.equal(await page.locator('#characterChoices button:visible').count(),0);
+    for(const person of preferences.people){
+      await page.locator('#avatarChoices button[value="'+person.id+'"]').tap();
+      await page.locator('#framePreview img').evaluate(image=>image.decode());
+      assert.equal(await page.locator('#frameName').textContent(),person.name);
+    }
+    if(process.env.PET_SHOTS)await page.screenshot({path:process.env.PET_SHOTS+'/people.png'});
+    await page.locator('[data-group=characters]').tap();
     await page.locator('#characterChoices [value="rabbit"]').tap();
     assert.equal(await page.locator('#characterChoices button').count(),12);
     await page.locator('#framePreview img').evaluate(image=>image.decode());
@@ -42,13 +48,14 @@ withServer(async base => {
     await page.locator('[data-pane="avatarChoices"]').tap();
     assert.equal(await page.locator('#framePreview .portrait-face img').getAttribute('src'),'/characters/rabbit-face.png');
     assert.equal(await page.locator('#characterChoices [aria-pressed=true]').getAttribute('value'),'rabbit');
-    await page.locator('#avatarChoices [value="woman"]').tap();
-    assert.equal(await page.locator('#characterChoices button:visible').count(),12);
+    await page.locator('[data-group=people]').tap();
+    await page.locator('#avatarChoices [value="person-glasses"]').tap();
+    assert.equal(await page.locator('#characterChoices button:visible').count(),0);
     assert.equal(await page.locator('#characterChoices [aria-pressed=true]').count(),0);
     await page.locator('#applyFrame').tap();
     await page.locator('#frameDialog').waitFor({state:'hidden'});
     await page.reload();
-    await page.locator('.avatar img[src="/characters/woman.png"]').waitFor();
+    await page.locator('.avatar img[src="/characters/person-glasses.png"]').waitFor();
     await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{
       if(typeof DotScene==='undefined')return;
       const paint=DotScene.paint;
@@ -57,7 +64,7 @@ withServer(async base => {
         return paint.apply(this,args);
       };
     }));
-    for(const avatar of ['man','woman','neutral']){
+    for(const {id:avatar} of preferences.people){
       assert.ok((await post('profile-frame',{owner,level:1,avatar})).ok());
       for(const space of ['my','dream']){
         await page.goto(base+'/editor?space='+space+'&app=thinq');await page.waitForFunction(()=>window.rendered?.cat);
@@ -76,6 +83,7 @@ withServer(async base => {
     await page.goto(base+'/members#profile');
     await page.getByRole('button',{name:'프로필 꾸미기',exact:true}).tap();
     await page.locator('#frameDialog [data-pane=avatarChoices]').tap();
+    await page.locator('[data-group=characters]').tap();
     assert.equal(await page.locator('#characterChoices button:visible').count(),12);
     await page.locator('#characterChoices button[value=shiba]').tap();
     await page.locator('#applyFrame').tap();
@@ -113,9 +121,9 @@ withServer(async base => {
     const joined=await guest.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{
       username:'pet-guest',nickname:'방문',name:'방문',password:'123456',completedIntro:true}});
     assert.equal(joined.status(),201);
-    assert.ok((await post('profile-frame',{owner,level:1,avatar:'woman'})).ok());
+    assert.ok((await post('profile-frame',{owner,level:1,avatar:'person-glasses'})).ok());
     await guest.goto(base+'/miniroom/home?visit='+owner+'&space=dream');
-    await guest.locator('.avatar img[src="/characters/woman.png"]').waitFor();
+    await guest.locator('.avatar img[src="/characters/person-glasses.png"]').waitFor();
     assert.ok((await post('profile-frame',{owner,level:1,avatar:'cat'})).ok());
     await Promise.all([guest.waitForResponse(r=>r.url().endsWith('/characters/chick.png')&&r.ok()),guest.reload()]);
     await guest.locator('.avatar img[src="/characters/chick-face.png"]').waitFor();
