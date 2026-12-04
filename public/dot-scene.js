@@ -1425,6 +1425,40 @@ const curledCat=catRaster(23,27,c=>{
     }
     ctx.restore();
   }
+  // 쉬기: beds are slept on, sofas and chairs sat on.
+  function restKind(o){
+    const kind=shopKind(o?.k);
+    if(o?.k==='bed'||kind==='침대')return 'sleep';
+    if(['sofa','chair','stool','bench','decor_stool'].includes(o?.k)||kind==='소파'||kind==='의자')return 'sit';
+    return null;
+  }
+  // The middle of the seat or the mattress, on its surface (the loft deck included).
+  function restPoint(room,o){
+    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,[x,y]=project(room,cx,cy,elevation(room,o)+surfaceHeight(room,o));
+    return {x,y,depth:cx+cy};
+  }
+  // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
+  // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
+  function drawResting(ctx,fx){
+    const {point:p,kind}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
+    if(fx.facingLeft)ctx.scale(-1,1);
+    if(actor.human){
+      if(kind==='sleep'){ctx.rotate(-Math.PI/2);ctx.drawImage(actor.human,-24,-12-breath,23,27)}
+      else ctx.drawImage(actor.human,0,0,23,19,-11,-19,23,19);
+    }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
+    else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
+    ctx.restore();
+    if(kind==='sleep'&&fx.time){
+      const t=(fx.time%3000)/3000;ctx.fillStyle='#574351';
+      for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
+        const r=(t+k)%1,zx=Math.round(p.x)+6+Math.round(4*r),zy=Math.round(p.y)-26-Math.round(10*r);
+        ctx.globalAlpha=Math.min(1,2*(1-r));
+        glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
+      }
+      ctx.globalAlpha=1;
+    }
+  }
   function drawCat(ctx,p,fx) {
     if(actor.human&&fx.myTap){drawRoomHuman(ctx,p,fx);return}
     if(actor.human){
@@ -2064,7 +2098,7 @@ const curledCat=catRaster(23,27,c=>{
         continue;
       }
       const {s,x,y}=place(room,tone,o);
-      if(fx && !catPainted && !catHeld && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
+      if(fx && !catPainted && !catHeld && !fx.rest && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
         drawCat(ctx,fx.cat,fx);catPainted=true;
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
@@ -2074,9 +2108,10 @@ const curledCat=catRaster(23,27,c=>{
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
         if(!catPainted&&o.id===perchId){drawCat(ctx,fx.cat,fx);catPainted=true}
+        if(!catPainted&&fx.rest&&o.id===fx.rest.itemId){drawResting(ctx,fx);catPainted=true}
       }
     }
-    if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
+    if(fx&&!catPainted){if(fx.rest)drawResting(ctx,fx);else drawCat(ctx,fx.cat,fx)}
     if(fx?.switchLinks)drawSwitchLinks(ctx,room,tone,ordered,fx.switchLinks);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
     if(loft?.preview?.stairs)drawStairChoices(ctx,room);
@@ -2095,5 +2130,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

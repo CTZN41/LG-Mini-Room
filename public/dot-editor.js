@@ -2151,20 +2151,51 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(s.dir==='front'){const x=(s.x0+s.x1)/2;return {front:at(x,s.y1+4,0),foot:at(x,s.y1-1,0),top:at(x,s.y0,z),deck:at(x,s.y0-5,z)}}
     const y=(s.y0+s.y1)/2;return {front:at(s.x1+4,y,0),foot:at(s.x1-1,y,0),top:at(s.x0,y,z),deck:at(s.x0-5,y,z)};
   }
+  // On the loft deck the cat walks around what stands there as well (a bed, a chair…), on a 2-unit grid of the deck.
+  function deckRoute(a,b){
+    const L=M.loftOf(room()),z=L.z,{w:bw,d:bd}=M.blockSize(room());
+    const blocks=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+      const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
+    }).filter(block=>!insideBlock(block,a.gx,a.gy)&&!insideBlock(block,b.gx,b.gy));
+    const free=(x,y)=>L.cells.has(Math.floor(x/bw)+','+Math.floor(y/bd))&&!blocks.some(block=>insideBlock(block,x,y));
+    const clear=(p,q)=>{const n=Math.max(1,Math.ceil(Math.hypot(q.gx-p.gx,q.gy-p.gy)));
+      for(let i=0;i<=n;i++)if(!free(p.gx+(q.gx-p.gx)*i/n,p.gy+(q.gy-p.gy)*i/n))return false;return true};
+    if(clear(a,b))return [a,b];
+    const node=(i,j)=>({gx:i*2,gy:j*2}),key=(i,j)=>i+','+j;
+    const nearest=p=>{let best=null,gap=Infinity;
+      for(let i=Math.floor(p.gx/2)-4;i<=Math.ceil(p.gx/2)+4;i++)for(let j=Math.floor(p.gy/2)-4;j<=Math.ceil(p.gy/2)+4;j++){
+        const n=node(i,j),d=Math.hypot(n.gx-p.gx,n.gy-p.gy);if(d<gap&&free(n.gx,n.gy)&&clear(p,n)){gap=d;best=[i,j]}}
+      return best};
+    const s=nearest(a),t=nearest(b);if(!s||!t)return [a,b];
+    const came=new Map([[key(...s),null]]),queue=[s];
+    while(queue.length){
+      const [i,j]=queue.shift();if(i===t[0]&&j===t[1])break;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+        const ni=i+di,nj=j+dj,k=key(ni,nj);
+        if(came.has(k)||!free(ni*2,nj*2)||!clear(node(i,j),node(ni,nj)))continue;
+        came.set(k,[i,j]);queue.push([ni,nj]);
+      }
+    }
+    if(!came.has(key(...t)))return [a,b];
+    const grid=[];for(let c=t;c;c=came.get(key(...c)))grid.unshift(node(...c));
+    const raw=[a,...grid,b],points=[raw[0]];
+    for(let i=0;i<raw.length-1;){let j=raw.length-1;while(j>i+1&&!clear(raw[i],raw[j]))j--;points.push(raw[j]);i=j}
+    return points.map((p,i)=>i===0||i===points.length-1?p:floorPoint(p.gx,p.gy,z));
+  }
   function planRoute(from,to){
     if(!from||from.gx==null||to.gx==null)return null;
     const up=p=>(p.gz||0)>0;
     if(!up(from)&&!up(to))return groundRoute(from,to);
-    if(up(from)&&up(to))return routeShape(from,[from,to],to);
+    if(up(from)&&up(to))return routeShape(from,deckRoute(from,to),to);
     const L=M.loftOf(room());if(!L?.stair)return null;
     const leg=stairLeg(L);
     if(up(from)&&groundFurnitureBlocks().some(block=>insideBlock(block,leg.front.gx,leg.front.gy))){
-      return routeShape(from,[from,leg.deck],to,leg.deck);
+      return routeShape(from,deckRoute(from,leg.deck),to,leg.deck);
     }
     const ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
     if(up(to)&&ground?.stop)return ground;
     const walk=ground?.points||(up(to)?[from,leg.front]:[leg.front,to]);
-    const points=up(to)?[...walk,leg.foot,leg.top,leg.deck,to]:[from,leg.deck,leg.top,leg.foot,...walk];
+    const points=up(to)?[...walk,leg.foot,leg.top,...deckRoute(leg.deck,to)]:[...deckRoute(from,leg.deck),leg.top,leg.foot,...walk];
     return {...routeShape(from,points,to,ground?.stop),climb:true};
   }
   function insideBlock([x1,y1,x2,y2],x,y){return x>x1&&x<x2&&y>y1&&y<y2}
@@ -2292,7 +2323,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(!raf)raf=requestAnimationFrame(function tick(now){
       raf=0;
       if(now-lastFrame>=60){lastFrame=now;draw()}
-      if(walking||perchDescent||((playback||reaction||poweredTV||wanders.size)&&!still()))animate();
+      if(walking||perchDescent||((playback||reaction||poweredTV||wanders.size||resting)&&!still()))animate();
     });
   }
   // Test the seated silhouette in screen pixels, including the small head movement and a gap.
@@ -2644,7 +2675,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     const mist=reaction?.kind==='humidifier'?{itemId:reaction.itemId,
       phase:still() ? .42 : ((now-started)%2800)/2800}:null;
-    return {cat,myTap:!!reaction?.directMy,reaction:pose,mist,movingRobot,movingUnits,
+    const rest=resting&&!walking&&list().includes(resting.item)?{itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item)}:null;
+    return {cat,rest,myTap:!!reaction?.directMy||!!resting,reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
       time:still()?0:now,walking:!perchDescent&&walking,facingAway:dy<0,facingLeft,
@@ -2661,7 +2693,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     perchDescent=null;
     furniture=composerFurniture=movieFurniture=null;
     cleaningRuns=[];wanders.clear();$('robotCleaning').hidden=true;
-    if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=target=playback=reaction=null;
+    if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=target=playback=reaction=resting=null;
     poweredTV=null;
     offer?.disconnect();offer=null;offeredTarget=null;skipped=false;sceneBeforeMovie=null;
   }
@@ -2954,6 +2986,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function tap(o){
     if(playback||menu)return;
     if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
+    if(o&&!menu&&M.restKind(o)){productTapTime=performance.now();stopReaction();takeRest(o);setPanel('idle');return}
+    if(resting)resting=null;
     const directMy=my&&!readOnly;
     if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directMy&&isLamp(o)))return;
     productTapTime=performance.now();
@@ -2988,6 +3022,18 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     if(o&&M.products[o.k].catalogFamily){setPanel('product');return}
     furniture=null;setPanel('idle');
+  }
+  // 쉬기: a tap on a bed or a seat walks the character next to it, then it lies down or sits; the same piece again
+  // and it gets up beside it. Anything else tapped ends the rest.
+  let resting=null;
+  function takeRest(o){
+    const now=performance.now();
+    if(resting?.item===o){resting=null;walking=false;start=null;target=null;draw();return}
+    start=position(now);target=o;reaction=null;
+    standing=standingPoint(o,'rest');started=now;
+    walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
+    resting={item:o,kind:M.restKind(o)};
+    draw();animate();
   }
   function beginRepair(){
     bindings={...saved().bindings};delete bindings['tv-on'];setPanel('repair');
@@ -5427,7 +5473,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(model.storageMessage)notice(model.storageMessage);
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
-  const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||(linking&&isLamp(o)));
+  const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||(linking&&isLamp(o))||!!M.restKind(o));
   return {checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
