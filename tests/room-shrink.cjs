@@ -65,6 +65,17 @@ withServer(async (base,file)=>{
     assert.equal(await page.locator('#expandTitle').innerText(),'방 줄이기');
     assert.equal(await page.locator('#expandArea').innerText(),'1층 24평');
 
+    const dimensions=await page.evaluate(()=>{
+      const bg=DotScene.bg('A','pink'),canvas=document.querySelector('#scene');
+      return {cell:DotScene.blockSize('A'),canvas:[canvas.width,canvas.height],floor:[bg.width,bg.height]};
+    });
+    assert.equal(dimensions.cell.w,62);
+    assert.equal(dimensions.cell.d,62);
+    assert.deepEqual(dimensions.canvas,dimensions.floor,'줄이기에서 캔버스와 정사각형 바닥의 실제 크기가 같음');
+    await page.getByRole('button',{name:'줄일 수 있는 끝 칸 선택'}).tap();
+    await page.locator('#shrinkDetail').filter({hasText:'돌려받을 코인: 150'}).waitFor();
+    assert.equal(await wallet(),spent,'미리보기에는 환급하지 않음');
+    await page.locator('#expandCancel').tap();
     // Blocks that cannot go yet say why: under the loft, and the stair's block.
     await tapCell('2,0','ground');
     assert.match(await detail(),/이 칸 위에 복층이 있어요/);assert.ok(await page.locator('#expandBuy').isDisabled());

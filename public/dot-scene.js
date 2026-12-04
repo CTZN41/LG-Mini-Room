@@ -1489,12 +1489,18 @@ const curledCat=catRaster(23,27,c=>{
   // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
   // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
   function drawResting(ctx,fx){
-    const {point:p,kind}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    // On screen, a seat's front vector points along (dx-dy, dx+dy) in the room projection.
+    const seatFront=actor.human&&kind==='sit'?frontStep(heading):null;
+    const facingLeft=seatFront?seatFront[0]<seatFront[1]:fx.facingLeft;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
-    if(fx.facingLeft)ctx.scale(-1,1);
+    if(facingLeft)ctx.scale(-1,1);
     if(actor.human){
       if(kind==='sleep'){ctx.rotate(-Math.PI/2);ctx.drawImage(actor.human,-24,-12-breath,23,27)}
-      else ctx.drawImage(actor.human,0,0,23,19,-11,-19,23,19);
+      else{
+        const [dx,dy]=seatFront;
+        ctx.drawImage(dx+dy<0?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
+      }
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();

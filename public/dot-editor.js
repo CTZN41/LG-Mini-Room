@@ -640,7 +640,7 @@
     if(mode==='shrink'){
       expansionPlan.chosen.clear();expansionTicket=null;
       shrinkPlan={room,layer:'ground',chosen:null};shrinkTicket=null;
-      showFloor(false);showShrink();
+      showFloor(true);showShrink();
     }else{
       M.setShrink(room,null);shrinkPlan=null;showFloor(true);showExpansionWallet();
     }
@@ -684,7 +684,25 @@
     const buy=$('expandBuy');$('expandCancel').textContent=P.chosen?'취소':'닫기';
     $('expandWallet').textContent='';$('expandWallet').classList.remove('short');
     if(!P.chosen){
-      line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      // Use the same rules as the selected-cell preview and the server.
+      const candidates=choices.map(cell=>{
+        const key=cell.join(',');
+        const issue=P.layer==='loft'?shrinkRules.loftIssue(plan,loft,key):shrinkRules.groundIssue(plan,floor,loft,key);
+        return {key,issue};
+      });
+      const available=candidates.find(candidate=>!candidate.issue);
+      if(available){
+        const pick=document.createElement('button');
+        pick.type='button';pick.textContent='줄일 수 있는 끝 칸 선택';
+        bindTapButton(pick,()=>chooseShrink(available.key));
+        line('').append(pick);
+        line('−를 눌러 다른 끝 칸을 직접 고를 수도 있어요.');
+      }else if(candidates.length){
+        const blocked=candidates.find(candidate=>candidate.issue.code==='loft-limit')||candidates[0];
+        line(blocked.issue.message);
+      }else{
+        line(P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
+      }
       buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
     }
     if(issue){
@@ -885,6 +903,7 @@
     for(const b of $('loftViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===floorView));
     paintFrame();refresh();
   }
+  $('roomStatusTools').onpointerdown=e=>e.stopPropagation();
   for(const b of $('loftViews').children)bindTapButton(b,()=>setFloorView(b.dataset.view));
   // 복층 넓히기: every open block sharing a side with the loft shows a pink +. One block per purchase; the + set is
   // worked out again from the new outline after each one. The loft may reach 40% of the floor.
@@ -2603,7 +2622,6 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     return {...w.home,x,y,turn:leg.turn,f:leg.turn%2};
   }
   // The badge sits inside the room view, which captures every pointer for panning; keep its touches to itself.
-  $('robotCleaning').onpointerdown=e=>e.stopPropagation();
   $('robotCleaningStop').onclick=()=>{for(const id of [...wanders.keys()])stopCleaning(id);animate()};
   function blockedRobotMessage(item){
     return M.robotCrossesStep(room(),item,1)
@@ -2661,8 +2679,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const badge=$('robotCleaning');badge.hidden=!wanders.size;
     if(wanders.size){
       const left=cleaning?Math.max(0,Math.ceil((cleaning.until-now)/1000)):0;
-      const text=cleaning?'🧹 청소 중 · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' 남음':'🧹 충전대로 돌아가는 중';
-      if($('robotCleaningText').textContent!==text)$('robotCleaningText').textContent=text;
+      const text=cleaning?'청소 중 · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'충전대로 돌아가는 중';
+      if($('robotCleaningStatus').textContent!==text)$('robotCleaningStatus').textContent=text;
+      $('robotCleaningRemaining').hidden=!cleaning;
       $('robotCleaningStop').hidden=!cleaning;
     }
     if(pose?.kind==='robot_vacuum'&&!still()&&!wanders.size){
@@ -2708,7 +2727,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     const mist=reaction?.kind==='humidifier'?{itemId:reaction.itemId,
       phase:still() ? .42 : ((now-started)%2800)/2800}:null;
-    const rest=resting&&!walking&&list().includes(resting.item)?{itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item)}:null;
+    const rest=resting&&!walking&&list().includes(resting.item)?{
+      itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item),heading:M.heading(resting.item)
+    }:null;
     return {cat,rest,actorTap:!!reaction?.directTap||!!resting,reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
