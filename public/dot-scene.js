@@ -838,71 +838,104 @@ function markFront(ctx,room,o){
   ctx.save();ctx.translate(x,y);ctx.scale(dx-dy,dx+dy);
   ctx.drawImage(frontArrow,1-frontArrow.width,1-frontArrow.height);ctx.restore();
 }
-function steps(c,x,y,w,h,r,color){
- rect(c,x+r,y,w-2*r,h,color);rect(c,x,y+r,w,h-2*r,color);
- if(r>1)rect(c,x+1,y+1,w-2,h-2,color);
+// SPRINT 11. Each pose shares the same floor point (11, 24).
+const catPalette = {
+  '#':'#613b2f', s:'#a55b32', o:'#e99145', g:'#ffbc68', c:'#ffdc98',
+  p:'#ef9a91', e:'#281e24', h:'#ffefc9'
+};
+function catPixels(ctx,x,y,rows){
+  rows.forEach((row,j)=>{
+    for(let i=0;i<row.length;i++){
+      const color=catPalette[row[i]];
+      if(color)rect(ctx,x+i,y+j,1,1,color);
+    }
+  });
 }
-const ink="#574351";
-const catImage=raster(23,27,c=>{
- rect(c,1,15,4,2,'#bb8471');rect(c,2,17,5,3,'#e5b58c');
- steps(c,6,13,13,12,2,ink);steps(c,7,14,11,10,1,'#f1c798');rect(c,8,23,3,3,'#c79276');rect(c,15,23,3,3,'#c79276');
- for(const x of [5,16]){rect(c,x,1,3,6,ink);rect(c,x+1,3,4,4,'#c99578');}
- steps(c,4,5,18,13,2,ink);steps(c,5,6,16,11,2,'#ffe1b0');rect(c,6,6,4,3,'#c98d71');
- rect(c,8,10,2,2,ink);rect(c,16,10,2,2,ink);rect(c,12,13,2,1,'#ac796f');
- rect(c,7,17,12,2,'#72a393');rect(c,15,19,3,3,'#82b59a');
+const frontHead=[
+  '..##........##','..#gs.....##g#','..#pp#sss#cpp#','..#pooggsgocp#',
+  '..#oogggoggoo#','.sogggccggggos','.ogggccccccggos',
+  '.oggeegccgeegos','#ogheegccgeehgo#','#gggeegssgeeggg#',
+  '#pppccc#sccccpp#','.sppccccccccpps','..soggcccgggos','....soooooos'
+];
+const sideHead=[
+  '...##.......##','...#g#.....#g#','...#pp#sss#gp#','...#pogosggop#',
+  '...soggoggggg#','..sogggggcccgos','..ogggggcceego#',
+  '.#oosggcccheegos','.#osgggppceeggc#','.#ogggpppcccccs#',
+  '..soggggcccccss','...soggggggoss','.....soooos'
+];
+const backHead=[
+  '..##........##','..#os......so#','..#ogs####sgo#','..#oggosggsgo#',
+  '..#oogosggogo#','.soggooggogggos','.ogggggggggggos',
+  '#oosggggggggsgo#','#osgggggggggsgo#','#oggggggggggggo#',
+  '.soggggggggggos','..sooggggggoos','....soooooos'
+];
+const paws=[
+  '..soooooos','..ogcccggo#','.sogcccggos','.sogccgggos',
+  '.sogccggogo#','#oogcggsggo#','#ggggogsgoo#','.sgoosssogs',
+  '.#ggo#.#ggs','..###...###'
+];
+const haunch=[
+  '....soooos','..sooggccgs','.soggggccco#','.oggggggccos',
+  '#oogosgggcos','#ogggosgggos','#ggggosgggoo#','.sgooossgggo#','..#####.####'
+];
+const curl=[
+  '..sss','.#ggo#','#gosgo#','#gos.go#','.ss..go#','....sgo#','...sgos',
+  '..sgos','.sgos','ssos'
+];
+const foldedSide = ['............','............','...ss......ss',
+  '..sppooossopp#','...soggosgggo#',...sideHead.slice(5)];
+// Scale2x rounds diagonal steps using existing palette pixels. Resolve the four
+// samples into one room pixel once, so the room canvas and hit tests stay 1:1.
+function catRaster(w,h,draw){
+  const source=raster(w,h,draw),brush=source.getContext('2d');
+  const pixels=new Uint32Array(brush.getImageData(0,0,w,h).data.buffer);
+  const large=raster(w*2,h*2,()=>{}),dest=large.getContext('2d');
+  const frame=dest.createImageData(w*2,h*2),out=new Uint32Array(frame.data.buffer);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,mid=pixels[i],up=pixels[y?i-w:i],down=pixels[y<h-1?i+w:i];
+    const left=pixels[x?i-1:i],right=pixels[x<w-1?i+1:i];
+    const j=4*y*w+2*x,edge=up!==down&&left!==right;
+    out[j]=edge&&left===up?left:mid;
+    out[j+1]=edge&&up===right?right:mid;
+    out[j+2*w]=edge&&left===down?left:mid;
+    out[j+2*w+1]=edge&&down===right?right:mid;
+  }
+  dest.putImageData(frame,0,0);
+  brush.clearRect(0,0,w,h);brush.imageSmoothingEnabled=true;
+  brush.drawImage(large,0,0,w,h);
+  return source;
+}
+function catPose(head,{side=false,sitting=false,back=false,step=false}={}){
+  return catRaster(23,27,c=>{
+    if(side){
+      c.save();c.translate(7,0);c.scale(-1,1);catPixels(c,0,13,curl);c.restore();
+    }else catPixels(c,15,12,curl);
+    const legs=sitting?haunch:step?[...paws.slice(0,-2),'..###..#ggs','........###']:paws;
+    catPixels(c,side?5:4,sitting?16:15,legs);
+    if(back)catPixels(c,6,16,['sooooooos','ogosgsgoos','ogggggggoo','ogggggggos','sogosgggos']);
+    catPixels(c,side?5:1,sitting?4:2,head);
+  });
+}
+const catImage=catPose(frontHead);
+const catBack=catPose(backHead,{back:true});
+const catWatching=catPose(sideHead,{side:true});
+const walkingFront=catPose(frontHead,{step:true});
+const walkingSide=catPose(sideHead,{side:true,step:true});
+const walkingBack=catPose(backHead,{back:true,step:true});
+const seatedWatcher=catPose(sideHead,{side:true,sitting:true});
+const windCat=catPose(foldedSide,{side:true});
+const curledCat=catRaster(23,27,c=>{
+  catPixels(c,0,12,[
+    '.........ssssss','.....sssooogggos','...sooggoggggggos',
+    '..sogggosggggoooos','.sogggggggggoosggos','.ogggggggggoosggggo#',
+    '#ogggggggggooggcccgo#','#oggccggggggggccccgos','#ooggccgggggggggggos',
+    '.sogggoossssssoooos','..sogggggccccgggos','....ssoogggggoos','.......ssssssss'
+  ]);
+  catPixels(c,9,11,[
+    '.##.....##','.sp#sss#p#','.sogogggos','.oggccgggos',
+    '#ogggcccggos','#og##ccc##g#','#ppcccsccpp#','.sppccccpps','...soooss'
+  ]);
 });
-const catBack=raster(23,27,c=>{
- rect(c,17,15,4,3,'#b97e65');rect(c,15,18,5,4,'#dfad83');
- steps(c,6,13,13,12,2,ink);steps(c,7,14,11,10,1,'#efc396');
- for(const x of [5,16]){rect(c,x,1,3,7,ink);rect(c,x+1,3,3,5,'#c78a6e');}
- steps(c,4,5,18,13,2,ink);steps(c,5,6,16,11,2,'#ffdbad');
- rect(c,6,6,5,4,'#c69070');rect(c,15,8,3,2,'#d6a27f');
- rect(c,7,17,12,2,'#75a496');rect(c,8,24,3,2,'#ab7d67');rect(c,15,24,3,2,'#ab7d67');
-});
-// A seated three-quarter silhouette points its muzzle toward the screen.
-const catWatching=raster(23,27,c=>{
- rect(c,3,18,4,3,'#bc886e');rect(c,4,20,7,2,'#e9ba91');
- steps(c,6,13,13,12,2,ink);steps(c,7,14,11,10,2,'#ecc194');
- rect(c,7,22,4,2,'#d2a582');rect(c,15,22,4,2,'#d2a582');
- rect(c,7,2,2,5,ink);rect(c,9,4,3,4,ink);
- rect(c,17,1,2,6,ink);rect(c,15,3,3,5,'#c79275');
- steps(c,5,5,15,12,2,ink);steps(c,6,6,13,10,2,'#ffdaad');
- rect(c,17,8,4,5,'#ffdaad');rect(c,20,10,2,2,ink);
- rect(c,17,8,1,2,'#634c47');rect(c,7,7,4,3,'#ca9679');
- rect(c,8,16,10,2,'#76a395');
-});
-
-  // A low haunch, planted front paws and a visible muzzle give the seated watcher a profile.
-  const seatedWatcher=raster(26,27,c=>{
-    steps(c,3,16,13,9,3,ink);steps(c,4,17,12,7,3,'#edc195');
-    steps(c,11,14,8,11,2,ink);steps(c,12,15,6,9,1,'#ffdaad');
-    rect(c,13,23,4,2,'#bd8b70');rect(c,18,23,3,2,ink);
-    rect(c,1,20,3,3,'#bd8b70');rect(c,2,22,7,2,'#d5a481');
-    c.drawImage(catWatching,4,0,19,18,5,1,19,18);
-    rect(c,17,9,2,2,ink);rect(c,17,11,3,1,'#ffdaad');
-  });
-  // The curled body uses the original side-view face and scarf.
-  const sleepingCoat=raster(17,10,c=>{
-    steps(c,0,0,17,10,3,ink);steps(c,1,1,15,8,2,'#ecc194');
-    rect(c,3,2,4,2,'#c79275');rect(c,7,1,3,2,'#d2a582');
-  });
-  const sleepingHead=raster(23,17,c=>{
-    c.drawImage(catWatching,0,0,23,17,0,0,23,17);
-    rect(c,17,8,1,2,'#ffdaad');
-    rect(c,15,10,1,1,ink);rect(c,16,11,3,1,ink);
-  });
-  const wrappedTail=raster(16,6,c=>{
-    rect(c,0,0,3,3,ink);rect(c,1,1,3,3,'#c79275');
-    rect(c,2,3,11,3,ink);rect(c,3,3,9,2,'#e9ba91');
-    rect(c,10,2,5,2,ink);rect(c,11,2,3,1,'#ffe1b0');
-  });
-  const windCat=raster(23,27,c=>{
-    c.drawImage(catWatching,0,5,23,22,0,5,23,22);
-    rect(c,2,4,7,2,ink);rect(c,4,6,5,2,'#c79275');
-    rect(c,12,3,7,2,ink);rect(c,14,5,4,2,'#e3ad86');
-    rect(c,16,8,3,3,'#ffdaad');rect(c,16,10,4,1,ink);
-  });
-
   function drawRobotLight(ctx,o,s,lit){
     const back=rear(o),item=products[o.k];
     let x=back?20:13,y=back?16:19;
@@ -1218,8 +1251,11 @@ const catWatching=raster(23,27,c=>{
     }
   }
   function drawCat(ctx,p,fx) {
-    const cat=fx.seat&&fx.facingSide?catWatching:fx.facingAway?catBack:catImage;
-    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y)-(fx.walking?Math.floor(fx.time/110)%2:0));
+    const stepping=fx.walking && Math.floor(fx.time/110)%2===1;
+    let cat=fx.facingAway?catBack:catImage;
+    if(fx.facingSide)cat=catWatching;
+    if(stepping)cat=fx.facingSide?walkingSide:fx.facingAway?walkingBack:walkingFront;
+    ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(fx.facingLeft)ctx.scale(-1,1);
     if(fx.reaction)drawReactingCat(ctx,fx.reaction);
     else ctx.drawImage(cat,-11,-24);
@@ -1233,15 +1269,14 @@ const catWatching=raster(23,27,c=>{
     }
     const ease=settle*settle*(3-2*settle);
     if(kind==='styler'){
-      // Tuck the shoulders and lower the chin together, keeping the belly on the floor.
-      const tuck=Math.round(7*ease);
-      const breathe=Math.round(pulse(progress,.05,.85)*ease);
-      const shoulderY=-15+Math.round(tuck/2)-breathe;
-      ctx.drawImage(sleepingCoat,-6-tuck,shoulderY,13+tuck,-1-shoulderY);
-      const headX=-11+Math.round(2*ease),headY=-24+tuck-breathe;
-      const face=ease<.6?catWatching:sleepingHead;
-      ctx.drawImage(face,0,0,23,17,headX,headY,23,17);
-      ctx.drawImage(wrappedTail,-8-Math.round(5*ease),-6,9+tuck,6);
+      // Lower the entire silhouette towards the paws before curling up.
+      if(ease<0.65){
+        const drop=Math.round(9*ease);
+        ctx.drawImage(seatedWatcher,-11,-24+drop,23,27-drop);
+      }else{
+        const breath=Math.round(pulse(progress,.05,.85));
+        ctx.drawImage(curledCat,-11,-24-breath,23,27+breath);
+      }
       return;
     }
     if(kind==='humidifier'||kind==='dehumidifier'){
@@ -1251,8 +1286,7 @@ const catWatching=raster(23,27,c=>{
     if(kind==='monitor'){
       // Back to the room, head bobbing as the paws mash the buttons.
       const bob=Math.round(ease*(Math.floor(progress*16)%2));
-      ctx.drawImage(catBack,0,0,23,20,-11,-24+bob,23,20);
-      ctx.drawImage(catBack,0,20,23,7,-11,-4,23,7);
+      ctx.drawImage(catBack,-11,-24+bob,23,27-bob);
       return;
     }
     let lean=0,lift=0,sprite=catWatching;
@@ -1285,7 +1319,7 @@ const catWatching=raster(23,27,c=>{
       lean=2*Math.cos(angle);lift=2*Math.sin(angle);
     }
     // Move the face as one piece. Between the chin and paws, sample every
-    // destination row so leaning never opens a transparent seam at the scarf.
+    // destination row so leaning never opens a transparent seam at the neck.
     lift=Math.round(lift*ease);
     const chin=14,feet=23;
     for(let y=-lift;y<sprite.height;y++){
@@ -1299,7 +1333,7 @@ const catWatching=raster(23,27,c=>{
   // ---- Bed: a low oak frame drawn as pixel boxes, so the blanket can wear any bedding and a sleeper
   // can lie between the pillow and the blanket. Floor footprint and headboard side match the old sprite:
   // 26 x 41 cells, headboard along the y=0 edge (top right on screen), foot toward the lower left.
-  const BED_D=41,bedHumps=[0,2,3];
+  const BED_D=41;
   const bedMaterials={
     wood:{top:'#ddad74',left:'#c9925a',right:'#ad7944',line:'#6f4b2e'},
     mattress:{top:'#fbf7ee',left:'#ece4d6',right:'#dcd2c2',line:'#a39584'},
@@ -1415,37 +1449,6 @@ const catWatching=raster(23,27,c=>{
   function bedPoint(room,tone,o){
     const loc=place(room,tone,o),p=bedArt(rear(o),o.bedding,tone).pillow;
     return {x:loc.x+(o.f?loc.s.w-p.x:p.x),y:loc.y+p.y,depth:o.x+o.y};
-  }
-  // A closed-eyed face from the room character; the body stays under the blanket.
-  const sleepingFace=raster(23,17,c=>{
-    c.drawImage(catImage,0,0,23,17,0,0,23,17);
-    rect(c,8,10,2,2,'#ffe1b0');rect(c,16,10,2,2,'#ffe1b0');
-    rect(c,7,11,1,1,ink);rect(c,8,12,2,1,ink);rect(c,10,11,1,1,ink);
-    rect(c,15,11,1,1,ink);rect(c,16,12,2,1,ink);rect(c,18,11,1,1,ink);
-    rect(c,6,13,2,1,'#f7b9a8');rect(c,18,13,2,1,'#f7b9a8');
-  });
-  const sleepFaces={cat:sleepingFace};
-  function drawSleepingBed(ctx,room,tone,o,fx){
-    const loc=place(room,tone,o),still=!fx.time,phase=still?0:Math.floor(fx.time/1500)%2;
-    const art=bedArt(rear(o),o.bedding,tone,still?2:bedHumps[1+phase]);
-    const layer=im=>{
-      if(!o.f){ctx.drawImage(im,loc.x,loc.y);return}
-      ctx.save();ctx.translate(loc.x+art.w,loc.y);ctx.scale(-1,1);ctx.drawImage(im,0,0);ctx.restore();
-    };
-    layer(art.layers[0]);
-    const x=Math.round(loc.x+(o.f?art.w-art.pillow.x:art.pillow.x)),y=Math.round(loc.y+art.pillow.y);
-    ctx.drawImage(sleepFaces[fx.avatar]||sleepingFace,x-11,y-13);
-    layer(art.layers[1]);
-    if(!still){
-      // Two small z's drift up from the pillow.
-      const t=(fx.time%3000)/3000;ctx.fillStyle=ink;
-      for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
-        const r=(t+k)%1,zx=x+8+Math.round(4*r),zy=y-17-Math.round(10*r);
-        ctx.globalAlpha=Math.min(1,2*(1-r));
-        glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
-      }
-      ctx.globalAlpha=1;
-    }
   }
   // Expansion mode: every open block next to the floor shows as a dashed floor with a +; a chosen block
   // turns translucent purple, and where it continues the left or back wall that wall rises with it.
@@ -1747,18 +1750,8 @@ const catWatching=raster(23,27,c=>{
     ctx.drawImage(background,0,0);
     if(fx?.dim) ctx.drawImage(images.get('shade:'+view+':'+tone),0,0);
     if(roomData(room).plan)drawExpansionPlan(ctx,room);
-    let catPainted=fx?.sleepBed!=null;
-    // Draw the seated cat above loose cushions resting on its own seat.
-    const sofa=fx?.seat!=null?ordered.find(o=>o.id===fx.seat):null;
+    let catPainted=!fx?.cat;
     const perchId=fx?.reaction?.perchPose?fx.reaction.itemId:null;
-    let catLayer=sofa;
-    if(sofa){
-      const bounds=dims(sofa);
-      for(const obj of ordered.slice(ordered.indexOf(sofa)+1)){
-        if(!['cushion','cushion2'].includes(obj.k))continue;
-        if(obj.x>=sofa.x&&obj.x<sofa.x+bounds.w&&obj.y>=sofa.y&&obj.y<sofa.y+bounds.d)catLayer=obj;
-      }
-    }
     const loft=lofts.get(room);
     if(loft?.view==='ground'&&loft.stair){
       const s=loft.stair,p=(x,y)=>project(room,x,y,0);
@@ -1774,23 +1767,16 @@ const catWatching=raster(23,27,c=>{
         ctx.restore();continue;
       }
       const {s,x,y}=place(room,tone,o);
-      if(fx && !catPainted && !fx.seat && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
+      if(fx && !catPainted && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
         drawCat(ctx,fx.cat,fx);catPainted=true;
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
       if(glow){ctx.save();ctx.filter='brightness('+(1+0.25*fx.tapGlow)+')'}
-      if(fx&&o.id===fx.sleepBed&&o.k==='bed')drawSleepingBed(ctx,room,tone,o,fx);
-      else ctx.drawImage(o.f?s.flipped:s.im,x,y);
+      ctx.drawImage(o.f?s.flipped:s.im,x,y);
       if(glow)ctx.restore();
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
-        if(o===catLayer||o.id===perchId){
-          drawCat(ctx,fx.cat,fx);catPainted=true;
-          if(sofa&&rear(sofa)){
-            const loc=place(room,tone,sofa),rail=sprite('sofa_rail',tone);
-            ctx.drawImage(sofa.f?rail.flipped:rail.im,loc.x,loc.y);
-          }
-        }
+        if(!catPainted&&o.id===perchId){drawCat(ctx,fx.cat,fx);catPainted=true}
       }
     }
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
