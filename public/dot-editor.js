@@ -885,6 +885,7 @@
     for(const b of $('loftViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===floorView));
     paintFrame();refresh();
   }
+  $('roomStatusTools').onpointerdown=e=>e.stopPropagation();
   for(const b of $('loftViews').children)bindTapButton(b,()=>setFloorView(b.dataset.view));
   // 복층 넓히기: every open block sharing a side with the loft shows a pink +. One block per purchase; the + set is
   // worked out again from the new outline after each one. The loft may reach 40% of the floor.
@@ -2603,7 +2604,6 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     return {...w.home,x,y,turn:leg.turn,f:leg.turn%2};
   }
   // The badge sits inside the room view, which captures every pointer for panning; keep its touches to itself.
-  $('robotCleaning').onpointerdown=e=>e.stopPropagation();
   $('robotCleaningStop').onclick=()=>{for(const id of [...wanders.keys()])stopCleaning(id);animate()};
   function blockedRobotMessage(item){
     return M.robotCrossesStep(room(),item,1)
@@ -2661,8 +2661,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const badge=$('robotCleaning');badge.hidden=!wanders.size;
     if(wanders.size){
       const left=cleaning?Math.max(0,Math.ceil((cleaning.until-now)/1000)):0;
-      const text=cleaning?'🧹 청소 중 · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' 남음':'🧹 충전대로 돌아가는 중';
-      if($('robotCleaningText').textContent!==text)$('robotCleaningText').textContent=text;
+      const text=cleaning?'청소 중 · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'충전대로 돌아가는 중';
+      if($('robotCleaningStatus').textContent!==text)$('robotCleaningStatus').textContent=text;
+      $('robotCleaningRemaining').hidden=!cleaning;
       $('robotCleaningStop').hidden=!cleaning;
     }
     if(pose?.kind==='robot_vacuum'&&!still()&&!wanders.size){
