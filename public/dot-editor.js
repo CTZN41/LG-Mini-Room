@@ -205,7 +205,7 @@
   function save({retryable=false}={}){
     if(readOnly||!storageOK)return false;
     pruneLinks();
-    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));return true}
+    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));life?.checkDiscoveries();return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
       return false;
@@ -1684,7 +1684,7 @@
       b.onclick=()=>{cat=c;sync();inventory()};$('categories').append(b)}
     if(location.protocol==='file:')$('mini').hidden=true;
     ready=true;renderRoom();
-    home();await life?.enter();
+    home();await life?.enter();life?.checkDiscoveries();
     if(personalRoom&&location.pathname!=='/inventory'){
       rememberScene(roomSnapshot());
       addEventListener('pagehide',()=>{if(!bagDraft&&!gesture)rememberScene(roomSnapshot())});
@@ -1899,9 +1899,6 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     monitor:'고양이가 모니터 앞에 앉아 게임을 해요.'
   };
   let recipe=null,recipeBindings={},recipeEffects={};
-  function remember(t){
-    try{model.rememberPreview(t.id,my&&source==='collection'?'my_room':source)}catch{notice('발견 기록을 저장할 수 없어요. 저장 공간을 확인해 주세요.')}
-  }
   async function earnRoutineExperience(action,templateId,{details,product}={}){
     if(!accountSnapshot||readOnly||params.has('homePreview'))return;
     try{
@@ -2684,7 +2681,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     sceneBeforeMovie={target,standing,start,walking,elapsed:performance.now()-started};
     watch(tv);
     playback=result;panel='playing';render();draw();if(!still())animate();
-    remember(model.movieTemplate);
+
     void earnRoutineExperience('run',model.movieTemplate.id,{product:tv.k});
     if(replay){if(from==='idle')log('routine_reopened',origin);log('routine_replayed',origin)}
     log('preview_opened',origin);
@@ -2938,7 +2935,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     beginCleaningScene(effects);
     previousPanel=from;playback=record;recipeEffects=effects;setPanel('appliancePlaying');
     if(!still())animate();
-    remember(recipe);
+
     const primary=applianceOptions(recipe.actions.find(a=>a.required)).find(d=>effects[d.item.id]);
     if(primary)void earnRoutineExperience('run',recipe.id,{product:primary.item.k});
     const replay=my&&from==='idle';
@@ -3334,6 +3331,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       if(!res.ok)throw Error('로그인 후 가져온 루틴을 열어 주세요.');
       friendCopy=(await res.json()).imports.find(copy=>String(copy.id)===id);
       if(!friendCopy)throw Error('이 계정에 보관된 루틴이 없어요.');
+      if(friendCopy.sceneId&&model.lifeScenes.some(scene=>scene.id===friendCopy.sceneId)){
+        setPanel('idle');
+        openBag('routine','',friendCopy.sceneId);
+        return;
+      }
       friendCopy.couponFamilies=new Set(coupons.filter(c=>c.importId===friendCopy.id).map(c=>c.family));
       const existing=model.state.savedRoutines.find(r=>r.templateId==='friend-import-'+id);
       const prior=existing?customSteps(existing):[];
@@ -3572,6 +3574,51 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     if(a.kind==='curtain')return o.k==='window';
     return groupFor(o.k)===a.kind;
   }
+  let discoveryCheck=null,recheck=false,dexView=null;
+  function checkDiscoveries(){
+    if(space!=='dream'||readOnly||params.has('homePreview')||compareWashers)return;
+    if(discoveryCheck){recheck=true;return}
+    // Read only committed placements. The drag preview and display models never count.
+    let placed;
+    try{placed=JSON.parse(roomStorage.getItem('dotroom')||'null')?.layouts?.A}catch{return}
+    if(placed==null)placed=[];
+    if(!Array.isArray(placed))return;
+    const items=placed.filter(o=>o&&!o.exhibit&&o.bundleId==null&&model.collected(o.k));
+    for(const t of batchTemplates){
+      if(!model.lifeScenes.some(s=>s.id===t.id)&&!model.discovery(t.id)&&t.actions.filter(a=>a.required).every(a=>items.some(o=>supportsPlacement(o,a))))
+        model.rememberDream(t.id,'collection');
+    }
+    const kinds=model.placedKinds(placed,model.state);
+    if(!dexView&&!model.lifeScenes.some(s=>!model.discovery(s.id)&&s.kinds.every(k=>kinds.has(k))))return;
+    discoveryCheck=(async()=>{
+      let ids;
+      const beforeDex=dexView?.count();
+      if(accountSnapshot){
+        await roomStorage.whenSynced();
+        const response=await fetch('/api/members/dream-discoveries',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+          body:JSON.stringify({owner:accountSnapshot.user.id})});
+        if(!response.ok)throw Error('도감 확인 실패');
+        const status=await response.json();ids=status.ids;dexView?.apply(status.dex);
+      }else{
+        const env=$('view').dataset;dexView?.local(placed,env);
+        ids=model.matchingScenes(Date.now(),{temperature:env.temperature?Number(env.temperature):null,
+          humidity:env.humidity?Number(env.humidity):null,observedAt:env.observedAt,precipitation:env.precipitation,raining:env.weather==='rain'},kinds);
+      }
+      const fresh=model.lifeScenes.filter(s=>ids.includes(s.id)&&!model.discovery(s.id));
+      for(const scene of fresh){
+        const key=model.discoveryPrefix+scene.id;
+        if(accountSnapshot)roomStorage.acceptSnapshot(key,roomStorage.getItem(key),model.discoverySource);
+        else model.rememberDream(scene.id,model.discoverySource);
+      }
+      const gained=beforeDex==null?0:Math.max(0,(dexView?.count()||0)-beforeDex);
+      if(fresh.length||gained){
+        notice(gained?'루틴 도감 '+gained+'장 발견':('루틴 도감 해금 · '+fresh.map(s=>s.name).join(', ')));
+        if($('routineBag').open&&routineMode==='book'&&!dismissRoutineSheet)refreshBagRoutines();
+      }
+    })().catch(()=>notice('도감 확인을 잠시 미뤘어요. 잠시 후 다시 확인해요.')).finally(()=>{
+      discoveryCheck=null;if(recheck){recheck=false;checkDiscoveries()}
+    });
+  }
   function placementClue(added){
     if(space!=='dream'||readOnly)return;
     const placed=list().filter(o=>visible(o)&&!o.exhibit),before=placed.filter(o=>o!==added),messages=[];
@@ -3579,7 +3626,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const required=t.actions.filter(a=>a.required);
       if(!required.every(a=>placed.some(o=>supportsPlacement(o,a))))continue;
       const justOpened=!required.every(a=>before.some(o=>supportsPlacement(o,a)));
-      if(justOpened&&!model.discovery(t.id))model.rememberPreview(t.id,'collection');
+
       const labels=[];
       for(const a of t.actions){
         if(!placed.some(o=>supportsPlacement(o,a))||(!justOpened&&before.some(o=>supportsPlacement(o,a))))continue;
@@ -3880,7 +3927,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const dismiss=()=>{
       if(sheet.open)sheet.close();
       details.hidden=true;toggle.setAttribute('aria-expanded','false');section.append(details);sheet.remove();dismissRoutineSheet=null;
-      if($('routineBag').open)(toggle.isConnected?toggle:opener)?.focus({preventScroll:true});
+      if($('routineBag').open){
+        (toggle.isConnected?toggle:opener)?.focus({preventScroll:true});
+        if(routineMode==='book'&&[...$('bagRows').querySelectorAll('[data-scene-id]')].some(b=>
+          (b.dataset.unlocked==='true')!==!!model.discovery(b.dataset.sceneId)))queueMicrotask(()=>{if($('routineBag').open)refreshBagRoutines()});
+      }
     };
     close.onclick=dismiss;
     sheet.oncancel=e=>{e.preventDefault();e.stopPropagation();dismiss()};
@@ -3936,6 +3987,47 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       if(bookDiscovery)void earnRoutineExperience('read',id,{details});
     };
     return details;
+  }
+  function updateBookCount(){
+    const catalog=[...batchTemplates.filter(t=>!model.lifeScenes.some(s=>s.id===t.id)),...model.lifeScenes];
+    routineProgress=dexView?[dexView.count(),3820,'드림룸 도감']:[catalog.filter(t=>model.discovery(t.id)).length,catalog.length,'루틴 수집'];
+    if(bagFilter==='routine'&&routineMode==='book')bookProgress(...routineProgress);
+  }
+  function addLifeScenes(rows,focusId){
+    const section=document.createElement('section'),heading=document.createElement('h3');
+    section.className='life-scenes';heading.textContent='생활 장면';section.append(heading);
+    if(dexView)action('드림룸 도감 열기',()=>dexView.open(),false,section);
+    for(const scene of model.lifeScenes){
+      const button=document.createElement('button'),title=document.createElement('strong'),tag=document.createElement('small');
+      button.type='button';button.dataset.sceneId=scene.id;button.setAttribute('aria-haspopup','dialog');
+      const unlocked=!!model.discovery(scene.id);
+      const copy=focusId===scene.id&&friendCopy?.sceneId===scene.id?friendCopy:null;
+      button.dataset.unlocked=String(unlocked);
+      title.textContent=scene.name;tag.textContent=unlocked?'해금 · '+scene.trigger:'미해금 · 드림룸에서 발견';button.append(tag,title);
+      const details=document.createElement('div');details.className='bag-details';details.hidden=true;
+      function line(text){const p=document.createElement('p');p.textContent=text;details.append(p)}
+      const name=document.createElement('h3');name.textContent=scene.name;details.append(name);
+      if(!unlocked)line(scene.unlockHint);
+      if(unlocked||copy){
+        line(scene.description);line('언제 할까요?');line(scene.question);
+        if(copy)line('친구가 공유한 시간대 · '+copy.timeBand);
+        const weather=copy?copy.weather:scene.exampleWeather;
+        if(weather){
+          const limits=[];
+          if(weather.minTemp!=null)limits.push('바깥 기온 '+weather.minTemp+'℃ 이상');
+          if(weather.minHumidity!=null)limits.push('바깥 습도 '+weather.minHumidity+'% 이상');
+          line((copy?.weather?'친구가 공유한 기준 · ':'예시 기준 · ')+limits.join('이고 '));
+        }
+        line('무엇을 할까요?');
+        for(const step of copy?.steps||scene.steps)line(step.label+' · '+(step.required?'필수':'선택'));
+      }
+      button.onclick=()=>{
+        button.setAttribute('aria-expanded','true');details.hidden=false;
+        showRoutineSheet(section,details,button,scene.name);
+      };
+      section.append(button,details);
+    }
+    rows.append(section);
   }
   function importOptions(devices,step){
     return devices.filter(d=>supportsAction(d,step)||(d.kind===step.kind&&d.capability===step.capability));
@@ -4001,13 +4093,14 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   }
   function chooseRoutineMode(mode){
     routineMode=mode;showBagItems('routine');
+    if(mode==='book')refreshBagRoutines();
   }
   function openPlacementInventory(){openBag('appliance')}
   function openBag(filter='routine',group='',focusKey){
     const dialog=$('routineBag');
     dismissRoutineSheet?.();routineProgress=null;homeLookupFailed=false;inventorySnapshot=null;
     if(filter==='appliance')applianceScope=my?'my':'dream';
-    if(filter==='routine'&&focusKey)routineMode=focusKey===model.movieTemplate.id?'book':'mine';
+    if(filter==='routine'&&focusKey)routineMode=(focusKey===model.movieTemplate.id||model.lifeScenes.some(s=>s.id===focusKey))?'book':'mine';
     $('bookRewards').hidden=!document.getElementById('account-data');
     bagPositions.clear();bagGroups.clear();bagPages.clear();showBagItems(filter,group,focusKey);
     $('bagItems').scrollTop=0;
@@ -4025,6 +4118,17 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const request=Symbol();bagRequest=request;
     async function drawRows(){
       let records,placed,registered=[],unknown=false;
+      if(accountSnapshot&&!readOnly&&bagFilter==='routine'&&routineMode==='book'&&model.lifeScenes.some(s=>!model.discovery(s.id))){
+        try{
+          const res=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
+          const snapshot=res.ok?await res.json():null;
+          if(snapshot&&request===bagRequest)dexView?.apply(snapshot.dex);
+          for(const id of snapshot?.ids||[]){
+            const key=model.discoveryPrefix+id;
+            if(!model.discovery(id))roomStorage.acceptSnapshot(key,roomStorage.getItem(key),model.discoverySource);
+          }
+        }catch{/* Keep the account snapshot available when offline. */}
+      }
       try{
         if(my){
           records=model.homeSource==='unavailable'?[]:model.state.savedRoutines;
@@ -4048,6 +4152,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       homeLookupFailed=unknown;savedRoutineRows(records,registered,unknown,openDetails);
       if(!my&&bagFilter==='appliance'&&applianceScope!=='dream')showBagItems(bagFilter,bagGroup);
       rows.replaceChildren();
+      addLifeScenes(rows,focusTemplate);
       const equipped=model.equippedRoutine(space,records);
       function equipControl(section,record,broken){
         if(!record)return; // Unsaved routines cannot be equipped, so no disabled button.
@@ -4109,7 +4214,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         const sourceTag=origin==='example_room'?'친구':origin==='collection'?'드림':origin==='my_room'?'마이':'';
         const badge=record?(sourceTag?sourceTag+'·저장':'마이·저장'):(sourceTag||'미발견');
         const section=bagCard(movie||discovered?rows:otherDetails,{id:t.id,title:t.name,status:status+' · '+need+' 필수',badge,sprite:sprites[required.kind],
-          steps,scope:'이 방의 배치',bookDiscovery:discovered,known,ready:ready||canImport,unknown,saved:!!record});
+          steps,scope:'이 방의 배치',bookDiscovery:discovered,known:discovered,ready:ready||canImport,unknown,saved:!!record});
         const take=action(record?'내 루틴에 추가됨':'루틴 가져오기',()=>importFromBook(t,registered),true,section);
         take.disabled=!!record||!canImport;
         if(!record&&!canImport){
@@ -4160,11 +4265,14 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
           returnToBag=ready;runSaved(record,'idle');
         },true,section);
       }
-      routineProgress=unknown?[null,0,'루틴 확인 필요']:[rows.querySelectorAll('article[data-known="true"]').length,rows.children.length,'루틴 수집'];
+      updateBookCount();
       if(bagFilter==='routine'){
         if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+records.length+'개');
-        else bookProgress(...routineProgress);
-        if(focusTemplate)openDetails(focusTemplate);
+        if(focusTemplate){
+          const sceneButton=rows.querySelector('[data-scene-id="'+CSS.escape(focusTemplate)+'"]');
+          if(sceneButton&&(friendCopy?.sceneId===focusTemplate||!records.some(r=>r.templateId===focusTemplate)))sceneButton.click();
+          else openDetails(focusTemplate);
+        }
       }
     }
     drawRows().catch(()=>{if(request===bagRequest){
@@ -5162,6 +5270,14 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       my?'배치 편집에서 등록 가전을 놓아 보세요.':'가전을 촬영하거나 인벤토리에서 골라 방에 놓아 보세요.');
   }
   async function enter(){
+    if(space==='dream'&&!readOnly&&!params.has('homePreview')){
+      if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot);
+      const retry=()=>{if(!document.hidden)checkDiscoveries()};
+      $('view').addEventListener('room-environment',retry);
+      document.addEventListener('visibilitychange',retry);
+      const timer=setInterval(retry,60000);
+      window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
+    }
     const account=$('account-data');
     if(!readOnly&&params.get('homePreview')!=='1'){
       const user=account&&JSON.parse(account.textContent).user;
@@ -5465,7 +5581,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       $('bagFilters').inert=false;
       $('routineBag').removeAttribute('aria-busy');
       const requested=params.get('savedRoutine');
-      if(requested){
+      if(params.get('book')==='1'){
+        routineMode='book';openBag('routine');
+      }else if(requested){
         routineMode='mine';openBag('routine');
         $('savedRoutineList').querySelector('[data-routine-id="'+CSS.escape(requested)+'"] button')?.focus();
       }else openProductInventory(params.get('product'));
@@ -5496,7 +5614,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||(linking&&isLamp(o)));
-  return {isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
+  return {checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 

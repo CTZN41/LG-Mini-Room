@@ -78,8 +78,14 @@ withServer(async base=>{
     await scan(null);
     assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
     await scan(tv);await tap('인벤토리에 보관');await tap('인벤토리 보기');
-    assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);assert.deepEqual(await read('dotroom'),initial);
+    assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);
+    const collectedLayout=await read('dotroom');
+    if(initial)assert.deepEqual(collectedLayout,initial);
+    else assert.ok(!Object.values(collectedLayout?.layouts||{}).flat().some(o=>o.k===tvKey));
     await p.locator('#bagItems .bag-unit').tap();await tap('여기에 놓기');await tap('배치 완료');
+    await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
+    await p.locator('#overview').tap();
+    await p.locator('#roomListAll').waitFor();
     // Tap an opaque, visible pixel on the TV that this new member actually placed.
     const tvPoint=await p.evaluate(key=>{
       const layout=JSON.parse(roomStorage.getItem('dotroom'));
@@ -107,10 +113,15 @@ withServer(async base=>{
     await p.locator('#libraryDemo').tap();await p.locator('#library .close').tap();
     const bag=p.locator('#routineBag'),unitId='my-tv-2';
     await p.locator('#sideInventory').tap();await bag.locator('[data-family=TV]').tap();
-    await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();
-    await p.locator('#overviewEdit').waitFor();
-    if(await p.locator('#bagPlaceConfirm').isVisible())await tap('여기에 놓기');
-    await tap('배치 완료');
+    const bedroom=bag.locator('[data-unit="my-tv-2"] .bag-unit');
+    if(await bedroom.isEnabled()){
+      await bedroom.tap();await p.locator('#bagPlaceConfirm').tap();await tap('배치 완료');
+      await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
+      await p.locator('#overview').tap();
+    }else{
+      assert.ok(Object.values((await read('lg-miniroom.dot.my')).layouts).flat().some(o=>o.deviceId===unitId));
+      await p.locator('#sideMiniroom').tap();
+    }
     await openShelf(p);await tap('＋ 추가');await tap('직접 만들기');
     await p.getByLabel('루틴 이름').fill('영화 준비');
     await p.getByRole('combobox',{name:"침실 TV",exact:true}).selectOption('tv-on');
@@ -126,8 +137,8 @@ withServer(async base=>{
     assert.equal(movie.bindings['tv-on'],unitId);assert.equal(movie.exclusions['curtain-close'],'no_device');
     // A full session store must leave the signed-in account and the editor in agreement.
     const layoutKey='lg-miniroom.dot.my',beforeStow=await read(layoutKey);
-    await p.locator('#sideInventory').tap();await bag.locator('[data-bag=appliance]').tap();
-    await bag.locator('[data-family=TV]').tap();await bag.locator('[data-unit="my-tv-2"] .bag-unit').tap();
+    await p.goto(base+'/editor?space=my&homeAction=device&deviceId='+unitId);
+    await p.locator('#registeredPlace').filter({hasText:'방에서 보기'}).tap();
     await p.evaluate(()=>{
       const original=Storage.prototype.setItem;
       Storage.prototype.setItem=function(key,value){

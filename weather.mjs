@@ -14,7 +14,7 @@ async function getJson(url,request){
 }
 async function openMeteo(place,request){
   const url=new URL('https://api.open-meteo.com/v1/forecast');
-  url.search=new URLSearchParams({latitude:place.lat,longitude:place.lon,current:'temperature_2m,weather_code',timeformat:'unixtime',timezone:'UTC',forecast_days:'1'});
+  url.search=new URLSearchParams({latitude:place.lat,longitude:place.lon,current:'temperature_2m,relative_humidity_2m,weather_code',timeformat:'unixtime',timezone:'UTC',forecast_days:'1'});
   const {current}=await getJson(url,request);
   if(!Number.isFinite(current?.time))throw Error('missing time');
   const code=numeric(current.weather_code,0,99);
@@ -23,7 +23,7 @@ async function openMeteo(place,request){
   const dry=[0,1,2,3,45,48];
   const precipitation=rain.includes(code)?'rain':snow.includes(code)?'snow':dry.includes(code)?'none':null;
   return {observedAt:new Date(current.time*1000).toISOString(),temperature:numeric(current.temperature_2m,-80,65),
-    precipitation,raining:precipitation===null?null:precipitation==='rain'};
+    humidity:numeric(current.relative_humidity_2m,0,100),precipitation,raining:precipitation===null?null:precipitation==='rain'};
 }
 async function kma(place,key,now,request){
   const interval=10*minute;
@@ -43,7 +43,7 @@ async function kma(place,key,now,request){
     const temperature=numeric(value('T1H'),-80,65),pty=numeric(value('PTY'),0,7);
     const raining=[1,2,4,5,6].includes(pty)?true:[0,3,7].includes(pty)?false:null;
     const precipitation=({0:'none',1:'rain',2:'mixed',3:'snow',4:'rain',5:'rain',6:'mixed',7:'snow'})[pty]??null;
-    if(temperature!==null||raining!==null)return {observedAt:new Date(instant).toISOString(),temperature,raining,precipitation};
+    if(temperature!==null||raining!==null)return {observedAt:new Date(instant).toISOString(),temperature,humidity:numeric(value('REH'),0,100),raining,precipitation};
   }
   throw Error('no observation');
 }

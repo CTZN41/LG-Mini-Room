@@ -868,6 +868,14 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #roomList{margin-top:4px;min-width:0;color:#352b41}
 #roomList header{display:flex;align-items:center;gap:6px;height:32px;background:transparent}
 #roomList h2{margin:0;color:#304c75;font:15px Jua,sans-serif}
+#dreamDex{box-sizing:border-box;width:min(94vw,460px);max-height:85dvh;padding:12px;border-radius:14px}
+#dreamDex[open]{display:flex;flex-direction:column}
+#dreamDex header{display:flex;align-items:center;justify-content:space-between}
+#dreamDex section{overflow:auto;overscroll-behavior:contain}
+#dreamDex section button,#dreamDex summary{display:block;width:100%;min-height:44px;margin:3px 0;text-align:left}
+#dreamDex summary{display:list-item;cursor:pointer;padding:9px 4px;box-sizing:border-box}
+#dreamDex h3{font-size:15px}#dreamDex details p{margin:0 8px 10px}
+#roomList #dreamDexOpen{font-size:12px;color:#643e77;text-decoration:underline}
 #roomListSubtitle{font:9px Silkscreen,monospace;color:#8498b2}
 #roomList button{border:0;box-shadow:none;background:transparent;color:inherit;border-radius:8px}
 #roomList #roomListAll{margin-left:auto;min-height:32px;padding:0 2px;color:#bd3975;font:11px Silkscreen,sans-serif}
@@ -1051,3 +1059,9 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #selectedColor:not([hidden]){position:relative;display:inline-grid;place-items:center;font-size:12px;border:1px solid #302735;border-radius:8px;box-shadow:0 2px #302735;background:white;color:#302735}
 #selectedVariant{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #selectedColor:focus-within{outline:2px solid #8146a0;outline-offset:2px}
+
+#routineBag .life-scenes{grid-column:1/-1;margin-bottom:8px}
+#routineBag .life-scenes h3{margin:0 0 6px;font-size:15px}
+#routineBag .life-scenes button{display:block;width:100%;min-height:48px;text-align:left;padding:8px 12px;margin:0 0 6px;background:#faf5fa;border:1px solid #d9cddd;border-radius:10px;color:#322538;box-shadow:none}
+#routineBag .life-scenes small,#routineBag .life-scenes strong{display:block}
+#routineBag .life-scenes small{font-size:12px;color:#645268;margin-bottom:2px}

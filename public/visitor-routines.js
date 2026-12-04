@@ -4,14 +4,14 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   const host=document.createElement('div');
   host.className='social visit-routine-dialogs';
   host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기">×</button></header><p id="bookLegend">분홍 · 내 가전으로 모두 가능　회색 · 기기 확인 필요</p><div id="recipeGrid"></div></dialog>
-<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
+<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p id="publicTiming"></p><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
 <dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">체험용 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
   document.body.append(host);
   function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
   function link(label,href){const node=element('a',label);node.href=href;return node}
   function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
   function matchLink(copy){
-    return link(copy.name+' · 내 기기에 맞추기','/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
+    return link(copy.name+(copy.sceneId?' · 장면 보기':' · 내 기기에 맞추기'),'/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
   }
   async function myOperations(){
     try{
@@ -20,7 +20,8 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       const model=await import('/state.js'),home=await model.inventoryHome();
       return home.registered.map(unit=>{
         ProductCatalog.restore(DotScene.products,unit.k);
-        return {unit,operations:new Set(model.customOptions(unit).map(op=>op.actionId))};
+        const options=model.customOptions(unit);
+        return {unit,kinds:new Set(options.map(op=>op.kind)),operations:new Set(options.map(op=>op.actionId))};
       });
     }catch{return null}
   }
@@ -28,7 +29,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const remaining=units?.slice();
     const result=[];
     for(const step of recipe.steps){
-      const index=remaining?.findIndex(d=>d.operations.has(step.operation));
+      const index=remaining?.findIndex(d=>(step.operation==='air-on'||step.operation==='purifier-on'?d.kinds.has(step.kind):d.operations.has(step.operation)));
       result.push(remaining?(index>=0?remaining.splice(index,1)[0].unit:false):null);
     }
     return result;
@@ -48,6 +49,10 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   }
   function showDetail(room,recipe,units){
     const matching=compatibility(recipe,units);
+    const timing=[recipe.timeBand||'시간 제한 없음'];
+    if(recipe.weather?.minTemp!=null)timing.push('바깥 기온 '+recipe.weather.minTemp+'℃ 이상');
+    if(recipe.weather?.minHumidity!=null)timing.push('바깥 습도 '+recipe.weather.minHumidity+'% 이상');
+    $('publicTiming').textContent='공유 조건 · '+timing.join(' · ');
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
     $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
     $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
@@ -70,7 +75,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
         const host=$('detailActions');for(const b of host.children)b.disabled=true;
         try{
           const copy=await api('import',{source:room.owner.id,share:recipe.share});
-          const target=matchLink({...copy,name:recipe.name});
+          const target=matchLink({...copy,name:recipe.name,sceneId:recipe.sceneId});
           const wallet=await api('wallet');
           await onImport(copy,target,wallet);
           dismiss($('recipeDetail'));dismiss($('friendBook'));
@@ -104,7 +109,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
         }catch(e){$('detailStatus').textContent=e.message}
         finally{busy=false;for(const b of host.children)b.disabled=false}
       }
-      $('detailActions').append(button('내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
+      $('detailActions').append(button(recipe.sceneId?'내 도감에서 보기':'내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
     }
     $('recipeDetail').showModal();
   }
@@ -137,7 +142,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     $('bookCount').textContent=recipes.length+'개';
     $('recipeGrid').replaceChildren(...recipes.map(r=>{
       const b=button(r.name,()=>showDetail(room,r,units));
-      const ready=dream||compatibility(r,units).every(Boolean);
+      const ready=dream||compatibility(r,units).every((unit,i)=>!r.steps[i].required||unit);
       b.prepend(routineSymbol(r.steps[0]));
       b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
     }));

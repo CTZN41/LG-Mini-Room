@@ -1,4 +1,4 @@
-import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
+import {movieTemplate,applianceTemplates,lifeScenes} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
 
 export function visitCounts(conn,owner,day){
@@ -47,37 +47,78 @@ export function setupFriendRequests(db){
 }
 
 const templates=[movieTemplate,...applianceTemplates];
-const titles=Object.fromEntries(templates.map(t=>[t.id,t.name]));
 export const operations={
   'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],
   'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'wash-normal':['washer','표준 세탁'],
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
-// Publish only catalog descriptions. The discovery source and personal configurations stay private.
+const scenes=new Map(lifeScenes.map(scene=>[scene.id,scene]));
+for(const scene of lifeScenes)for(const step of scene.steps)operations[step.operation]=[step.kind,step.label];
+
+const periods=['아침','활동 시간','저녁','밤'];
+function publicPeriod(time){
+  if(typeof time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return '시간 제한 없음';
+  const hour=Number(time.slice(0,2));
+  return hour<6||hour>=20?'밤':hour<9?'아침':hour<17?'활동 시간':'저녁';
+}
+// Only deliberately published outdoor thresholds belong here, never a weather reading or location.
+function publicThresholds(condition){
+  const out={};
+  if(Number.isFinite(condition?.minTemp)&&condition.minTemp>=-50&&condition.minTemp<=60)out.minTemp=condition.minTemp;
+  if(Number.isFinite(condition?.minHumidity)&&condition.minHumidity>=0&&condition.minHumidity<=100)out.minHumidity=condition.minHumidity;
+  if(condition?.rain===true)out.rain=true;
+  return out;
+}
+function publicStep(operation,required){
+  if(typeof operation!=='string'||!Object.hasOwn(operations,operation))return null;
+  const [kind,label]=operations[operation];
+  return {operation,kind,label,required};
+}
 export function discoveredRecipes(saves){
-  return templates.filter(t=>['collection','my_room','example_room'].includes(saves['lg-miniroom.discovered.'+t.id]))
-    .map(t=>({name:t.name,steps:t.actions.map(a=>({
-      operation:a.actionId,label:operations[a.actionId][1],required:a.required
-    }))}));
+  const legacy=templates.filter(t=>!scenes.has(t.id)&&saves['lg-miniroom.discovered.'+t.id]==='collection')
+    .map(t=>({name:t.name,steps:t.actions.map(a=>publicStep(a.actionId,a.required))}));
+  for(const scene of lifeScenes){
+    if(saves['lg-miniroom.discovered.'+scene.id]==='dream_context'||scene.id==='movie-night'&&saves['lg-miniroom.discovered.movie-night']==='collection'){
+      legacy.push({sceneId:scene.id,name:scene.name,timeBand:scene.unlock.band||'시간 제한 없음',steps:scene.steps});
+    }
+  }
+  return legacy;
 }
 export function publicRecipes(saves){
-  const home=JSON.parse(saves['lg-miniroom.state']||saves['lg-miniroom.state.thinq']||'{}');
+  const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
-  for(const r of home.savedRoutines||[]){
+  for(const r of homes.flatMap(home=>home.savedRoutines||[])){
     if(!r||typeof r.templateId!=='string'||!Array.isArray(r.actions)||!r.bindings)continue;
+    const scene=scenes.get(r.sceneId??r.templateId);
     const steps=[];
     for(const a of r.actions){
-      const operation=a?.operation||a?.actionId;
-      if(!Object.hasOwn(operations,operation)||!r.bindings[a.actionId])continue;
-      steps.push({operation,required:a.required!==false,label:operations[operation][1]});
+      if(!a||!Object.hasOwn(r.bindings,a.actionId)||!r.bindings[a.actionId])continue;
+      const step=publicStep(a.operation||a.actionId,a.required!==false);
+      if(step)steps.push(step);
     }
-    const name=r.custom?r.name:titles[r.templateId];
-    if(!steps.length||typeof name!=='string')continue;
-    // No private device ID, account display name, schedule or room-item ID leaves the owner's snapshot.
+    if(!steps.length)continue;
+    const template=templates.find(t=>t.id===r.templateId);
+    const name=scene?.name||template?.name||(r.custom?'사용자 루틴':null);
+    if(!name)continue;
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
-    recipes.push({share,name:name.slice(0,32),steps});
+    const weather=r.shareWeather===true?publicThresholds(r.condition):{};
+    if(recipes.some(recipe=>recipe.share===share))continue;
+    recipes.push({share,...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+      ...(Object.keys(weather).length?{weather}:{}),steps});
   }
   return recipes;
+}
+
+// Imports are independent snapshots. Old rows may contain the owner's private title.
+function readImport(row){
+  const copy=JSON.parse(row.recipe);
+  const scene=scenes.get(copy.sceneId);
+  const name=scene?.name||templates.find(t=>t.name===copy.name)?.name||'사용자 루틴';
+  const weather=publicThresholds(copy.weather);
+  return {id:row.id,share:row.share,...(scene?{sceneId:scene.id}:{}),name,
+    timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
+    ...(Object.keys(weather).length?{weather}:{}),
+    steps:(copy.steps||[]).map(s=>publicStep(s.operation,s.required!==false)).filter(Boolean)};
 }
 export function notes(db,owner,space){
   return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
@@ -115,6 +156,6 @@ export function readComments(db,viewer,owner,last){
     DO UPDATE SET last_comment=max(last_comment,excluded.last_comment)`).run(viewer,owner,Math.min(last,newest));
 }
 export function listImports(db,owner){
-  return db.prepare('SELECT id,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)
-    .map(r=>({id:r.id,...JSON.parse(r.recipe)}));
+  return db.prepare('SELECT id,share,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)
+    .map(readImport);
 }

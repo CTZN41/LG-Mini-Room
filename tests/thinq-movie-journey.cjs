@@ -40,17 +40,17 @@ async function check(base,browser,width,height) {
     });
   }
   try {
-    await join(page,base,'movie-'+width);await page.goto(base);
-    await tab('메뉴').tap();
-    await page.getByRole('link',{name:'LG 미니룸'}).tap();
-    await tap('가전 수집');
-    await page.locator('#libraryItems [data-product="'+tvKey+'"] button').tap();
-    await tap('방에 놓기');
-    assert.match(await page.locator('#comboHint').innerText(),/영화 보기/);
+    await join(page,base,'movie-'+width);await page.goto(base+'/editor?space=dream');
+    await page.addLocatorHandler(page.locator('.fx-level .fx-close'),async b=>b.tap());
+    await require('./support/capture-appliance.cjs')(page,{id:tvKey,modelCode:'55LX1QKNA',category:'TV',displayName:'LG 올레드 포제'});
+    await tap('인벤토리에 보관');await page.locator('#storedBook').tap();
+    await page.locator('[data-item="'+tvKey+'"] .bag-unit').tap();await page.locator('#bagPlaceConfirm').tap();
     await tap('배치 완료');
+    await page.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
+    await page.locator('#overview').tap();await page.locator('#roomListAll').waitFor();
     const dream=await read('dotroom'),state=await read('lg-miniroom.state');
     assert.ok(state.collection.includes(tvKey));
-    assert.equal(state.myFixtureId,null);
+    assert.equal(state.myFixtureId??null,null);
     const screen=dream.layouts[dream.room].find(o=>o.k===tvKey);
     assert.ok(screen&&!screen.exhibit&&!screen.deviceId);
     const tapPoint=await page.evaluate(id=>{
@@ -81,7 +81,10 @@ async function check(base,browser,width,height) {
     const picker=page.getByLabel('재생할 TV');
     assert.equal(await picker.inputValue(),'');
     assert.ok(await button('미리보기').isDisabled());
-    await picker.selectOption({label:'침실 TV'});await tap('＋ 조명 30%');
+    await picker.selectOption({label:'침실 TV'});
+    await tap('거실 조명 방에 놓기');await page.locator('#bagPlaceConfirm').tap();
+    assert.equal(await picker.inputValue(),'my-tv-2');
+    assert.equal(await button('✓ 조명 30%').getAttribute('aria-pressed'),'true');
     const before=await myPixels();
     assert.equal(Object.keys(before).length,3);
     await tap('미리보기');await button('내 루틴에 저장').waitFor();
@@ -89,15 +92,15 @@ async function check(base,browser,width,height) {
     const preview=await myPixels();
     assert.equal(preview['my-tv-1'],before['my-tv-1']);
     for(const id of ['my-tv-2','my-light-1'])assert.notEqual(preview[id],before[id]);
-    await tap('내 루틴에 저장');await button('＋ 추가').waitFor();
+    await tap('내 루틴에 저장');await page.locator('#roomListAll').tap();await button('＋ 추가').waitFor();
     assert.deepEqual(await myPixels(),before);
     const stored=await read('lg-miniroom.state'),movie=stored.savedRoutines.find(r=>r.templateId==='movie-night');
     assert.deepEqual(movie.bindings,{'tv-on':'my-tv-2','light-dim':'my-light-1'});
     assert.equal(movie.exclusions['curtain-close'],'no_device');
     assert.deepEqual(stored.collection,state.collection);
     assert.deepEqual(await read('dotroom'),dream);
-    await page.evaluate(()=>roomStorage.whenSynced());await tab('홈').tap();await page.locator('#home:visible').waitFor();await page.reload();
-    await tab('마이룸').tap();await page.locator('#myLink').tap();await button('영화 보기').waitFor();
+    await page.evaluate(()=>roomStorage.whenSynced());await page.reload();
+    await page.locator('#roomListAll').tap();await button('영화 보기').waitFor();
     assert.equal(await page.locator('#lifeTitle').innerText(),'내 루틴 1');
     assert.deepEqual(await myPixels(),before);
     await tap('영화 보기');await button('재생 종료').waitFor();
@@ -107,7 +110,7 @@ async function check(base,browser,width,height) {
     assert.equal(replay['my-light-1'],preview['my-light-1']);
     assert.notEqual(replay['my-tv-2'],before['my-tv-2']);
     if(reducedMotion==='reduce')assert.deepEqual(replay,preview);
-    await tap('재생 종료');await button('＋ 추가').waitFor();
+    await tap('재생 종료');await page.locator('#roomListAll').waitFor();
     assert.deepEqual(await myPixels(),before);
     assert.deepEqual(errors,[]);
     console.log(width+'×'+height+' PASS home → collect and place TV → cat → movie → choose bedroom TV and light → save → reload and replay. TV and lamp pixels restored.');

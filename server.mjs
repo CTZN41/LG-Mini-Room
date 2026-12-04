@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud} from './notebook-hud.mjs';
-import {bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, startDemoScheduler} from './members.mjs';
+import {bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -75,8 +75,11 @@ const guestPages = new Map([
   ["/experience.css", ["experience.css", "text/css; charset=utf-8"]],
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
-const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.png","/apple-touch-icon.png","/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
+const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.png","/apple-touch-icon.png","/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/scene-discovery.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
+for(const asset of ['/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json'])guestAssets.add(asset);
 const pages = new Map([
+  ['/dream-dex.json',['dream-dex.json','application/json']],
+  ...['dream-dex','dream-dex-view'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
   ["/profile-frame-picker.js",["profile-frame-picker.js","text/javascript; charset=utf-8"]],
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],
@@ -108,7 +111,7 @@ const pages = new Map([
   ["/login", ["login.html","text/html; charset=utf-8"]],
   ["/login.js", ["login.js","text/javascript; charset=utf-8"]],
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
-  ...['dream-stock','routine-templates','routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
+  ...['dream-stock','scene-discovery','routine-templates','routine-conditions','routine-places','routine-condition-editor','demo-models'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
   ["/status-notice.js", ["status-notice.js", "text/javascript; charset=utf-8"]],
   ["/status-notice.css", ["status-notice.css", "text/css; charset=utf-8"]],
@@ -185,6 +188,7 @@ const server = createServer(async (request, response) => {
       const rule=params.has('rule')?JSON.parse(params.get('rule')):undefined;
       if(rule!==undefined)validateRule(rule);
       const result=await routineContext(rule&&!needsWeather(rule)?null:params.get('place'));
+      if(!visitorOnly)archiveWeather(result);
       if(rule)result.check=evaluateRule(rule,result);
       response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result));
     }catch{
@@ -303,6 +307,6 @@ server.on("error", (error) => {
 });
 
 server.listen(port, host, () => {
-  if(!visitorOnly)server.once('close',startDemoScheduler());
+  if(!visitorOnly)server.once('close',startDemoScheduler(routineContext));
   console.log("LG Mini Room is running at http://" + host + ":" + server.address().port);
 });

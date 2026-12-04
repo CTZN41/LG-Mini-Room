@@ -1,0 +1,84 @@
+import catalog from './dream-dex.json' with {type:'json'};
+import {stockKey,ownedCount} from './dream-stock.mjs';
+import {lifeScenes} from './routine-templates.mjs';
+export {catalog};
+export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fresh-morning':'B01-01','hot-humid-comfort':'B01-02'};
+const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기'};
+const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
+export function dexProducts(items,state,washerType){
+  const kinds=new Set();
+  const owned=new Set((state?.collection||[]).map(stockKey));
+  for(const o of items||[]){
+    if(!o||o.exhibit||o.bundleId!=null)continue;
+    const key=stockKey(o.k);
+    if(!owned.has(key)||!ownedCount(state,key))continue;
+    const [source,kind,code]=key.split(':');
+    if(source!=='catalog'||!code)continue;
+    const product=kind==='sensor'?sensors[code]:families[kind];
+    if(product)kinds.add(product);
+    if(kind==='washer'){
+      const sub=washerType(key,code,o.k);
+      if(sub==='세탁기')kinds.add('독립형세탁기');
+      if(sub==='워시콤보'||sub==='워시타워')kinds.add(sub);
+    }
+  }
+  return [...kinds].sort();
+}
+const weatherRules={
+  hot:w=>Number.isFinite(w.temperature)&&w.temperature>=28,
+  cold:w=>Number.isFinite(w.temperature)&&w.temperature<=10,
+  humid:w=>Number.isFinite(w.humidity)&&w.humidity>=70,
+  dry:w=>Number.isFinite(w.humidity)&&w.humidity<=40,
+  rain:w=>w.precipitation!=null?w.precipitation==='rain':w.raining===true,
+  snowOrMixed:w=>['snow','mixed'].includes(w.precipitation)
+};
+function timeTags(at){
+  const d=new Date(at+9*3600000),hour=d.getUTCHours();
+  return new Set([hour<6||hour>=20?'night':hour<9?'morning':hour<17?'day':'evening',[0,6].includes(d.getUTCDay())?'weekend':'weekday']);
+}
+// One saved arrangement at one location, with inclusive endpoints.
+export function evaluateSpan(products,start,end,observations,earned){
+  if(end<start)return;
+  const kinds=new Set(products),bands=[timeTags(start)];
+  for(let at=(Math.floor(start/3600000)+1)*3600000;at<=Math.min(end,start+7*86400000);at+=3600000)bands.push(timeTags(at));
+  const samples=observations.filter(w=>{const at=Date.parse(w.observedAt);return at>=start&&at<=end})
+    .map(w=>({w,tags:timeTags(Date.parse(w.observedAt))}));
+  for(const parent of catalog){
+    if(!parent.products.every(k=>kinds.has(k)))continue;
+    earned.add(parent.id);
+    for(const v of parent.variants){
+      if(earned.has(v.id)||!v.extra.every(k=>kinds.has(k)))continue;
+      const match=v.when.some(k=>weatherRules[k])
+        ?samples.some(({w,tags})=>v.when.every(k=>weatherRules[k]?weatherRules[k](w):tags.has(k)))
+        :bands.some(tags=>v.when.every(k=>tags.has(k)));
+      if(match)earned.add(v.id);
+    }
+  }
+}
+export function inheritLegacy(earned,ids){
+  for(const id of ids){
+    const card=legacyCards[id];
+    if(card){earned.add(card.split('-')[0]);earned.add(card)}
+  }
+}
+// Discovery requirements, personal defaults and device operations are separate contracts.
+export function cardPlan(parent,detail=null){
+  const id=detail?.id||parent.id;
+  const mapped=lifeScenes.find(scene=>legacyCards[scene.id]===id);
+  const defaults={};
+  const bands={morning:'아침',day:'활동 시간',evening:'저녁',night:'밤'};
+  for(const term of detail?.when||[]){
+    if(bands[term])defaults.band=bands[term];
+    if(term==='weekday'||term==='weekend')defaults.days=term;
+    if(term==='rain')defaults.rain=true;
+    if(term==='hot')defaults.minTemp=28;
+    if(term==='humid')defaults.minHumidity=70;
+    if(term==='cold')defaults.maxTemp=10;
+    if(term==='dry')defaults.maxHumidity=40;
+    if(term==='snowOrMixed')defaults.precipitation=['snow','mixed'];
+  }
+  return {id,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
+    defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps:mapped?.steps||[],
+    guidance:detail?.routine||null};
+}
+

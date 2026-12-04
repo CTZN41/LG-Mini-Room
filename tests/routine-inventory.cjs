@@ -129,13 +129,13 @@ async function checkSharedDiscovery(browser){
     if((await page.locator('#keyboardTarget').innerText()).includes('소파'))break;
   }
   await page.keyboard.press('Enter');await btn('미리보기').tap();await btn('재생 종료').waitFor();
-  assert.deepEqual(await keys(),['lg-miniroom.discovered.movie-night']);
+  assert.deepEqual(await keys(),[]);
   await page.goto(base+'/editor?space=dream');await page.locator('#sideInventory').waitFor();
   await collect(page,'TV','55LX1QKNA');await btn('배치 완료').tap();await btn('인벤토리').tap();
   await btn('영화 보기 상세').tap();await btn('다시 미리보기').tap();await btn('재생 종료').waitFor();await page.goBack();
   await btn('인벤토리 닫기').waitFor();
   assert.deepEqual(await keys(),['lg-miniroom.discovered.movie-night']);
-  assert.equal(await page.evaluate(()=>localStorage.getItem('lg-miniroom.discovered.movie-night')),'example_room');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('lg-miniroom.discovered.movie-night')),'collection');
   // Two fixture units of one model: the state label belongs to the exact registered unit.
   await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:[
     {id:'unit-one',name:'거실 TV',category:'TV',modelCode:'55LX1QKNA'},
