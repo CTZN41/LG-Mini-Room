@@ -1311,7 +1311,7 @@ const curledCat=catRaster(23,27,c=>{
       }else g.drawImage(image,x,y,width,height);
       return sharpenRoomPose(tile);
     }
-    if(['man','woman','neutral'].includes(key)){
+    if(key.startsWith('person-')||['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
       const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
       actor={key,human,back:humanBack(human,key)};
@@ -1372,6 +1372,7 @@ const curledCat=catRaster(23,27,c=>{
     g.drawImage(front,0,0);
     const pixels=g.getImageData(0,0,23,27);
     const colors=key==='neutral'?[[255,226,210],[233,186,170]]:
+      key==='person-sleepy'?[[216,177,140],[167,125,97]]:
       key==='man'?[[85,55,53],[106,68,61]]:[[104,67,61],[129,81,71]];
     for(let y=5;y<14;y++)for(let x=3;x<20;x++){
       const i=(y*23+x)*4;
