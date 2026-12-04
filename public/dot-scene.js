@@ -1967,7 +1967,9 @@ const curledCat=catRaster(23,27,c=>{
       merged.splice(at,0,piece);
     }
     // Things standing on the deck come after the deck blocks under them.
-    for(const o of merged.filter(e=>!e.loft&&e.lv===2)){
+    // Taken from the front back, each goes right after its deck block and ahead of the ones already moved, so the
+    // order sorted() gave them (furniture before what rests on it) is kept.
+    for(const o of merged.filter(e=>!e.loft&&e.lv===2).reverse()){
       const r=itemRect(o);let last=-1;
       merged.forEach((e,i)=>{if(e.loft==='cell'&&rectsMeet(r,e))last=i});
       const at=merged.indexOf(o);
