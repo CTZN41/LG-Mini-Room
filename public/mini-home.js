@@ -400,7 +400,7 @@ else{
   portrait.onclick=()=>openProfileFrames((user,characterChanged)=>{
     MiniPortrait.draw(portrait,user);
     if(characterChanged){
-      byId('sheet').dataset.character=user.character;
+      byId('sheet').dataset.character=user.sceneCharacter;
       for(const job of readers.values())job.finish();
       previews.clear();loadPreview(requestedSpace);
     }

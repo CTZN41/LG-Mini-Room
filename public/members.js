@@ -545,11 +545,29 @@ async function savePreference(key,value){
 }
 for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
 $('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
+let draftAnimal,animalList;
+const settingsAnimals=$('settingsAnimals');
+function selectAnimal(id){
+  draftAnimal=id;
+  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',id);
+  for(const button of settingsAnimals.children)button.setAttribute('aria-pressed',String(button.value===id));
+}
+for(const input of $('profileForm').elements.avatar){
+  input.onclick=async()=>{
+    settingsAnimals.hidden=input.value!=='cat';
+    if(settingsAnimals.hidden)return;
+    try{
+      animalList??=api('profile-frames');
+      MiniPortrait.animalOptions(settingsAnimals,(await animalList).characters,selectAnimal);
+      selectAnimal(draftAnimal);
+    }catch(error){animalList=null;toast(error.message)}
+  };
+}
 function profile(me){
   current=me.user;MiniPortrait.draw($('equippedPortrait'),current);
   $('messageForm').elements.message.value=current.statusMessage||'';
   $('profileForm').elements.avatar.value=current.avatar;
-  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',current.character);
+  settingsAnimals.hidden=true;selectAnimal(current.character);
   $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
@@ -557,7 +575,7 @@ $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   Object.assign(current,user);
   MiniPortrait.draw($('equippedPortrait'),current);
   $('profileForm').elements.avatar.value=current.avatar;
-  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',current.character);
+  settingsAnimals.hidden=true;selectAnimal(current.character);
   toast('프로필을 적용했어요.');
 });
 form('messageForm',async data=>{
@@ -567,7 +585,7 @@ form('messageForm',async data=>{
 });
 $('settingsMusic').onclick=()=>document.querySelector('#bgm .pick').click();
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
-form('profileForm',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar')});profile(await api('me'));toast('설정을 저장했어요.')});
+form('profileForm',async data=>{await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),avatar:data.get('avatar'),...(data.get('avatar')==='cat'&&draftAnimal!==current.character?{character:draftAnimal}:{})});profile(await api('me'));toast('설정을 저장했어요.')});
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

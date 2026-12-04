@@ -1,4 +1,4 @@
-import {characters} from './room-characters.mjs';
+import {characters,sceneCharacter} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
@@ -72,7 +72,7 @@ function bgmOf(row){
   const shuffle=row.bgm_shuffle==='on';
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,frameLevel:row.frame_level,statusMessage:row.status_message});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,statusMessage:row.status_message});
 const avatars=['cat','man','woman','neutral'];
 function avatar(value){
   if(!avatars.includes(value))fail(400,'아바타를 다시 선택하세요.');
@@ -489,7 +489,9 @@ export async function serveMembers(request,response,url){
     }
     if(path==='profile'){
       if(typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
-      conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar) WHERE id=?').run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),user.id);
+      if(data.character!==undefined&&!characters.has(data.character))fail(400,'선택할 수 없는 캐릭터예요.');
+      conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar),room_character=COALESCE(?,room_character) WHERE id=?')
+        .run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),data.character??null,user.id);
       return send(200,{ok:true});
     }
     if(path==='save'){

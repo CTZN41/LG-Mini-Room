@@ -28,7 +28,8 @@ withServer(async base => {
     }
     await page.goto(base+'/miniroom/home');
     await page.locator('.avatar[data-frame]').tap();
-    await page.locator('[data-pane="characterChoices"]').tap();
+    await page.locator('[data-pane="avatarChoices"]').tap();
+    await page.locator('#avatarChoices [value="cat"]').tap();
     await page.locator('#characterChoices [value="rabbit"]').tap();
     assert.equal(await page.locator('#characterChoices button').count(),12);
     await page.locator('#framePreview img').evaluate(image=>image.decode());
@@ -48,6 +49,30 @@ withServer(async base => {
         return paint.apply(this,args);
       };
     }));
+    for(const avatar of ['man','woman','neutral']){
+      assert.ok((await post('profile-frame',{owner,level:1,avatar})).ok());
+      for(const space of ['my','dream']){
+        await page.goto(base+'/editor?space='+space+'&app=thinq');await page.waitForFunction(()=>window.rendered?.cat);
+        assert.equal(await page.evaluate(()=>DotScene.isHuman()),true);
+        if(space==='my')continue;
+        await page.locator('#overview').tap();
+        const at=await page.evaluate(()=>rendered.cat);
+        for(const id of [1,2,3]){
+          await tapItem(page,id,'dotroom');
+          assert.deepEqual(await page.evaluate(()=>rendered.cat),at);
+          assert.equal(await page.evaluate(()=>rendered.reaction),null);
+          assert.equal(await page.evaluate(()=>rendered.walking),false);
+        }
+      }
+    }
+    await page.goto(base+'/members#profile');
+    await page.locator('#accountDetails summary').tap();
+    await page.locator('#profileForm label').filter({has:page.locator('[value="cat"]')}).tap();
+    await page.locator('#settingsAnimals button[value="shiba"]').tap();
+    await page.locator('#profileForm button.primary').tap();
+    await page.waitForFunction(()=>document.querySelector('#settingsAnimals').hidden);
+    const updated=await (await page.request.get(base+'/api/members/me')).json();
+    assert.equal(updated.user.sceneCharacter,'shiba');
     for(const character of ids){
       assert.ok((await post('profile-frame',{owner,level:1,character})).ok());
       await page.goto(base+'/editor?space=dream&app=thinq');
@@ -66,7 +91,7 @@ withServer(async base => {
       console.log('PASS',character,'tower, television, air conditioner');
     }
     const {user}=await (await page.request.get(base+'/api/members/me')).json();
-    assert.equal(user.character,'chick');assert.equal(user.avatar,'woman');
+    assert.equal(user.character,'chick');assert.equal(user.avatar,'cat');
     await page.goto(base+'/editor?space=my&app=thinq');
     await page.waitForFunction(()=>window.rendered?.cat);
     assert.equal(await page.evaluate(()=>DotScene.canClimbCatTower()),false);
@@ -74,6 +99,7 @@ withServer(async base => {
     const joined=await guest.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{
       username:'pet-guest',nickname:'방문',name:'방문',password:'123456',completedIntro:true}});
     assert.equal(joined.status(),201);
+    assert.ok((await post('profile-frame',{owner,level:1,avatar:'woman'})).ok());
     await guest.goto(base+'/miniroom/home?visit='+owner+'&space=dream');
     await guest.locator('.avatar img[src="/characters/woman.png"]').waitFor();
     assert.ok((await post('profile-frame',{owner,level:1,avatar:'cat'})).ok());
