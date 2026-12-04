@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {existsSync,statSync} from 'node:fs';
 import sharp from 'sharp';
+import {ensureSpriteStore} from '../catalog-sprites.mjs';
 import {PutObjectCommand, HeadObjectCommand, S3Client} from '@aws-sdk/client-s3';
 import {checkSubmission, fail, decodePhoto} from '../catalog-submissions.mjs';
 
@@ -71,7 +72,8 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     CREATE TABLE IF NOT EXISTS ai_manual_photo(code TEXT PRIMARY KEY REFERENCES ai_intake(code),photo BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS ai_review_events(id INTEGER PRIMARY KEY, code TEXT NOT NULL, version INTEGER NOT NULL,
       decision TEXT NOT NULL,comment TEXT NOT NULL, created INTEGER NOT NULL, emailed INTEGER, UNIQUE(code,version));
-    CREATE TABLE IF NOT EXISTS reviewed_product_art(product_id INTEGER PRIMARY KEY REFERENCES products(product_id),receipt TEXT NOT NULL UNIQUE,png BLOB NOT NULL);`);
+    `);
+  ensureSpriteStore(db);
   const q=s=>db.prepare(s),get=code=>q('SELECT * FROM ai_intake WHERE code=?').get(code);
   function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
   function submit(input,owner,manualPhoto=null,manualReview=false){
