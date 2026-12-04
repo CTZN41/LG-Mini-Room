@@ -655,14 +655,25 @@ const DotScene = (() => {
   }
   // Items on the loft (lv: 2) stand on its deck.
   const elevation=(r,o)=>products[o.k].elev+(o.e??0)+(products[o.k].wall?0:zone(r,o))+(o.lv===2?lofts.get(r)?.z||0:0);
-  // Monitors and small decor rest on furniture tops. Heights are the flat top in elevation
-  // units; null uses the drawn height (desk and table props are left out of their tops).
-  const surfaceTops={dresser:null,decor_dresser:null,bookshelf:null,nightstand:9,desk:12,dining:11,
-    coffee:null,decor_coffee:null,island:null,counter:null,stool:null,decor_stool:null,bench:null,wardrobe:null};
-  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'))}
+  // Small decor, monitors and TVs rest on furniture. Every standing piece of furniture has a top: a few older pieces
+  // have a measured flat top (desk and table props are left out of it); seats and beds hold things on the seat or the
+  // mattress, about half their drawn height; everything else on its drawn top.
+  const surfaceTops={nightstand:9,desk:12,dining:11};
+  const seatShare={sofa:.5,chair:.45,bench:.55,bed:.5};
+  const shopKind=k=>typeof RoomShop!=='undefined'?RoomShop.goods?.[k]?.category:null;
+  const seatKinds={'소파':.5,'의자':.45,'침대':.5};
+  function isSurface(p){
+    const item=products[p?.k];
+    if(!item||item.wall||!item.layer||item.c!=='가구')return false;
+    if(['floor_lamp','wall_light','shower'].includes(p.k)||shopKind(p.k)==='러그'||shopKind(p.k)==='조명')return false;
+    return true;
+  }
+  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'||item.catalogFamily==='TV'))}
   function surfaceHeight(room,p){
-    const fixed=surfaceTops[p.k];
-    return fixed??topElevation(room,p)-elevation(room,p);
+    if(Object.hasOwn(surfaceTops,p.k))return surfaceTops[p.k];
+    const drawn=topElevation(room,p)-elevation(room,p);
+    const seat=seatShare[p.k]??seatKinds[shopKind(p.k)];
+    return seat?Math.round(drawn*seat*10)/10:drawn;
   }
   function footprintHolds(p,x,y){const {w,d}=dims(p);return x>=p.x&&x<p.x+w&&y>=p.y&&y<p.y+d}
   function centerOf(o){const {w,d}=dims(o);return [o.x+w/2,o.y+d/2]}
@@ -671,7 +682,7 @@ const DotScene = (() => {
     if(!restsOnFurniture(products[o.k]))return null;
     const [cx,cy]=centerOf(o);let best=null;
     for(const p of items){
-      if(p===o||(o.id!=null&&p.id===o.id)||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,cx,cy))continue;
+      if(p===o||(o.id!=null&&p.id===o.id)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
       const top=elevation(room,p)+surfaceHeight(room,p);
       if(!best||top>best.top)best={item:p,top};
     }
@@ -686,11 +697,11 @@ const DotScene = (() => {
   }
   // Items sitting on this piece of furniture, so they can move along with it.
   function restsOn(room,o,p){
-    if(!restsOnFurniture(products[o.k])||!Object.hasOwn(surfaceTops,p.k)||!footprintHolds(p,...centerOf(o)))return false;
+    if(!restsOnFurniture(products[o.k])||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
     return Math.abs(elevation(room,o)-(elevation(room,p)+surfaceHeight(room,p)))<0.5;
   }
   function restingOn(room,p,items){
-    if(!Object.hasOwn(surfaceTops,p.k))return [];
+    if(!isSurface(p))return [];
     return items.filter(o=>o!==p&&restsOn(room,o,p));
   }
   function project(room,x,y,z) {
