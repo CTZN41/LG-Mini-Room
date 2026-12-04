@@ -50,8 +50,6 @@
     const position=session&&!session.preview&&length>1?' · '+(session.pos+1)+'/'+length:'';
     bar.querySelector('small').textContent=(guestRoom?guestRoom.nickname+'의 BGM':'BGM · 미니룸')+position+(blocked?' · 탭하면 재생':'');
     bar.querySelector('strong').textContent=failedAll?'음원을 불러오지 못했어요':shown?.title||(src.playlist.length?src.playlist.length+'곡 플레이리스트':guestRoom?'설정한 곡이 없어요':'탭해서 곡 고르기');
-    const settingsTrack=document.querySelector('#settingsMusic b');
-    if(settingsTrack)settingsTrack.textContent=mine.playlist.length?(first?.title||'')+(mine.playlist.length>1?' 외 '+(mine.playlist.length-1)+'곡':''):'배경음악 선택';
     transport.disabled=bar.querySelector('.pick').disabled=!!guestRoom&&!src.playlist.length;
     skip.hidden=length<2;
     transport.setAttribute('aria-label',playing?'배경음악 정지':'배경음악 재생');

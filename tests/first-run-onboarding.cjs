@@ -118,9 +118,7 @@ withServer(async base => {
           await settings.tap();
           await loginPage.locator('.side a[aria-current="page"][href$="#profile"]').waitFor();
           await loginPage.getByRole('button',{name:'프로필 꾸미기',exact:true}).waitFor();
-          await loginPage.locator('#settingsMusic').tap();
-          await loginPage.locator('#music:modal').waitFor();
-          await loginPage.goBack();
+          assert.ok(await loginPage.locator('#bgm').isHidden());
           await loginPage.goto(base+'/miniroom/start?replay=1');
           await loginPage.locator('#door').waitFor();
         }finally{await fresh.close()}

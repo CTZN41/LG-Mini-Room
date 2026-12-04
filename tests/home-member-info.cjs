@@ -38,7 +38,11 @@ withServer(async base=>{
     assert.doesNotMatch(await settings.innerText(),/항상 공개|환경 설정|우리 집 위치|소개 다시 보기|내 계정|가져온 루틴/);
     await settings.getByRole('checkbox',{name:'내 마이룸도 공개'}).waitFor();
     await settings.getByRole('button',{name:'로그아웃'}).waitFor();
-    await p.locator('#settingsMusic').tap();
+    assert.doesNotMatch(await settings.innerText(),/마이룸에 설정한 루틴도|실시간 가전 상태/);
+    assert.equal(await p.locator('[data-view=profile]').getByText(/BGM|배경음악 선택/).count(),0);
+    assert.ok(await p.locator('#bgm').isHidden());
+    await p.locator('.settings-heading a:visible').tap();
+    await p.locator('#bgm .pick').tap();
     // Two tracks of the committed library, picked in play order. Playback itself is covered by bgm-playlist.cjs;
     // here only the saved choice and what the bar names matter, so the test also passes without data/bgm/.
     const [first,second]=require('../data/bgm-tracks.json');

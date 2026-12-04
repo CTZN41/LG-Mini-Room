@@ -25,7 +25,7 @@ async function openProfileFrames(onApply){
   const characterGrid=byId('characterChoices'),avatarGrid=byId('avatarChoices');
   let activePane,refreshName=()=>{};
   function pane(active){
-    activePane=active;characterGrid.hidden=true;
+    activePane=active;characterGrid.hidden=active!=='avatarChoices';
     for(const button of dialog.querySelectorAll('[data-pane]')){
       const chosen=button.dataset.pane===active;
       byId(button.dataset.pane).hidden=!chosen;
@@ -44,7 +44,7 @@ async function openProfileFrames(onApply){
     const [{user},data]=await Promise.all([request('me'),request('profile-frames')]);
     if(!dialog.open||dialog.pickerSession!==session)return;
     let selected=data.equipped,character=user.character,avatar=user.avatar;
-    const avatarLabels={cat:'내 캐릭터',man:'남성',woman:'여성',neutral:'중성'};
+    const avatarLabels={man:'남성',woman:'여성',neutral:'중성'};
     refreshName=()=>{
       const animal=data.characters.find(c=>c.id===character)?.name;
       byId('frameName').textContent=activePane==='avatarChoices'?(avatar==='cat'?animal:avatarLabels[avatar]):data.frames.find(f=>f.level===selected)?.name;
@@ -57,15 +57,12 @@ async function openProfileFrames(onApply){
     function refresh(){
       refreshName();
       MiniPortrait.draw(byId('framePreview'),{...user,frameLevel:selected,character,avatar});
-      for(const button of characterGrid.children)button.setAttribute('aria-pressed',String(button.value===character));
-      for(const button of avatarGrid.children){
-        button.setAttribute('aria-pressed',String(button.value===avatar));
-        if(button.value==='cat')button.firstChild.src=MiniPortrait.image('cat',character);
-      }
+      for(const button of characterGrid.children)button.setAttribute('aria-pressed',String(avatar==='cat'&&button.value===character));
+      for(const button of avatarGrid.children)button.setAttribute('aria-pressed',String(button.value===avatar));
     }
-    MiniPortrait.animalOptions(characterGrid,data.characters,id=>{character=id;refresh()});
+    MiniPortrait.animalOptions(characterGrid,data.characters,id=>{avatar='cat';character=id;refresh()});
     for(const [id,label] of Object.entries(avatarLabels)){
-      option(avatarGrid,id,label,MiniPortrait.image(id,character),()=>{avatar=id;characterGrid.hidden=id!=='cat';refresh()});
+      option(avatarGrid,id,label,MiniPortrait.image(id,character),()=>{avatar=id;refresh()});
     }
     const preview=frame=>{
       selected=frame.level;
@@ -87,7 +84,7 @@ async function openProfileFrames(onApply){
     apply.onclick=async()=>{
       apply.disabled=true;
       try{
-        const result=await request('profile-frame',{owner:user.id,level:selected,...(avatar===user.avatar?{}:{avatar}),...(character===user.character?{}:{character})});
+        const result=await request('profile-frame',{owner:user.id,level:selected,...(avatar===user.avatar?{}:{avatar}),...(avatar==='cat'&&character!==user.character?{character}:{})});
         onApply(result.user,result.user.sceneCharacter!==user.sceneCharacter);
         if(dialog.pickerSession===session)dialog.close();
       }catch(e){error.textContent=e.message}
