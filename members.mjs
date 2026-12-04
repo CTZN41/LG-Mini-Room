@@ -14,7 +14,7 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,expandLoft,roomLofts} from './rewards.mjs';
+import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,applyCoupon,atomic,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules, lastScheduledRun} from './demo-schedules.mjs';
 let db;
 export function startDemoScheduler(){
@@ -79,6 +79,10 @@ function avatar(value){
   return value;
 }
 function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
+function statusMessage(raw){
+  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f]/.test(raw))fail(400,'상태 메시지는 한 줄, 60자까지 입력하세요.');
+  return raw.trim();
+}
 function nickname(raw){
   if(typeof raw!=='string'||!raw.trim()||raw.trim().length>30||/[\x00-\x1f]/.test(raw))fail(400,'닉네임을 1~30자로 입력하세요.');
   return raw.trim();
@@ -191,6 +195,12 @@ function roomPreview(id,space,viewer,room='A'){
     const choice=layout?.finishes?.[room]?.[group],good=choice&&shop.goods[choice.sku];
     if(good?.category===group&&owned.has(choice.sku)&&Object.hasOwn(good.variants,choice.variant))
       finishes[group]={sku:choice.sku,variant:choice.variant};
+  }
+  // 복층 꾸미기 (free finishes, one per part).
+  const loftChoice=layout?.finishes?.[room]?.loft;
+  if(loftChoice&&typeof loftChoice==='object'){
+    const kept=Object.entries(loftChoice).filter(([part,set])=>['floor','stair','rail'].includes(part)&&['terrazzo','midnight','terracotta'].includes(set));
+    if(kept.length)finishes.loft=Object.fromEntries(kept);
   }
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
@@ -309,6 +319,7 @@ export async function serveMembers(request,response,url){
     if(path==='room-expand')return send(200,expandRoom(conn,user.id,data));
     if(path==='loft-build')return send(200,buildLoft(conn,user.id,data));
     if(path==='loft-expand')return send(200,expandLoft(conn,user.id,data));
+    if(path==='loft-stair')return send(200,moveLoftStair(conn,user.id,data));
     if(path==='room-shrink')return send(200,shrinkRoom(conn,user.id,data));
     if(path==='coupon-trial')return send(200,applyCoupon(conn,user.id,data));
     if(path==='daily-claim')return send(200,atomic(conn,()=>{claimDaily(conn,user.id);return wallet(conn,user.id)}));
@@ -381,9 +392,9 @@ export async function serveMembers(request,response,url){
       return send(200,{ok:true});
     }
     if(path==='status'){
-      if(typeof data.message!=='string'||data.message.length>60||/[\x00-\x1f]/.test(data.message))fail(400,'상태 메시지는 한 줄, 60자까지 입력하세요.');
-      conn.prepare('UPDATE members SET status_message=? WHERE id=?').run(data.message.trim(),user.id);
-      return send(200,{message:data.message.trim()});
+      const message=statusMessage(data.message);
+      conn.prepare('UPDATE members SET status_message=? WHERE id=?').run(message,user.id);
+      return send(200,{message});
     }
     if(path==='music'){
       const list=data.playlist;
@@ -490,9 +501,10 @@ export async function serveMembers(request,response,url){
     if(path==='profile'){
       if(typeof data.myPublic!=='boolean')fail(400,'방 공개 설정을 확인하세요.');
       if(data.character!==undefined&&!characters.has(data.character))fail(400,'선택할 수 없는 캐릭터예요.');
-      conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar),room_character=COALESCE(?,room_character) WHERE id=?')
-        .run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),data.character??null,user.id);
-      return send(200,{ok:true});
+      conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar),room_character=COALESCE(?,room_character),status_message=COALESCE(?,status_message) WHERE id=?')
+        .run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),data.character??null,
+          data.message===undefined?null:statusMessage(data.message),user.id);
+      return send(200,{ok:true,user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(user.id))});
     }
     if(path==='save'){
       if(!validKey(data.key))fail(400,'알 수 없는 저장 항목입니다.');

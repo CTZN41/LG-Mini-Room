@@ -411,6 +411,36 @@ export function roomLofts(db,id){
 }
 // Build a loft: one 2평 block against a back wall (first row or column) and its stair. The stair must stand on open
 // ground floor and its top must meet the block's edge. Lofts bought earlier in other shapes are kept as they are.
+// A stair stands on open ground floor (not under the loft) and its top step meets an edge of the loft.
+function checkStair(plan,floor,loft,stair){
+  const {w:cw,d:cd}=plan.block,c=plan.loft.stair,run=c.steps*c.tread;
+  const box=stair.dir==='right'?{x0:stair.x,x1:stair.x+run,y0:stair.y,y1:stair.y+c.width}:{x0:stair.x,x1:stair.x+c.width,y0:stair.y,y1:stair.y+run};
+  for(let cx=Math.floor(box.x0/cw);cx*cw<box.x1;cx++)for(let cy=Math.floor(box.y0/cd);cy*cd<box.y1;cy++)
+    if(box.x0<0||box.y0<0||!floor.has(cx+','+cy)||loft.has(cx+','+cy))problem(400,'계단은 복층 아래가 아닌 1층 바닥에 놓여야 해요.');
+  const meets=stair.dir==='front'
+    ?stair.y%cd===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.x+i)/cw)).every(cx=>loft.has(cx+','+(stair.y/cd-1)))
+    :stair.x%cw===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.y+i)/cd)).every(cy=>loft.has((stair.x/cw-1)+','+cy));
+  if(!meets)problem(400,'계단 꼭대기가 복층 가장자리에 닿아야 해요.');
+}
+const validStair=s=>s&&Number.isInteger(s.x)&&Number.isInteger(s.y)&&s.x>=0&&s.y>=0&&s.x<=4000&&s.y<=4000&&['front','right'].includes(s.dir);
+// 계단 옮기기: the stair of a built loft moves, free, to another open edge of the loft. The page sends the stair it saw
+// (from); when another tab moved it meanwhile nothing changes. Sending the same move again just answers the result.
+export function moveLoftStair(db,id,{room,stair,from}){
+  const plan=expansions[room];
+  if(!plan?.loft||!validStair(stair)||!validStair(from))problem(400,'계단 위치를 확인해 주세요.');
+  if(plan.loft.enabled===false)problem(409,'지금은 복층을 바꿀 수 없어요.','loft-off');
+  const same=(a,b)=>a.x===b.x&&a.y===b.y&&a.dir===b.dir;
+  atomic(db,()=>{
+    const current=roomLofts(db,id)[room];
+    if(!current)problem(409,'먼저 복층을 만들어 주세요.','no-loft');
+    if(same(current.stair,stair))return;
+    if(!same(current.stair,from))problem(409,'계단이 이미 다른 곳으로 옮겨졌어요. 다시 골라 주세요.','stair-changed',{loft:current});
+    const floor=new Set(['0,0','1,0','0,1','1,1',...(roomFloors(db,id)[room]?.cells||[]).map(([x,y])=>x+','+y)]);
+    checkStair(plan,floor,new Set(current.cells.map(([x,y])=>x+','+y)),stair);
+    db.prepare('UPDATE room_lofts SET stair=? WHERE owner=? AND room=?').run(JSON.stringify({x:stair.x,y:stair.y,dir:stair.dir}),id,room);
+  });
+  return {room,loft:roomLofts(db,id)[room]};
+}
 export function buildLoft(db,id,{ticket,room,cells,stair}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(cells)||!cells.length||cells.length>200||!cells.every(cell)||
@@ -432,13 +462,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
     const seen=new Set([cells[0].join(',')]),todo=[cells[0]];
     while(todo.length){const [x,y]=todo.pop();for(const [u,v] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]])if(loft.has(u+','+v)&&!seen.has(u+','+v)){seen.add(u+','+v);todo.push([u,v])}}
     if(seen.size!==loft.size)problem(400,'복층 칸이 서로 이어져야 해요.');
-    const box=stair.dir==='right'?{x0:stair.x,x1:stair.x+run,y0:stair.y,y1:stair.y+c.width}:{x0:stair.x,x1:stair.x+c.width,y0:stair.y,y1:stair.y+run};
-    for(let cx=Math.floor(box.x0/cw);cx*cw<box.x1;cx++)for(let cy=Math.floor(box.y0/cd);cy*cd<box.y1;cy++)
-      if(box.x0<0||box.y0<0||!floor.has(cx+','+cy)||loft.has(cx+','+cy))problem(400,'계단은 복층 아래가 아닌 1층 바닥에 놓여야 해요.');
-    const meets=stair.dir==='front'
-      ?stair.y%cd===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.x+i)/cw)).every(cx=>loft.has(cx+','+(stair.y/cd-1)))
-      :stair.x%cw===0&&Array.from({length:c.width},(_,i)=>Math.floor((stair.y+i)/cd)).every(cy=>loft.has((stair.x/cw-1)+','+cy));
-    if(!meets)problem(400,'계단 꼭대기가 복층 가장자리에 닿아야 해요.');
+    checkStair(plan,floor,loft,stair);
     const balance=db.prepare('SELECT coalesce(sum(points),0) AS n FROM rewards WHERE owner=?').get(id).n;
     if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
     grant(db,id,'loft',ticket,-cost,0);
