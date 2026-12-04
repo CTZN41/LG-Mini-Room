@@ -1920,8 +1920,21 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       }else notice(message);
     }catch{notice('경험치 적립을 확인하지 못했어요. 연결 후 다시 시도해 주세요.')}
   }
+  const humanUse={
+    tv:'리모컨을 들어 TV를 보고 자리에 머물러요.',fridge:'냉장고 문을 열고 물을 꺼내요.',
+    vacuum:'청소기를 앞뒤로 밀며 바닥을 청소해요.',robot_vacuum:'손에 든 화면으로 청소를 시작하고 로봇의 이동을 지켜봐요.',
+    washer:'세탁물을 넣고 세탁기를 살펴봐요.',dryer:'건조기에서 마른 빨래를 꺼내요.',
+    styler:'옷걸이에 건 옷을 정리해요.',air:'리모컨으로 바람을 조절해요.',
+    purifier:'공기청정기 앞에서 조작부를 살펴봐요.',humidifier:'가습기 앞에서 분무를 확인해요.',
+    dehumidifier:'제습기 물통을 꺼내 살펴봐요.',monitor:'모니터 앞에서 키보드를 두드려요.'
+  };
   function productUse(k){
+    const family=M.products[k]?.catalogFamily;
     k=baseKey(k);
+    if(my&&!readOnly&&M.isHuman()){
+      const kind=family==='건조기'?'dryer':isTV({k})?'tv':tapKind(k)||groupFor(k);
+      if(humanUse[kind])return humanUse[kind];
+    }
     if(k==='robot_vacuum')return tapDescriptions[k]+' 청소 시간 루틴을 시작할 수 있어요.';
     if(tapKind(k))return tapDescriptions[tapKind(k)];
     if(isTV({k}))return '영화 보기에서 화면을 켜요.';
@@ -2112,7 +2125,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       walking=false;
       if(route?.stop){
         standing=route.stop;start=null;
-        if(reaction)reaction.perch=null;
+        if(reaction){reaction.perch=null;if(reaction.directMy)reaction=null}
         return standing;
       }
       return reaction?.perch&&now>=reaction.arrives?perchPosition(end,reaction.perch,now-reaction.arrives):end;
@@ -2191,7 +2204,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     // Let the cat observe the cleaner from beside its forward lane.
     const side=kind==='robot_vacuum'||kind==='cleaning';
     const [nx,ny]=M.frontStep((M.heading(item)+(side?1:0))%4);
-    const cx=item.x+w/2,cy=item.y+d/2,gap=kind==='washer'?4:kind==='cleaning'?15:8;
+    const cx=item.x+w/2,cy=item.y+d/2;
+    const close=my&&!readOnly&&M.isHuman()&&['fridge','washer','vacuum','styler','switch','monitor'].includes(kind);
+    const gap=close?4:kind==='washer'?4:kind==='cleaning'||kind==='tv'?15:8;
     const frontX=cx+nx*(w/2+gap),frontY=cy+ny*(d/2+gap);
     const level=M.zone(room(),item);
     const watchFromSide=patrol||kind==='humidifier'||kind==='dehumidifier';
@@ -2207,6 +2222,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     }
     const obstacles=list().filter(o=>visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall)
       .map(o=>({x:o.x,y:o.y,...M.dims(o),loc:kind&&M.place(room(),tone(),o),flipped:o.f}));
+    const margin=my&&!readOnly?catMargin:2;
     let best=Infinity,point=null;
     for(const [x,y] of standingTiles()){
       if(x>=item.x-1&&x<=item.x+w+1&&y>=item.y-1&&y<=item.y+d+1)continue;
@@ -2225,7 +2241,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
         score=(Math.abs(across)-6)**2+along**2;
       }else score=(x-frontX)**2+(y-frontY)**2;
       if(score>=best)continue;
-      if(obstacles.some(o=>x>o.x-2&&x<o.x+o.w+2&&y>o.y-2&&y<o.y+o.d+2))continue;
+      if(obstacles.some(o=>x>o.x-margin&&x<o.x+o.w+margin&&y>o.y-margin&&y<o.y+o.d+margin))continue;
       if(!watchFromSide&&(x-cx)*nx+(y-cy)*ny<0)score+=100;
       if(score>=best)continue;
       if(clearForCat&&(!clearForCat(floor)||!clearApproach(start,floor,clearForCat)))continue;
@@ -2251,8 +2267,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     started=Math.max(performance.now(),perchDescent?.until||0);walking=!still()&&Math.hypot(end.x-current.x,end.y-current.y)>1;
     if(walking)animate();
   }
-  function approachAppliance(item,kind){
-    if(M.isHuman()){
+  function approachAppliance(item,kind,directMy=false,focus=item){
+    if(M.isHuman()&&!directMy){
       target=item;
       if(kind==='robot_vacuum')startCleaning(item);
       return;
@@ -2261,9 +2277,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     start=position(now);target=item;
     const patrol=kind==='robot_vacuum'?robotPath(item,null):null;
     const clearance=patrol&&cleanerClearance([{item,path:patrol}]);
-    standing=standingPoint(item,kind,patrol,clearance);started=Math.max(now,perchDescent?.until||0);
+    standing=standingPoint(focus,kind,patrol,clearance);started=Math.max(now,perchDescent?.until||0);
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
-    reaction={itemId:item.id,kind,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
+    reaction={itemId:item.id,kind,directMy,focus,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
     if(kind==='purifier' && M.canClimbCatTower()){
       const {x,y,s}=M.place(room(),tone(),item);
       if(s.perch){
@@ -2407,11 +2423,17 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const active=cleaningRuns[0]||reaction;
     if(perchDescent){
       pose={kind:'purifier',itemId:perchDescent.itemId,perchPose:cat.perchPose};
-    }else if(active&&!walking&&!M.isHuman()){
+    }else if(active&&!walking&&(!M.isHuman()||active.directMy)){
       const elapsed=Math.max(0,now-active.arrives);
       const progress=still() ? 0.7 : (elapsed%reactionCycleMs)/reactionCycleMs;
       const settle=still()?1:Math.min(1,elapsed/450);
       pose={kind:active.kind,itemId:active.itemId,wall:active.wall,progress,settle,perchPose:cat.perchPose};
+      if(active.directMy){
+        pose.directMy=true;
+        pose.human=M.isHuman();
+        pose.once=still() ? .65 : Math.min(1,elapsed/2400);
+        pose.dryer=M.products[target?.k]?.catalogFamily==='건조기';
+      }
     }
     const movie=playback&&(!playback.templateId||playback.templateId==='movie-night');
     const customTV=playback?.custom&&target&&recipeEffects[target.id]==='tv-on';
@@ -2445,7 +2467,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       }
     }
     const movingRobot=movingUnits.get(target?.id)||null;
-    const tvLoc=target&&M.place(room(),tone(),movingRobot||target);
+    const tvLoc=target&&M.place(room(),tone(),movingRobot||reaction?.focus||target);
     const destination=walking&&standing;
     // While walking around furniture the cat faces the way it is going, not the way of the goal.
     const heading=walking&&cat.heading&&(cat.heading.x||cat.heading.y)?cat.heading:null;
@@ -2477,7 +2499,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     }
     const mist=reaction?.kind==='humidifier'?{itemId:reaction.itemId,
       phase:still() ? .42 : ((now-started)%2800)/2800}:null;
-    return {cat,reaction:pose,mist,movingRobot,movingUnits,
+    return {cat,myTap:!!reaction?.directMy,reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
       time:still()?0:now,walking:!perchDescent&&walking,facingAway:dy<0,facingLeft,
@@ -2787,21 +2809,33 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   function tap(o){
     if(playback||menu)return;
     if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
-    if(o&&!isAppliance(o.k)&&!isSwitch(o))return;
+    const directMy=my&&!readOnly;
+    if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directMy&&isLamp(o)))return;
     productTapTime=performance.now();
-    if(panel==='product'&&reaction&&reaction.itemId===o?.id)return;
+    if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
     stopReaction();
-    if(isSwitch(o)){pressSwitch(o);return}
+    if(isSwitch(o)){
+      pressSwitch(o);
+      if(directMy&&panel==='product'){
+        const lamp=linkedLights(o).find(light=>litLamps.has(light.id));
+        approachAppliance(o,'switch',true,M.isHuman()?o:lamp||o);
+        draw();
+      }
+      return;
+    }
     poweredTV=isTV(o)?o:null;
-    const kind=tapKind(baseKey(o?.k))||groupFor(o?.k);
+    const family=M.products[o?.k]?.catalogFamily;
+    const inspect=directMy&&['센서','AI 홈 허브'].includes(family);
+    const kind=tapKind(baseKey(o?.k))||groupFor(o?.k)||(directMy&&isLamp(o)?'lamp':inspect?'inspect':null);
     if(kind){
-      approachAppliance(o,kind);
+      approachAppliance(o,kind,directMy);
       setPanel('product');
       return;
     }
     if(isTV(o)){
       if(my&&!hasHome()){setPanel('setup');return}
-      watch(o);setPanel('product');return;
+      if(directMy)approachAppliance(o,'tv',true);else watch(o);
+      setPanel('product');return;
     }
     if(!friend||o&&M.products[o.k].catalogFamily){
       standing=position(performance.now());walking=false;
@@ -5158,7 +5192,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
           const button=action('영화 보기',()=>startMovie(),true);
           if(!my)observeOffer(button,item);
           action(poweredTV===item?'TV 끄기':'TV 켜기',()=>{
-            poweredTV=poweredTV===item?null:item;setPanel('product');
+            poweredTV=poweredTV===item?null:item;
+            if(my&&!readOnly){if(poweredTV)approachAppliance(item,'tv',true);else stopReaction()}
+            setPanel('product');
           });
           if(my)action('연결 설정',connect);
         }
