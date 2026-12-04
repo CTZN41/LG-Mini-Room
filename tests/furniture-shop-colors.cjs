@@ -161,7 +161,7 @@ withServer(async(base,file)=>{
     await finishes.getByRole('button',{name:'벽지',exact:true}).tap();
     assert.equal(await page.locator('#bagItems [data-item]').count(),0);
     assert.ok(await page.locator('#bagItems [data-finish] canvas').first().evaluate(el=>el.getContext('2d').getImageData(0,0,48,42).data.some(n=>n>0)));
-    await page.locator('#bagItems [data-finish="'+key+'"] button').tap();
+    await page.locator('#bagItems [data-finish="'+key+'"]').getByRole('button',{name:/적용$/}).tap();
     await page.locator('#finishVariant').selectOption('green');await page.locator('#finishApply').tap();
     await page.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual((await room('dream')).finishes['벽지'],{sku:key,variant:'green'});
@@ -180,7 +180,8 @@ withServer(async(base,file)=>{
     await page.locator('#bagFilters [data-bag=furniture]').tap();
     const card=page.locator('#bagItems [data-item="'+sofa+'"]');
     assert.equal(await card.locator('button').count(),1);
-    const placeButton=card.getByRole('button',{name:/배치 완료/});
+    const placeButton=card.getByRole('button',{name:/배치$/});
+    assert.equal(await card.locator('.bag-placement-action').innerText(),'배치');
     assert.ok(await placeButton.isDisabled());
     assert.equal(await card.locator('.bag-quantity').innerText(),'×3');
     assert.doesNotMatch(await card.innerText(),/보유|남은 수량/);
@@ -222,6 +223,13 @@ withServer(async(base,file)=>{
     assert.ok(await page.locator('#shopSubmit').isDisabled());
     assert.equal((await invalid({quantity:1})).status(),409);
     assert.equal(await wallet(),0);assert.equal(quantity(sofa),beforeQuantity);
+    const floor=await page.evaluate(()=>RoomShop.listings.buy.find(sku=>RoomShop.goods[sku].category==='바닥'));
+    db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,1)').run(id,floor);
+    await enterInventory();
+    for(const [category,sku] of [['벽지',key],['바닥',floor]]){
+      await finishes.getByRole('button',{name:category,exact:true}).tap();
+      assert.equal(await page.locator('#bagItems [data-finish="'+sku+'"] .bag-placement-action').innerText(),'적용');
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS 360×780 shop filters, repeat purchases, idempotent receipts, shared quantity, server over-placement rejection, independent colors, cancel, both rooms, wallpaper, saved room API and balance');
   }finally{db.close();await browser.close()}

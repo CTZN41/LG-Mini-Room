@@ -3715,7 +3715,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       sample.width=48;sample.height=42;sample.setAttribute('aria-hidden','true');
       sample.getContext('2d').drawImage(M.surfaceTexture(key),0,0,sample.width,sample.height);
       label.textContent=info.name;
-      action.className='bag-placement-action';action.textContent='마감 적용';
+      action.className='bag-placement-action';action.textContent='적용';
       button.type='button';button.className='bag-unit';button.disabled=readOnly;
       button.append(sample,label,action);button.onclick=()=>editFinish(key);
       row.append(button);host.append(row);
@@ -3870,10 +3870,10 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const content=document.createElement('button');content.type='button';content.className='bag-unit';
       content.append(pic,label);
       const place=document.createElement('span');place.className='bag-placement-action';
-      place.textContent='배치 완료';
+      place.textContent=basicFurniture?'배치':'배치 완료';
       const otherSpace=d.from&&d.from!==space;
       content.disabled=otherSpace?(d.from==='my'?!!location:(dreamPlaced.get(model.stockKey(d.k))||0)>=dreamOwned(dreamState,d.k)):!canAdd(d.k,d.id);
-      content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' 배치 완료');
+      content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' '+place.textContent);
       content.setAttribute('aria-description','보유 '+owned+(basicFurniture?'개':'대'));
       content.onclick=()=>{
         if(otherSpace){locationAssignInventory(d);return}
