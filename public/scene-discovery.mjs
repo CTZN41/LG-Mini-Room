@@ -2,13 +2,13 @@ import {stockKey,ownedCount} from './dream-stock.mjs';
 import {lifeScenes} from './routine-templates.mjs';
 import {timeBand} from './routine-conditions.mjs';
 export const discoverySource='dream_context';
-export function placedKinds(items,state){
+export function placedKinds(items,state,starterSwitches={}){
   const kinds=new Set();
   if(!Array.isArray(items)||!Array.isArray(state?.collection))return kinds;
   for(const item of items){
     if(!item||item.exhibit||item.bundleId!=null||typeof item.k!=='string')continue;
     const key=stockKey(item.k);
-    if(!ownedCount(state,key)||!state.collection.includes(key))continue;
+    if(!(ownedCount(state,key)&&state.collection.includes(key))&&!Object.hasOwn(starterSwitches,key))continue;
     const [source,kind,model]=key.split(':');
     if(source==='catalog'&&model)kinds.add(kind);
   }

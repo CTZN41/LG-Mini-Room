@@ -1,3 +1,4 @@
+import shop from './public/shop-catalog.js';
 import {dexProducts,evaluateSpan,inheritLegacy} from './public/dream-dex.mjs';
 import {scanModel} from './catalog.mjs';
 const types=new Map();
@@ -19,7 +20,7 @@ export function dexStatus(db,owner){
   return {earned:db.prepare('SELECT card FROM dex_award WHERE owner=? ORDER BY card').all(owner).map(r=>r.card),products:JSON.parse(row?.products||'[]')};
 }
 export function syncDex(db,owner,now,items,state,place){
-  const products=dexProducts(items,state,washerType), serialized=JSON.stringify(products);
+  const products=dexProducts(items,state,washerType,shop.switches), serialized=JSON.stringify(products);
   const active=db.prepare('SELECT products,place FROM dex_span WHERE owner=? AND end IS NULL').get(owner);
   if(active?.products===serialized&&active.place===place)return;
   if(active)db.prepare('UPDATE dex_span SET end=? WHERE owner=? AND end IS NULL').run(now,owner);

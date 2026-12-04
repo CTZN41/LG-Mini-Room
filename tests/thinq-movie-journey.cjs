@@ -48,6 +48,7 @@ async function check(base,browser,width,height) {
     await tap('배치 완료');
     await page.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
     await page.locator('#overview').tap();await page.locator('#roomListAll').waitFor();
+    await require('./support/place-movie-lighting.cjs')(page,base);
     const dream=await read('dotroom'),state=await read('lg-miniroom.state');
     assert.ok(state.collection.includes(tvKey));
     assert.equal(state.myFixtureId??null,null);
@@ -69,7 +70,7 @@ async function check(base,browser,width,height) {
     // Locator input waits for any earned-level announcement covering the canvas.
     const rect=await page.locator('#view').boundingBox();
     await page.locator('#view').tap({position:{x:tapPoint[0]-rect.x,y:tapPoint[1]-rect.y}});
-    await button('영화 보기 도감').waitFor();
+    await button('이 제품의 루틴 조합').waitFor();
     await page.waitForFunction(id=>lastRoomFrame.focusedProduct===id&&lastRoomFrame.tv===id,screen.id);
     await page.waitForFunction(()=>!lastRoomFrame.walking);
     if(reducedMotion==='no-preference')assert.ok(await page.evaluate(()=>window.sawWalk));
@@ -77,7 +78,7 @@ async function check(base,browser,width,height) {
     assert.ok(Math.hypot(cat.x-beforeCat.x,cat.y-beforeCat.y)>1);
     assert.ok(!await page.evaluate(()=>lastRoomFrame.curtain||lastRoomFrame.dim));
     assert.equal(await button('재생 종료').count(),0);
-    await tap('영화 보기 도감');await page.locator('[data-register-card=B03]').tap();
+    await tap('이 제품의 루틴 조합');await page.locator('[data-dex-id=B03]').tap();await page.locator('[data-register-card=B03]').tap();
     const row=page.locator('[data-routine-id=dex-B03].shelf-row');
     await row.waitFor();
     assert.equal((await read('lg-miniroom.state')).savedRoutines.length,1);

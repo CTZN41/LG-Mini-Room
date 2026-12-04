@@ -1,10 +1,11 @@
-import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan} from './dream-dex.mjs';
+import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan,describeStep,matchesProduct} from './dream-dex.mjs';
 
 export function createDexView(model,member,register){
   const byId=new Map(catalog.map(p=>[p.id,p]));
+  const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
   let cache=member?null:JSON.parse(localStorage.getItem(localKey)||'null');
-  let earned=new Set(cache?.earned),products=cache?.products||[],selected=null,ready=!member;
+  let earned=new Set(cache?.earned),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
   if(!member&&!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>model.discovery(id)));
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
@@ -18,23 +19,26 @@ export function createDexView(model,member,register){
     content.scrollTop=0;
   }
   function render(){
-    title.textContent=selected?.name||'드림룸 루틴 도감';content.replaceChildren();
+    title.textContent=selected?.name||(filterItem?'이 제품과 함께 쓰는 루틴':'드림룸 루틴 도감');content.replaceChildren();
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
     if(!selected){
-      content.append(node('p','기본 '+catalog.filter(p=>earned.has(p.id)).length+'/54 · 세부 '+[...earned].filter(id=>id.includes('-')).length+'/3,766'));
-      for(const p of [...catalog].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id)))){
+      content.append(node('p','기본 '+catalog.filter(p=>earned.has(p.id)).length+'/'+catalog.length+' · 세부 '+[...earned].filter(id=>id.includes('-')).length+'/'+detailCount.toLocaleString('ko-KR')));
+      const missing=p=>p.products.filter(family=>!products.includes(family)).length;
+      const choices=filterItem?catalog.filter(p=>p.products.some(family=>matchesProduct(filterItem,family))):catalog;
+      if(filterItem)content.append(button('전체 도감',()=>open()));
+      for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
         const b=button(p.name+' · '+(earned.has(p.id)?p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'),()=>show(p.id));
-        b.dataset.dexId=p.id;content.append(b);
+        b.append(node('small',' · '+p.products.join(' + ')));b.dataset.dexId=p.id;content.append(b);
       }
       return;
     }
     const p=selected,unlocked=earned.has(p.id);
-    content.append(button('전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.join(' + ')));
-    if(!unlocked){content.append(node('p','수집한 기본 제품을 내 드림룸에 함께 배치해 보세요.'));return}
+    content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.join(' + ')));
+    if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p','함께 배치할 제품 · '+missing.join(' + ')));return}
     function registration(id){
       const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
     }
-    content.append(registration(p.id));
+    content.append(node('p',cardPlan(p).guidance),registration(p.id));
     const active=pinned()===p;
     content.append(button(active?'힌트 장착 해제':'이 도감 힌트 장착',()=>{
       model.update(s=>{if(active)delete s.dreamDexPin;else s.dreamDexPin=p.id});
@@ -55,16 +59,18 @@ export function createDexView(model,member,register){
         const condition=v.hint.split(' → ').at(-1);
         const plan=cardPlan(p,v);
         row.append(node('p',i===2?plan.guidance:(missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지')+' · '+condition));
-        if(i===2&&plan.steps.length)row.append(node('p',plan.steps.map(s=>s.label+' · '+(s.required?'필수':'선택')).join(' / ')));
+        if(i!==2)row.append(node('p',plan.steps.filter(s=>s.family!=='커튼').map(describeStep).join(' / ')));
         if(i===2)row.append(registration(v.id));
         content.append(row);
       }
     }
   }
   dialog.querySelector('.close').onclick=()=>dialog.close();
-  roomButton.onclick=()=>show(pinned()?.id);
+  function open(id){filterItem=null;show(id)}
+  roomButton.onclick=()=>open(pinned()?.id);
   renderButton();
-  return {open:(id)=>show(id),count:()=>ready?earned.size:null,
+  return {total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>p.products.some(f=>matchesProduct(item,f))),
+    openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
@@ -73,7 +79,7 @@ export function createDexView(model,member,register){
     },
     local(items,env){
       const now=Date.now(),place=model.state.weatherPlace||'seoul-jongno';
-      const next=dexProducts(items,model.state,(_key,code,raw)=>ProductCatalog.productType(raw)||(ProductCatalog.hasModel(raw)?'세탁기':undefined));
+      const next=dexProducts(items,model.state,(_key,code,raw)=>ProductCatalog.productType(raw)||(ProductCatalog.hasModel(raw)?'세탁기':undefined),RoomShop.switches);
       const same=cache&&String(cache.products)===String(next)&&cache.place===place;
       if(cache&&!same)evaluateSpan(cache.products,cache.checked,now-1,[],earned);
       const start=same?cache.start:now;

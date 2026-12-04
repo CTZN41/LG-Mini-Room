@@ -3,6 +3,7 @@ import {places} from './public/routine-places.mjs';
 import {lifeScenes} from './public/routine-templates.mjs';
 import {setupDex,syncDex,reconcileDex} from './dream-dex-history.mjs';
 import {atomic} from './rewards.mjs';
+import shop from './public/shop-catalog.js';
 const prefix='lg-miniroom.discovered.';
 export function setupSceneHistory(db){
   setupDex(db);
@@ -26,7 +27,7 @@ export function earnedDreamScenes(db,owner){
 export function syncPlacementWindows(db,owner,now){
   const read=k=>JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,k)?.value||'null');
   const state=read('lg-miniroom.state'),layout=read('dotroom');
-  const place=state?.weatherPlace||places[0].id,kinds=placedKinds(layout?.layouts?.A,state);
+  const place=state?.weatherPlace||places[0].id,kinds=placedKinds(layout?.layouts?.A,state,shop.switches);
   syncDex(db,owner,now,layout?.layouts?.A,state,place);
   const active=db.prepare('SELECT * FROM scene_placements WHERE owner=? AND end IS NULL').all(owner);
   for(const scene of lifeScenes){

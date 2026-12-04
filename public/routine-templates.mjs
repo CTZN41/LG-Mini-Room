@@ -33,11 +33,11 @@ export const lifeScenes=[
     unlockHint:'수집한 에어컨과 공기청정기를 드림룸에 함께 놓으세요. 바깥 기온 28℃ 이상, 습도 70% 이상이면 열려요.',
     question:'바깥 기온과 습도가 어느 정도일 때 켤까요?',trigger:'바깥 기온과 습도',
     exampleWeather:{minTemp:28,minHumidity:70},steps:airPowerSteps},
-  {id:'movie-night',name:'영화 보기',kinds:['tv'],unlock:{},defaults:{},trigger:'직접 시작',question:'언제 영화를 볼까요?',
-    unlockHint:'수집한 TV를 내 드림룸에 놓으세요.',description:'원하는 순간에 영화를 시작해요.',
+  {id:'movie-night',name:'영화 보기',kinds:['tv','switch'],unlock:{},defaults:{},trigger:'직접 시작',question:'언제 영화를 볼까요?',
+    unlockHint:'TV와 조명 스위치를 내 드림룸에 함께 놓으세요.',description:'원하는 순간에 영화를 시작해요.',
     steps:[{operation:'tv-on',kind:'tv',label:'TV 켜기',required:true},{operation:'light-dim',kind:'light',label:'조명 밝기 조절',required:false}]},
-  {id:'rainy-evening-movie',name:'비 오는 저녁 영화',kinds:['tv'],unlock:{band:'저녁',rain:true},defaults:{band:'저녁',rain:true},
-    trigger:'저녁 · 비',question:'비 오는 어느 시간에 영화를 볼까요?',unlockHint:'수집한 TV를 내 드림룸에 놓고 비 오는 저녁을 맞으세요.',
+  {id:'rainy-evening-movie',name:'비 오는 저녁 영화',kinds:['tv','switch'],unlock:{band:'저녁',rain:true},defaults:{band:'저녁',rain:true},
+    trigger:'저녁 · 비',question:'비 오는 어느 시간에 영화를 볼까요?',unlockHint:'TV와 조명 스위치를 내 드림룸에 함께 놓고 비 오는 저녁을 맞으세요.',
     description:'밖에 비가 오는 저녁에 영화를 시작해요.',steps:[{operation:'tv-on',kind:'tv',label:'TV 켜기',required:true}]}
 
 ];

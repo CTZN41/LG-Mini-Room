@@ -26,6 +26,7 @@ withServer(async base=>{
         {id:'unit-two',name:'침실 TV',category:'TV',modelCode:'55LX1QKNA'}]}}));
       await page.goto(base+'/editor?space=dream');
       await page.locator('#sideInventory').waitFor();
+      await require('./support/place-movie-lighting.cjs')(page,base);
       for(const [category,code] of [['TV','55LX1QKNA'],['로봇청소기','R560BL1']]){
         await collect(base,page,category,code);
         await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
@@ -33,7 +34,7 @@ withServer(async base=>{
       await page.goto(base+'/inventory?space=dream&book=1');
       await page.getByRole('button',{name:'드림룸 도감 열기'}).tap();
       const dex=page.locator('#dreamDex:modal');
-      await dex.locator('[data-dex-id=B13]').tap();assert.ok(await dex.locator('[data-register-card=B13]').isVisible());
+      await dex.locator('[data-dex-id=B13]').tap();assert.equal(await dex.locator('[data-register-card=B13]').count(),0);assert.match(await dex.innerText(),/모션·조도센서/);
       await dex.getByRole('button',{name:'전체 도감'}).tap();await dex.locator('[data-dex-id=B03]').tap();
       await dex.locator('[data-register-card=B03]').tap();
       const settings=page.locator('#dexPersonal:modal'),tv=settings.getByLabel('TV 켜기 · 필수');

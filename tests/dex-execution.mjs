@@ -8,13 +8,21 @@ import {setupSchedules,tickDexSchedules,lastScheduledRun} from '../demo-schedule
 
 const ids=catalog.flatMap(p=>[p.id,...p.variants.map(v=>v.id)]);
 assert.equal(catalog.length,54);
-assert.equal(new Set(ids).size,3820);
+assert.equal(new Set(ids).size,3823);
 for(const id of ids){
   const plan=lookupPlan(id);
   const {record}=compileCard(plan,[]);
   assert.ok(plan.name&&plan.guidance&&record.actions.some(step=>step.required),id);
   for(const step of record.actions)assert.ok(step.operation==='guide'||Object.hasOwn(operations,step.operation),id);
   if(record.condition)validateRule(record.condition);
+}
+const setting=(id,family)=>lookupPlan(id).steps.find(s=>s.family===family);
+assert.equal(setting('B01-01','에어컨').value,26);assert.equal(setting('B01-01','공기청정기').operation,'air-quiet');
+assert.equal(setting('B01-02','에어컨').value,24);assert.equal(setting('B01-02','공기청정기').operation,'air-clean');
+assert.equal(setting('B03-01','조명스위치').value,20);assert.equal(setting('B03-02','조명스위치').value,65);
+for(const id of ['B01-71','B03-71','B15-71']){
+  const plan=lookupPlan(id);assert.equal(plan.discover.products.length,4);assert.equal(plan.steps.length,4);
+  assert(plan.steps.every(s=>s.operation!=='guide'));assert(!plan.discover.products.includes('가습기'));
 }
 const tv=id=>({id,k:'catalog:tv:55LX1QKNA',kind:'tv'});
 const film=lookupPlan('B03'),units=[tv('my-tv-1'),tv('my-tv-2')];
@@ -46,5 +54,5 @@ try{
   assert.equal(last().slot,'2026-12-07 07:13');
   assert.equal(last().steps[0].status,'confirmed');assert.equal(last().steps[0].value,23);
   assert.equal(db.prepare('SELECT count(*) n FROM demo_scheduled_runs').get().n,1);
-  console.log('PASS 3,820 card plans, private selections, missing and duplicate models, stale weather, bounds, weekday and exactly-once simulated cooling at 23°C');
+  console.log('PASS 3,823 card plans, private selections, missing and duplicate models, stale weather, bounds, weekday and exactly-once simulated cooling at 23°C');
 }finally{db.close()}

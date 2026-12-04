@@ -74,6 +74,7 @@ withServer(async base=>{
     }
     await miniroom();await p.waitForURL('**/miniroom/home?space=dream');
     await p.locator('#roomTab').tap();await p.getByRole('button',{name:'＋ 가전 촬영'}).waitFor();
+    await p.locator('html:not([data-room-entry]) #view:not([inert])').waitFor();
     const initial=await read('dotroom');
     await scan(null);
     assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
@@ -86,6 +87,7 @@ withServer(async base=>{
     await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
     await p.locator('#overview').tap();
     await p.locator('#roomListAll').waitFor();
+    await require('./support/place-movie-lighting.cjs')(p,base);
     // Tap an opaque, visible pixel on the TV that this new member actually placed.
     const tvPoint=await p.evaluate(key=>{
       const layout=JSON.parse(roomStorage.getItem('dotroom'));
@@ -102,7 +104,7 @@ withServer(async base=>{
     const view=await p.locator('#view').boundingBox();
     await p.locator('#view').tap({position:{x:tvPoint[0]-view.x,y:tvPoint[1]-view.y}});
     assert.equal(await p.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
-    await tap('영화 보기 도감');
+    await tap('이 제품의 루틴 조합');await p.locator('[data-dex-id=B03]').tap();
     await p.locator('[data-register-card=B03]').tap();
     await p.locator('#lifeActions [data-routine-id=dex-B03]').waitFor();
     assert.deepEqual((await read('lg-miniroom.state')).savedRoutines[0].bindings,{});

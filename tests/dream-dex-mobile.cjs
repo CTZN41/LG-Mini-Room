@@ -15,6 +15,8 @@ withServer(async base=>{
     await page.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();await page.locator('#storedBook').tap();
     await page.locator('[data-item="'+item.id+'"] .bag-unit').tap();await page.locator('#bagPlaceConfirm').tap();
     await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')).earned),[]);
+    await require('./support/place-movie-lighting.cjs')(page,base);
     await page.goto(base+'/inventory?space=dream&book=1');await page.getByRole('button',{name:'드림룸 도감 열기'}).tap();
     const dex=page.locator('#dreamDex:modal');await dex.locator('[data-dex-id=B03]').tap();
     await dex.getByRole('heading',{name:/지금 배치로 발견 가능/}).waitFor();
@@ -45,6 +47,8 @@ withServer(async base=>{
     await m.locator('[data-item="'+item.id+'"] .bag-unit').tap();await m.locator('#bagPlaceConfirm').tap();
     await m.getByRole('button',{name:'배치 완료',exact:true}).tap();
     await m.evaluate(()=>roomStorage.whenSynced());
+    assert.deepEqual((await status()).earned,[]);
+    await require('./support/place-movie-lighting.cjs')(m,base);
     assert((await status()).earned.includes('B03'));
     await m.goto(base+'/inventory?space=dream&book=1');await m.getByRole('button',{name:'드림룸 도감 열기'}).tap();
     await m.locator('[data-dex-id=B03]').tap();

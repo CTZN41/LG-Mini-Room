@@ -4192,7 +4192,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       $('bookLegend').hidden=true;
       if(bagFilter==='routine'){
         if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+records.length+'개');
-        else bookProgress(dexView?.count()??null,3820,'드림룸 도감');
+        else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       }
     }
     drawRows().catch(()=>{if(request===bagRequest){
@@ -5049,8 +5049,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       }else show(my&&isTV(item)&&item.deviceId?nameOf(item.deviceId):product.n);
       if(isTV(item)){
         if(!friend){
-          const button=action(my?'내 루틴':'영화 보기 도감',my?()=>setPanel('manageRoutines'):()=>dexView?.open('B03'),true);
-          if(!my)observeOffer(button,item);
+          if(my)action('내 루틴',()=>setPanel('manageRoutines'),true);
           action(poweredTV===item?'TV 끄기':'TV 켜기',()=>{
             poweredTV=poweredTV===item?null:item;
             if(my&&!readOnly){if(poweredTV)approachAppliance(item,'tv',true);else stopReaction()}
@@ -5069,7 +5068,11 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         });
       }else{
         const t=recipeFor(k);
-        if(t&&!compareWashers)action(my?'내 루틴':'루틴 도감',my?()=>setPanel('manageRoutines'):openShelfAdd,true);
+        if(my&&t&&!compareWashers)action('내 루틴',()=>setPanel('manageRoutines'),true);
+      }
+      if(dexView?.canSuggest(item)){
+        const button=action('이 제품의 루틴 조합',()=>dexView.openFor(item),true);
+        if(isTV(item))observeOffer(button,item);
       }
       action('닫기',()=>tap(null));return;
     }
