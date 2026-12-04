@@ -600,7 +600,7 @@
       if(!response.ok)throw Error();
       expansionPoints=(await response.json()).points;
     }catch{expansionPoints=null;$('expandWallet').textContent='보유 코인을 불러오지 못했어요. 다시 열어 주세요.';return}
-    if(expansionPlan)showExpansionWallet();
+    if(expansionPlan&&!shrinkPlan)showExpansionWallet();
   }
   // Rebuild the room for the bought floor (and the choices while planning); refit only when the size changes.
   function showFloor(refit){
@@ -633,10 +633,15 @@
   let shrinkPlan=null,shrinkTicket=null,shrinkBusy=false;
   const groundSet=r=>new Set([...shrinkRules.base,...(ownedBlocks(r).cells||[]).map(([x,y])=>x+','+y)]);
   function setSizeMode(mode,quiet=false){
+    if(!quiet){
+      if(!expansionPlan||expansionBusy||shrinkBusy)return;
+      const currentMode=shrinkPlan?'shrink':'grow';
+      if(mode===currentMode)return;
+    }
     for(const b of $('sizeModes').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
     $('expandTitle').textContent=mode==='shrink'?'방 줄이기':'방 넓히기';
     $('shrinkDetail').hidden=$('shrinkLayers').hidden=mode!=='shrink';
-    if(quiet||!expansionPlan||expansionBusy||shrinkBusy)return;
+    if(quiet)return;
     if(mode==='shrink'){
       expansionPlan.chosen.clear();expansionTicket=null;
       shrinkPlan={room,layer:'ground',chosen:null};shrinkTicket=null;
@@ -683,7 +688,16 @@
     detail.replaceChildren();
     const buy=$('expandBuy');$('expandCancel').textContent=P.chosen?'취소':'닫기';
     $('expandWallet').textContent='';$('expandWallet').classList.remove('short');
+    P.nextPick=null;
+    function offerPick(layer,key,label){
+      P.nextPick={layer,key};buy.textContent=label;buy.disabled=false;
+    }
+    function offerLoftFirst(){
+      const cell=shrinkRules.choices('loft',floor,loft).find(c=>!shrinkRules.loftIssue(plan,loft,c.join(',')));
+      if(cell)offerPick('loft',cell.join(','),'복층 끝 칸 먼저 선택');
+    }
     if(!P.chosen){
+      buy.textContent='줄일 칸이 없어요';buy.disabled=true;
       // Use the same rules as the selected-cell preview and the server.
       const candidates=choices.map(cell=>{
         const key=cell.join(',');
@@ -692,21 +706,20 @@
       });
       const available=candidates.find(candidate=>!candidate.issue);
       if(available){
-        const pick=document.createElement('button');
-        pick.type='button';pick.textContent='줄일 수 있는 끝 칸 선택';
-        bindTapButton(pick,()=>chooseShrink(available.key));
-        line('').append(pick);
+        offerPick(P.layer,available.key,'줄일 수 있는 끝 칸 선택');
         line('−를 눌러 다른 끝 칸을 직접 고를 수도 있어요.');
       }else if(candidates.length){
         const blocked=candidates.find(candidate=>candidate.issue.code==='loft-limit')||candidates[0];
         line(blocked.issue.message);
+        if(blocked.issue.code==='loft-limit')offerLoftFirst();
       }else{
         line(P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
       }
-      buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
+      return;
     }
     if(issue){
       line(issue.message).className='bad';buy.textContent='지금은 줄일 수 없어요';buy.disabled=true;
+      if(issue.code==='loft-limit')offerLoftFirst();
       if(['stair','stair-entry','stair-top'].includes(issue.code)&&loft?.stair){
         const go=document.createElement('button');go.type='button';go.id='shrinkStairMove';go.textContent='계단 이동';
         const layer=P.layer;bindTapButton(go,()=>{closeExpansionPanel();openStairMove({mode:'shrink',layer})});line('').append(go);
@@ -729,7 +742,16 @@
         body:JSON.stringify({owner:accountData.user.id,room:P.room,layer,cell:key.split(',').map(Number),from:ownedBlocks(P.room).cells||[],loftFrom:roomLofts[P.room]?.cells||[],quote:true})});
       const body=await response.json().catch(()=>({}));
       if(shrinkPlan!==P||P.chosen!==key)return;
-      if(response.ok)P.quote=body;else{P.chosen=null;notice(body.error||'줄일 수 있는지 확인하지 못했어요.')}
+      if(response.ok)P.quote=body;
+      else{
+        P.chosen=null;
+        if(body.code==='floor-changed'&&body.floor){
+          floorBlocks[P.room]=body.floor;
+          if(body.loft)roomLofts[P.room]=body.loft;else delete roomLofts[P.room];
+          M.setLoft(P.room,body.loft||null);showFloor(true);
+        }
+        notice(body.error||'줄일 수 있는지 확인하지 못했어요.');
+      }
     }catch{if(shrinkPlan===P&&P.chosen===key){P.chosen=null;notice('연결을 확인하고 다시 골라 주세요.')}}
     if(shrinkPlan===P)showShrink();
   }
@@ -739,7 +761,13 @@
     if(P.chosen&&!P.issue)void quoteShrink();
   }
   async function confirmShrink(){
-    const P=shrinkPlan;if(!P?.chosen||P.issue||P.quote==null||shrinkBusy)return;
+    const P=shrinkPlan;if(!P||shrinkBusy)return;
+    if(P.nextPick){
+      const {layer,key}=P.nextPick;
+      if(layer!==P.layer)shrinkPlan={room:P.room,layer,chosen:null,returnLayer:P.layer};
+      chooseShrink(key);return;
+    }
+    if(!P.chosen||P.issue||P.quote==null)return;
     const target=P.room;
     shrinkBusy=true;$('expandBuy').disabled=true;$('expandCancel').disabled=true;
     shrinkTicket??=crypto.randomUUID();
@@ -774,7 +802,7 @@
     if(result.loft)roomLofts[target]=result.loft;else delete roomLofts[target];
     M.setLoft(target,result.loft||null);
     shrinkTicket=null;life?.reset?.();
-    shrinkPlan={room:target,layer:result.loft?P.layer:'ground',chosen:null};
+    shrinkPlan={room:target,layer:result.loft?(P.returnLayer||P.layer):'ground',chosen:null};
     showFloor(true);showShrink();inventory();
     window.dispatchEvent(new Event('miniroom-wallet-changed'));
     const plan=expansionFor(target),gone=P.doomed.length;
