@@ -192,6 +192,12 @@ function roomPreview(id,space,viewer,room='A'){
     if(good?.category===group&&owned.has(choice.sku)&&Object.hasOwn(good.variants,choice.variant))
       finishes[group]={sku:choice.sku,variant:choice.variant};
   }
+  // 복층 꾸미기 (free finishes, one per part).
+  const loftChoice=layout?.finishes?.[room]?.loft;
+  if(loftChoice&&typeof loftChoice==='object'){
+    const kept=Object.entries(loftChoice).filter(([part,set])=>['floor','stair','rail'].includes(part)&&['terrazzo','midnight','terracotta'].includes(set));
+    if(kept.length)finishes.loft=Object.fromEntries(kept);
+  }
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves):[],recipes:space==='my'?publicRecipes(saves):[]};
 }

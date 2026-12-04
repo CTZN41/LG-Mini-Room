@@ -5,7 +5,7 @@ const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 
 // 계단 옮기기: 다 지은 복층의 계단을 다른 가장자리로 코인 없이 옮긴다.
-// 줄이기에서 계단 때문에 막힌 칸 → [계단 옮기기] → 소파가 막는 자리는 이유와 함께 막히고 → 빈 자리로 옮긴 뒤
+// 줄이기에서 계단 때문에 막힌 칸 → [계단 이동] → 소파가 막는 자리는 후보에서 빠지고 → 빈 자리로 옮긴 뒤
 // 다시 줄이기 화면에서 그 칸을 줄일 수 있다. 복층 넓히기 패널에서도 열리고, 새로고침 뒤에도 새 자리가 남는다.
 // STAIR_SHOTS=<folder> 이면 화면을 저장한다.
 const shots=process.env.STAIR_SHOTS;
@@ -54,11 +54,10 @@ withServer(async (base,file)=>{
     assert.ok(await page.locator('#stairSave').isDisabled());
     await shot('stair_1_panel');
 
-    // A place the sofa stands in front of is outlined grey and says why.
-    await tapGround([79,47]);
-    assert.match(await page.locator('#stairNote').innerText(),/소파.*막고 있어요/);
-    assert.ok(await page.locator('#stairSave').isDisabled());
-    await shot('stair_2_blocked');
+    // Only places that fit are offered: none of them is where the sofa stands.
+    const offered=await page.evaluate(()=>DotScene.loftOf('A').preview.stairs.choices);
+    assert.ok(offered.every(c=>c.free)&&!offered.some(c=>c.x0<85&&c.x1>70&&c.y0<48&&c.y1>36),'소파 자리는 후보에서 빠짐');
+    await shot('stair_2_choices');
     // ◀ ▶ step through the places; a tap on a free one (in front of the corner block) picks it.
     await page.locator('#stairNext').tap();await page.locator('#stairPrev').tap();
     await tapGround([25,47]);
@@ -96,6 +95,6 @@ withServer(async (base,file)=>{
     const again=await post('loft-stair',{room:'A',stair:{x:picked[0],y:32,dir:'front'},from:{x:140,y:32,dir:'front'}});
     assert.equal(again.status,200,'같은 옮기기를 다시 보내도 그대로');
     assert.deepEqual(errors,[]);
-    console.log('PASS 계단 옮기기: 줄이기에서 바로 열기·소파가 막는 자리·◀▶·탭으로 고르기·무료·다시 줄이기 가능·복층 넓히기에서 열기·새로고침·서버 검사');
+    console.log('PASS 계단 이동: 줄이기에서 바로 열기·소파 자리 제외·◀▶·탭으로 고르기·무료·다시 줄이기 가능·복층 넓히기에서 열기·새로고침·서버 검사');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

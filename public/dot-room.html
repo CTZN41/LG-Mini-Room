@@ -83,13 +83,13 @@
       <div id="loftGrowPanel" hidden aria-live="polite">
         <strong>복층 넓히기 <span id="loftGrowSize"></span></strong><span id="loftGrowNote"></span><span id="loftGrowWallet"></span>
         <div><button id="loftGrowCancel">닫기</button><button id="loftGrowBuy"></button></div>
-        <button id="loftStairMove">계단 옮기기</button>
+        <button id="loftStairMove">계단 이동</button>
       </div>
       <div id="stairPanel" hidden aria-live="polite">
-        <strong>계단 옮기기 <span id="stairPlace"></span></strong>
+        <strong>계단 이동 <span id="stairPlace"></span></strong>
         <div class="loft-stair"><span>계단 위치</span><button id="stairPrev" aria-label="계단 앞 자리">◀</button><button id="stairNext" aria-label="계단 다음 자리">▶</button></div>
         <span id="stairNote"></span>
-        <div><button id="stairCancel">취소</button><button id="stairSave">이 자리로 옮기기</button></div>
+        <div><button id="stairCancel">취소</button><button id="stairSave">이 자리로 이동</button></div>
       </div>
       <div id="loftPanel" hidden aria-live="polite">
         <strong>복층 만들기 <span id="loftSize"></span></strong>
@@ -217,7 +217,7 @@
     <button data-scope="my">마이룸</button><button data-scope="dream">드림룸</button><button data-scope="all">전체보기</button>
   </div>
   <div class="inventory-switch" id="furnitureScope" role="group" aria-label="보유 가구 분류" hidden>
-    <button data-kind="가구">가구</button><button data-kind="벽지">벽지</button><button data-kind="바닥">바닥</button>
+    <button data-kind="가구">가구</button><button data-kind="벽지">벽지</button><button data-kind="바닥">바닥</button><button data-kind="복층" hidden>복층</button>
   </div>
   <div class="inventory-switch" id="routineScope" role="group" aria-label="루틴 보기">
     <button data-mode="mine">내 루틴</button><button data-mode="book">도감</button>
