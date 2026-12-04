@@ -25,7 +25,7 @@ withServer(async (base,file)=>{
     db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(owner,'A',JSON.stringify(floor));
     // 복층 12평: 뒷벽 한 줄 + 왼쪽 벽 두 칸, 계단은 오른쪽 끝 칸 앞
     const loft12=[[0,0],[1,0],[2,0],[3,0],[0,1],[0,2]];
-    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify(loft12),JSON.stringify({x:200,y:32,dir:'front'}));
+    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify(loft12),JSON.stringify({x:200,y:62,dir:'front'}));
     assert.ok((await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[fridge],dreamLayout:{},myLayout:{},savedRoutines:[]})).ok());
     const start=[{id:1,k:'bed',x:2,y:2,f:0,e:0,lv:2},{id:2,k:'coffee',x:12,y:70,f:0,e:0},{id:3,k:fridge,x:150,y:130,f:0,e:0},{id:4,k:'sofa',x:120,y:100,f:0,e:0}];
     assert.ok((await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:start}})).ok());
@@ -99,13 +99,13 @@ withServer(async (base,file)=>{
     await page.locator('#loftGrowCancel').tap();await page.locator('#loftGrowPanel').waitFor({state:'hidden'});
     // 사용자가 둔 침대·가전·계단 위치는 그대로
     assert.deepEqual((await items()).map(o=>[o.id,o.x,o.y]),[[1,2,2],[2,18,70],[3,150,130],[4,120,100]]);
-    assert.deepEqual(await page.evaluate(()=>{const s=DotScene.loftOf('A').stair;return [s.x,s.y,s.dir]}),[200,32,'front']);
+    assert.deepEqual(await page.evaluate(()=>{const s=DotScene.loftOf('A').stair;return [s.x,s.y,s.dir]}),[200,62,'front']);
 
     // 복층 보기: 침대를 새 복층 바닥(왼쪽 벽 끝 두 칸)으로 옮긴다.
     await page.locator('#loftViews [data-view=loft]').tap();
-    await drag(1,0,100);
+    await drag(1,0,195);
     const bed=(await items()).find(o=>o.id===1);
-    assert.equal(bed.lv,2);assert.ok(bed.y>=96&&bed.y+41<=160,'새 복층 바닥에 침대: y='+bed.y);
+    assert.equal(bed.lv,2);assert.ok(bed.y>=186&&bed.y+41<=310,'새 복층 바닥에 침대: y='+bed.y);
     await page.locator('#loftViews [data-view=all]').tap();
     await page.locator('#overviewEdit').tap();await page.locator('body.room-overview:not(.personal-edit)').waitFor().catch(()=>{});
     await page.screenshot({path:shots+'loft_16_overview.png'});

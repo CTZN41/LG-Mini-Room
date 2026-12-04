@@ -25,7 +25,7 @@ withServer(async (base,file)=>{
     const cells=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)cells.push([x,y]);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(owner,'A',JSON.stringify(cells));
     assert.ok((await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[fridge],dreamLayout:{},myLayout:{},savedRoutines:[]})).ok());
-    const items=[{id:1,k:fridge,x:0,y:40,f:0,e:0},{id:2,k:'sofa',x:130,y:96,f:0,e:0},{id:3,k:'desk',x:150,y:40,f:0,e:0}];
+    const items=[{id:1,k:fridge,x:0,y:70,f:0,e:0},{id:2,k:'sofa',x:130,y:186,f:0,e:0},{id:3,k:'desk',x:150,y:70,f:0,e:0}];
     assert.ok((await save('dotroom',{layoutVersion:1,room:'A',theme:'pink',layouts:{A:items}})).ok());
     const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
     db.prepare("INSERT INTO rewards VALUES(?,'test','top',?,0,?)").run(owner,2000-await wallet(),Date.now());
@@ -44,7 +44,7 @@ withServer(async (base,file)=>{
     assert.deepEqual(await choices(),['1,0','2,0','3,0','4,0','0,2','0,3'],'벽을 따라 놓을 수 있는 다른 자리');
     const stair=()=>page.evaluate(()=>DotScene.loftOf('A').stair);
     const first=await stair();
-    assert.deepEqual([first.dir,first.y],['front',32],'계단은 칸 앞쪽으로 내려옴');
+    assert.deepEqual([first.dir,first.y],['front',62],'계단은 칸 앞쪽으로 내려옴');
     assert.ok(first.x0>=15,'냉장고를 피해 옮겨진 계단: x='+first.x0);
     assert.ok(await page.locator('#loftBuy').isEnabled());
     const tapChoice=async key=>{
@@ -92,7 +92,7 @@ withServer(async (base,file)=>{
     assert.deepEqual(view.loft.cells,[[0,0]]);assert.deepEqual(view.loft.stair,{x:first.x,y:first.y,dir:first.dir});
     // The server keeps to one block: a second loft, a multi-block start and a multi-block growth are refused for free.
     const post=(path,data)=>page.request.post(base+'/api/members/'+path,{headers:H,data:{owner,room:'A',...data}});
-    const again=await post('loft-build',{ticket:'eeeeeeeeeeeeeeee-again',cells:[[2,0]],stair:{x:140,y:32,dir:'front'}});
+    const again=await post('loft-build',{ticket:'eeeeeeeeeeeeeeee-again',cells:[[2,0]],stair:{x:140,y:62,dir:'front'}});
     assert.equal(again.status(),409);assert.equal((await again.json()).code,'loft-exists');
     const many=await post('loft-expand',{ticket:'eeeeeeeeeeeeeeee-many',add:[[1,0],[2,0]],from:[[0,0]]});
     assert.equal(many.status(),400);assert.equal((await many.json()).code,'loft-one');

@@ -25,7 +25,7 @@ withServer(async (base,file)=>{
     // 40평 바닥, 뒷벽 6평 복층(계단은 왼쪽 칸 앞), 복층 오른쪽 칸에 냉장고.
     const floor=[];for(let x=0;x<5;x++)for(let y=0;y<4;y++)if(x>1||y>1)floor.push([x,y]);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?)').run(owner,'A',JSON.stringify(floor));
-    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify([[0,0],[1,0],[2,0]]),JSON.stringify({x:20,y:32,dir:'front'}));
+    db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',JSON.stringify([[0,0],[1,0],[2,0]]),JSON.stringify({x:20,y:62,dir:'front'}));
     await post('save',{key:'lg-miniroom.state',before:null,value:JSON.stringify({schemaVersion:1,revision:1,collection:[fridge],dreamLayout:{},myLayout:{},savedRoutines:[]})});
     await post('save',{key:'dotroom',before:null,value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:1,k:fridge,x:150,y:4,f:0,e:0,lv:2}]}})});
     const wallet=async()=>(await (await page.request.get(base+'/api/members/wallet')).json()).points;
@@ -71,17 +71,17 @@ withServer(async (base,file)=>{
     await page.waitForTimeout(300);await shot('loft_1_midnight');
 
     // 2. 배치 편집: a tap on the stair opens 계단 이동; only places that fit show; move it from the left to the right.
-    await tap([25,47,10]);
+    await tap([25,77,10]);
     await page.locator('#stairPanel').waitFor();
     assert.equal(await page.locator('#stairPanel strong').innerText().then(t=>t.split(' ')[0]+' '+t.split(' ')[1]),'계단 이동');
     const shown=await page.evaluate(()=>DotScene.loftOf('A').preview.stairs.choices);
     assert.ok(shown.length>3&&shown.every(c=>c.free),'후보는 놓을 수 있는 자리만');
-    await tap([2*62+30,47]);
+    await tap([2*62+30,77]);
     const picked=await stair();
-    assert.ok(picked[0]>=124&&picked[1]===32,'오른쪽 칸 앞 자리 '+picked);
+    assert.ok(picked[0]>=124&&picked[1]===62,'오른쪽 칸 앞 자리 '+picked);
     await shot('loft_2_stair_preview');
     await page.locator('#stairSave').tap();await page.locator('#stairPanel').waitFor({state:'hidden'});
-    assert.deepEqual(JSON.parse(db.prepare('SELECT stair FROM room_lofts WHERE owner=?').get(owner).stair),{x:picked[0],y:32,dir:'front'});
+    assert.deepEqual(JSON.parse(db.prepare('SELECT stair FROM room_lofts WHERE owner=?').get(owner).stair),{x:picked[0],y:62,dir:'front'});
     // The railing opening follows the stair: the old one is closed, the new one open.
     await page.locator('#overviewEdit').tap();await page.locator('body.room-overview:not(.personal-edit)').waitFor();await page.waitForTimeout(400);
 
@@ -124,7 +124,7 @@ withServer(async (base,file)=>{
     assert.equal(await page.evaluate(()=>DotScene.loftOf('A').list.length),4);
     const view=await (await page.request.get(base+'/api/members/room?'+new URLSearchParams({id:owner,space:'dream'}))).json();
     assert.deepEqual(view.finishes.loft,{floor:'midnight',stair:'midnight',rail:'midnight'});
-    assert.deepEqual(view.loft.stair,{x:picked[0],y:32,dir:'front'});
+    assert.deepEqual(view.loft.stair,{x:picked[0],y:62,dir:'front'});
     await page.locator('#overview').tap();await page.waitForTimeout(400);await shot('loft_6_reload');
     // A cabinet immediately beyond the last tread blocks the approach from the ground floor.
     const cabinet=await page.evaluate(()=>{

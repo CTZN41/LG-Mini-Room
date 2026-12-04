@@ -572,14 +572,15 @@
   // drop it); several can be bought together. The server charges and records the larger floor together;
   // layouts keep their coordinates.
   const accountData=$('account-data')?JSON.parse($('account-data').textContent):null;
-  const floorBlocks=space==='dream'&&accountData&&!visitSpace?{...(accountData.floors||{})}:{};
+  const personalFloor=accountData?.floors?.[space==='my'?'my-A':'A'];
+  const floorBlocks=personalFloor&&!visitSpace?{A:personalFloor}:{};
   let expansionPlan=null,expansionTicket=null,expansionBusy=false,expansionPoints=null;
   const expansionFor=r=>typeof RoomExpansion==='undefined'?null:RoomExpansion[r];
   const ownedBlocks=r=>floorBlocks[r]||{cells:[]};
   const ownedCount=r=>(ownedBlocks(r).cells||[]).length;
   function expansionOffer(){
     const plan=expansionFor(room);
-    return !!(plan&&plan.space===space&&personalRoom&&accountData&&!homePreview&&storageOK);
+    return !!(plan&&personalRoom&&!visitSpace&&accountData&&!homePreview&&storageOK);
   }
   const chosenBlocks=()=>expansionPlan?expansionPlan.chosen.size:0;
   function showExpansionWallet(){
@@ -612,6 +613,7 @@
     expansionPlan={room,chosen:new Set()};expansionPoints=null;expansionTicket=null;
     showFloor(true);
     document.body.classList.add('expanding-room');$('expandPanel').hidden=false;
+    $('sizeModes').hidden=space==='my';
     showExpansionWallet();void loadExpansionWallet();
   }
   function chooseBlock(key){
@@ -778,7 +780,7 @@
     let result=null,error='';
     try{
       const response=await fetch('/api/members/room-expand',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
-        body:JSON.stringify({owner:accountData.user.id,room:target,ticket:expansionTicket,add,from:from.cells||[]}),signal:AbortSignal.timeout(10000)});
+        body:JSON.stringify({owner:accountData.user.id,room:target,space,ticket:expansionTicket,add,from:from.cells||[]}),signal:AbortSignal.timeout(10000)});
       const body=await response.json().catch(()=>({}));
       if(response.ok)result=body;
       else if(body.code==='not-enough'){expansionTicket=null;expansionPoints=chosenBlocks()*expansionFor(target).price-body.need;error=body.error}

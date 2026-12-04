@@ -181,17 +181,14 @@ const DotScene = (() => {
   // as drawn. The left wall follows the first column and the back wall the first row.
   const roomSources=new Map(),expansions=new Map(),grownData=new Map(),OUTLINE=-2;
   const plansFor=room=>typeof RoomExpansion==='undefined'?null:RoomExpansion[room];
-  // Size of one block in grid units: half the long side, and the depth that makes it blockPyeong.
+  // Floor geometry is shared with the purchase and loft rules.
   function blockSize(room){
-    const plan=plansFor(room),{W,D}=data.rooms[room].pink;
-    if(!plan)return null;
-    const w=W/2;return {w,d:Math.round(W*D*plan.blockPyeong/plan.basePyeong/w)};
+    return plansFor(room)?.block||null;
   }
   const cellKey=(cx,cy)=>cx+','+cy;
   // The blocks of the floor: the base 2 x 2 plus the bought ones ([cx,cy] pairs).
   function floorCells(room,bought){
-    const {W,D}=data.rooms[room].pink,{w,d}=blockSize(room),cells=new Set();
-    for(let cx=0;cx<W/w;cx++)for(let cy=0;cy<D/d;cy++)cells.add(cellKey(cx,cy));
+    const cells=new Set(RoomExpansion.shrink.base);
     for(const [cx,cy] of bought||[])if(Number.isInteger(cx)&&Number.isInteger(cy)&&cx>=0&&cy>=0)cells.add(cellKey(cx,cy));
     return cells;
   }
@@ -220,10 +217,10 @@ const DotScene = (() => {
     let maxCx=0,maxCy=0;for(const k of cells){const [cx,cy]=k.split(',').map(Number);maxCx=Math.max(maxCx,cx);maxCy=Math.max(maxCy,cy)}
     // Copy phase along one axis: next to the far edge borrow the original edge, at the wall keep the wall,
     // otherwise borrow the inner half of the original so no original edge shows inside the new floor.
-    const phase=(v,cell,size,full,edge,wall)=>{
+    const phase=(v,cell,size,full,edge)=>{
       if(edge&&v>(cell+1)*size-2)return (cell+1)*size-full;
-      if(wall||cell===0)return 0;
-      let src=v-size*(cell-1);if(src>full-2)src-=size;return v-src;
+      const period=full/2;
+      return v<=full-2?0:period*Math.ceil((v-(full-2))/period);
     };
     for(let Y=0;Y<h;Y++)for(let X=0;X<w;X++){
       const a=(X-X0)/2,b=Y-oy;
@@ -235,13 +232,13 @@ const DotScene = (() => {
         const cx=Math.min(Math.floor(x0/cw),Math.max(0,Math.ceil(x0/cw)-1)),cy=Math.min(Math.floor(y0/cd),Math.max(0,Math.ceil(y0/cd)-1));
         if(has(cx,cy)){
           const openX=x0<cx*cw+.6&&!has(cx-1,cy)&&!(cx===0&&y0<=Lend),openY=y0<cy*cd+.6&&!has(cx,cy-1)&&!(cy===0&&x0<=Bend);
-          offer(0,phase(x0,cx,cw,W,!has(cx+1,cy),false),phase(y0,cy,cd,D,!has(cx,cy+1),false),openX||openY?OUTLINE:null);
+          offer(0,phase(x0,cx,cw,W,!has(cx+1,cy)),phase(y0,cy,cd,D,!has(cx,cy+1)),openX||openY?OUTLINE:null);
         }
       }
       // Walls continued along the first column (left wall, x = 0) and the first row (back wall, y = 0).
       if(Lend>D){
         const yw=-a,zw=(yw-b)/zf;
-        if(yw>D-2&&yw<=Lend+4&&zw>=-8&&zw<=H+6)offer(zw,0,yw>Lend-2?Lend-D:yw-(yw-cd*Math.ceil((yw-(D-2))/cd)));
+        if(yw>D-2&&yw<=Lend+4&&zw>=-8&&zw<=H+6)offer(zw,0,yw>Lend-2?Lend-D:(D/2)*Math.ceil((yw-(D-2))/(D/2)));
       }
       if(Bend>W){
         const xw=a,zw=(xw-b)/zf;
@@ -249,17 +246,17 @@ const DotScene = (() => {
       }
       // Edges facing the viewer, below the floor: the front (+y) and right (+x) sides of each block.
       // They reach a hair above the floor so the edge row is never left empty; the floor wins where it exists.
-      for(let cy=0;cy<=maxCy;cy++){
+      for(let cy=Math.max(0,Math.ceil((y0-4*zf)/cd)-1);cy<=Math.min(maxCy,Math.floor((y0+.375*zf)/cd)-1);cy++){
         const ye=(cy+1)*cd,x=a+ye,zz=(a+2*ye-b)/zf,cx=Math.floor(x/cw);
         if(zz>=.75||zz<-8||x<0||!has(cx,cy)||has(cx,cy+1))continue;
         const open=x<cx*cw+.6&&!has(cx-1,cy)&&cx>0;
-        offer(Math.min(zz,-1e-3),phase(x,cx,cw,W,!has(cx+1,cy),false),ye-D,open?OUTLINE:null);
+        offer(Math.min(zz,-1e-3),phase(x,cx,cw,W,!has(cx+1,cy)),ye-D,open?OUTLINE:null);
       }
-      for(let cx=0;cx<=maxCx;cx++){
+      for(let cx=Math.max(0,Math.ceil((x0-4*zf)/cw)-1);cx<=Math.min(maxCx,Math.floor((x0+.375*zf)/cw)-1);cx++){
         const xe=(cx+1)*cw,y=xe-a,zz=(xe+y-b)/zf,cy=Math.floor(y/cd);
         if(zz>=.75||zz<-8||y<0||!has(cx,cy)||has(cx+1,cy))continue;
         const open=y<cy*cd+.6&&!has(cx,cy-1)&&cy>0;
-        offer(Math.min(zz,-1e-3),xe-W,phase(y,cy,cd,D,!has(cx,cy+1),false),open?OUTLINE:null);
+        offer(Math.min(zz,-1e-3),xe-W,phase(y,cy,cd,D,!has(cx,cy+1)),open?OUTLINE:null);
       }
       const i=Y*w+X;
       if(tag===OUTLINE){map[i]=OUTLINE;continue}
@@ -313,7 +310,7 @@ const DotScene = (() => {
     const size=blockSize(room);
     if(!size||!roomSources.has(room)){expansions.delete(room);return false}
     const bought=boughtCells(shape),cells=floorCells(room,bought);
-    if(!bought.length&&!plan){expansions.delete(room);return false}
+
     const R=data.rooms[room].pink;
     let maxX=R.W,maxY=R.D;
     const reach=[...cells].map(k=>k.split(',').map(Number)).concat(plan?freeNeighbours(room,cells):[]);
@@ -530,6 +527,7 @@ const DotScene = (() => {
       })());
     }
     await Promise.all(jobs);
+    for(const room of rooms)if(plansFor(room)&&!expansions.has(room))setExpansion(room,null);
   }
   const sprite=(k,t)=>imageFor(t+':'+k)||imageFor('appl:'+k);
   const bg=(r,t)=>images.get(viewKey(r)+':'+t);

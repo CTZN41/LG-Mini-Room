@@ -4,8 +4,8 @@
 // back walls for loft.price coins per block (bought one block at a time), at loft.height of the wall, with a straight stair of loft.stair steps.
 // loft.enabled is the switch: false hides lofts everywhere and stops new purchases (bought lofts are kept).
 const RoomExpansion={
-  // block: one grid block in floor units (half the long side by half the depth of room A).
-  A:{space:'dream',basePyeong:8,blockPyeong:2,price:150,maxCellCoordinate:40,block:{w:62,d:32},
+  // block: one grid block in floor units (a square quarter of the base floor).
+  A:{space:'dream',basePyeong:8,blockPyeong:2,price:150,maxCellCoordinate:40,block:{w:62,d:62},
     loft:{enabled:true,price:150,height:.5,stair:{width:10,steps:10,tread:3}}}
 };
 // 줄이기 (shrink): which 2평 block can be taken away, shared by the page (to show −, reasons and blockers) and the

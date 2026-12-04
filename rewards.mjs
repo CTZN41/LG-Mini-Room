@@ -361,24 +361,50 @@ export function roomFloors(db,id){
   for(const r of db.prepare('SELECT room,cells FROM room_cells WHERE owner=?').all(id))floors[r.room]={cells:JSON.parse(r.cells)};
   return floors;
 }
+// Runs inside the member DB startup transaction. Existing purchases keep their cell IDs.
+export function migrateSquareFloors(db){
+  db.exec('CREATE TABLE IF NOT EXISTS room_geometry_versions(version INTEGER PRIMARY KEY)');
+  if(db.prepare('SELECT 1 FROM room_geometry_versions WHERE version=1').get())return;
+  const oldDepth=32,newDepth=expansions.A.block.d;
+  const shift=y=>Math.floor(y/oldDepth)*(newDepth-oldDepth);
+  for(const {id} of db.prepare('SELECT id FROM members').all()){
+    const loft=db.prepare("SELECT stair FROM room_lofts WHERE owner=? AND room='A'").get(id);
+    if(!loft&&!roomFloors(db,id).A?.cells?.length)continue;
+    if(loft){
+      const stair=JSON.parse(loft.stair);
+      stair.y+=shift(stair.y);
+      db.prepare("UPDATE room_lofts SET stair=? WHERE owner=? AND room='A'").run(JSON.stringify(stair),id);
+    }
+    const saved=readSave(db,id,'dotroom');
+    let moved=false;
+    for(const item of saved?.layouts?.A||[]){
+      if(!Number.isFinite(item.y)||item.y<oldDepth)continue;
+      item.y+=shift(item.y);
+      moved=true;
+    }
+    if(moved)db.prepare("UPDATE saves SET value=? WHERE owner=? AND key='dotroom'").run(JSON.stringify(saved),id);
+  }
+  db.prepare('INSERT INTO room_geometry_versions VALUES(1)').run();
+}
 // One purchase of the chosen blocks: coins and the larger floor are written in the same transaction, so a
 // failure leaves both untouched. Each new block must touch the floor (or another new block) and lie in front
 // of or to the right of the walls. The client sends the floor it saw (`from`); if the room changed meanwhile
 // nothing is charged. Retrying with the same ticket returns the first result without charging again.
-export function expandRoom(db,id,{ticket,room,add,from}){
+export function expandRoom(db,id,{ticket,room,space='dream',add,from}){
   const cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isSafeInteger(v)&&v>=0);
-  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof room!=='string'||!Object.hasOwn(expansions,room)||
+  if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||room!=='A'||!['dream','my'].includes(space)||
     !Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||!Array.isArray(from)||!from.every(cell))
     problem(400,'넓힐 곳을 확인해 주세요.');
   const {price,maxCellCoordinate}=expansions[room],cost=price*add.length;
+  const floorKey=space==='my'?'my-'+room:room;
   if(add.some(([x,y])=>x>maxCellCoordinate||y>maxCellCoordinate))problem(400,'넓힐 곳을 확인해 주세요.');
   const result=atomic(db,()=>{
-    const current=roomFloors(db,id)[room]||{cells:[]};
+    const current=roomFloors(db,id)[floorKey]||{cells:[]};
     const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
     // A receipt can refer to an earlier, smaller floor. A new purchase must match the current floor.
     if(from.length>current.cells.length||(!receipt&&(from.length!==current.cells.length||cellsKey(current.cells)!==cellsKey(from))))
       problem(409,'방 모양이 바뀌었어요. 다시 골라 주세요.','floor-changed',{floor:current});
-    const item=room+':'+cellsKey(from)+'+'+cellsKey(add);
+    const item=floorKey+':'+cellsKey(from)+'+'+cellsKey(add);
     if(receipt){
       if(receipt.kind!=='expand'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return {charged:0};
@@ -395,12 +421,12 @@ export function expandRoom(db,id,{ticket,room,add,from}){
     if(balance<cost)problem(409,(cost-balance)+'코인이 더 필요해요.','not-enough',{need:cost-balance});
     grant(db,id,'expand',ticket,-cost,0);
     db.prepare('INSERT INTO room_cells VALUES(?,?,?) ON CONFLICT(owner,room) DO UPDATE SET cells=excluded.cells')
-      .run(id,room,JSON.stringify([...current.cells,...add]));
+      .run(id,floorKey,JSON.stringify([...current.cells,...add]));
     db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points) VALUES(?,?,?,?,?)').run(id,ticket,'expand',item,-cost);
     return {charged:cost};
   });
   const floors=roomFloors(db,id);
-  return {...result,room,floor:floors[room],floors,points:wallet(db,id).points};
+  return {...result,room,space,floor:floors[floorKey],floors,points:wallet(db,id).points};
 }
 // Lofts (복층) per room: {A:{cells:[[cx,cy],...], stair:{x,y,dir}}}.
 export function roomLofts(db,id){
