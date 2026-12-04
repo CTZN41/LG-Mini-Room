@@ -21,7 +21,7 @@ withServer(async base=>{
         const collectedCount='수집 '+(initialCount+1)+'/'+total;
         await bag.locator('[data-bag=routine]').tap();await bag.locator('[data-mode=book]').tap();
         await bag.getByRole('button',{name:'드림룸 도감 열기'}).tap();await sheet.locator('[data-dex-id=B03]').tap();
-        assert.match(await sheet.innerText(),/수집한 기본 제품/);
+        assert.match(await sheet.innerText(),/함께 배치할 제품/);
         assert.equal(await sheet.locator('[data-register-card]').count(),0);
         await sheet.locator('.close').tap();
         const item={id:key,category:'TV',modelCode:'55LX1QKNA',displayName:'LG 올레드 포제'};

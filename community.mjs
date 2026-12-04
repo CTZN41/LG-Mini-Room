@@ -50,7 +50,7 @@ export function setupFriendRequests(db){
 const templates=[movieTemplate,...applianceTemplates];
 export const operations={
   'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],
-  'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'wash-normal':['washer','표준 세탁'],
+  'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'air-quiet':['purifier','저소음 청정'],'wash-normal':['washer','표준 세탁'],
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
 const scenes=new Map(lifeScenes.map(scene=>[scene.id,scene]));

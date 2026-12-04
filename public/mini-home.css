@@ -106,3 +106,8 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .next-room{flex:none;align-self:center;margin-left:auto;height:32px;padding:0 12px;border:1.5px solid var(--edge);border-radius:18px;background:white;box-shadow:0 3px var(--edge);color:var(--edge);font:12px/1 Jua,sans-serif}
 
 .visiting #visitRoutines:not([hidden]){display:block;padding:8px 10px;border:1px solid #b5c7d7;border-radius:8px;text-align:center;font-weight:bold;color:inherit;text-decoration:none}
+
+/* 전체 / 1층 / 복층 on the room card when the room has a loft, opposite the room switch. */
+.floor-views:not([hidden]){position:absolute;left:7px;top:7px;display:flex;gap:3px;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
+.floor-views button{min-height:20px;padding:2px 8px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}
+.floor-views button[aria-pressed=true]{color:var(--edge);background:var(--room-switch-accent,var(--notebook-tone))}

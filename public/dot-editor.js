@@ -1604,6 +1604,14 @@
     shot.getContext('2d').drawImage(cv,-left,-top);
     return shot.toDataURL();
   }
+  // The home card's floor buttons (전체 / 1층 / 복층): with a loft, one picture for each view, like the full view.
+  function floorShots(image){
+    if(!M.loftOf(room))return null;
+    const shots={all:image};
+    for(const view of ['ground','loft']){M.setLoftView(room,view);paintFrame();shots[view]=roomSnapshot()}
+    M.setLoftView(room,'all');paintFrame();
+    return shots;
+  }
   function rememberScene(image){
     const account=$('account-data');
     if(!account||!personalRoom||visitSpace)return;
@@ -1727,7 +1735,8 @@
           pic.width=48;pic.height=42;M.thumbnail(pic,o.k,tone);
           return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:ProductCatalog.listTitle(item.k,item.n),image:pic.toDataURL()};
         });
-        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image:roomSnapshot(),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
+        const image=roomSnapshot();
+        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image,views:floorShots(image),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
         return;
       }
       let equipped;
@@ -1754,7 +1763,7 @@
       });
       const image=roomSnapshot();
       rememberScene(image);
-      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
+      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,views:floorShots(image),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
@@ -3623,7 +3632,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     host.querySelector('.match-heading button').onclick=()=>setPanel('idle');
     host.querySelector('.match-name').textContent='‘'+friendCopy.name+'’를 내 가전에 맞춰요';
     const familyArt={'tv-on':['TV','tvset'],'light-dim':['조명','floor_lamp'],'light-off':['조명','floor_lamp'],
-      'curtain-close':['커튼','window'],'air-cool':['에어컨','tower_ac'],'air-clean':['공기청정기','puri_m'],
+      'curtain-close':['커튼','window'],'air-cool':['에어컨','tower_ac'],'air-clean':['공기청정기','puri_m'],'air-quiet':['공기청정기','puri_m'],
       'wash-normal':['세탁기','wash_s'],'style-refresh':['스타일러','styler'],'robot-clean':['로봇청소기','robot_vacuum']};
     for(const [index,step] of friendCopy.steps.entries()){
       const options=devices.filter(d=>model.customOptions(d).some(op=>op.actionId===step.operation));
@@ -4249,7 +4258,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       $('bookLegend').hidden=true;
       if(bagFilter==='routine'){
         if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+records.length+'개');
-        else bookProgress(dexView?.count()??null,3820,'드림룸 도감');
+        else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       }
     }
     drawRows().catch(()=>{if(request===bagRequest){
@@ -5106,8 +5115,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       }else show(my&&isTV(item)&&item.deviceId?nameOf(item.deviceId):product.n);
       if(isTV(item)){
         if(!friend){
-          const button=action(my?'내 루틴':'영화 보기 도감',my?()=>setPanel('manageRoutines'):()=>dexView?.open('B03'),true);
-          if(!my)observeOffer(button,item);
+          if(my)action('내 루틴',()=>setPanel('manageRoutines'),true);
           action(poweredTV===item?'TV 끄기':'TV 켜기',()=>{
             poweredTV=poweredTV===item?null:item;
             if(my&&!readOnly){if(poweredTV)approachAppliance(item,'tv',true);else stopReaction()}
@@ -5126,7 +5134,11 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         });
       }else{
         const t=recipeFor(k);
-        if(t&&!compareWashers)action(my?'내 루틴':'루틴 도감',my?()=>setPanel('manageRoutines'):openShelfAdd,true);
+        if(my&&t&&!compareWashers)action('내 루틴',()=>setPanel('manageRoutines'),true);
+      }
+      if(dexView?.canSuggest(item)){
+        const button=action('이 제품의 루틴 조합',()=>dexView.openFor(item),true);
+        if(isTV(item))observeOffer(button,item);
       }
       action('닫기',()=>tap(null));return;
     }

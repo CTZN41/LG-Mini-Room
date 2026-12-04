@@ -174,6 +174,7 @@ withServer(async base=>{
     await hp.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();await hp.locator('#storedBook').tap();
     await hp.locator('[data-item="'+tv+'"] .bag-unit').tap();await hp.locator('#bagPlaceConfirm').tap();
     await hp.getByRole('button',{name:'배치 완료',exact:true}).tap();await hp.evaluate(()=>roomStorage.whenSynced());
+    await require('./support/place-movie-lighting.cjs')(hp,base);
     const dreamBook=async()=>await (await guest.request.get(base+'/api/members/room?id='+source+'&space=dream')).json();
     const dream=await dreamBook();assert.deepEqual(dream.recipes,[]);
     assert.deepEqual(dream.discoveries.map(r=>r.name),['영화 보기']);

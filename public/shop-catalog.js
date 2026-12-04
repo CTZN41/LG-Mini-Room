@@ -25,7 +25,8 @@ const RoomShop={
 const furnitureData=typeof module!=='undefined'?require('../furniture-catalog.cjs').collection:
   typeof furnitureCatalog!=='undefined'?furnitureCatalog:{};
 for(const [sku,info] of Object.entries(furnitureData)){
-  if(Object.keys(info.variants).length<2)continue;
+  // Furniture is sold in colours to choose from; a rug drawn as one design is sold as it is.
+  if(Object.keys(info.variants).length<2&&info.category!=='러그')continue;
   RoomShop.goods[sku]=info;
   RoomShop.listings.buy.push(sku);
   if(info.w)RoomShop.inventoryFurniture.push(sku);
