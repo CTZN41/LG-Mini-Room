@@ -1,4 +1,4 @@
-import {characters,sceneCharacter} from './room-characters.mjs';
+import {characters,people,sceneCharacter} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
@@ -84,9 +84,8 @@ function bgmOf(row){
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
 const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,statusMessage:row.status_message});
-const avatars=['cat','man','woman','neutral'];
 function avatar(value){
-  if(!avatars.includes(value))fail(400,'아바타를 다시 선택하세요.');
+  if(value!=='cat'&&!people.has(value))fail(400,'아바타를 다시 선택하세요.');
   return value;
 }
 function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
@@ -227,7 +226,7 @@ export async function serveMembers(request,response,url){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
       if(path==='dream-discoveries')return send(200,{ids:earnedDreamScenes(conn,user.id),dex:dexStatus(conn,user.id)});
-      if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
+      if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,people:[...people].map(([id,name])=>({id,name})),characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
       if(path==='device-status'){
         return send(200,{owner:user.id,source:'demo',readings:demoReadings(conn,user.id)});

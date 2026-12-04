@@ -23,7 +23,7 @@ withServer(async base=>{
     await p.getByRole('button',{name:'회원가입',exact:true}).tap();
     for(const [field,value] of Object.entries({name:'테스트',username:'p2-owner',password:'123456',nickname:'바람'}))
       await p.locator('#join [name='+field+']').fill(value);
-    await p.locator('#join .avatars label').filter({hasText:'중성'}).tap();
+    await p.locator('#join .avatars label').filter({hasText:'대머리'}).tap();
     await p.getByRole('button',{name:'가입하고 시작하기'}).tap();
     await p.waitForURL('**/miniroom/home?space=dream');
     const {user}=await get(host,'me'),id=user.id;
