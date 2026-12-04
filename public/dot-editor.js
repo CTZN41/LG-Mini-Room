@@ -2166,37 +2166,48 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       for(let i=Math.floor(p.gx/2)-4;i<=Math.ceil(p.gx/2)+4;i++)for(let j=Math.floor(p.gy/2)-4;j<=Math.ceil(p.gy/2)+4;j++){
         const n=node(i,j),d=Math.hypot(n.gx-p.gx,n.gy-p.gy);if(d<gap&&free(n.gx,n.gy)&&clear(p,n)){gap=d;best=[i,j]}}
       return best};
-    const s=nearest(a),t=nearest(b);if(!s||!t)return [a,b];
+    const s=nearest(a),t=nearest(b);if(!s)return [a,a];
     const came=new Map([[key(...s),null]]),queue=[s];
-    while(queue.length){
-      const [i,j]=queue.shift();if(i===t[0]&&j===t[1])break;
+    let closest=s;
+    const distance=([i,j])=>Math.hypot(i*2-b.gx,j*2-b.gy);
+    for(let index=0;index<queue.length;index++){
+      const current=queue[index],[i,j]=current;
+      if(distance(current)<distance(closest))closest=current;
+      if(t&&i===t[0]&&j===t[1])break;
       for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
         const ni=i+di,nj=j+dj,k=key(ni,nj);
         if(came.has(k)||!free(ni*2,nj*2)||!clear(node(i,j),node(ni,nj)))continue;
         came.set(k,[i,j]);queue.push([ni,nj]);
       }
     }
-    if(!came.has(key(...t)))return [a,b];
-    const grid=[];for(let c=t;c;c=came.get(key(...c)))grid.unshift(node(...c));
-    const raw=[a,...grid,b],points=[raw[0]];
+    const found=t&&came.has(key(...t));
+    if(!found&&distance(closest)>=Math.hypot(a.gx-b.gx,a.gy-b.gy))return [a,a];
+    const grid=[];for(let c=found?t:closest;c;c=came.get(key(...c)))grid.unshift(node(...c));
+    const raw=[a,...grid];
+    if(found)raw.push(b);
+    const points=[a];
     for(let i=0;i<raw.length-1;){let j=raw.length-1;while(j>i+1&&!clear(raw[i],raw[j]))j--;points.push(raw[j]);i=j}
-    return points.map((p,i)=>i===0||i===points.length-1?p:floorPoint(p.gx,p.gy,z));
+    return points.map((p,i)=>i===0||p===b?p:floorPoint(p.gx,p.gy,z));
   }
   function planRoute(from,to){
     if(!from||from.gx==null||to.gx==null)return null;
     const up=p=>(p.gz||0)>0;
     if(!up(from)&&!up(to))return groundRoute(from,to);
-    if(up(from)&&up(to))return routeShape(from,deckRoute(from,to),to);
+    if(up(from)&&up(to)){
+      const points=deckRoute(from,to);
+      return routeShape(from,points,to,points.at(-1)===to?null:points.at(-1));
+    }
     const L=M.loftOf(room());if(!L?.stair)return null;
     const leg=stairLeg(L);
-    if(up(from)&&groundFurnitureBlocks().some(block=>insideBlock(block,leg.front.gx,leg.front.gy))){
-      return routeShape(from,deckRoute(from,leg.deck),to,leg.deck);
+    const deck=up(to)?deckRoute(leg.deck,to):deckRoute(from,leg.deck);
+    if(up(from)&&(deck.at(-1)!==leg.deck||groundFurnitureBlocks().some(block=>insideBlock(block,leg.front.gx,leg.front.gy)))){
+      return routeShape(from,deck,to,deck.at(-1));
     }
     const ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
     if(up(to)&&ground?.stop)return ground;
     const walk=ground?.points||(up(to)?[from,leg.front]:[leg.front,to]);
-    const points=up(to)?[...walk,leg.foot,leg.top,...deckRoute(leg.deck,to)]:[...deckRoute(from,leg.deck),leg.top,leg.foot,...walk];
-    return {...routeShape(from,points,to,ground?.stop),climb:true};
+    const points=up(to)?[...walk,leg.foot,leg.top,...deck]:[...deck,leg.top,leg.foot,...walk];
+    return {...routeShape(from,points,to,up(to)&&deck.at(-1)!==to?deck.at(-1):ground?.stop),climb:true};
   }
   function insideBlock([x1,y1,x2,y2],x,y){return x>x1&&x<x2&&y>y1&&y<y2}
   function groundFurnitureBlocks(){
@@ -2298,7 +2309,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(!walking||t>=1){
       walking=false;
       if(route?.stop){
-        standing=route.stop;start=null;
+        standing=route.stop;start=null;resting=null;
         if(reaction){reaction.perch=null;if(reaction.directMy)reaction=null}
         return standing;
       }

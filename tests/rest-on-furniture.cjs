@@ -34,6 +34,8 @@ withServer(async (base,file)=>{
     assert.ok(res.ok(),await res.text());
     await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const p=DotScene.paint;DotScene.paint=function(...a){if(a[5])window.fx=a[5];return p.apply(this,a)}}));
     await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
+    const waitForScene=()=>page.waitForFunction(()=>window.fx?.cat && !document.querySelector('#view').inert && DotScene.loftOf('A')?.z>0);
+    await waitForScene();
     const tapItem=async id=>{
       const at=await page.evaluate(id=>{
         const all=JSON.parse(roomStorage.getItem('dotroom')).layouts.A,o=all.find(o=>o.id===id),c=document.querySelector('#scene'),r=c.getBoundingClientRect(),k=r.width/c.width,b=DotScene.place('A','pink',o);
@@ -81,6 +83,21 @@ withServer(async (base,file)=>{
     await tapItem(5);
     await page.waitForFunction(()=>window.fx?.rest?.itemId===5,null,{timeout:15000});
     await page.waitForTimeout(300);await shot('rest_3_dining_chair');
+    // Close the full width of the deck. A chair beyond the barrier must not start the sitting pose.
+    const before=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(owner).value;
+    const blocked=JSON.parse(before);
+    const deckItems=blocked.layouts.A;
+    deckItems.find(o=>o.id===1).y=0;
+    deckItems.push({id:6,k:'art_03d',x:108,y:20,f:0,e:0,lv:2});
+    const changed=await post('save',{key:'dotroom',before,value:JSON.stringify(blocked)});
+    assert.ok(changed.ok(),await changed.text());
+    await page.reload();await waitForScene();
+    await page.waitForFunction(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.some(o=>o.id===6));
+    await tapItem(2);
+    await page.waitForFunction(()=>window.fx?.walking);
+    await settle();
+    const stopped=await page.evaluate(()=>({x:fx.cat.gx,z:fx.cat.gz,rest:fx.rest}));
+    assert.ok(stopped.z===z && stopped.x<108 && !stopped.rest,'가로막힌 복층에서 의자로 순간이동하지 않고 막힌 쪽에서 멈춤');
     assert.deepEqual(errors,[]);
     console.log('PASS 쉬기: 복층 의자에 앉기, 복층 침대를 피해 계단으로 내려가기, 침대에서 자고 일어나기, 식탁 의자에 앉기');
   }finally{db.close();await browser.close()}
