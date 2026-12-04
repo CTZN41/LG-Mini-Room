@@ -69,7 +69,13 @@ async function check(page,base,id){
     const shop=page.locator('#decorShop[open]');
     await shop.waitFor();
     assert.equal(await shop.getAttribute('aria-busy'),'true');
-    assert.ok(await shop.locator('#shopGallery li').count()>0);
+    const first=shop.locator('#shopGallery li').first();
+    await first.locator('small').filter({hasText:/^\d+P$/}).waitFor();
+    assert.equal(await first.getByRole('button',{name:'구매',exact:true}).isDisabled(),true);
+    assert.equal(await shop.locator('#shopNotice').innerText(),'');
+    assert.equal(await shop.locator('#shopGallery').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
+    assert.ok(await shop.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await shop.locator('.close').evaluate(el=>el.matches(':focus-visible')),false);
     assert.equal(await page.locator('#view').isVisible(),false);
     await shop.locator('.close').tap({noWaitAfter:true});
     await page.waitForURL(base+'/members#quests',{waitUntil:'commit'});

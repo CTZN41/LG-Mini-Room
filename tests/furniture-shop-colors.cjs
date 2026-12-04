@@ -154,7 +154,14 @@ withServer(async(base,file)=>{
     const finish=await page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:{
       owner:id,ticket:require('node:crypto').randomUUID(),kind:'buy',item:key}});
     assert.equal(finish.status(),409);assert.equal(await wallet(),start-580);
-    await enterInventory();await page.locator('#bagItems [data-finish="'+key+'"] button').tap();
+    await enterInventory();
+    const finishes=page.getByRole('group',{name:'보유 가구 분류'});
+    await finishes.getByRole('button',{name:'바닥',exact:true}).tap();
+    await page.getByText('보유한 바닥재가 없어요.').waitFor();
+    await finishes.getByRole('button',{name:'벽지',exact:true}).tap();
+    assert.equal(await page.locator('#bagItems [data-item]').count(),0);
+    assert.ok(await page.locator('#bagItems [data-finish] canvas').first().evaluate(el=>el.getContext('2d').getImageData(0,0,48,42).data.some(n=>n>0)));
+    await page.locator('#bagItems [data-finish="'+key+'"] button').tap();
     await page.locator('#finishVariant').selectOption('green');await page.locator('#finishApply').tap();
     await page.evaluate(()=>roomStorage.whenSynced());
     assert.deepEqual((await room('dream')).finishes['벽지'],{sku:key,variant:'green'});
