@@ -28,9 +28,11 @@ withServer(async (base,file)=>{
     const res=await post('save',{key:'dotroom',before:null,value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',
       layouts:{A:[{id:1,k:'art_02a',x:70,y:4,f:0,e:0,lv:2},{id:2,k:tv,x:140,y:8,f:0,e:0,lv:2}]}})});
     assert.ok(res.ok(),await res.text());
-    const layout=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A);
+    // The cached scene can appear before the account layout and catalog sprites finish loading.
+    const waitForRoom=()=>page.waitForFunction(key=>typeof DotScene!=='undefined' && DotScene.products[key] &&
+      DotScene.products.art_02a && DotScene.loftOf('A')?.z>0,tv);
 
-    await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
+    await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();await waitForRoom();
     // A thing on the ground floor right under the loft shelf stays on the floor.
     assert.equal(await page.evaluate(([tv])=>{
       const stand={id:1,k:'art_02a',x:70,y:4,f:0,e:0,lv:2},{w,d}=DotScene.dims(stand),below={id:3,k:tv,x:70+w/2-4,y:4+d/2-2,f:0,e:0};
@@ -69,7 +71,7 @@ withServer(async (base,file)=>{
     await page.locator('#overviewEdit').tap();await page.locator('body:not(.personal-edit)').waitFor();
     if(shots){await page.waitForTimeout(300);await page.screenshot({path:shots+'/shelf_1.png'})}
 
-    await page.reload();await page.locator('body.personal-browse').waitFor();
+    await page.reload();await page.locator('body.personal-browse').waitFor();await waitForRoom();
     const again=await check();
     assert.ok(Math.abs(again.tvBottom-again.standTop)<.6,'새로고침 뒤에도 TV장 위 '+JSON.stringify(again));
     if(shots){await page.locator('#overview').tap();await page.waitForTimeout(400);await page.screenshot({path:shots+'/shelf_2_reload.png'})}
