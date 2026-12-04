@@ -44,7 +44,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       }else earned=JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')||'{}').earned||[];
       if(!earned.includes(id))throw Error('내 드림룸에서 먼저 발견해 주세요.');
     }
-    const key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
+    let key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
     prior??=model.state.savedRoutines.find(r=>r.templateId===key);
     const units=model.registeredAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
@@ -163,6 +163,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
             if(!Number.isInteger(n)||n<Number(selected[i].value.min)||n>Number(selected[i].value.max))throw Error('기기 설정값을 확인해 주세요.');
             step.value=n;
           });
+          key=next.templateId; // A retry after a failed sync must update the same routine.
           await save({...next,personal:true,condition:Object.keys(condition).length?condition:null,place:place.value||null,...(copy?{importId:copy.id}:{})});return;
         }
         const numbers={};

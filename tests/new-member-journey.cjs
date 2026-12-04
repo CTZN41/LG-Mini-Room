@@ -93,13 +93,14 @@ withServer(async base=>{
       const tv=items.find(item=>item.k===key),pos=DotScene.place(layout.room,layout.theme,tv);
       const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect();
       for(let y=2;y<pos.s.h-2;y++)for(let x=2;x<pos.s.w-2;x++){
-        if(DotScene.hits(layout.room,layout.theme,items,pos.x+x,pos.y+y)[0]!==tv)continue;
+        if(![[0,0],[-2,0],[2,0],[0,-2],[0,2]].every(([dx,dy])=>DotScene.hits(layout.room,layout.theme,items,pos.x+x+dx,pos.y+y+dy)[0]===tv))continue;
         const point=[rect.left+(pos.x+x+.5)*rect.width/canvas.width,rect.top+(pos.y+y+.5)*rect.height/canvas.height];
-        if(document.querySelector('#view').contains(document.elementFromPoint(...point)))return point;
+        return point;
       }
       throw Error('배치한 TV를 터치할 수 없습니다.');
     },tvKey);
-    await p.touchscreen.tap(...tvPoint);
+    const view=await p.locator('#view').boundingBox();
+    await p.locator('#view').tap({position:{x:tvPoint[0]-view.x,y:tvPoint[1]-view.y}});
     assert.equal(await p.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
     await tap('영화 보기 도감');
     await p.locator('[data-register-card=B03]').tap();

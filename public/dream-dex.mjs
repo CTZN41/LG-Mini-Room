@@ -115,4 +115,3 @@ export function cardPlan(parent,detail=null){
     defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps:planSteps(parent,detail),
     guidance:detail?.routine||parent.products.join(' · ')+ ' 준비'};
 }
-

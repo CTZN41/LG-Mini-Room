@@ -32,7 +32,7 @@ withServer(async base=>{
     assert.deepEqual(r.condition,{time:'07:13',days:[1,3],minHumidity:67});
     await p.reload();await p.locator('#roomListAll').tap();await button(p,'내 설정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
-    await button(p,'우리 집 평일 냉방').tap();await button(p,'재생 종료').tap();
+    await button(p,'우리 집 평일 냉방').tap();await p.getByText('동작 확인 · 23℃',{exact:true}).waitFor();await button(p,'재생 종료').tap();
     await post(owner,'profile',{owner:id,nickname:'direct-owner',myPublic:true});
     const room=await (await visitor.request.get(base+'/api/members/room?space=my&id='+id)).json();
     const recipe=room.recipes[0];assert.equal(recipe.timeBand,'아침');assert.equal(recipe.weatherHint,'습한 날');
