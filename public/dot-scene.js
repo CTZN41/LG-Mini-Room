@@ -884,6 +884,26 @@ const curl=[
 ];
 const foldedSide = ['............','............','...ss......ss',
   '..sppooossopp#','...soggosgggo#',...sideHead.slice(5)];
+// Resolve fine facial features once at the room's native resolution. Only opaque
+// colour contributes to the neighbourhood so transparent edges do not turn dark.
+function sharpenRoomPose(tile){
+  const ctx=tile.getContext('2d'),{width:w,height:h}=tile;
+  const frame=ctx.getImageData(0,0,w,h),output=frame.data,source=new Uint8ClampedArray(output);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=(y*w+x)*4;
+    if(source[i+3]<64)continue;
+    const neighbours=[i-4,i+4,i-4*w,i+4*w];
+    const weight=neighbours.reduce((sum,n)=>sum+source[n+3],0);
+    if(!weight)continue;
+    for(let channel=0;channel<3;channel++){
+      const mean=neighbours.reduce((sum,n)=>sum+source[n+channel]*source[n+3],0)/weight;
+      const value=source[i+channel];
+      output[i+channel]=value+0.32*(value-mean);
+    }
+  }
+  ctx.putImageData(frame,0,0);
+  return tile;
+}
 // Scale2x rounds diagonal steps using existing palette pixels. Resolve the four
 // samples into one room pixel once, so the room canvas and hit tests stay 1:1.
 function catRaster(w,h,draw){
@@ -903,7 +923,7 @@ function catRaster(w,h,draw){
   dest.putImageData(frame,0,0);
   brush.clearRect(0,0,w,h);brush.imageSmoothingEnabled=true;
   brush.drawImage(large,0,0,w,h);
-  return source;
+  return sharpenRoomPose(source);
 }
 function catPose(head,{side=false,sitting=false,back=false,step=false}={}){
   return catRaster(23,27,c=>{
@@ -1268,12 +1288,12 @@ const curledCat=catRaster(23,27,c=>{
       g.imageSmoothingQuality='high';
       if(step){
         // Lift one paw without moving the rest of the silhouette.
-        const sole=3,cut=64*(height-sole)/height;
-        g.drawImage(image,0,0,64,cut,x,y,width,height-sole);
-        g.drawImage(image,0,cut,32,64-cut,x,24-sole,width/2,sole-1);
-        g.drawImage(image,32,cut,32,64-cut,x+width/2,24-sole,width/2,sole);
+        const sole=3,w=image.naturalWidth,h=image.naturalHeight,cut=h*(height-sole)/height;
+        g.drawImage(image,0,0,w,cut,x,y,width,height-sole);
+        g.drawImage(image,0,cut,w/2,h-cut,x,24-sole,width/2,sole-1);
+        g.drawImage(image,w/2,cut,w/2,h-cut,x+width/2,24-sole,width/2,sole);
       }else g.drawImage(image,x,y,width,height);
-      return tile;
+      return sharpenRoomPose(tile);
     }
     if(['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
