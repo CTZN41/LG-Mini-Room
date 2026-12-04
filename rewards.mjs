@@ -7,7 +7,7 @@ import shop from './public/shop-catalog.js';
 import expansions from './public/room-expansion.js';
 import {operations} from './community.mjs';
 
-const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
+const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',cleaner:'청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
 const kinds={tv:'TV',light:'조명',curtain:'커튼',air:'에어컨',purifier:'공기청정기',washer:'세탁기',styler:'스타일러',robot_vacuum:'로봇청소기'};
 const cameraNames={'스탠바이미':'TV','벽걸이형 에어컨':'에어컨','시스템 에어컨':'에어컨','의류관리기':'스타일러','세탁 건조기':'세탁기','가습 공기청정기':'공기청정기'};
 let catalog;
