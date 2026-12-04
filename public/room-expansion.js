@@ -55,9 +55,9 @@ Object.defineProperty(RoomExpansion,'shrink',{value:(()=>{
       if(cells.includes(k))return {code:'loft-above',message:'이 칸 위에 복층이 있어요. 복층에서 이 칸을 먼저 줄여 주세요.',blockers:{cells:[at(k)]}};
       if(loft.stair){
         if(blocksUnder(plan,stairBox(plan,loft.stair)).includes(k))
-          return {code:'stair',message:'계단이 이 칸에 있어요. 복층을 줄여 계단을 먼저 철거해 주세요.',blockers:{stair:true}};
+          return {code:'stair',message:'계단이 이 칸에 있어요. 계단을 다른 곳으로 옮기면 줄일 수 있어요.',blockers:{stair:true}};
         if(!stairEntries(plan,loft.stair).some(r=>blocksUnder(plan,r).every(b=>rest.has(b)&&!cells.includes(b))))
-          return {code:'stair-entry',message:'계단 입구 앞 바닥이 사라져요. 복층을 줄여 계단을 먼저 철거해 주세요.',blockers:{stair:true}};
+          return {code:'stair-entry',message:'계단 입구 앞 바닥이 사라져요. 계단을 다른 곳으로 옮기면 줄일 수 있어요.',blockers:{stair:true}};
       }
       if(cells.length>limit(rest.size)){
         const most=limit(rest.size);
@@ -75,7 +75,7 @@ Object.defineProperty(RoomExpansion,'shrink',{value:(()=>{
     const rest=new Set(cells);rest.delete(k);
     if(!connected(rest))return {code:'split',message:'이 칸을 빼면 복층이 두 조각으로 끊겨요. 바깥쪽 끝 칸부터 줄여 주세요.'};
     if(loft.stair&&stairTop(plan,loft.stair).has(k))
-      return {code:'stair-top',message:'계단이 이 칸으로 올라와요. 남은 복층에 계단으로 오를 수 없게 돼요. 다른 끝 칸부터 줄여 주세요.',blockers:{stair:true}};
+      return {code:'stair-top',message:'계단이 이 칸으로 올라와요. 남은 복층에 계단으로 오를 수 없게 돼요. 계단을 옮기거나 다른 끝 칸부터 줄여 주세요.',blockers:{stair:true}};
     return null;
   }
   // Blocks that show a −: outer blocks of that floor (the ground base stays).

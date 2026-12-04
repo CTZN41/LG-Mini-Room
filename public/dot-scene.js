@@ -1701,6 +1701,30 @@ const curledCat=catRaster(23,27,c=>{
     const hit=P.choices.find(([cx,cy])=>x>=cx*bw&&x<=(cx+1)*bw&&y>=cy*bd&&y<=(cy+1)*bd);
     return hit?cellKey(...hit):null;
   }
+  // 계단 옮기기: every place the stair can go is outlined on the floor (pink when free, grey when something is in the
+  // way); where it stands now keeps a purple outline. The chosen place shows the real stair.
+  function drawStairChoices(ctx,room){
+    const {choices,home}=lofts.get(room).preview.stairs,p=(x,y)=>project(room,x,y,0);
+    const outline=(b,fill,stroke,dash)=>{
+      ctx.beginPath();[p(b.x0,b.y0),p(b.x1,b.y0),p(b.x1,b.y1),p(b.x0,b.y1)].forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));
+      ctx.closePath();ctx.setLineDash(dash);ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.fill();ctx.stroke();
+    };
+    ctx.save();ctx.lineWidth=1;
+    for(const c of choices)outline(c,c.free?'rgba(255,158,197,.22)':'rgba(110,100,120,.18)',c.free?'#ff77a8':'#8d8496',[3,2]);
+    if(home)outline(home,'rgba(150,112,230,.12)','#6a45c9',[1,2]);
+    ctx.restore();
+  }
+  // The stair place under a canvas point on the floor (its footprint, or the nearest one close by), or -1.
+  function stairChoiceAt(room,px,py){
+    const choices=lofts.get(room)?.preview?.stairs?.choices;if(!choices)return -1;
+    const R=roomData(room),a=(px-R.ox)/2,b=py-R.oy,x=(a+b)/2,y=(b-a)/2;
+    let best=-1,near=12;
+    choices.forEach((c,i)=>{
+      const inside=x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1,d=Math.hypot(x-(c.x0+c.x1)/2,y-(c.y0+c.y1)/2)-(inside?100:0);
+      if(d<near){near=d;best=i}
+    });
+    return best;
+  }
   // The growth block under a canvas point (read on the deck plane), or null.
   function loftGrowthAt(room,px,py){
     const L=lofts.get(room),g=L?.preview?.grow;if(!g)return null;
@@ -1840,6 +1864,7 @@ const curledCat=catRaster(23,27,c=>{
     if(fx&&!catPainted)drawCat(ctx,fx.cat,fx);
     if(fx?.switchLinks)drawSwitchLinks(ctx,room,tone,ordered,fx.switchLinks);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
+    if(loft?.preview?.stairs)drawStairChoices(ctx,room);
     if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);
     if(selected&&(!fx||fx.focusedProduct!==selected.id)){
       mark(ctx,room,tone,selected,blocked);
@@ -1855,5 +1880,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();
