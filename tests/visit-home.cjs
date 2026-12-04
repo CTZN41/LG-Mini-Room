@@ -135,7 +135,9 @@ withServer(async (base,file)=>{
       await page.goto(home+'&random=1');await page.locator('.next-room').waitFor();
       await page.locator('.switch [data-space=my]').tap();
       const trigger=page.locator('#visitRoutines');await trigger.getByText('설정한 루틴 1개').waitFor();
-      const myUrl=page.url();await trigger.tap();await sheet.getByRole('button',{name:/영화 보기/}).tap();
+      await page.locator('#roomImage[alt^="마이룸"]:visible').waitFor();
+      const myUrl=page.url();await trigger.tap();
+      await sheet.getByRole('button',{name:/영화 보기/}).tap();
       await page.locator('#recipeDetail[open] #detailActions').getByRole('button',{name:'가져가기'}).waitFor();
       await page.keyboard.press('Escape');await sheet.locator('[data-close]').tap();
       assert.equal(page.url(),myUrl);assert.equal(await page.locator('[data-space=my][aria-pressed=true]').count(),1);
