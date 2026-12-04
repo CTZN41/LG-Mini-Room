@@ -1,4 +1,5 @@
 import furniture from './furniture-catalog.cjs';
+import roomShop from './public/shop-catalog.js';
 import {characters} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
@@ -29,6 +30,21 @@ const cameraUrl=new URL(process.env.MINIROOM_CAMERA_ORIGIN||publicCameraOrigin);
 if(cameraUrl.protocol!=='https:'&&!(cameraUrl.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(cameraUrl.hostname)))
   throw Error('카메라는 HTTPS 또는 로컬 주소를 사용해 주세요.');
 const cameraOrigin=cameraUrl.origin;
+
+// Render the first rows with their real catalog prices while the room engine initializes.
+const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inventoryFurniture.slice(0,8).map(sku=>{
+  const item=roomShop.goods[sku];
+  const frame=item.variants?.base.views[0];
+  const name=item.name.replaceAll('&','&amp;').replaceAll('<','&lt;');
+  // The inner viewport clips neighboring sprites in the atlas before scaling.
+  let image='<span aria-hidden="true"></span>';
+  if(frame){
+    const viewBox=[frame.x,frame.y,frame.width,frame.height].join(' ');
+    const texture=`<image href="/furniture-atlas.png" width="${furniture.atlas.readUInt32BE(16)}" height="${furniture.atlas.readUInt32BE(20)}"/>`;
+    image=`<svg aria-hidden="true" width="48" height="42" viewBox="0 0 ${frame.width} ${frame.height}"><svg width="${frame.width}" height="${frame.height}" viewBox="${viewBox}">${texture}</svg></svg>`;
+  }
+  return `<li>${image}${name}<small>${item.price}P</small><button class="shop-purchase" disabled>구매</button></li>`;
+}).join('')+'</ul>';
 
 const runFile=promisify(execFile);
 const pendingInventories=new Map();
@@ -229,13 +245,8 @@ const server = createServer(async (request, response) => {
       return redirect(next&&/^\/(?:shop|inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next)?next:(file==='onboarding.html'||params.get('from')==='miniroom')?'/miniroom/home?space=dream':'/');
     }
     let body = await readFile(new URL("./public/" + file, import.meta.url));
-    if(path==='/shop'&&!params.has('shopTab')){
-      const cards=Object.values(furniture.collection).filter(item=>item.w).map(item=>{
-        const frame=item.variants.base.views[0];
-        const name=item.name.replaceAll('&','&amp;').replaceAll('<','&lt;');
-        return `<li><span aria-hidden="true" class="shop-sprite" style="width:${frame.width}px;height:${frame.height}px;background-position:-${frame.x}px -${frame.y}px"></span>${name}</li>`;
-      }).join('');
-      body=Buffer.from(body.toString().replace('<ul id="shopGallery"></ul>',()=>'<ul id="shopGallery">'+cards+'</ul>'));
+    if(inRoom && !params.has('homePreview') && !['finish','sale'].includes(params.get('shopTab'))){
+      body=Buffer.from(body.toString().replace('<ul id="shopGallery"></ul>',()=>initialShopGallery));
     }
     if(file==='shop-catalog.js')
       body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);

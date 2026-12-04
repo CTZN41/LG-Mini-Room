@@ -1,10 +1,10 @@
 /* The transparent opening is shared by every frame on the 160 px sprite canvas. */
 .framed-portrait{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;aspect-ratio:1}
 .framed-portrait::after{content:"";position:absolute;inset:0;background:var(--portrait-frame) center/100% 100% no-repeat;pointer-events:none}
-.framed-portrait .portrait-face{position:absolute;inset:13%;display:grid;place-items:center;background:var(--avatar-tone);border-radius:5%;overflow:hidden}
+.framed-portrait .portrait-face{position:absolute;inset:13%;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:var(--avatar-tone);border-radius:5%;overflow:hidden}
 .profile .avatar.framed-portrait,.social .result-avatar.framed-portrait{border:0;background:transparent}
 .profile .avatar.framed-portrait{height:auto}
-.profile .portrait-face img,.social .framed-portrait .portrait-face img,.social #friends .framed-portrait .portrait-face img{width:83%;height:83%;object-fit:contain;background:none;border:0;image-rendering:pixelated}
+.profile .portrait-face img,.social .framed-portrait .portrait-face img,.social #friends .framed-portrait .portrait-face img{width:80%;height:80%;min-width:0;min-height:0;object-fit:contain;background:none;border:0;image-rendering:pixelated}
 #chooseFrame{display:flex;align-items:center;justify-content:start;gap:10px}
 #equippedPortrait{width:40px}
 #frameDialog{box-sizing:border-box;width:min(364px,94vw);max-height:89dvh;padding:16px;border:1px solid #aba0b6;border-radius:18px;background:#fffcfa;color:#372c40}
@@ -26,7 +26,7 @@
 #frameDialog #applyFrame{min-height:42px;border:1px solid #51394e;border-radius:9px;background:var(--notebook-tone,#ff91bd);color:#231d30;font-weight:bold}
 #frameError:empty{display:none}
 
-.framed-portrait .portrait-face img{width:83%;height:83%;object-fit:contain;image-rendering:pixelated}
+.framed-portrait .portrait-face img{width:80%;height:80%;min-width:0;min-height:0;object-fit:contain;image-rendering:pixelated}
 #frameDialog [hidden]{display:none}
 .portrait-sections{display:flex;gap:4px}
 #frameDialog .portrait-sections button{flex:1;min-height:40px;border:0;border-radius:8px;background:#f0eaf1}
