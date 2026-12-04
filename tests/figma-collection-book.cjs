@@ -43,6 +43,8 @@ withServer(async base=>{
           await shop.getByRole('button',{name,exact:true}).tap();
           const count=await page.evaluate(group=>RoomShop.listings.buy.filter(sku=>
             ['벽지','바닥'].includes(RoomShop.goods[sku]?.category)===(group==='벽지·바닥')).length,name);
+          const more=shop.locator('#shopMore');
+          while(await more.isVisible())await more.tap();
           assert.equal(await shop.locator('#shopGallery li').count(),name==='판매'?0:count);
           assert.ok(await shop.locator('#shopConfirm').isHidden());
           if(name==='판매')assert.match(await shop.locator('#shopNotice').innerText(),/없어요/);
