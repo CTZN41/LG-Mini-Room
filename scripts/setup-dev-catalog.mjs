@@ -42,7 +42,17 @@ async function existingCatalog(manifest) {
 
 async function setup() {
   const manifest = JSON.parse(await readFile(new URL('manifest.json', bundle), 'utf8'));
-  if (await existingCatalog(manifest)) return;
+  if (await existingCatalog(manifest)) {
+    const check=new DatabaseSync(target,{readOnly:true});
+    let installed;
+    try{installed=check.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_product_types'").get()}finally{check.close()}
+    if(!installed){
+      const sql=await readFile(new URL('./catalog-product-types.sql',import.meta.url),'utf8');
+      const db=new DatabaseSync(target);
+      try{db.exec(sql)}finally{db.close()}
+    }
+    return;
+  }
   const compressed = await readFile(new URL('catalog.sqlite.gz', bundle));
   if (digest(compressed) !== manifest.archiveSha256) throw Error('압축 파일 SHA-256 불일치');
   const bytes = gunzipSync(compressed, {maxOutputLength:manifest.bytes});

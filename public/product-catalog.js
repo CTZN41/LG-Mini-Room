@@ -185,11 +185,11 @@ const ProductCatalog=(()=>{
   }
   const heldSales=new Set();
   async function loadModels(){
-    const response=await fetch('/api/catalog/models?labels=1',{signal:AbortSignal.timeout(8000)});
+    const response=await fetch('/api/catalog/models?labels=1',{cache:'no-cache',signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('제품 DB 연결 실패');
     const rows=await response.json();
     if(!Array.isArray(rows)||!rows.length)throw Error('제품 DB에 모델이 없어요.');
-    for(const [category,code,rawName,color,material,interior,held] of rows){
+    for(const [category,code,rawName,color,material,interior,held,,productType] of rows){
       const family=families.find(f=>f.name===category);
       if(!family)continue;
       const key=keyFor(family,code);
@@ -200,7 +200,7 @@ const ProductCatalog=(()=>{
         const knownType=category==='세탁기'&&/워시타워|워시콤보|통돌이/.test(title)||
           category==='냉장고'&&/냉동고|와인셀러/.test(title);
         if(!title.includes(category)&&!knownType)title+=' '+category;
-        labels.set(key,{key,code,title,short:compactTitle(title,category),interior,traits:[color,material]});
+        labels.set(key,{key,code,title,productType,short:compactTitle(title,category),interior,traits:[color,material]});
       }
       modelKeys.add(key);modelLookup.set(category+'|'+code.toUpperCase(),key);
     }
@@ -210,7 +210,7 @@ const ProductCatalog=(()=>{
   const matchModel=(category,code)=>typeof code==='string'&&modelLookup.get(category+'|'+code.trim().toUpperCase());
   function cameraModel(record){
     const {modelCode,category,displayName}=record;
-    const aliases={'김치냉장고':'냉장고','와인셀러':'냉장고','컨버터블 패키지':'냉장고','세탁 건조기':'세탁기','의류건조기':'건조기',
+    const aliases={'워시타워':'세탁기','워시콤보':'세탁기','김치냉장고':'냉장고','와인셀러':'냉장고','컨버터블 패키지':'냉장고','세탁 건조기':'세탁기','의류건조기':'건조기',
       '스탠바이미':'TV','가습 공기청정기':'공기청정기','청소기':/로봇|로보킹|로보틱|R9|M9/i.test(displayName)?'로봇청소기':'무선청소기'};
     const family=Object.hasOwn(aliases,category)?aliases[category]:category;
     return {family,exact:matchModel(family,modelCode)||families.map(f=>matchModel(f.name,modelCode)).find(Boolean)};
@@ -382,19 +382,24 @@ const ProductCatalog=(()=>{
       $('libraryBrowse').hidden=true;$('catalogBrowse').hidden=false;familiesBox.hidden=false;
       $('catalogQuery').hidden=$('catalogPrev').hidden=$('catalogNext').hidden=true;
       $('catalogStatus').textContent='';$('catalogBack').textContent='수집 목록';title('제품군별 도트');
-      for(const f of families){
+      const browseFamilies=families.flatMap(f=>f.slug==='washer'?[
+        {...f,productType:'세탁기'}, {...f,productType:'워시타워',model:'W20EGZ'},
+        {...f,productType:'워시콤보',model:'FC2521EQ6C'}
+      ]:[f]);
+      for(const f of browseFamilies){
         const b=document.createElement('button'),name=document.createElement('strong'),model=document.createElement('small');
-        name.textContent=f.name;model.textContent=f.model;b.append(thumbnail(product(f,f.model)),name,model);
+        name.textContent=f.productType||f.name;model.textContent=f.model;b.append(thumbnail(product(f,f.model)),name,model);
         b.onclick=()=>{family=f;offset=0;search.value='';list()};familiesBox.append(b);
       }
     }
     async function list(){
       cancel();const controller=request=new AbortController();
-      title(family.name+' 제품');$('catalogBack').textContent='제품군 선택';
+      title((family.productType||family.name)+' 제품');$('catalogBack').textContent='제품군 선택';
       familiesBox.hidden=true;$('catalogQuery').hidden=false;$('catalogPrev').hidden=$('catalogNext').hidden=true;
       rows.replaceChildren();$('catalogStatus').textContent='제품을 불러오는 중…';
       try{
         const params=new URLSearchParams({category:family.name,featured:family.model,q:search.value,offset});
+        if(family.productType)params.set('productType',family.productType);
         const res=await fetch('/api/catalog?'+params,{signal:controller.signal});
         if(!res.ok)throw Error();
         const data=await res.json();if(controller.signal.aborted)return;
@@ -425,5 +430,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();
