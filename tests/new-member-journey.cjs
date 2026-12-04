@@ -87,7 +87,6 @@ withServer(async base=>{
     await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
     await p.locator('#overview').tap();
     await p.locator('#roomListAll').waitFor();
-    await require('./support/place-movie-lighting.cjs')(p,base);
     // Tap an opaque, visible pixel on the TV that this new member actually placed.
     const tvPoint=await p.evaluate(key=>{
       const layout=JSON.parse(roomStorage.getItem('dotroom'));
@@ -105,6 +104,11 @@ withServer(async base=>{
     await p.locator('#view').tap({position:{x:tvPoint[0]-view.x,y:tvPoint[1]-view.y}});
     assert.equal(await p.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
     await tap('이 제품의 루틴 조합');await p.locator('[data-dex-id=B03]').tap();
+    assert.equal(await p.locator('[data-register-card=B03]').count(),0);
+    assert.match(await p.locator('#dreamDex:modal').innerText(),/함께 배치할 제품 · 조명스위치/);
+    await require('./support/place-movie-lighting.cjs')(p,base);
+    await p.goto(base+'/inventory?space=dream&book=1');
+    await tap('드림룸 도감 열기');await p.locator('[data-dex-id=B03]').tap();
     await p.locator('[data-register-card=B03]').tap();
     await p.locator('#lifeActions [data-routine-id=dex-B03]').waitFor();
     assert.deepEqual((await read('lg-miniroom.state')).savedRoutines[0].bindings,{});

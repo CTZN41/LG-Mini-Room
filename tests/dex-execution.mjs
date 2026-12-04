@@ -4,6 +4,7 @@ import {catalog,lookupPlan} from '../public/dream-dex.mjs';
 import {compileCard} from '../public/dex-personal.mjs';
 import {validateRule} from '../public/routine-conditions.mjs';
 import {operations} from '../community.mjs';
+import {checkDemoStep} from '../demo-run.mjs';
 import {setupSchedules,tickDexSchedules,lastScheduledRun} from '../demo-schedules.mjs';
 
 const ids=catalog.flatMap(p=>[p.id,...p.variants.map(v=>v.id)]);
@@ -23,6 +24,17 @@ assert.equal(setting('B03-01','조명스위치').value,20);assert.equal(setting(
 for(const id of ['B01-71','B03-71','B15-71']){
   const plan=lookupPlan(id);assert.equal(plan.discover.products.length,4);assert.equal(plan.steps.length,4);
   assert(plan.steps.every(s=>s.operation!=='guide'));assert(!plan.discover.products.includes('가습기'));
+}
+const appliances=[
+  {id:'my-tv-1',kind:'tv'}, {id:'my-light-1',kind:'light'},
+  {id:'sample-puri_p',k:'catalog:purifier:AS235DWSA'}, {id:'sample-robot_vacuum',k:'catalog:robot:R560BL1'}
+];
+const {record:eveningMovie}=compileCard(lookupPlan('B03-71'),appliances);
+const demoHome={myFixtureId:'sample-home-v1',myLayout:{'light-slot':'my-light-1'},savedRoutines:[eveningMovie]};
+for(const action of eveningMovie.actions){
+  const deviceId=eveningMovie.bindings[action.actionId];
+  assert.ok(deviceId,action.family);
+  assert.equal(checkDemoStep(demoHome,{templateId:eveningMovie.templateId,actionId:action.actionId,deviceId,operation:action.operation}).status,'ready',action.operation);
 }
 const tv=id=>({id,k:'catalog:tv:55LX1QKNA',kind:'tv'});
 const film=lookupPlan('B03'),units=[tv('my-tv-1'),tv('my-tv-2')];

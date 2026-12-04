@@ -3566,7 +3566,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     host.querySelector('.match-heading button').onclick=()=>setPanel('idle');
     host.querySelector('.match-name').textContent='‘'+friendCopy.name+'’를 내 가전에 맞춰요';
     const familyArt={'tv-on':['TV','tvset'],'light-dim':['조명','floor_lamp'],'light-off':['조명','floor_lamp'],
-      'curtain-close':['커튼','window'],'air-cool':['에어컨','tower_ac'],'air-clean':['공기청정기','puri_m'],
+      'curtain-close':['커튼','window'],'air-cool':['에어컨','tower_ac'],'air-clean':['공기청정기','puri_m'],'air-quiet':['공기청정기','puri_m'],
       'wash-normal':['세탁기','wash_s'],'style-refresh':['스타일러','styler'],'robot-clean':['로봇청소기','robot_vacuum']};
     for(const [index,step] of friendCopy.steps.entries()){
       const options=devices.filter(d=>model.customOptions(d).some(op=>op.actionId===step.operation));
