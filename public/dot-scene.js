@@ -895,14 +895,10 @@ function sharpenRoomPose(tile){
     const neighbours=[i-4,i+4,i-4*w,i+4*w];
     const weight=neighbours.reduce((sum,n)=>sum+source[n+3],0);
     if(!weight)continue;
-    const luma=0.213*source[i]+0.715*source[i+1]+0.072*source[i+2];
     for(let channel=0;channel<3;channel++){
       const mean=neighbours.reduce((sum,n)=>sum+source[n+channel]*source[n+3],0)/weight;
       const value=source[i+channel];
-      const saturated=luma+1.22*(value-luma);
-      // Anchor black and white while deepening midtones on the tiny room sprites.
-      const tone=Math.min(1,Math.max(0,saturated/255));
-      output[i+channel]=255*(tone-0.26*tone*(1-tone))+0.48*(value-mean);
+      output[i+channel]=value+0.32*(value-mean);
     }
   }
   ctx.putImageData(frame,0,0);
