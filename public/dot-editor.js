@@ -1604,6 +1604,14 @@
     shot.getContext('2d').drawImage(cv,-left,-top);
     return shot.toDataURL();
   }
+  // The home card's floor buttons (전체 / 1층 / 복층): with a loft, one picture for each view, like the full view.
+  function floorShots(image){
+    if(!M.loftOf(room))return null;
+    const shots={all:image};
+    for(const view of ['ground','loft']){M.setLoftView(room,view);paintFrame();shots[view]=roomSnapshot()}
+    M.setLoftView(room,'all');paintFrame();
+    return shots;
+  }
   function rememberScene(image){
     const account=$('account-data');
     if(!account||!personalRoom||visitSpace)return;
@@ -1727,7 +1735,8 @@
           pic.width=48;pic.height=42;M.thumbnail(pic,o.k,tone);
           return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:ProductCatalog.listTitle(item.k,item.n),image:pic.toDataURL()};
         });
-        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image:roomSnapshot(),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
+        const image=roomSnapshot();
+        parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image,views:floorShots(image),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
         return;
       }
       let equipped;
@@ -1754,7 +1763,7 @@
       });
       const image=roomSnapshot();
       rememberScene(image);
-      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
+      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,views:floorShots(image),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){

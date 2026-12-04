@@ -116,12 +116,21 @@ function loadPreview(target){
 }
 let homeWeatherPlace;
 void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
+// 전체 / 1층 / 복층 on the room card when the room has a loft: the picture changes, the room stays as it is.
+let floorPictures=null;
+function showFloor(view){
+  if(!floorPictures?.[view])return;
+  byId('roomImage').src=floorPictures[view];
+  for(const b of byId('floorViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===view));
+}
+for(const b of byId('floorViews').children)b.addEventListener('click',()=>showFloor(b.dataset.view));
 function renderPreview(data){
   byId('roomPoster')?.remove();
   byId('enter').removeAttribute('aria-busy');
   homeWeatherPlace=data.weatherPlace;
   stopPower();
   const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+' '+data.room+'룸의 현재 배치';shot.hidden=false;
+  floorPictures=data.views||null;byId('floorViews').hidden=!floorPictures;showFloor('all');
   byId('roomStatus').textContent='';
   const my=space==='my'&&!visitId;
   byId('badgeLabel').textContent='장착 루틴';
