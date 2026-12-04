@@ -678,11 +678,13 @@ const DotScene = (() => {
   function footprintHolds(p,x,y){const {w,d}=dims(p);return x>=p.x&&x<p.x+w&&y>=p.y&&y<p.y+d}
   function centerOf(o){const {w,d}=dims(o);return [o.x+w/2,o.y+d/2]}
   // The highest furniture top under the item's center, or null on the floor.
+  // Only furniture on the same floor holds a thing: the ground floor and the loft deck do not mix.
+  const sameFloor=(a,b)=>(a.lv===2)===(b.lv===2);
   function surfaceUnder(room,o,items){
     if(!restsOnFurniture(products[o.k]))return null;
     const [cx,cy]=centerOf(o);let best=null;
     for(const p of items){
-      if(p===o||(o.id!=null&&p.id===o.id)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
+      if(p===o||(o.id!=null&&p.id===o.id)||!sameFloor(o,p)||!isSurface(p)||!footprintHolds(p,cx,cy))continue;
       const top=elevation(room,p)+surfaceHeight(room,p);
       if(!best||top>best.top)best={item:p,top};
     }
@@ -692,12 +694,14 @@ const DotScene = (() => {
   function settleOnFurniture(room,o,items){
     if(!restsOnFurniture(products[o.k]))return false;
     const surface=surfaceUnder(room,o,items);
-    o.e=surface?surface.top-products[o.k].elev-zone(room,o):0;
+    // e is measured from the item's own floor: on the loft, elevation() adds the deck height again by itself.
+    const deck=o.lv===2?lofts.get(room)?.z||0:0;
+    o.e=surface?surface.top-products[o.k].elev-zone(room,o)-deck:0;
     return !!surface;
   }
   // Items sitting on this piece of furniture, so they can move along with it.
   function restsOn(room,o,p){
-    if(!restsOnFurniture(products[o.k])||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
+    if(!restsOnFurniture(products[o.k])||!sameFloor(o,p)||!isSurface(p)||!footprintHolds(p,...centerOf(o)))return false;
     return Math.abs(elevation(room,o)-(elevation(room,p)+surfaceHeight(room,p)))<0.5;
   }
   function restingOn(room,p,items){
