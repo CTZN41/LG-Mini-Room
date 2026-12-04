@@ -5,11 +5,15 @@
 <label>검수 의견<textarea id="comment" maxlength="1000"></textarea></label>
 <label>수정할 제품 사진 <input id="photo" type="file" accept="image/*"></label>
 <label>수정할 도트 <input id="art" type="file" accept="image/png"></label>
+<button data-act="preview-redraw">AI로 다시 그려보기</button><div id="preview"></div>
 <button data-act="approve">승인</button><button data-act="replace">수정본 적용</button><button data-act="reject">반려</button></section>
 <script type="module">
 const el=id=>document.getElementById(id),labels={pending_review:'배치 가능 · 검수 대기',needs_review:'자동 검증 보류',approved:'승인',rejected:'반려',queued:'대기',processing:'생성 중'};
-let state,current;
+let state,current,draft,serial=0;
+function clearDraft(){serial++;draft=null;el('preview').replaceChildren()}
+el('photo').onchange=el('art').onchange=clearDraft;
 function paint(){
+ clearDraft();
  current=state.jobs.find(j=>j.code===el('jobs').value);el('panel').hidden=!current;if(!current)return;
  const j=current;el('title').textContent=j.name+' · '+j.code;el('info').textContent=[j.category,labels[j.status],'v'+j.version,j.product_id?(JSON.parse(j.evidence||'{}')?.verification?.status==='verified'?'YOLO 검증':'YOLO 미검증'):'',j.reason].filter(Boolean).join(' · ');
  el('comment').value='';el('photo').value='';el('art').value='';
@@ -28,10 +32,22 @@ async function load(){const r=await fetch('/ai/list');if(!r.ok)throw Error('검�
 const b64=file=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(file)});
 for(const b of document.querySelectorAll('[data-act]'))b.onclick=async()=>{
  const action=b.dataset.act, j=current, payload={action,code:j.code,version:j.version,comment:el('comment').value};
- try{if(action==='replace'){for(const k of ['photo','art']){const file=el(k).files[0];if(file)payload[k]=await b64(file)}}
+ const attempt=serial;
+ try{if(action==='preview-redraw'){
+   b.disabled=true;clearDraft();const ticket=serial;
+   if(el('photo').files[0])payload.photo=await b64(el('photo').files[0]);
+   el('status').textContent='도트를 다시 그리고 있어요.';
+   const r=await fetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},body:JSON.stringify(payload)});
+   const result=await r.json();if(ticket!==serial)return;if(!r.ok)throw Error(result.error);
+   draft=result.art;el('art').value='';const img=new Image();img.alt='적용할 새 도트';img.src='data:image/png;base64,'+draft;
+   el('preview').replaceChildren(img);el('status').textContent='새 도트를 확인하고 수정본 적용을 눌러 주세요.';return;
+ }
+ if(action==='replace'&&draft){payload.art=draft;if(!payload.comment.trim())payload.comment='관리자가 AI 재도트를 확인하고 적용했어요.'}
+ if(action==='replace'){for(const k of ['photo','art']){const file=el(k).files[0];if(file)payload[k]=await b64(file)}}
+ if(serial!==attempt)return;
  const r=await fetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},body:JSON.stringify(payload)});
  const result=await r.json();if(!r.ok)throw Error(result.error);el('status').textContent='저장했어요.';await load()
- }catch(e){el('status').textContent=e.message}
+ }catch(e){el('status').textContent=e.message}finally{if(action==='preview-redraw'&&current===j)b.disabled=false}
 };
 el('jobs').onchange=paint;el('reload').onclick=load;load().catch(e=>el('status').textContent=e.message)
 </script></html>

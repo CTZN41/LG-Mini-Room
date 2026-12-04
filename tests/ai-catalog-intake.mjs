@@ -30,8 +30,12 @@ const jpeg=await sharp({create:{width:120,height:180,channels:3,background:'tan'
 const art=async color=>sharp(Buffer.from('<svg width="42" height="60"><rect x="3" y="3" width="36" height="54" fill="'+color+'"/></svg>')).png().toBuffer();
 const original=await art('blue'),replacement=await art('red');
 const {aiService}=await import('../ai-intake/service.mjs');
-let calls=0;
+let calls=0,redraws=0;
 const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,generate:async r=>{
+  if(r.referencePhoto){
+    redraws++;assert.ok(Buffer.from(r.referencePhoto,'base64').length>0);
+    return {art:replacement.toString('base64')};
+  }
   calls++;await wait(300);if(r.code!==code)throw Error('no_single_product');
   return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,score:.91,candidates:[]};
 }});
@@ -79,9 +83,13 @@ try{
   assert.ok(initialRevision>0);
   const oldArt=await readPng();
   const admin=await browser.newPage();await admin.goto(addr+'/ai/admin?code='+code);
-  await admin.locator('#art').setInputFiles({name:'corrected.png',mimeType:'image/png',buffer:replacement});
+  await admin.getByText('AI로 다시 그려보기',{exact:true}).click();
+  await admin.locator('#preview img').waitFor();
+  assert.equal(await readPng(),oldArt);
+  assert.equal(redraws,1);
   await admin.locator('#comment').fill('앞면 색상 수정');await admin.getByText('수정본 적용',{exact:true}).click();
-  await admin.waitForFunction(()=>document.querySelector('#status').textContent==='저장했어요.');
+  await admin.waitForFunction(()=>!document.querySelector('#status').textContent.includes('새 도트를 확인'));
+  assert.equal(await admin.locator('#status').innerText(),'저장했어요.');
   assert.equal((await scan()).id,first.id);assert.notEqual(await readPng(),oldArt);assert.ok(await artRevision()>initialRevision);
   assert.equal((await call('/ai/review',{code,version:1,action:'reject',comment:'stale'})).status,409);
   assert.equal((await call('/ai/review',{code,version:2,action:'reject',comment:'bad'},'wrong')).status,403);
@@ -102,6 +110,32 @@ try{
   for(let i=0;i<50;i++){const x=await call('/ai/status',{code:failCode}).then(r=>r.json());if(x.status==='needs_review')break;await wait(100)}
   assert.equal(calls,2);
   assert.equal((await fetch(base+'/api/catalog/scan?code='+failCode).then(r=>r.json())).status,'not_found');
+  await second.goto(base+'/editor?space=dream');
+  await capture(second,{...item,modelCode:failCode,displayName:'검수용 TV',category:'TV'});
+  const fallback=second.locator('#requestForm');
+  await fallback.getByText('모델명 확인',{exact:true}).tap();
+  await fallback.locator('[name=productName]').fill('검수용 TV');await fallback.locator('[name=category]').selectOption('TV');
+  await fallback.locator('[name=consent]').check();
+  await fallback.getByText('제품 신청',{exact:true}).tap();
+  await second.getByText(/제품 사진을 찾지 못해 검수 대기/).waitFor();
+  await fallback.locator('[name=photo]').setInputFiles({name:'tv.jpg',mimeType:'image/jpeg',buffer:jpeg});
+  await fallback.getByText('사진 첨부해 검수 요청',{exact:true}).tap();
+  await second.getByText(/QAFAIL123 접수 완료/).waitFor();
+  const adminPhoto=await fetch(addr+'/ai/asset?code='+failCode+'&type=photo');
+  assert.equal(adminPhoto.status,200);
+  assert.equal((await sharp(Buffer.from(await adminPhoto.arrayBuffer())).metadata()).width,120);
+  const supplement=await call('/ai/digest').then(r=>r.json());
+  assert.match(Buffer.from(supplement.raw,'base64url').toString(),/Content-ID: <photo/);
+  await second.goto(base+'/editor?space=dream');
+  await capture(second,{...item,modelCode:'QAMANUAL333'});
+  await fallback.getByText('모델명 확인',{exact:true}).tap();
+  await fallback.locator('[name=productName]').fill(item.displayName);await fallback.locator('[name=category]').selectOption(item.category);
+  await fallback.locator('[name=consent]').check();
+  await fallback.getByText('사진 없이 검수 요청',{exact:true}).tap();
+  await second.getByText(/제품 사진 찾기를 요청했어요/).waitFor();
+  assert.equal((await call('/ai/status',{code:'QAMANUAL333'}).then(r=>r.json())).status,'needs_review');
+  assert.equal(calls,2);
+  console.log('PASS failed search → supplemental photo → admin preview and digest; manual request without photo; AI redraw preview before apply.');
   console.log('PASS 390x844 camera → AI intake → first placement before review; correction and stable product ID; second account reuse; stale/unauthorized review; reject; failed detection and dedup; digest attachments/ack. External AI and Gmail delivery simulated.');
 }finally{
   await browser?.close();if(server.exitCode===null){const end=once(server,'exit');server.kill();await end}

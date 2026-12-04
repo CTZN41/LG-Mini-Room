@@ -740,16 +740,18 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopFilterLabel,#placementColor,#finishPicker label{font-size:13px;line-height:2}
 #shopFilter,#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
 #finishPicker canvas{display:block;margin:10px auto;image-rendering:pixelated}
-#shopGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:6px;list-style:none}
+#shopGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:6px;list-style:none}
 #shopGallery li{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}
 
 #shopGallery[data-tab=sale]{grid-template-columns:1fr}
 #shopGallery[data-tab=sale] li{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
 #decorShop>header .close{width:44px;height:44px;min-width:44px;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:24px/1 system-ui}
-#shopGallery:is([data-tab=decor],[data-tab=finish]){grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr))}
 #shopGallery .shop-purchase{align-self:end;min-height:40px;max-width:100%;padding:4px 8px;border:1px solid #302735;border-radius:9px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;font-weight:700;word-break:keep-all}
 #shopGallery .shop-purchase:disabled{background:#eee9ed;color:#635965;box-shadow:none;opacity:1}
+#shopTitle:focus{outline:none}
+#shopGallery svg{image-rendering:pixelated}
+#decorShop[aria-busy=true] .shop-purchase:disabled{background:#ff9ec5;color:#302735;box-shadow:0 2px #302735}
 #shopNotice:empty{display:none}
 #shopMore{width:100%;min-height:42px}
 
@@ -875,7 +877,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #roomListItems button{flex:0 0 clamp(57px,calc((100% - 12px)/4),67px);min-width:0;min-height:55px;padding:1px 0;display:grid;justify-items:center;gap:4px;font-size:12px}
 #roomListItems button>span:last-child{font-size:11px;letter-spacing:-.25px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .room-list-icon{display:grid;place-items:center;width:clamp(38px,12vw,52px);aspect-ratio:1;background:#ffd6e9;border:1px solid #dcb9cf;border-radius:50%;color:#725482;font-size:19px}
-[data-space=dream] .room-list-icon{background:#ece5ff;border-color:#cec1e7}
+[data-space=dream] .room-list-icon{background:transparent;border-color:transparent}
 .room-list-icon canvas{width:70%;height:70%;image-rendering:pixelated}
 .add-routine .room-list-icon{border:1px dashed #c3bdc6;background:white;color:#706579}
 #roomListItems p{margin:0;color:#756a7b;font-size:12px;line-height:1.4}

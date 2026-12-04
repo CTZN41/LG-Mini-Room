@@ -3,13 +3,14 @@ import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import sharp from 'sharp';
 import {readCatalogPhoto} from '../catalog-photo.mjs';
-import {openIntake, configured} from './catalog.mjs';
+import {openIntake, configured,runAI,spritePng} from './catalog.mjs';
 import {fail,decodePhoto} from '../catalog-submissions.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const publicState=row=>row?{code:row.code,status:row.status,version:row.version}:{status:'unknown'};
 export function aiService({csrf,base,enabled=configured,generate}){
   let store,busy=false;
+  const redraws=new Set();
   const state=()=>store??=openIntake();
   async function work(){
     if(busy||!enabled())return;
@@ -46,7 +47,7 @@ export function aiService({csrf,base,enabled=configured,generate}){
       const last=db.prepare('SELECT * FROM ai_mail_batch LIMIT 1').get();
       if(last&&last.created>Date.now()-10*60000){db.exec('COMMIT');return {send:false}}
       db.exec('DELETE FROM ai_mail_batch');
-      rows=db.prepare(`SELECT e.id,e.decision,e.comment,j.code,j.name,j.product_id FROM ai_review_events e JOIN ai_intake j USING(code)
+      rows=db.prepare(`SELECT e.id,e.decision,e.comment,j.code,j.name,j.product_id,EXISTS(SELECT 1 FROM ai_manual_photo m WHERE m.code=j.code) AS manualPhoto FROM ai_review_events e JOIN ai_intake j USING(code)
         WHERE emailed IS NULL AND e.decision IN ('pending_review','needs_review') ORDER BY e.id LIMIT 100`).all();
       if(!rows.length){db.exec('COMMIT');return {send:false}}
       token=randomUUID();
@@ -57,7 +58,7 @@ export function aiService({csrf,base,enabled=configured,generate}){
     const cards=[];
     for(const row of rows){
       let images='';
-      if(row.product_id)for(const type of ['photo','art']){
+      for(const type of row.product_id?['photo','art']:row.manualPhoto?['photo']:[]){
         const file=await asset(row.code,type),id=type+row.id;
         const bytes=await sharp(file.bytes).resize({width:144,height:144,fit:'inside',withoutEnlargement:true}).png().toBuffer();
         attachments.push('Content-Type: image/png\r\nContent-ID: <'+id+'>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n'+bytes.toString('base64').match(/.{1,76}/g).join('\r\n'));
@@ -74,7 +75,8 @@ export function aiService({csrf,base,enabled=configured,generate}){
   return async function handle(path,req,url,input,send){
     if(path==='/intake'){
       if(!input.owner)fail(401,'로그인 후 신청해 주세요.');
-      return send(publicState(state().submit(input,input.owner,await decodePhoto(input.photo))));
+      const photo=input.manualReview&&!input.photo?null:await decodePhoto(input.photo);
+      return send(publicState(state().submit(input,input.owner,photo,input.manualReview===true)));
     }
     if(path==='/ai/enqueue'){
       if(!enabled())fail(503,'AI 연결을 준비 중이에요. 사진으로 직접 검수를 요청할 수 있어요.');
@@ -88,6 +90,20 @@ export function aiService({csrf,base,enabled=configured,generate}){
     if(path==='/ai/asset'&&req.method==='GET'){const a=await asset(url.searchParams.get('code'),url.searchParams.get('type'));return send(a.bytes,a.mime)}
     if(path==='/ai/review'){
       if(req.headers['x-review-token']!==csrf)fail(403,'검수 창을 다시 열어 주세요.');
+      if(input.action==='preview-redraw'){
+        const row=state().get(input.code);
+        if(!row||row.version!==input.version||!['needs_review','pending_review','approved'].includes(row.status))fail(409,'검수 목록을 새로고침해 주세요.');
+        if(!enabled())fail(503,'AI 연결을 확인해 주세요.');
+        if(redraws.has(row.code))fail(409,'이미 도트를 그리고 있어요.');
+        redraws.add(row.code);
+        try{
+          const photo=input.photo?await decodePhoto(input.photo):(await asset(row.code,'photo')).bytes;
+          const result=await (generate||runAI)({...row,referencePhoto:photo.toString('base64'),feedback:String(input.comment||'').slice(0,1000)});
+          const art=await spritePng(result.art);
+          if(state().get(row.code)?.version!==row.version)fail(409,'다른 검수자가 먼저 변경했어요.');
+          return send({art:art.toString('base64'),version:row.version});
+        }finally{redraws.delete(row.code)}
+      }
       return send(publicState(await state().review(input)));
     }
     if(path==='/ai/digest')return send(await digest());

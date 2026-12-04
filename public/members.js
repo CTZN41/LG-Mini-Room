@@ -190,7 +190,7 @@ function showNotes(rows){
     if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';metadata.append(fresh)}
     head.append(metadata);
     const body=element('div','');body.className='note-body';
-    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar,frameLevel:row.frameLevel}));
+    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar,character:row.character,frameLevel:row.frameLevel}));
     body.append(frame,element('p',row.message));
     if(visiting?.owner.id===current.id){
       head.append(trashButton('글 삭제','note-post-delete',()=>askToDeleteNote(row,li)));
@@ -549,13 +549,16 @@ function profile(me){
   current=me.user;MiniPortrait.draw($('equippedPortrait'),current);
   $('messageForm').elements.message.value=current.statusMessage||'';
   $('profileForm').elements.avatar.value=current.avatar;
+  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',current.character);
   $('profileForm').elements.nickname.value=current.nickname;$('profileForm').elements.myPublic.checked=current.myPublic;
   $('setCredentials').hidden=!me.needsCredentials;
 }
 $('chooseFrame').onclick=()=>openProfileFrames(user=>{
-  current.frameLevel=user.frameLevel;
+  Object.assign(current,user);
   MiniPortrait.draw($('equippedPortrait'),current);
-  toast('테두리를 적용했어요.');
+  $('profileForm').elements.avatar.value=current.avatar;
+  $('profileForm').querySelector('[value="cat"] + img').src=MiniPortrait.image('cat',current.character);
+  toast('프로필을 적용했어요.');
 });
 form('messageForm',async data=>{
   const result=await api('status',{message:data.get('message')});

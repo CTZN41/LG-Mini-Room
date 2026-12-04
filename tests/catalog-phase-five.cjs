@@ -63,15 +63,15 @@ async function auditDatabase(browser) {
 // Pick a visible interior pixel through the same camera and depth ordering as the editor.
 async function tapPlacement(page,id) {
   const point = await page.evaluate(id => {
-    const state = JSON.parse(localStorage.dotroom), objects = state.layouts.C;
-    const item = objects.find(o=>o.id===id), order = DotScene.sorted('C',objects);
-    const {x,y,s} = DotScene.place('C',state.theme,item);
+    const state = JSON.parse(localStorage.dotroom), room = state.room, objects = state.layouts[room];
+    const item = objects.find(o=>o.id===id), order = DotScene.sorted(room,objects);
+    const {x,y,s} = DotScene.place(room,state.theme,item);
     const c=document.querySelector('#scene'), bounds=c.getBoundingClientRect();
     let best=null, score=Infinity;
     for(let dy=1;dy<s.h-1;dy+=2) for(let dx=1;dx<s.w-1;dx+=2) {
       const dist=(dx-s.w/2)**2+(dy-s.h/2)**2;
       if(dist>=score)continue;
-      if(![[0,0],[-1,-1],[1,1]].every(([a,b])=>DotScene.hits('C',state.theme,order,x+dx+a,y+dy+b)[0]?.id===id))continue;
+      if(![[0,0],[-1,-1],[1,1]].every(([a,b])=>DotScene.hits(room,state.theme,order,x+dx+a,y+dy+b)[0]?.id===id))continue;
       const px=bounds.left+(x+dx+.5)*bounds.width/c.width,py=bounds.top+(y+dy+.5)*bounds.height/c.height;
       if(!document.querySelector('#view').contains(document.elementFromPoint(px,py)))continue;
       score=dist;best=[px,py];

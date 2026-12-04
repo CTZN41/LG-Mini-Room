@@ -70,8 +70,9 @@ export async function serveSubmission(request,response,isMember){
       if(!upstream.ok)fail(upstream.status,result.error);
       return send(200,{code,status:result.status});
     }
+    if(input.mode==='manual'&&!isMember)fail(401,'로그인 후 검수를 요청해 주세요.');
     const fields=checkSubmission(input);
-    const upstream=await fetch('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+'/intake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...fields,consent:true,photo:input.photo,owner:isMember?String(isMember.id):'local'}),signal:AbortSignal.timeout(30000)});
+    const upstream=await fetch('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+'/intake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...fields,consent:true,photo:input.photo,manualReview:input.mode==='manual',owner:isMember?String(isMember.id):'local'}),signal:AbortSignal.timeout(30000)});
     const result=await upstream.json();
     if(!upstream.ok)fail(upstream.status,result.error);
     send(200,{code:fields.code,status:result.status});

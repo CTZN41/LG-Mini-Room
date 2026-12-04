@@ -35,7 +35,7 @@ export function runAI(row) {
         try{resolve(JSON.parse(out))}catch{reject(Error('invalid_worker_result'))}
       });
     proc.stdin.on('error',()=>{});
-    proc.stdin.end(JSON.stringify({code:row.code,category:row.category,name:row.name}));
+    proc.stdin.end(JSON.stringify({code:row.code,category:row.category,name:row.name,referencePhoto:row.referencePhoto,feedback:row.feedback}));
   });
 }
 
@@ -55,7 +55,8 @@ export async function spritePng(encoded){
   }
   if(!clear||!solid)fail(400,'제품과 투명 배경을 함께 확인해 주세요.');
   const clean=await sharp(data,{raw:{width:info.width,height:info.height,channels:4}}).png().toBuffer();
-  return sharp(clean).trim({background:'#00000000',threshold:1}).resize({width:96,height:128,fit:'inside',kernel:'nearest',withoutEnlargement:true})
+  return sharp(clean).trim({background:'#00000000',threshold:1}).resize({width:94,height:126,fit:'inside',kernel:'nearest',withoutEnlargement:true})
+    .extend({top:1,bottom:1,left:1,right:1,background:'#00000000'})
     .png({palette:true,colours:48,dither:0}).toBuffer();
 }
 
@@ -71,20 +72,32 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     CREATE TABLE IF NOT EXISTS reviewed_product_art(product_id INTEGER PRIMARY KEY REFERENCES products(product_id),receipt TEXT NOT NULL UNIQUE,png BLOB NOT NULL);`);
   const q=s=>db.prepare(s),get=code=>q('SELECT * FROM ai_intake WHERE code=?').get(code);
   function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
-  function submit(input,owner,manualPhoto=null){
+  function submit(input,owner,manualPhoto=null,manualReview=false){
     const fields=checkSubmission(input);
     return tx(()=>{
       const existing=get(fields.code);
-      if(existing)return existing;
+      if(existing){
+        if(!manualPhoto)return existing;
+        if(existing.status!=='needs_review')fail(409,'이 신청에는 지금 사진을 추가할 수 없어요.');
+        const saved=q('SELECT photo FROM ai_manual_photo WHERE code=?').get(fields.code);
+        if(saved){
+          if(Buffer.from(saved.photo).equals(manualPhoto))return existing;
+          fail(409,'이미 검수할 사진이 접수됐어요.');
+        }
+        q('INSERT INTO ai_manual_photo VALUES(?,?)').run(fields.code,manualPhoto);
+        q('UPDATE ai_intake SET version=version+1 WHERE code=?').run(fields.code);
+        event(fields.code,existing.version+1,'needs_review','본체 사진이 추가됐어요.');
+        return get(fields.code);
+      }
       const since=Date.now()-86400000;
       if(q('SELECT COUNT(*) n FROM ai_intake WHERE requester=? AND created>?').get(String(owner),since).n>=10||
          q('SELECT COUNT(*) n FROM ai_intake WHERE created>?').get(since).n>=100)fail(429,'오늘의 생성 한도에 도달했어요.');
       q('INSERT INTO ai_intake(code,category,name,requester,status,created) VALUES(?,?,?,?,?,?)')
-        .run(fields.code,fields.category,fields.name,String(owner),manualPhoto?'needs_review':'queued',Date.now());
+        .run(fields.code,fields.category,fields.name,String(owner),manualPhoto||manualReview?'needs_review':'queued',Date.now());
       if(manualPhoto){
         q('INSERT INTO ai_manual_photo VALUES(?,?)').run(fields.code,manualPhoto);
         event(fields.code,0,'needs_review','사용자가 본체 사진을 제출했어요.');
-      }
+      }else if(manualReview)event(fields.code,0,'needs_review','제품 사진 찾기를 요청했어요.');
       return get(fields.code);
     });
   }
