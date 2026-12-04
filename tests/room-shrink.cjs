@@ -171,8 +171,30 @@ withServer(async (base,file)=>{
     assert.equal((await quote({layer:'ground',cell:[1,1],from:cells,loftFrom:loft16})).body.code,'base');
     const limited=await quote({layer:'ground',cell:[4,3],from:cells,loftFrom:loft16});
     assert.equal(limited.status,409);assert.equal(limited.body.error,'복층을 14평까지 줄이면 1층을 줄일 수 있어요.');
+    await other.goto(base+'/editor?space=dream&app=thinq&homeAction=overview');
+    await other.locator('#overviewEdit').click();await other.locator('#overviewExpand').click();
+    await other.locator('#sizeModes [data-mode=shrink]').click();
+    const primary=other.locator('#expandBuy');
+    assert.equal(await primary.innerText(),'복층 끝 칸 먼저 선택');
+    await primary.click();
+    await other.locator('#shrinkDetail [data-refund="0"]').waitFor();
+    assert.equal(await other.locator('#expandArea').innerText(),'복층 16평');
+    await other.locator('#sizeModes [data-mode=shrink]').click();
+    assert.equal(await primary.innerText(),'2평 줄이기','같은 탭을 다시 눌러도 선택 유지');
+    await primary.click();
+    await other.locator('#expandArea').filter({hasText:'1층 40평'}).waitFor();
+    assert.equal(await primary.innerText(),'줄일 수 있는 끝 칸 선택','복층 확인 후 1층으로 복귀');
+    assert.equal(JSON.parse(db.prepare('SELECT cells FROM room_lofts WHERE owner=?').get(id2).cells).length,7);
+    // A second session changes the floor after the panel opened.
+    const smaller=cells.filter(([x,y])=>x!==4||y!==3);
+    db.prepare('UPDATE room_cells SET cells=? WHERE owner=? AND room=?').run(JSON.stringify(smaller),id2,'A');
+    await primary.click();
+    await other.locator('#expandArea').filter({hasText:'1층 38평'}).waitFor();
+    await primary.click();
+    await other.locator('#shrinkDetail [data-refund="0"]').waitFor();
+    assert.match(await other.locator('#shrinkDetail').innerText(),/1층 38평 → 36평/);
     db.prepare('DELETE FROM room_lofts WHERE owner=?').run(id2);
-    const unknown=await quote({layer:'ground',cell:[4,3],from:cells,loftFrom:[]});
+    const unknown=await quote({layer:'ground',cell:[4,2],from:smaller,loftFrom:[]});
     assert.deepEqual([unknown.status,unknown.body.refund,unknown.body.verified],[200,0,false],'결제 기록 없는 칸은 환급 없음');
     // The old 8→12평 purchase (item 'A', 300 for two blocks) is read back as 150 per block.
     db.prepare('DELETE FROM room_cells WHERE owner=?').run(id2);
