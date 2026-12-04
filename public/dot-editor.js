@@ -46,6 +46,16 @@
     if(!save({retryable:true})){finishes[room]=previous;notice('마감을 저장하지 못했어요.');return false}
     M.setFinishes(room,next);redraw();return true;
   }
+  // 복층 꾸미기: the loft finish per part {floor,stair,rail} ('wood' is the default and not stored), saved per room with
+  // the layout like the wallpaper and floor. Growing the loft or moving its stair keeps it.
+  function applyLoftFinish(parts){
+    const previous=finishes[room]||{},loft={...(previous.loft||{}),...parts};
+    for(const k of Object.keys(loft))if(!M.loftSets[loft[k]]||loft[k]==='wood')delete loft[k];
+    const next={...previous};if(Object.keys(loft).length)next.loft=loft;else delete next.loft;
+    finishes[room]=next;
+    if(!save({retryable:true})){finishes[room]=previous;notice('마감을 저장하지 못했어요.');return false}
+    M.setLoftFinish(room,next.loft);redraw();return true;
+  }
   let life=null,bagDraft=null,afterBagPlacement=null;
   const online=location.protocol!=="file:";
   const requestedSpace=new URLSearchParams(location.search).get('space');
@@ -133,7 +143,7 @@
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
     woodRooms=new Set(raw?.woodRooms||[]);
     finishes=raw?.finishes||{};
-    for(const r of activeRooms)M.setFinishes(r,finishes[r]);
+    for(const r of activeRooms){M.setFinishes(r,finishes[r]);M.setLoftFinish(r,finishes[r]?.loft)}
     next=1;
     for(const r of activeRooms)for(const o of layouts[r]||[]){next=Math.max(next,o.id+1);o.e??=0}
     for(const r of activeRooms)layouts[r]??=defaultLayout(r);
@@ -273,7 +283,8 @@
     if(expansionPlan&&(!life?.editing()||expansionPlan.room!==room))cancelExpansion();
     $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
     $('overviewLoft').textContent=roomLofts[room]?'복층 넓히기':'복층 만들기';
-    $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan);
+    $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan||stairMove);
+    if(stairMove&&(!life?.editing()||stairMove.room!==room))closeStairMove(true);
     if(loftGrow&&(!life?.editing()||loftGrow.room!==room))closeLoftGrow();
     if(loftPlan&&(!life?.editing()||loftPlan.room!==room))closeLoft();
     const myEditor=space==='my'&&life?.editing()&&!bagDraft;
@@ -674,7 +685,14 @@
       line(choices.length?'−를 눌러 뺄 2평 칸을 고르세요. 구매한 순서와 관계없이 고를 수 있어요.':P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
       buy.textContent='줄일 칸을 고르세요';buy.disabled=true;return;
     }
-    if(issue){line(issue.message).className='bad';buy.textContent='지금은 줄일 수 없어요';buy.disabled=true;return}
+    if(issue){
+      line(issue.message).className='bad';buy.textContent='지금은 줄일 수 없어요';buy.disabled=true;
+      if(['stair','stair-entry','stair-top'].includes(issue.code)&&loft?.stair){
+        const go=document.createElement('button');go.type='button';go.id='shrinkStairMove';go.textContent='계단 이동';
+        const layer=P.layer;bindTapButton(go,()=>{closeExpansionPanel();openStairMove({mode:'shrink',layer})});line('').append(go);
+      }
+      return;
+    }
     const demolish=P.layer==='loft'&&loft.cells.length===1;
     line(P.layer==='loft'?'복층 '+loftPyeong+'평 → '+(demolish?'없음':loftPyeong-plan.blockPyeong+'평'):'1층 '+groundPyeong+'평 → '+(groundPyeong-plan.blockPyeong)+'평');
     if(demolish)line('복층과 계단을 함께 철거합니다.').className='bad';
@@ -925,6 +943,77 @@
     notice('복층이 '+result.loft.cells.length*expansionFor(target).blockPyeong+'평으로 넓어졌어요. 새 바닥은 비어 있어요.');
   }
   bindTapButton($('loftGrowCancel'),closeLoftGrow);
+  // ---- 계단 옮기기 (from 복층 넓히기, or from 줄이기 when the stair is in the way): every open edge of the loft where a
+  // stair can come down is outlined on the floor; ◀ ▶ or a tap picks one, the panel says what blocks a place, and the
+  // move is free. 닫기 goes back to where it was opened from.
+  let stairMove=null,stairBusy=false;
+  const sameStair=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y&&a.dir===b.dir;
+  function openStairMove(back=null){
+    const owned=roomLofts[room];
+    if(!owned?.stair||stairMove||loftPlan||bagDraft)return;
+    if(loftGrow)closeLoftGrow();
+    setFloorView('all');
+    const items=loftItems(),spot=s=>({...s,...M.stairBox(room,s),issue:M.stairIssue(room,owned.cells,s,items)});
+    // Places along each edge a little more than a stair's width apart, so every outline reads on its own.
+    const {w:bw,d:bd}=M.blockSize(room);
+    const spots=M.stairSpots(room,owned.cells).filter(s=>sameStair(s,owned.stair)||(s.dir==='front'?(s.x%bw)%12===0:(s.y%bd)%8===0)).map(spot)
+      .filter(s=>sameStair(s,owned.stair)||!s.issue); // only places where the whole stair fits the floor, clear of furniture, with room to step on
+    let home=spots.findIndex(s=>sameStair(s,owned.stair));
+    if(home<0){spots.unshift({...spot(owned.stair),issue:''});home=0}
+    stairMove={room,spots,at:home,home,back};
+    select();document.body.classList.add('moving-stair');$('stairPanel').hidden=false;showStairMove();
+  }
+  function showStairMove(){
+    const S=stairMove,owned=roomLofts[S.room],spot=S.spots[S.at],moved=S.at!==S.home;
+    M.setLoft(S.room,{cells:owned.cells,stair:spot},{valid:!spot.issue,
+      stairs:{choices:S.spots.map(s=>({x0:s.x0,x1:s.x1,y0:s.y0,y1:s.y1,free:!s.issue})),home:moved?S.spots[S.home]:null}});
+    paintFrame();
+    $('stairPlace').textContent=(S.at+1)+' / '+S.spots.length;
+    const note=$('stairNote');
+    note.textContent=spot.issue||(moved?'이 자리로 옮길 수 있어요. 코인은 들지 않아요.':S.spots.length>1?'지금 계단 자리예요. ◀ ▶나 분홍 자리를 눌러 옮길 곳을 고르세요.':'지금은 계단을 옮길 수 있는 다른 자리가 없어요.');
+    note.classList.toggle('bad',!!spot.issue);
+    $('stairPrev').disabled=$('stairNext').disabled=stairBusy||S.spots.length<2;
+    $('stairSave').disabled=stairBusy||!moved||!!spot.issue;
+    $('stairCancel').textContent=moved?'취소':'닫기';
+  }
+  function pickStairSpot(i){if(!stairMove||stairBusy||i<0)return;stairMove.at=i;showStairMove()}
+  function stepStair(step){const S=stairMove;if(!S||stairBusy)return;S.at=(S.at+step+S.spots.length)%S.spots.length;showStairMove()}
+  function closeStairMove(quiet=false){
+    const S=stairMove;if(!S||stairBusy)return;
+    stairMove=null;document.body.classList.remove('moving-stair');$('stairPanel').hidden=true;
+    M.setLoft(S.room,roomLofts[S.room]||null);if(S.room===room){paintFrame();refresh()}
+    if(quiet||S.room!==room)return;
+    if(S.back==='grow')openLoftGrow();
+    else if(S.back?.mode==='shrink'){
+      openExpansion();setSizeMode('shrink');
+      if(shrinkPlan&&S.back.layer==='loft'&&roomLofts[room]){shrinkPlan={room,layer:'loft',chosen:null};showShrink()}
+    }
+  }
+  async function saveStair(){
+    const S=stairMove;if(!S||stairBusy)return;
+    const spot=S.spots[S.at],owned=roomLofts[S.room];
+    if(S.at===S.home||spot.issue)return;
+    stairBusy=true;$('stairCancel').disabled=true;showStairMove();
+    let result=null,error='',changed=null;
+    try{
+      const response=await fetch('/api/members/loft-stair',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner:accountData.user.id,room:S.room,stair:{x:spot.x,y:spot.y,dir:spot.dir},from:{x:owned.stair.x,y:owned.stair.y,dir:owned.stair.dir}}),
+        signal:AbortSignal.timeout(10000)});
+      const body=await response.json().catch(()=>({}));
+      if(response.ok)result=body;else{error=body.error||'계단을 옮기지 못했어요. 다시 시도해 주세요.';if(body.code==='stair-changed'&&body.loft)changed=body.loft}
+    }catch{error='옮겼는지 확인하지 못했어요. 다시 눌러도 한 번만 옮겨져요.'}
+    stairBusy=false;$('stairCancel').disabled=false;
+    if(changed){roomLofts[S.room]=changed;const back=S.back;closeStairMove(true);openStairMove(back);notice(error);return}
+    if(!result){if(stairMove)showStairMove();notice(error);return}
+    roomLofts[S.room]=result.loft;
+    S.home=S.at;closeStairMove();
+    notice('계단을 옮겼어요. 원래 계단 자리에는 이제 가구를 놓을 수 있어요.');
+  }
+  bindTapButton($('loftStairMove'),()=>openStairMove('grow'));
+  bindTapButton($('stairPrev'),()=>stepStair(-1));
+  bindTapButton($('stairNext'),()=>stepStair(1));
+  bindTapButton($('stairCancel'),()=>{const S=stairMove;if(!S||stairBusy)return;if(S.at!==S.home){S.at=S.home;showStairMove()}else closeStairMove()});
+  bindTapButton($('stairSave'),()=>void saveStair());
   bindTapButton($('loftGrowBuy'),()=>void buyLoftGrow());
   bindTapButton($('overviewLoft'),()=>roomLofts[room]?openLoftGrow():openLoft());
   bindTapButton($('loftPrev'),()=>moveStair(-1));
@@ -1185,20 +1274,24 @@
       $('placementHint').textContent='';paintFrame();return;
     }
     if(pointers.size!==1)return;
-    const editTouch=personalRoom&&life?.editing()&&e.pointerType==='touch'&&!expansionPlan&&!loftPlan&&!loftGrow;
+    const editTouch=personalRoom&&life?.editing()&&e.pointerType==='touch'&&!expansionPlan&&!loftPlan&&!loftGrow&&!stairMove;
     const bounds=e.pointerType==='touch'?cv.getBoundingClientRect():null;
     const scale=bounds?bounds.width/cv.width:camera.k;
     const n=bounds?{x:(e.clientX-bounds.left)/scale,y:(e.clientY-bounds.top)/scale}:native(p);
     // Only what the floor view shows can be picked (things on a hidden or switched-off loft cannot).
     const pickable=o=>(o.lv!==2||M.loftOf(room))&&(floorView==='all'||(floorView==='loft')===(o.lv===2));
     const stack=M.hits(room,tone,displayed,n.x,n.y).filter(pickable);
+    // 배치 편집: a tap on the stair (with nothing standing in front of it) opens 계단 이동.
+    if(life?.editing()&&!bagDraft&&!stack.length&&!expansionPlan&&!loftPlan&&!loftGrow&&!stairMove&&roomLofts[room]?.stair&&M.stairAt(room,n.x,n.y)){
+      gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k,stair:true};return;
+    }
     if(editTouch&&!stack.length){
       const grabMarginCssPx=8;
       const near=M.nearbyTarget(room,tone,displayed,n.x,n.y,grabMarginCssPx/scale,null,true);
       if(near&&pickable(near))stack.push(near);
     }
     const visiting=life&&!life.editing(),finger=visiting&&e.pointerType==='touch';
-    if(expansionPlan||loftPlan||loftGrow){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
+    if(expansionPlan||loftPlan||loftGrow||stairMove){gesture={type:'pan',p,x:camera.x,y:camera.y,k:camera.k};return}
     if(document.body.classList.contains('room-overview')&&!life?.editing()){
       // A short tap on an appliance in the full view still sends the cat to it; dragging pans.
       if(finger&&!life.isLamp(stack[0])&&!life.isSwitch(stack[0])&&(!stack.length||!M.products[stack[0].k].layer)){
@@ -1292,6 +1385,10 @@
         if(g.move.issue)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
       }else if(!cancelled&&!bagDraft)select(g.stack[0],g.stack);
+    }else if(g?.type==='pan'&&g.stair&&!g.moved&&!cancelled){
+      select();openStairMove('edit');
+    }else if(g?.type==='pan'&&!g.moved&&!cancelled&&stairMove){
+      const n=native(local(e.clientX,e.clientY));pickStairSpot(M.stairChoiceAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&loftGrow){
       const n=native(local(e.clientX,e.clientY));chooseLoftBlock(M.loftGrowthAt(room,n.x,n.y));
     }else if(g?.type==='pan'&&!g.moved&&!cancelled&&loftPlan){
@@ -1570,7 +1667,7 @@
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
       }
       const conditions=space==='my'?await import('./routine-condition-editor.mjs'):null;
-      life=createLivingRoom({model,applyFinish,getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
+      life=createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
@@ -1724,7 +1821,7 @@ function pageNavigation(page,select){
   }
   nav.append(button('이전',page.index-1),status,button('다음',page.index+1));return nav;
 }
-function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
+function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
@@ -1990,11 +2087,24 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   function ensureTV(d){
     const o=planTV(d);if(o)placeTV(o,d.id);
   }
-  function floorPoint(gx,gy){
+  // gz lifts the point above the floor: the loft deck, or a step of the stair on the way up.
+  function floorPoint(gx,gy,gz=0){
     const {zones}=M.roomData(room());
     const level=zones.find(([x1,y1,x2,y2])=>gx>=x1&&gx<x2&&gy>=y1&&gy<y2)?.[4]||0;
-    const [x,y]=M.project(room(),gx,gy,level);
-    return {x,y,depth:gx+gy,gx,gy};
+    const [x,y]=M.project(room(),gx,gy,level+gz);
+    return {x,y,depth:gx+gy,gx,gy,gz};
+  }
+  // Where the cat stands to use something on the loft: an open spot on the deck in front of it.
+  function loftStandingPoint(item){
+    const L=M.loftOf(room()),{w:bw,d:bd}=M.blockSize(room()),{w,d}=M.dims(item),[nx,ny]=M.frontStep(M.heading(item));
+    const fx=item.x+w/2+nx*(w/2+5),fy=item.y+d/2+ny*(d/2+5);
+    const others=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>({x:o.x,y:o.y,...M.dims(o)}));
+    let best=null,score=Infinity;
+    for(const [cx,cy] of L.list)for(let x=cx*bw+3;x<=(cx+1)*bw-3;x+=2)for(let y=cy*bd+3;y<=(cy+1)*bd-3;y+=2){
+      if(others.some(o=>x>o.x-2&&x<o.x+o.w+2&&y>o.y-2&&y<o.y+o.d+2))continue;
+      const gap=(x-fx)**2+(y-fy)**2;if(gap<score){score=gap;best=[x,y]}
+    }
+    return floorPoint(...(best||[L.list[0][0]*bw+bw/2,L.list[0][1]*bd+bd/2]),L.z);
   }
   function spawn(){
     const home=floorPoint(28,43),robots=list().filter(o=>baseKey(o.k)==='robot_vacuum'&&visible(o));
@@ -2028,7 +2138,33 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   // (the same 2-unit tiles the cat stands on), pulled straight wherever nothing is in the way, and followed in floor
   // coordinates so the drawing order stays right. Points without floor coordinates (a perch) walk straight.
   const catMargin=2.4;
+  // A route's points with the running distance; the offsets carry the cat from where it really stood (a seat is above
+  // the floor) to where it ends up.
+  function routeShape(from,points,to,stop=null){
+    const cum=[0];
+    for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];cum.push(cum[i-1]+Math.hypot(b.gx-a.gx,b.gy-a.gy,((b.gz||0)-(a.gz||0))*.6))}
+    const destination=stop||to,origin=floorPoint(from.gx,from.gy,from.gz||0),base=floorPoint(destination.gx,destination.gy,destination.gz||0);
+    return {points,cum,total:cum.at(-1),from:{x:from.x-origin.x,y:from.y-origin.y},to:{x:destination.x-base.x,y:destination.y-base.y},stop};
+  }
+  // Up and down the loft: a walk between the floors goes through the stair. On the ground it is planned as usual to the
+  // square in front of the first step; then the cat climbs the stair to the loft edge and walks on the deck.
+  function stairLeg(L){
+    const s=L.stair,z=L.z,at=(gx,gy,gz)=>floorPoint(gx,gy,gz);
+    if(s.dir==='front'){const x=(s.x0+s.x1)/2;return {front:at(x,s.y1+4,0),foot:at(x,s.y1-1,0),top:at(x,s.y0,z),deck:at(x,s.y0-5,z)}}
+    const y=(s.y0+s.y1)/2;return {front:at(s.x1+4,y,0),foot:at(s.x1-1,y,0),top:at(s.x0,y,z),deck:at(s.x0-5,y,z)};
+  }
   function planRoute(from,to){
+    if(!from||from.gx==null||to.gx==null)return null;
+    const up=p=>(p.gz||0)>0;
+    if(!up(from)&&!up(to))return groundRoute(from,to);
+    if(up(from)&&up(to))return routeShape(from,[from,to],to);
+    const L=M.loftOf(room());if(!L?.stair)return null;
+    const leg=stairLeg(L),ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
+    const walk=ground&&!ground.stop?ground.points:up(to)?[from,leg.front]:[leg.front,to];
+    const points=up(to)?[...walk,leg.foot,leg.top,leg.deck,to]:[from,leg.deck,leg.top,leg.foot,...walk];
+    return {...routeShape(from,points,to),climb:true};
+  }
+  function groundRoute(from,to){
     if(!from||from.gx==null||to.gx==null)return null;
     const {W,D}=M.roomData(room());
     const blocks=list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
@@ -2119,8 +2255,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
   }
   function position(now){
     const end=standing??=spawn();
-    const t=Math.max(0,Math.min(1,(now-started)/approachMs));
     const route=start?routeFor(end):null;
+    // Climbing to or from the loft takes longer than a walk across the floor.
+    const t=Math.max(0,Math.min(1,(now-started)/(route?.climb?approachMs*3:approachMs)));
     if(!walking||t>=1){
       walking=false;
       if(route?.stop){
@@ -2135,9 +2272,10 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const at=eased*route.total;
       let i=1;while(i<route.points.length-1&&route.cum[i]<at)i++;
       const a=route.points[i-1],b=route.points[i],span=route.cum[i]-route.cum[i-1]||1,u=Math.min(1,Math.max(0,(at-route.cum[i-1])/span));
-      const gx=a.gx+(b.gx-a.gx)*u,gy=a.gy+(b.gy-a.gy)*u,here=floorPoint(gx,gy),pa=floorPoint(a.gx,a.gy),pb=floorPoint(b.gx,b.gy);
+      const gx=a.gx+(b.gx-a.gx)*u,gy=a.gy+(b.gy-a.gy)*u,gz=(a.gz||0)+((b.gz||0)-(a.gz||0))*u;
+      const here=floorPoint(gx,gy,gz),pa=floorPoint(a.gx,a.gy,a.gz||0),pb=floorPoint(b.gx,b.gy,b.gz||0);
       // The offsets carry the cat from where it really stood (a seat is above the floor) to where it ends up.
-      return {x:here.x+route.from.x*(1-eased)+route.to.x*eased,y:here.y+route.from.y*(1-eased)+route.to.y*eased,depth:gx+gy,gx,gy,
+      return {x:here.x+route.from.x*(1-eased)+route.to.x*eased,y:here.y+route.from.y*(1-eased)+route.to.y*eased,depth:gx+gy,gx,gy,gz,
         heading:{x:pb.x-pa.x,y:pb.y-pa.y}};
     }
     const point={x:start.x+(end.x-start.x)*eased,y:start.y+(end.y-start.y)*eased,depth:start.depth+(end.depth-start.depth)*eased};
@@ -2200,6 +2338,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     return true;
   }
   function standingPoint(item,kind,patrol=null,clearForCat=null){
+    if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item);
     const {w,d}=M.dims(item),{W,D}=M.roomData(room());
     // Let the cat observe the cleaner from beside its forward lane.
     const side=kind==='robot_vacuum'||kind==='cleaning';
@@ -3733,7 +3872,39 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply(null);
     dialog.showModal();
   }
+  function editLoftFinish(part,label){
+    const current=M.loftFinish(room()),picker=$('finishVariant'),dialog=$('finishPicker'),sample=$('finishSample');
+    const whole=part==='all',same=current.floor===current.stair&&current.stair===current.rail;
+    picker.replaceChildren(...Object.entries(M.loftSets).map(([id,v])=>new Option(v.name,id)));
+    picker.value=whole?(same?current.floor:'wood'):current[part];
+    $('finishTitle').textContent='복층 '+label;
+    const trial=id=>whole?{floor:id,stair:id,rail:id}:{...current,[part]:id};
+    picker.onchange=()=>M.loftSwatch(sample,trial(picker.value),whole?null:part);
+    picker.onchange();
+    const apply=id=>{
+      if(applyLoftFinish(whole?{floor:id,stair:id,rail:id}:{[part]:id})){dialog.close();$('routineBag').close();notice('복층 마감을 적용했어요.')}
+    };
+    $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply('wood');
+    dialog.showModal();
+  }
+  // 복층 tab: the whole set, then the floor, the stair and the railing on their own.
+  function renderLoftFinish(host){
+    const current=M.loftFinish(room()),sets=M.loftSets,same=current.floor===current.stair&&current.stair===current.rail;
+    bookProgress(null,0,'복층 꾸미기');host.classList.remove('book-families');
+    for(const [part,label] of [['all','전체 세트'],['floor','바닥'],['stair','계단'],['rail','난간']]){
+      const row=document.createElement('li'),button=document.createElement('button'),sample=document.createElement('canvas');
+      const name=document.createElement('span'),action=document.createElement('span');
+      row.dataset.loftPart=part;sample.width=48;sample.height=42;sample.setAttribute('aria-hidden','true');
+      M.loftSwatch(sample,current,part==='all'?null:part);
+      name.textContent=label+' · '+(part==='all'?(same?sets[current.floor].name:'부위별로 골랐어요'):sets[current[part]].name);
+      action.className='bag-placement-action';action.textContent='변경';
+      button.type='button';button.className='bag-unit';button.disabled=readOnly;
+      button.append(sample,name,action);button.onclick=()=>editLoftFinish(part,label);
+      row.append(button);host.append(row);
+    }
+  }
   function renderFinishInventory(host){
+    if(furnitureScope==='복층'){renderLoftFinish(host);return}
     const keys=[...purchasedDecor].filter(key=>RoomShop.goods[key]?.category===furnitureScope);
     bookProgress(null,0,furnitureScope+' '+keys.length+'종');
     host.classList.remove('book-families');
@@ -3783,6 +3954,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     bagFilter=filter;bagGroup=group;
     $('bagGroupNav').hidden=true;
     $('furnitureScope').hidden=filter!=='furniture';
+    const loftTab=$('furnitureScope').querySelector('[data-kind=복층]');
+    if(loftTab){loftTab.hidden=!M.loftOf(room());if(loftTab.hidden&&furnitureScope==='복층')furnitureScope='가구'}
     for(const b of $('furnitureScope').children)b.setAttribute('aria-pressed',String(b.dataset.kind===furnitureScope));
     $('applianceScope').hidden=filter!=='appliance';$('routineScope').hidden=!routines;
     for(const b of $('applianceScope').children)b.setAttribute('aria-pressed',String(b.dataset.scope===applianceScope));
