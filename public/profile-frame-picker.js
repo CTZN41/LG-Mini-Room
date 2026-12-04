@@ -5,9 +5,9 @@ async function openProfileFrames(onApply){
     document.body.insertAdjacentHTML('beforeend',`<dialog id="frameDialog" aria-labelledby="frameTitle">
 <header><h2 id="frameTitle">프로필 꾸미기 · 테두리</h2><button type="button" id="closeFrames" aria-label="닫기">×</button></header>
 <div class="frame-summary"><span id="framePreview"></span><div><small id="frameAccountLevel"></small><strong id="frameName"></strong></div></div>
-<nav class="portrait-sections" aria-label="꾸미기 항목"><button type="button" data-pane="frameChoices">테두리</button><button type="button" data-pane="characterChoices">방 캐릭터</button><button type="button" data-pane="avatarChoices">아바타</button></nav>
-<div id="characterChoices" class="portrait-options" aria-label="방 캐릭터 선택" hidden></div>
+<nav class="portrait-sections" aria-label="꾸미기 항목"><button type="button" data-pane="frameChoices">테두리</button><button type="button" data-pane="avatarChoices">아바타</button></nav>
 <div id="avatarChoices" class="portrait-options" aria-label="프로필 아바타 선택" hidden></div>
+<div id="characterChoices" class="portrait-options" aria-label="방 캐릭터 선택" hidden></div>
 <div id="frameChoices" aria-label="테두리 선택"></div><p id="frameError" role="alert"></p>
 <button type="button" id="applyFrame" class="primary">적용</button></dialog>`);
     dialog=document.getElementById('frameDialog');
@@ -25,7 +25,7 @@ async function openProfileFrames(onApply){
   const characterGrid=byId('characterChoices'),avatarGrid=byId('avatarChoices');
   let activePane,refreshName=()=>{};
   function pane(active){
-    activePane=active;
+    activePane=active;characterGrid.hidden=true;
     for(const button of dialog.querySelectorAll('[data-pane]')){
       const chosen=button.dataset.pane===active;
       byId(button.dataset.pane).hidden=!chosen;
@@ -47,8 +47,7 @@ async function openProfileFrames(onApply){
     const avatarLabels={cat:'내 캐릭터',man:'남성',woman:'여성',neutral:'중성'};
     refreshName=()=>{
       const animal=data.characters.find(c=>c.id===character)?.name;
-      byId('frameName').textContent=activePane==='characterChoices'?animal:
-        activePane==='avatarChoices'?(avatar==='cat'?animal:avatarLabels[avatar]):data.frames.find(f=>f.level===selected)?.name;
+      byId('frameName').textContent=activePane==='avatarChoices'?(avatar==='cat'?animal:avatarLabels[avatar]):data.frames.find(f=>f.level===selected)?.name;
     };
     function option(grid,id,label,src,choose){
       const button=document.createElement('button'),img=new Image();
@@ -64,11 +63,9 @@ async function openProfileFrames(onApply){
         if(button.value==='cat')button.firstChild.src=MiniPortrait.image('cat',character);
       }
     }
-    for(const {id,name} of data.characters){
-      option(characterGrid,id,name,'/characters/'+id+'.png',()=>{character=id;refresh()});
-    }
+    MiniPortrait.animalOptions(characterGrid,data.characters,id=>{character=id;refresh()});
     for(const [id,label] of Object.entries(avatarLabels)){
-      option(avatarGrid,id,label,MiniPortrait.image(id,character),()=>{avatar=id;refresh()});
+      option(avatarGrid,id,label,MiniPortrait.image(id,character),()=>{avatar=id;characterGrid.hidden=id!=='cat';refresh()});
     }
     const preview=frame=>{
       selected=frame.level;
@@ -91,7 +88,7 @@ async function openProfileFrames(onApply){
       apply.disabled=true;
       try{
         const result=await request('profile-frame',{owner:user.id,level:selected,...(avatar===user.avatar?{}:{avatar}),...(character===user.character?{}:{character})});
-        onApply(result.user,result.user.character!==user.character);
+        onApply(result.user,result.user.sceneCharacter!==user.sceneCharacter);
         if(dialog.pickerSession===session)dialog.close();
       }catch(e){error.textContent=e.message}
       finally{if(dialog.pickerSession===session)apply.disabled=false}

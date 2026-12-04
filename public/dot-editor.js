@@ -1511,7 +1511,7 @@
     if(!account||!personalRoom||visitSpace)return;
     try{
       const owner=JSON.parse(account.textContent).user.id;
-      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image,character:accountData?.user.character||'cat'}));
+      sessionStorage.setItem('miniroom.poster.'+owner+'.'+space,JSON.stringify({owner,image,character:accountData?.user.sceneCharacter||'cat'}));
     }catch{/* The room still works when optional preview storage is full. */}
   }
   let getWeatherPlace;
@@ -1522,7 +1522,7 @@
       const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
         catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
       });
-      await Promise.all([models,M.load(activeRooms),visitSpace?null:M.useCharacter(accountData?.user.character),online&&ProductCatalog.loadBodies().catch(error=>{
+      await Promise.all([models,M.load(activeRooms),visitSpace?null:M.useCharacter(accountData?.user.sceneCharacter),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
@@ -1535,7 +1535,7 @@
         const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
         const body=await response.json().catch(()=>({}));
         if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
-        await M.useCharacter(body.owner.character);
+        await M.useCharacter(body.owner.sceneCharacter);
         visited=body;
       }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
       if(visited.floor)floorBlocks.A=visited.floor;
@@ -2243,6 +2243,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     return point||spawn();
   }
   function watch(tv){
+    if(M.isHuman()){target=tv;return}
     const current=position(performance.now());
     if(target===tv&&standing)return;
     start=current;target=tv;standing=standingPoint(tv);
@@ -2251,6 +2252,11 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     if(walking)animate();
   }
   function approachAppliance(item,kind){
+    if(M.isHuman()){
+      target=item;
+      if(kind==='robot_vacuum')startCleaning(item);
+      return;
+    }
     const now=performance.now();
     start=position(now);target=item;
     const patrol=kind==='robot_vacuum'?robotPath(item,null):null;
@@ -2401,7 +2407,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const active=cleaningRuns[0]||reaction;
     if(perchDescent){
       pose={kind:'purifier',itemId:perchDescent.itemId,perchPose:cat.perchPose};
-    }else if(active&&!walking){
+    }else if(active&&!walking&&!M.isHuman()){
       const elapsed=Math.max(0,now-active.arrives);
       const progress=still() ? 0.7 : (elapsed%reactionCycleMs)/reactionCycleMs;
       const settle=still()?1:Math.min(1,elapsed/450);
@@ -2922,7 +2928,7 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       return {item,itemId:item.id,path,kind:'robot_vacuum'};
     });
     const clearance=cleanerClearance(cleaningRuns);
-    standing=standingPoint(target,'cleaning',cleaningRuns[0].path,clearance);
+    standing=M.isHuman()?current:standingPoint(target,'cleaning',cleaningRuns[0].path,clearance);
     walking=!still()&&Math.hypot(standing.x-current.x,standing.y-current.y)>1;
     for(const run of cleaningRuns)run.arrives=now+(walking?approachMs:0);
     // The cleaning routine sends each cleaner on the same wandering round as a tap does.

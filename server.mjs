@@ -1,6 +1,6 @@
 import furniture from './furniture-catalog.cjs';
 import roomShop from './public/shop-catalog.js';
-import {characters} from './room-characters.mjs';
+import {characters,sceneCharacter} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -254,7 +254,7 @@ const server = createServer(async (request, response) => {
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
     }
     if(file==='mini-home.html' && /^\d{8}$/.test(isMember.id)){
-      body=Buffer.from(body.toString().replace('id="sheet"',`id="sheet" data-owner="${isMember.id}" data-character="${characters.has(isMember.room_character)?isMember.room_character:'cat'}"`));
+      body=Buffer.from(body.toString().replace('id="sheet"',`id="sheet" data-owner="${isMember.id}" data-character="${sceneCharacter(isMember)}"`));
     }
     // Revalidate shared code on navigation so a deployment takes effect immediately.
     // HTML embeds the member's current snapshot and must always be served fresh.
