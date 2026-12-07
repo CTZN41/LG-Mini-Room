@@ -1115,16 +1115,22 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-primary-action,
 .room-overview #overviewTools .room-primary-action,
 #placedNext.room-primary-action,
-#dreamDex [data-register-card]{
+#dreamDex [data-register-card],
+#living:is(.model-card,[data-panel="switchLink"]) #lifeActions button.primary{
   min-height:44px;padding:8px 14px;border:1.5px solid #302735;border-radius:10px;
   background:#ff89b5;color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
 }
 #routineBag #bagRows>.room-primary-action{grid-column:1/-1;margin:0 0 4px}
 #dreamDex section{padding:3px 4px 5px}
 #dreamDex section button{margin:4px 0 8px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
-#dreamDex section button:not([data-register-card]),#dreamDex header .close,#dreamDex summary,#routineBag #bagGroupBack{
+#dreamDex section button:not([data-register-card]),#dreamDex header .close,#dreamDex summary,#routineBag #bagGroupBack,
+#living:is(.model-card,[data-panel="switchLink"]) #lifeActions button:not(.primary){
   min-height:44px;border:1px solid #dbd2e0;border-radius:22px;background:#fff;color:#57465e;box-shadow:none;
 }
 #dreamDex section button,#dreamDex summary{padding:9px 14px}
+#living:is(.model-card,[data-panel="switchLink"]) #lifeActions button{
+  max-width:100%;min-width:44px;padding:8px 14px;font-size:13px;line-height:1.35;
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
+}
 #dreamDex [data-dex-id] small{display:block;font-weight:500}
 #dreamDex header .close{width:44px;padding:0}
