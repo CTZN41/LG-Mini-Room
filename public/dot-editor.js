@@ -1832,7 +1832,6 @@
         if(!valid(raw)||(raw.layoutVersion!=null&&raw.layoutVersion!==layoutVersion))throw Error();
         for(const k of raw.ownedFurniture||[])if(M.products[k]?.c==='가구')acquiredFurniture.add(k);
         for(const items of Object.values(raw.layouts))if(Array.isArray(items))rememberFurniture(items);
-        life?.restoreDeviceIds(raw);
         if(raw.layoutVersion==null&&storageOK){
           // Write the original first. A failed backup must never overwrite the active layout.
           if(!readOnly&&roomStorage.getItem(backupKey())===null)roomStorage.setItem(backupKey(),old);
@@ -2021,7 +2020,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const ROBOT_CLEAN_MS=5*60*1000,ROBOT_WATCH_MS=10000,ROBOT_SPEED=.005; // grid cells per millisecond
   const wanders=new Map();
   const sample=model.homeSource==='demo';
-  const hasHome=()=>model.homeSource==='thinq'||(sample&&(model.state.myFixtureId==='sample-home-v1'||model.state.myFixtureId==='sample-light-v1'||!!model.state.cameraAppliances?.length));
+  const hasHome=()=>model.homeSource==='thinq'||model.registeredAppliances().length>0;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let skipped=false,offeredTarget=null;
   const still=()=>skipped||reducedMotion.matches;
@@ -2037,7 +2036,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     offer=watcher;watcher.observe(button);
   }
   const tvAction=model.actions.find(a=>a.kind==='tv');
-  const tvCatalog=()=>(sample?model.devices:model.registeredAppliances()).filter(d=>d.kind==='tv');
+  const tvCatalog=()=>model.registeredAppliances().filter(d=>d.kind==='tv');
   const nameOf=id=>liveTVs().find(d=>d.id===id)?.name||tvCatalog().find(d=>d.id===id)?.name||'이전 TV';
   const liveTVs=()=>model.candidates(tvAction);
   const screenFor=id=>list().find(o=>isTV(o)&&o.deviceId===id&&visible(o));
@@ -2207,22 +2206,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return a?t.name+'에서 '+a.label+' 동작을 확인할 수 있어요.':'방을 꾸미는 수집품이에요. 연결된 루틴은 아직 없어요.';
   }
   const savedRecipe=t=>model.state.savedRoutines.find(r=>r.templateId===t.id);
-  function restoreDeviceIds(raw){
-    // Old sample homes assigned random IDs on placement. Reuse them only for
-    // the models already present in the sample account, never grant a model from a layout.
-    if(!my||!sample||!hasHome()||!raw||model.state.sampleDeviceIds)return;
-    const items=Object.values(raw.layouts).filter(Array.isArray).flat();
-    const linked=new Set(model.state.savedRoutines.flatMap(r=>Object.values(r.bindings)));
-    const ids={};
-    for(const [old,k] of Object.entries(model.demoModels)){
-      const group=groupFor(k);if(!group)continue;
-      const candidates=items.filter(o=>(o.k===k||o.k===old)&&typeof o.deviceId==='string'&&
-        new RegExp('^my-'+group+'-[a-f0-9]+-[a-f0-9]+-[a-f0-9]+$').test(o.deviceId));
-      const existing=candidates.find(o=>linked.has(o.deviceId))||candidates[0];
-      if(existing)ids[k]=existing.deviceId;
-    }
-    if(Object.keys(ids).length)try{model.update(s=>s.sampleDeviceIds=ids)}catch(e){notice(e.message)}
-  }
   function registeredReplacement(o){
     if(!my)return;
     const units=model.registeredAppliances();
@@ -2236,23 +2219,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const unit=freeUnit(o.k);
       if(unit)o.deviceId=unit.id;
     }
-  }
-  function planTV(d){
-    const key=d.k||model.demoModels[d.id==='my-tv-1'?'tvset':'standbyme'];
-    const location=placedRoom(d.id);
-    if(location&&location!==room())return null;
-    const existing=screenFor(d.id)||list().find(o=>o.k===key&&!o.deviceId);
-    if(existing)return existing;
-    const primary=d.id==='my-tv-1';
-    const o={id:id(),deviceId:d.id,k:key,x:primary?1:65,y:primary?49:8,f:primary?1:0,e:0};
-    return findSpace(o)?o:null;
-  }
-  function placeTV(o,deviceId){
-    o.deviceId=deviceId;
-    if(!list().includes(o))list().push(o);
-  }
-  function ensureTV(d){
-    const o=planTV(d);if(o)placeTV(o,d.id);
   }
   // gz lifts the point above the floor: the loft deck, or a step of the stair on the way up.
   function floorPoint(gx,gy,gz=0){
@@ -3014,29 +2980,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     // Leaving the full view settles on its own a moment later; the linking prompt comes after it.
     if(!editMode)setTimeout(startQueuedLinks,400);
   }
-  function prepare(){
-    if(!sample)return;
-    if(model.state.myFixtureId!=='sample-home-v1')model.update(s=>{
-      s.registeredTvIds=tvCatalog().map(d=>d.id);
-      s.myFixtureId='sample-home-v1';s.myLayout['tv-slot']='my-tv-1';s.myLayout['light-slot']='my-light-1';
-    });
-    const tv=model.demoModels.tvset;
-    if(owned(tv).some(d=>!d.camera)&&canAdd(tv)&&!list().some(isTV)){
-      const o={id:id(),k:tv,x:1,y:49,f:1,e:0};
-      if(findSpace(o)){bindUnit(o);list().push(o)}
-    }
-    identifyDevices(list());for(const d of liveTVs())if(!d.camera)ensureTV(d);
-    save();inventory();refresh();
-    if(panel==='routineSetup')openMyRoutine(recipe||model.movieTemplate);
-    else setPanel('idle');
-  }
-  function prepareLightHome(){
-    if(!sample||hasHome())return;
-    model.update(s=>{
-      s.myFixtureId='sample-light-v1';s.registeredTvIds=[];s.myLayout['light-slot']='my-light-1';
-    });
-    inventory();refresh();setPanel('idle');
-  }
   function connect(attachTo=null){
     movieFurniture=attachTo;
     bindings={...(saved()?.bindings||{})};setPanel('connect');
@@ -3495,7 +3438,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   let repairingRecord=null;
   function renderStepRepair(){
-    const record=repairingRecord,devices=model.registeredAppliances();
+    const record=repairingRecord,devices=model.placedRoutineAppliances();
     const status=shelfState(record,devices);
     if(status.next!=='repair'){setPanel('idle');return}
     const step=status.step;
@@ -3521,6 +3464,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function openShelfAdd(){
     if(my){
+      if(!model.placedRoutineAppliances().length){notice('마이룸에 등록 가전을 먼저 배치해 주세요.');return}
       const dialog=$('shelfAdd'),choices=$('shelfChoices');choices.replaceChildren();
       action('직접 만들기',()=>{dialog.close();personalEditor(null)},true,choices);
       action('도감에서 가져오기',()=>{dialog.close();showDex()},false,choices).classList.add('room-primary-action');
@@ -3805,7 +3749,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }catch(error){setPanel('idle');notice(error.message)}
   }
   function renderFriendMatch(){
-    const devices=model.registeredAppliances(),rows=[];
+    const devices=model.placedRoutineAppliances(),rows=[];
     const host=$('lifeActions');
     host.append($('friendMatchSheet').content.cloneNode(true));
     show('내 방에 적용');
@@ -3921,7 +3865,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       submit.disabled=$('customNext').disabled=!name.value.trim()||!count;
       $('customStatus').textContent=!fields.length?'지원하는 등록 기기가 없어요.':count?count+'개 동작 선택':'사용할 기기의 동작을 골라 주세요.';
     };
-    for(const d of model.registeredAppliances()){
+    for(const d of model.placedRoutineAppliances()){
       const options=model.customOptions(d);if(!options.length)continue;
       const label=document.createElement('label'),select=document.createElement('select');
       const deviceName=ProductCatalog.unitTitle(d,M.products[d.k]);
@@ -4465,30 +4409,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(!my)action('내 방에 맞추기',()=>location.assign(route('my',true)),true);
     return true;
   }
-  function manageTVs(){
-    if($('library').open)$('library').close();
-    if($('menu').open)$('menu').close();
-    setPanel('devices');
-  }
-  function deviceAction(d){
-    const registered=model.registeredTVs().includes(d.id);
-    action(d.name+(registered?' 등록 해제':' 등록'),()=>{
-      const active=model.registeredTVs();
-      // A removed TV may still have an old anchor that has since been occupied.
-      const returning=!registered&&list().find(o=>isTV(o)&&o.deviceId===d.id);
-      const placement=returning&&{...returning};
-      if(placement&&!findSpace(placement))return;
-      model.update(s=>s.registeredTvIds=registered?active.filter(id=>id!==d.id):[...active,d.id]);
-      if(placement&&(returning.x!==placement.x||returning.y!==placement.y)){
-        returning.x=placement.x;returning.y=placement.y;delete returning.rotationOrigin;
-      }
-      if(!registered)ensureTV(d);
-      save();select();inventory();refresh();setPanel('devices');
-    });
-    if(registered&&!screenFor(d.id))action(d.name+' 방에 놓기',()=>{
-      ensureTV(d);save();refresh();setPanel('devices');
-    });
-  }
   function route(which,adapt=false){
     const url=new URL('/editor',location.href);url.searchParams.set('space',which);
     if(params.get('observe')==='1')url.searchParams.set('observe','1');
@@ -4733,6 +4653,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     select.value=room();$('registeredRoomChoice').hidden=!!destination||button.disabled;
     button.onclick=()=>placeRegistered(d,select.value);
     const compose=$('registeredCompose');compose.hidden=!model.customOptions(d).length;
+    compose.disabled=!model.placedRoutineAppliances().some(unit=>unit.id===d.id);
+    compose.title=compose.disabled?'마이룸에 먼저 배치해 주세요.':'';
     compose.onclick=()=>{$('registeredDetail').close();if($('library').open)$('library').close();personalEditor(null,{seedDevice:d.id})};
     $('registeredDetail').showModal();
     stopDevicePower();
@@ -4743,9 +4665,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     $('library').querySelector('header .close').setAttribute('aria-label','가전 목록 닫기');
     $('collectionResult').hidden=true;$('libraryBrowse').hidden=false;
     $('libraryTitle').textContent=my?'등록 가전':'가전 수집';
-    $('libraryDemo').hidden=!(my&&sample&&model.state.myFixtureId!=='sample-home-v1');
-    $('libraryDemo').onclick=()=>{prepare();openLibrary()};
-    if(my&&params.get('observe')!=='1')$('libraryDemo').after($('manageTVs'));
     $('libraryNote').textContent=my?(sample?(hasHome()?'등록한 가전은 배치 편집에서 방에 놓을 수 있어요.':'목록을 불러와 방에 놓을 가전을 선택하세요.'):
       model.homeSource==='thinq'?'이 계정에서 방에 배치할 수 있는 등록 가전이에요.':'ThinQ 등록 목록을 읽지 못했어요.'):'사진은 기기 안에서만 사용해요. 후보 체험에는 예시 제품이 표시돼요.';
     $('collectionPhoto').hidden=my;
@@ -5202,7 +5121,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if($('scanDream'))$('scanDream').hidden=editMode||!!playback;
     if($('bgm'))$('bgm').disabled=!!playback;
     $('friendRoom').href=route('example');$('mini').href=$('account-data')&&params.get('observe')!=='1'?'/miniroom/home?space='+(my?'my':'dream'):route('menu');
-    $('manageTVs').hidden=!my||!sample||model.state.myFixtureId==='sample-light-v1'||!hasHome()||!!playback||editMode;
     $('spaces').hidden=false;$('friendRoom').hidden=friend;$('mini').hidden=menu;
     $('dreamLink').href=route('dream');$('myLink').href=route('my');
     if(!readOnly){
@@ -5286,16 +5204,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(any){
         tvPicker('대체 TV');
         action('연결하고 재생',()=>{startMovie('repair');if(playback)showRunResults(saved())},true).disabled=!available(bindings['tv-on']);
-      }else if(sample)action('등록 TV 관리',manageTVs,true);
-      action('취소',()=>setPanel('idle'));return;
-    }
-    if(panel==='devices'){
-      show('등록 TV 관리','등록을 해제하면 해당 TV는 루틴의 연결 목록에서 빠집니다.');
-      for(const d of tvCatalog()){
-        const key=model.demoModels[d.id==='my-tv-1'?'tvset':'standbyme'];
-        if(!owned(key).some(unit=>unit.camera))deviceAction(d);
       }
-      action('완료',()=>setPanel('idle'),true);return;
+      action('취소',()=>setPanel('idle'));return;
     }
     if(my&&model.homeSource==='unavailable'){
       show('마이룸','ThinQ 등록 목록을 불러오지 못했어요. 연결 설정을 확인해 주세요.');
@@ -5304,7 +5214,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(panel==='repairStep'){renderStepRepair();return}
     if(panel==='routineSetup'){
       show((recipe||model.movieTemplate).name+' 연결','목록을 불러와 이 루틴에 쓸 가전을 선택하세요.');
-      action('가전 목록 불러오기',prepare,true);
+      action('등록 가전 보기',openLibrary,true);
       action('방 둘러보기',()=>setPanel('idle'));return;
     }
     if(panel==='idle'&&!readOnly){
@@ -5314,8 +5224,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     if(panel==='setup'){
       show('마이룸','등록 가전에서 방에 놓을 기기를 선택하세요.');
-      action('가전 목록 불러오기',prepare,true);
-      if(sample&&!hasHome())action('조명만 불러오기',prepareLightHome);
+      action('등록 가전 보기',openLibrary,true);
       action('드림룸 도감 열기',showDex).classList.add('room-primary-action');return;
     }
     if(panel==='playing'){
@@ -5332,7 +5241,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const missing=model.registeredTVs().length?'등록된 TV가 전원 켜기를 지원하지 않아요.':'연결할 TV가 없어요.';
       show('영화 보기 연결',(liveTVs().length?'TV 필수':'TV 필수 · '+missing)+' · 조명 선택 · 커튼은 연결할 기기 없음');
       tvPicker('재생할 TV');
-      if(sample&&model.state.myFixtureId!=='sample-light-v1'&&!liveTVs().length)action('등록 TV 관리',manageTVs);
       for(const a of model.actions.filter(a=>a.kind==='light')){
         const lights=model.candidates(a);
         for(const device of lights){
@@ -5711,7 +5619,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
     $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?saveEditing():toggleEdit()};
-    $('manageTVs').onclick=manageTVs;
     $('libraryButton').onclick=()=>{if($('menu').open)$('menu').close();openLibrary()};
     $('myRoomRoutines').onclick=()=>{$('menu').close();setPanel('manageRoutines')};
     window.addEventListener('storage',e=>{
@@ -5799,7 +5706,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
-  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
+  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 

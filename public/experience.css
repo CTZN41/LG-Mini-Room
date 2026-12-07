@@ -32,8 +32,6 @@ dialog{width:min(90vw,340px);border:3px solid #422f41;background:#fff6ef;padding
 .phone .tray{margin:10px 12px 12px;padding:14px;background:white;border:1.5px solid #292539;border-radius:15px}
 .phone :is(button,.thinq){border-radius:10px}
 
-@font-face{font-family:Jua;src:url('/fonts/jua.woff') format('woff');font-display:swap}
-@font-face{font-family:Silkscreen;src:url('/fonts/silkscreen.woff') format('woff');font-display:swap}
 body:has(.phone){width:min(100%,390px);margin:auto;min-height:100svh;padding:clamp(10px,4svh,32px) 14px 14px;background:#9ad4fa url('/onboarding/sky.svg') center/cover}
 .phone{width:100%;min-height:calc(100svh - clamp(10px,4svh,32px) - 14px);padding:12px 14px 14px;gap:10px;background:white;border:1.5px solid #222132;border-radius:22px;box-shadow:0 4px #222132;color:#222132;font:15px/1.35 Jua,system-ui,sans-serif}
 .phone header{min-height:36px;justify-content:flex-start;gap:6px;padding:0;background:transparent;border:0}

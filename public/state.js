@@ -1,4 +1,4 @@
-import {actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
+import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
 export function reloadCollection(){readState()}
@@ -95,16 +95,8 @@ export function update(change){
   previous=raw;state=next;
 }
 export function registeredTVs(){
-  if(homeSource!=='demo')return registeredAppliances().filter(d=>d.kind==='tv').map(d=>d.id);
-  // Version-one homes shipped with the living-room TV as their only registered TV.
-  return sampleTvIds(state);
+  return registeredAppliances().filter(d=>d.kind==='tv').map(d=>d.id);
 }
-function sampleTvIds(home){
-  return home?.myFixtureId==='sample-home-v1'?(home.registeredTvIds??['my-tv-1']):[];
-}
-// This fixture represents the device list from ThinQ in the local MVP.
-// Product keys describe a sprite; device IDs identify individual registered units.
-// Device IDs remain stable when the demo account moves from generic sprites to DB models.
 export {demoModels};
 function matchedAccountDevices(devices){
   return devices.flatMap(d=>{
@@ -140,10 +132,16 @@ export function pruneRetiredCollection(){
 }
 export function registeredAppliances(){
   if(homeSource==='unavailable')return [];
-  const base=homeSource==='demo'?sampleAppliances(state):accountDevices;
+  const base=homeSource==='thinq'?accountDevices:[];
   return uniqueDevices(base.concat(cameraDevices(state)));
 }
-// Only the sample lamp is furniture-only. ThinQ lights are individual registered devices.
+export function placedRoutineAppliances(){
+  const suffix=homeSource==='thinq'?'.thinq':'';
+  const layout=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'+suffix)||'null');
+  const items=layout?.layouts?.A||[];
+  return registeredAppliances().filter(unit=>items.some(item=>item&&item.bundleId==null&&!item.exhibit&&
+    item.deviceId===unit.id&&(item.k===unit.k||(item.k==='floor_lamp'&&unit.registeredLight))));
+}
 export function inventoryAppliances(units=registeredAppliances()){
   return units.filter(d=>d.k!=='floor_lamp'||d.registeredLight);
 }
@@ -201,19 +199,6 @@ export function registerFromCamera(record){
   ProductCatalog.cameraProduct(DotScene.products,record);
   return true;
 }
-function sampleAppliances(home){
-  if(home?.myFixtureId==='sample-light-v1'){
-    return [{...devices.find(d=>d.id==='my-light-1'),name:'침실 조명',k:'floor_lamp'}];
-  }
-  if(home?.myFixtureId!=='sample-home-v1')return [];
-  const keys={'my-tv-1':demoModels.tvset,'my-tv-2':demoModels.standbyme,'my-light-1':'floor_lamp'};
-  const scanned=new Set((home.cameraAppliances||[]).map(record=>record.modelCode));
-  const fixed=devices.filter(d=>d.kind==='tv'?sampleTvIds(home).includes(d.id):home.myLayout['light-slot']===d.id);
-  return [...fixed.map(d=>({...d,k:keys[d.id]})),
-    ...Object.entries(demoModels).filter(([old])=>!['tvset','standbyme'].includes(old))
-      .map(([old,k])=>({k,id:home.sampleDeviceIds?.[k]||home.sampleDeviceIds?.[old]||'sample-'+old}))]
-    .filter(d=>d.k==='floor_lamp'||(isCollectibleProduct(d.k)&&(!scanned.size||!scanned.has(DotScene.products[d.k]?.modelCode))));
-}
 // Discoveries are shared across rooms. One key per template makes concurrent discoveries independent.
 export const discoveryPrefix='lg-miniroom.discovered.';
 export {placedKinds,hasDreamPair,matchingScenes,discoverySource} from './scene-discovery.mjs';
@@ -231,7 +216,7 @@ export async function inventoryHome(){
   const suffix=home.mode==='demo'?'':'.thinq';
   const stored=home.mode==='demo'?demo:thinq;
   const layout=read('lg-miniroom.dot.my'+suffix);
-  const registered=uniqueDevices((home.mode==='demo'?sampleAppliances(stored):matchedAccountDevices(home.devices)).concat(cameraDevices(stored)));
+  const registered=uniqueDevices((home.mode==='thinq'?matchedAccountDevices(home.devices):[]).concat(cameraDevices(stored)));
   const placed=layout?(layout.layouts?.[layout.room]||[]).filter(o=>registered.some(d=>d.id===o.deviceId&&d.k===o.k)):null;
   const locations={};
   for(const [room,items] of Object.entries(layout?.layouts||{})){
@@ -287,6 +272,8 @@ export function equipRoutine(space,record){
   update(draft=>setEquipment(draft,space,record));
 }
 export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
+  const placedIds=new Set(placedRoutineAppliances().map(device=>device.id));
+  if(records.some(record=>!hasPlacedBindings(record,placedIds)))throw Error('루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.');
   update(s=>{
     for(const record of records){
       const previous=s.savedRoutines.find(r=>r.templateId===record.templateId&&r.anchorId===record.anchorId);

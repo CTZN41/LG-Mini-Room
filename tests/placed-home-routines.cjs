@@ -1,0 +1,83 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const withServer=require('./member-server.cjs');
+const join=require('./support/join.cjs');
+
+withServer(async (base,file)=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  try{
+    const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(12000);
+    await join(page,base,'placed-routine');
+    const api=base+'/api/members/';
+    const owner=(await (await page.request.get(api+'me')).json()).user.id;
+    function readEntries(){
+      const db=new (require('node:sqlite').DatabaseSync)(file,{readOnly:true});
+      try{return Object.fromEntries(db.prepare('SELECT key,value FROM saves WHERE owner=?').all(owner).map(r=>[r.key,r.value]))}
+      finally{db.close()}
+    }
+    const saved=new Map();
+    async function write(key,value){
+      const raw=JSON.stringify(value);
+      const response=await page.request.post(api+'save',{headers:{'X-Miniroom':'1'},data:{owner,key,value:raw,before:saved.get(key)??null}});
+      if(response.ok())saved.set(key,raw);
+      return response;
+    }
+    const key='lg-miniroom.state',layoutKey='lg-miniroom.dot.my',code='55LX1QKNA',unit='camera-unit:'+code;
+    const home={schemaVersion:1,revision:1,collection:[],savedRoutines:[],dreamLayout:{},myLayout:{},myFixtureId:'sample-home-v1',
+      cameraAppliances:[{modelCode:code,displayName:'거실 TV',category:'TV'}]};
+    const record={templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':unit},exclusions:{}};
+    const tv={k:'catalog:tv:'+code,deviceId:unit,id:1,x:12,y:12,f:0,e:0};
+    const layout=items=>({room:'A',theme:'pink',layouts:{A:items}});
+    async function denied(record){
+      const response=await write(key,{...home,savedRoutines:[record]});
+      assert.equal(response.status(),409);
+      assert.equal((await response.json()).code,'routine_device_not_placed');
+    }
+    assert.ok((await write(key,home)).ok());
+    await denied(record);
+    assert.ok((await write(layoutKey,layout([{...tv,deviceId:'my-tv-1'}]))).ok());
+    await denied({...record,bindings:{'tv-on':'my-tv-1'}});
+    await page.goto(base+'/editor?space=my&app=thinq');
+    const add=page.locator('#roomList').getByRole('button',{name:/추가/});
+    await add.tap();
+    assert.ok(await page.getByText('마이룸에 등록 가전을 먼저 배치해 주세요.',{exact:true}).isVisible());
+    // Obtain the editor's latest representation before writing the next arrangement.
+    const entries=readEntries();
+    for(const [k,v] of Object.entries(entries))saved.set(k,v);
+    assert.ok((await write(layoutKey,layout([tv]))).ok());
+    await denied({...record,bindings:{'light-dim':unit}});
+    await page.reload();await add.tap();
+    await page.getByRole('button',{name:'직접 만들기',exact:true}).tap();
+    const form=page.locator('#dexPersonal:modal');
+    await form.getByLabel('루틴 이름').fill('배치한 TV 켜기');
+    await form.getByLabel('가전',{exact:true}).selectOption(unit);
+    await form.locator('[type=submit]').tap();
+    await form.waitFor({state:'hidden'});
+    await page.reload();
+    await page.locator('#roomList').getByText('배치한 TV 켜기',{exact:true}).waitFor();
+    const final=readEntries();
+    const state=JSON.parse(final[key]);
+    assert.equal(state.savedRoutines[0].bindings['step-0'],unit);
+    for(const [k,v] of Object.entries(final))saved.set(k,v);
+    assert.ok((await write(layoutKey,layout([]))).ok());
+    assert.ok((await write(key,{...state,revision:state.revision+1})).ok());
+    await denied(record);
+    for(const source of ['home','editor']){
+      await page.goto(base+'/members?space=my&from='+source+'#guestbook');
+      const back=page.getByRole('link',{name:'방으로 돌아가기'});
+      await back.tap();
+      await page.waitForURL(url=>url.pathname===(source==='home'?'/miniroom/home':'/editor')&&url.searchParams.get('space')==='my');
+    }
+    const guest=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await join(guest,base,'guest-note-back');
+    await guest.goto(base+'/miniroom/home?visit='+owner+'&space=dream');
+    await guest.locator('#guest[href]').tap();
+    const guestBack=guest.getByRole('link',{name:'방으로 돌아가기'});
+    assert.equal(await guestBack.innerText(),'‹');
+    await guestBack.tap();
+    await guest.waitForURL(url=>url.pathname==='/miniroom/home'&&url.searchParams.get('visit')===owner);
+    console.log('PASS friend guestbook returns to original host');
+    console.log('PASS placed registered TV, empty room, fixture, missing required action, storage, guestbook home and editor return');
+  }finally{await browser.close()}
+}).catch(e=>{console.error(e);process.exitCode=1});

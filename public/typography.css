@@ -1,0 +1,13 @@
+@font-face {
+  font-family: Jua;
+  src: url('/fonts/jua.woff') format('woff');
+  font-display: swap;
+}
+
+/* Keep component font sizes, weights and line heights while sharing the home collection typeface. */
+:root {
+  --app-font: Jua, sans-serif;
+}
+*, ::before, ::after, ::placeholder, ::file-selector-button {
+  font-family: var(--app-font) !important;
+}

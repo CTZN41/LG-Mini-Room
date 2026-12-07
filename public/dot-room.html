@@ -41,7 +41,8 @@
   <script defer src="mini-music.js"></script>
   <link rel="stylesheet" href="thinq/shell.css"><link rel="stylesheet" href="/slide-segment.css"><script defer src="/slide-segment.js"></script>
   <script defer src="thinq/shell.js"></script>
-<link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"><link rel="stylesheet" href="/status-notice.css"></head>
+<link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"><link rel="stylesheet" href="/status-notice.css"><link rel="stylesheet" href="/typography.css">
+</head>
 <body>
 <!-- notebook-hud --><header id="roomHud" aria-label="미니룸 현황"><div class="room-status"><img src="/onboarding/signals.svg" alt=""></div>
 <div class="room-wallet"><a href="/members#balance" id="roomLevel">LV. —</a><progress id="roomXp" max="10" value="0" aria-label="다음 레벨까지의 경험치"></progress><small id="roomXpText">—</small><a id="roomPoints" href="/shop?app=thinq" aria-label="상점 열기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#coin"></use></svg><span id="roomPointsValue">—</span></a><a class="quest" href="/members#quests" aria-label="퀘스트와 보상"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#quest"></use></svg></a></div></header><!-- /notebook-hud -->
@@ -155,7 +156,7 @@
   <div id="libraryBrowse">
   <button id="requestProduct" hidden>라벨 모델명 직접 입력</button>
   <button id="openCatalog" hidden>제품 DB에서 찾기</button>
-  <p id="libraryNote"></p><div class="cameraActions"><button id="libraryDemo" type="button" hidden>가전 목록 불러오기</button></div><div id="collectionPhoto" hidden>
+  <p id="libraryNote"></p><div id="collectionPhoto" hidden>
     <label>제품 사진 찍기·선택<input id="photoInput" type="file" accept="image/*" capture="environment"></label>
     <img id="photoPreview" hidden alt="수집할 제품의 사진">
     <label>사진 후보 체험<select id="photoMode"><option value="manual">직접 선택</option><option value="single">예시 · TV 한 대</option><option value="multiple">예시 · 냉장고 여러 대</option><option value="none">예시 · 일치 없음</option><option value="failure">예시 · 조회 실패</option></select></label>
@@ -444,7 +445,6 @@
 <dialog id="menu"><header><h2>방 메뉴</h2><button class="close" aria-label="메뉴 닫기">×</button></header>
   <button id="myRoomRoutines" hidden>내 루틴 관리</button>
   <button id="observationFile" hidden>관찰 기록 내려받기</button>
-  <button id="manageTVs" hidden>등록 TV 관리</button>
   <button id="shot">이미지로 보기</button>
   <button id="saveFile">배치 파일 저장</button><button id="openFile">배치 파일 불러오기</button><input type="file" id="layoutFile" accept="application/json,.json" hidden>
   <button id="previousLayout" hidden>전환 전 배치 내려받기</button>
