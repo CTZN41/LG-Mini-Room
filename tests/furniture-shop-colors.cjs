@@ -100,6 +100,9 @@ withServer(async(base,file)=>{
         const view=await page.locator('#view').boundingBox();
         const name=await page.locator('#bagPlacementName').boundingBox();
         const confirm=await page.locator('#bagPlaceConfirm').boundingBox();
+        const choice=await select.boundingBox();
+        assert.ok(choice.height>=44&&choice.y+choice.height<=confirm.y);
+        assert.ok(Math.abs(choice.x+choice.width-confirm.x-confirm.width)<2,'놓기 버튼과 색상 칸 오른쪽 정렬');
         assert.ok(name.y>=view.y+view.height+6,'방 테두리와 가구 이름 사이 여백');
         assert.ok(confirm.y+confirm.height<=height,'배치 버튼이 화면 안에 표시');
         assert.equal(await page.getByText('제품을 끌어 위치를 정하세요.',{exact:true}).count(),0);

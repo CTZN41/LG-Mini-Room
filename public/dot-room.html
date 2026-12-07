@@ -108,7 +108,7 @@
       </div>
       <div id="bagPlacement" hidden>
         <strong id="bagPlacementName"></strong>
-        <label id="placementColor" hidden>색상 변경 <select id="placementVariant"></select></label>
+        <label class="color-choice" id="placementColor" hidden><span aria-hidden="true">색상 ·</span><select id="placementVariant" aria-label="배치할 가구 색상 변경"></select></label>
         <div><button id="bagPlaceCancel">취소</button><button id="bagPlaceConfirm">여기에 놓기</button></div>
       </div>
     </section>
@@ -132,7 +132,7 @@
     <div class="selection">
       <div class="selection-info">
         <div class="selectedName"><img id="editPhoto" hidden alt=""><canvas id="sample" width="40" height="40" hidden></canvas><span><span id="name" role="status">제품을 눌러 선택</span><small id="unknownEditModel" hidden>모델명 미확인</small></span></div>
-        <label id="selectedColor" hidden>색상 변경<select id="selectedVariant" aria-label="선택한 가구 색상 변경"></select></label>
+        <label class="color-choice" id="selectedColor" hidden><span aria-hidden="true">색상 ·</span><select id="selectedVariant" aria-label="선택한 가구 색상 변경"></select></label>
       </div>
       <div class="selection-tools">
         <div id="actions" hidden>
@@ -388,7 +388,7 @@
     <label id="loftPartField" hidden>적용 범위
       <select id="loftPart"><option value="all">전체 세트</option><option value="floor">바닥</option><option value="stair">계단</option><option value="rail">난간</option></select>
     </label>
-    <label>색상 <select id="finishVariant"></select></label>
+    <label class="color-choice"><span aria-hidden="true">색상 ·</span><select id="finishVariant" aria-label="마감 색상"></select></label>
   </div>
   <footer><button id="finishReset">기본 마감</button><button id="finishApply" class="room-primary-action">적용</button></footer>
 </dialog>
