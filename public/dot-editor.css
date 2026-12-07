@@ -737,9 +737,18 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopSubnav{margin:8px 0}#shopSubnav nav{padding:0;gap:5px;background:transparent}
 #shopSubnav [data-shop],#shopMore{border:1px solid #dbd2e0;border-radius:20px;background:white;color:#57465e;box-shadow:none}
 #shopSubnav [data-shop][aria-pressed=true]{background:#f4e9fa;border-color:#8d689e;color:#523161}
-#placementColor,#finishPicker label{font-size:13px;line-height:2}
-#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
-#finishPicker canvas{display:block;margin:10px auto;image-rendering:pixelated}
+#placementColor{font-size:13px;line-height:2}
+#placementVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
+#finishPicker{width:min(344px,calc(var(--phone-w) - 28px));padding:14px 16px 18px;border:1px solid #cabdd1;border-radius:16px;background:white;color:#302735;box-shadow:0 3px 12px #30273526}
+#finishPicker header{margin-bottom:8px}
+#finishPicker .close{width:44px;height:44px;padding:0;border:0;background:transparent;box-shadow:none;font:24px/1 system-ui}
+#finishPicker .finish-preview{display:grid;place-items:center;padding:10px;border-radius:10px;background:#f6f2f7}
+#finishPicker canvas{display:block;image-rendering:pixelated}
+#finishPicker .finish-fields,#finishPicker footer{display:flex;gap:8px;margin-top:14px}
+#finishPicker label{flex:1;min-width:0;display:grid;gap:5px;color:#57465e;font-size:13px}
+#finishPicker select{width:100%;min-width:0;min-height:44px;padding:0 8px;border:1px solid #cfbfd7;border-radius:12px;background:white;color:#302735;font:inherit}
+#finishPicker footer button{flex:1}
+#finishReset{min-height:44px;border:1px solid #cfbfd7;border-radius:10px;background:white;color:#57465e;box-shadow:none}
 #shopGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:6px;list-style:none}
 #shopGallery li[data-sku]{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}
