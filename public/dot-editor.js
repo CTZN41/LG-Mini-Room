@@ -3486,7 +3486,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const previousScroll=items.scrollLeft;
     section.hidden=false;
     $('roomListTitle').textContent=my?'루틴 목록':'수집한 가전 목록';
-    $('roomListSubtitle').textContent=my?'MY ROUTINES':'COLLECTION';
+    $('roomListSubtitle').hidden=my;
+    $('roomListSubtitle').textContent=my?'':'COLLECTION';
     $('roomListAll').hidden=!my;
     $('roomListAll').onclick=()=>setPanel('manageRoutines');
     items.replaceChildren();
@@ -3497,7 +3498,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(sprite){
         const pic=document.createElement('canvas');pic.width=36;pic.height=36;
         M.thumbnail(pic,sprite,tone());icon.append(pic);
-      }else icon.textContent=mark;
+      }else if(mark==='▶')icon.classList.add('routine-play-icon');
+      else if(mark!=='＋')icon.textContent=mark;
       label.textContent=name;button.append(icon,label);items.append(button);
     }
     function empty(message){
