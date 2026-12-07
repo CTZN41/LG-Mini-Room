@@ -82,8 +82,10 @@ withServer(async base=>{
       await page.locator('#bagFilters [data-bag=appliance]').tap();await page.waitForTimeout(500);
       const scope=await state('#applianceScope');
       assert.ok(scope.shown);assert.deepEqual(scope.pill,scope.chosen,'the appliance scope switch has its highlight too');
-      await page.locator('#applianceScope [data-scope=all]').tap();await page.waitForTimeout(500);
-      const all=await state('#applianceScope');assert.equal(all.chosenText,'전체보기');assert.deepEqual(all.pill,all.chosen);
+      assert.deepEqual(await page.locator('#applianceScope button').allTextContents(),['마이룸','드림룸']);
+      assert.equal(await page.getByRole('link',{name:'레벨 보기',includeHidden:true}).count(),0);
+      await page.locator('#applianceScope [data-scope=dream]').tap();await page.waitForTimeout(500);
+      const dream=await state('#applianceScope');assert.equal(dream.chosenText,'드림룸');assert.deepEqual(dream.pill,dream.chosen);
       assert.deepEqual(errors,[]);
       await context.close();
       console.log('PASS sliding toggles: home room switch, editor room links, inventory tabs and scopes',width,height);

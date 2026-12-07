@@ -4057,7 +4057,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       row.dataset.loftPart=part;sample.width=48;sample.height=42;sample.setAttribute('aria-hidden','true');
       M.loftSwatch(sample,current,part==='all'?null:part);
       name.textContent=label+' · '+(part==='all'?(same?sets[current.floor].name:'부위별로 골랐어요'):sets[current[part]].name);
-      action.className='bag-placement-action';action.textContent='변경';
+      action.className='bag-placement-action';action.textContent='적용';
       button.type='button';button.className='bag-unit';button.disabled=readOnly;
       button.append(sample,name,action);button.onclick=()=>editLoftFinish(part,label);
       row.append(button);host.append(row);
@@ -4139,7 +4139,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       counts.set(key,(counts.get(key)||0)+1);
     }
     const units=model.inventoryAppliances(my?model.registeredAppliances():inventorySnapshot?.registered||[]);
-    const includeHome=applianceScope!=='dream',includeDream=applianceScope!=='my';
+    const includeHome=applianceScope==='my',includeDream=applianceScope==='dream';
     const dreamState=my&&model.homeSource!=='demo'?stored('lg-miniroom.state'):model.state;
     const dreamPlaced=includeDream?model.placedCounts(my?stored('dotroom')?.layouts:getLayouts()):null;
     const modelGroups=new Map();
@@ -4163,7 +4163,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(basicFurniture)bookProgress(null,0,'가구 '+entries.length+'종');
     else if(includeHome&&(my?model.homeSource==='unavailable':!inventorySnapshot))bookProgress(null,0,homeLookupFailed||my?'등록 가전 확인 필요':'등록 가전 확인 중');
     else if(applianceScope==='dream')bookProgress(entries.length,ProductCatalog.collectibleCount(),'수집');
-    else bookProgress(null,0,(applianceScope==='all'?'전체 가전':'등록 가전')+' '+entries.length+'개');
+    else bookProgress(null,0,'등록 가전 '+entries.length+'개');
     host.classList.toggle('book-families',!basicFurniture&&!group&&entries.length>0);
     if(!entries.length){
       const empty=document.createElement('li');
@@ -4221,11 +4221,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       quantity.className='bag-quantity';quantity.textContent='×'+owned;
       label.prepend(quantity);
       if(d.from==='my'){
-        status.textContent=(applianceScope==='all'?'마이룸 · ':'')+(location?location+'룸에 배치됨':'미배치');
+        status.textContent=location?location+'룸에 배치됨':'미배치';
         label.append(status);
-      }else if(d.from==='dream'&&applianceScope==='all'){
-        status.textContent='드림룸 수집품';label.append(status);
-
       }
       row.classList.toggle('in-room',!!(count||location));
       const group=my&&d.from==='my'?modelGroups.get(d.k):null;
@@ -4295,7 +4292,6 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     routineProgress=null;homeLookupFailed=false;inventorySnapshot=null;
     if(filter==='appliance')applianceScope=my?'my':'dream';
     if(filter==='routine'&&focusKey)routineMode=(focusKey===model.movieTemplate.id||model.lifeScenes.some(s=>s.id===focusKey))?'book':'mine';
-    $('bookRewards').hidden=!document.getElementById('account-data');
     bagPositions.clear();bagGroups.clear();bagPages.clear();showBagItems(filter,group,focusKey);
     $('bagItems').scrollTop=0;
     if(!editMode&&!readOnly&&['/editor','/inventory'].includes(location.pathname)){
