@@ -32,6 +32,12 @@
     active = hompy || ['dream','my'].includes(query.get('space')) ? 'my' : 'menu';
   } else {
     active = ['devices','care','menu'].includes(query.get('tab')) ? query.get('tab') : 'home';
+    const clock = document.querySelector('[data-thinq-clock]');
+    const formatter = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+    const tick = () => { clock.textContent = formatter.format(new Date()); };
+    tick();
+    setInterval(tick, 1000);
+    window.addEventListener('pageshow', tick);
     for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== active;
     for (const slot of document.querySelectorAll('[data-icon]')) slot.innerHTML = icon(slot.dataset.icon);
     if (active === 'menu') {
@@ -78,12 +84,9 @@
     icon.style.setProperty('--icon','url(/onboarding/nav-'+['home','grid','room','care','menu'][i]+'.svg)');slot.replaceWith(icon);
   });
   if(deviceEntry){
-    const entry=nav.querySelectorAll('a')[2];
     const tip=document.createElement('span');tip.className='entry-tip';tip.setAttribute('aria-hidden','true');
-    tip.textContent='NEW  탭해서 미니룸 시작하기';entry.append(tip);
-    const clock=document.querySelector('.device-status time');
-    const tick=()=>clock.textContent=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
-    tick();setInterval(tick,30000);
+    tip.textContent='NEW  탭해서 미니룸 시작하기';
+    document.body.append(tip);
   }
   footer.append(nav);
   document.body.append(footer);

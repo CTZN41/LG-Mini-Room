@@ -7,10 +7,12 @@ const withServer=require('./member-server.cjs');
 withServer(async base=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    for(const [width,height] of [[390,844],[320,568]]){
+    for(const [width,height] of [[390,844],[360,780],[320,568]]){
       const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
       const join=await context.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{name:'탭',nickname:'탭',username:'tabs'+width,password:'012345'}});
       assert.equal(join.status(),201);
+      const appearance=await context.request.post(base+'/api/members/appearance',{headers:{'X-Miniroom':'1'},data:{owner:(await join.json()).id,key:'skin',value:'night'}});
+      assert.equal(appearance.status(),200);
       const page=await context.newPage();page.setDefaultTimeout(20000);
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       const nav=page.getByRole('navigation',{name:'ThinQ 하단 메뉴'});
@@ -30,9 +32,26 @@ withServer(async base=>{
       const seen=[];
       for(const url of ['/?tab=home','/?tab=devices','/miniroom/home?space=dream','/?tab=care','/?tab=menu','/editor?space=my&app=thinq']){
         await page.goto(base+url);await page.locator('.tab-pill').waitFor();
-        seen.push({url,...await geometry()});
+        await page.evaluate(()=>document.fonts.ready);
+        const status=page.locator('.phone-status');
+        assert.equal(await status.count(),1,url);
+        assert.match(await status.innerText(),/^\d{2}:\d{2}$/);
+        const signals=await status.locator('img').boundingBox();
+        const clock=await status.locator('time,#environmentLabel').boundingBox();
+        assert.equal(await status.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)',url);
+        if(url.includes('devices')){
+          const tip=page.locator('.entry-tip');
+          const box=await tip.boundingBox();
+          const footer=await page.locator('.thinq-footer').boundingBox();
+          const body=await page.locator('#screens').boundingBox();
+          assert.ok(body.y+body.height<=box.y && box.y+box.height+8<footer.y,'tip and pointer clear the content and footer');
+          assert.equal(await tip.evaluate(el=>getComputedStyle(el).fontSize),'13px');
+        }
+        seen.push({url,signals,clock:[clock.x, Math.round(clock.y+clock.height/2)],...await geometry()});
       }
       for(const entry of seen){
+        assert.deepEqual(entry.signals,seen[0].signals,entry.url+' signal position');
+        assert.deepEqual(entry.clock,seen[0].clock,entry.url+' clock position');
         assert.deepEqual(entry.footer,seen[0].footer,entry.url+' footer');
         assert.deepEqual(entry.nav,seen[0].nav,entry.url+' tab bar');
         assert.equal(entry.radius,'28px',entry.url+' rounded corners');
