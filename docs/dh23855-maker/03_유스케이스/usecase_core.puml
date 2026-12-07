@@ -1,0 +1,53 @@
+@startuml
+' 03 · 유스케이스 다이어그램 (핵심 버전)
+' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 Must(REQ-01~05)와 MVP에 포함한 REQ-08·09
+' UC-ID는 usecase_full.puml과 같다.
+
+top to bottom direction
+skinparam nodesep 25
+skinparam ranksep 80
+skinparam shadowing false
+skinparam defaultFontName "Malgun Gothic"
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #302735
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #302735
+}
+
+title LG 미니룸 — 밖에서 본 LG 가전을 모아 방을 꾸미고, 루틴을 미리 써 보는 서비스
+
+actor "방문자\n(비회원)" as guest
+actor "회원" as member
+
+rectangle "LG 미니룸" {
+  usecase "UC-01\n로그인 없이 방 체험하기\n[REQ-01]" as UC01
+  usecase "UC-02\nLG가전 수집하기(사진촬영)\n[REQ-02]" as UC02
+  usecase "UC-03\n드림룸 꾸미기\n[REQ-03]" as UC03
+  usecase "UC-04\n루틴 발견하고 미리보기\n[REQ-04]" as UC04
+  usecase "UC-05\n내 루틴 저장하고 다시 실행하기\n[REQ-05]" as UC05
+  usecase "UC-08\n루틴 가져와 내 기기에 맞추기\n[REQ-08]" as UC08
+  usecase "UC-09\n친구 방 방문하고 방명록 남기기\n[REQ-09]" as UC09
+}
+
+actor "openAI API" as ai <<외부 시스템>> #DCEBFA
+actor "LG ThinQ" as thinq <<외부 시스템>> #DCEBFA
+guest -- UC01
+member -- UC02
+member -- UC03
+member -- UC04
+member -- UC05
+member -- UC08
+member -- UC09
+
+UC02 -- ai : 목록에 없는 모델의\n도트 생성
+UC05 -- thinq : 등록 가전 목록(마이룸)
+
+legend bottom
+  <b>언젠가 살 내 방, 지금 LG로 채워 두기</b>
+  가전을 촬영하여 수집 → 드림룸에 배치 → 루틴을 미리 써 보고 → 친구와 나눈다
+endlegend
+@enduml

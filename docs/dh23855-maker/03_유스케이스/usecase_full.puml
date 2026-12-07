@@ -1,0 +1,174 @@
+@startuml usecase_full
+' 03 · 유스케이스 다이어그램 (전체 버전)
+' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 REQ-01~20과 세부 요구사항
+' UC-01·02·03·04·05·08·09는 usecase_core.puml과 같다.
+' 흰색 = MVP(02의 '예(핵심)'·'예(포함)'), 회색 = MVP 아님(조건부·보류·아니오)
+' REQ-20은 만들지 않기로 한 정책이라 유스케이스가 아닌 메모로 적는다.
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Malgun Gothic"
+skinparam packageStyle rectangle
+skinparam nodesep 8
+skinparam ranksep 70
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #302735
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #302735
+}
+
+title LG 미니룸 — 전체 유스케이스
+
+actor "방문자\n(비회원)" as guest
+actor "회원" as member
+actor "회원\n(같은 액터)" as member2
+actor "관리자" as admin
+
+rectangle "LG 미니룸" {
+  package "체험" {
+    usecase "UC-01\n로그인 없이 방 체험하기\n[REQ-01]" as UC01
+    usecase "UC-25\n체험 루틴 미리보기\n[REQ-01-03]" as UC25
+    usecase "UC-26\n로그인하고 이어 가기\n[REQ-01-05]" as UC26
+  }
+  package "가전 수집" {
+    usecase "UC-02\nLG가전 수집하기(사진촬영)\n[REQ-02]" as UC02
+    usecase "UC-27\n수집 목록 보기\n[REQ-02-05]" as UC27
+    usecase "UC-23\n목록에 없는 가전 신청하기\n[REQ-02-06]" as UC23
+    usecase "UC-28\n본체 사진 추가하기\n[REQ-02-07]" as UC28
+    usecase "UC-24\n가전 신청 검수하기\n[REQ-02-08]" as UC24
+  }
+  package "드림룸 꾸미기" {
+    usecase "UC-03\n드림룸 꾸미기\n[REQ-03]" as UC03
+    usecase "UC-29\n방 넓히기\n[REQ-03-04]" as UC29
+    usecase "UC-30\n방 줄이기\n[REQ-03-05]" as UC30
+    usecase "UC-31\n복층 꾸미고 가구 층 옮기기\n[REQ-03-06·07·11]" as UC31
+    usecase "UC-32\n층 골라 확대해 보기\n[REQ-03-08·09]" as UC32
+    usecase "UC-33\n가구·조명 색 고르기\n[REQ-03-10]" as UC33
+  }
+  package "루틴" {
+    usecase "UC-04\n루틴 발견하고 미리보기\n[REQ-04]" as UC04
+    usecase "UC-07\n도감에서 가전 조합 안내받기\n[REQ-07]" as UC07
+    usecase "UC-05\n내 루틴 저장하고 다시 실행하기\n[REQ-05]" as UC05
+    usecase "UC-34\n실행 조건(시간·날씨) 저장하기\n[REQ-05-05]" as UC34
+    usecase "UC-35\n루틴 직접 만들기\n[REQ-07-03]" as UC35
+    usecase "UC-06\n루틴 장착·교체·해제하기\n[REQ-06]" as UC06
+    usecase "UC-36\n드림룸 도감 힌트 장착하기\n[REQ-06-05]" as UC36
+    usecase "UC-08\n루틴 가져와 내 기기에 맞추기\n[REQ-08]" as UC08
+  }
+  package "마이룸" {
+    usecase "UC-37\nThinQ 등록 가전 불러오기\n[REQ-11-01]" as UC37
+    usecase "UC-11\n마이룸에 내 가전 배치하기\n[REQ-11-02·03]" as UC11
+    usecase "UC-38\n가전 상태 보고 가상 실행하기\n[REQ-11-04]" as UC38
+  }
+  package "친구·성장" {
+    usecase "UC-39\n친구 찾기\n[REQ-09-01]" as UC39
+    usecase "UC-09\n친구 방 방문하고 방명록 남기기\n[REQ-09]" as UC09
+    usecase "UC-40\n파도타기로 여러 방 둘러보기\n[REQ-09-04]" as UC40
+    usecase "UC-41\n마이룸 공개 범위 정하기\n[REQ-09-06]" as UC41
+    usecase "UC-10\n퀘스트·도감으로 성장하기\n[REQ-10]" as UC10
+  }
+  package "상점·부가 꾸미기" {
+    usecase "UC-13 «조건부»\n상점에서 꾸미기 아이템 사기\n[REQ-13]" as UC13 #D6D6D6
+    usecase "UC-14 «조건부»\n할인 쿠폰 받기\n[REQ-14]" as UC14 #D6D6D6
+    usecase "UC-15 «조건부»\n방 BGM 플레이리스트 만들기\n[REQ-15-01·02]" as UC15 #D6D6D6
+    usecase "UC-18 «조건부»\n방 바깥 날씨 보고 스킨 고르기\n[REQ-15-03·04]" as UC18 #D6D6D6
+    usecase "UC-16 «조건부»\n아바타 고르고 움직여 보기\n[REQ-15-05·06]" as UC16 #D6D6D6
+    usecase "UC-17 «조건부»\n스마트 스위치에 조명 연결하기\n[REQ-15-07]" as UC17 #D6D6D6
+    usecase "UC-42 «조건부»\n프로필 테두리 적용하기\n[REQ-15-08]" as UC42 #D6D6D6
+  }
+  package "보류·이번 제외" {
+    usecase "UC-12 «보류»\n제품의 쓰임 확인하기\n[REQ-12]" as UC12 #D6D6D6
+    usecase "UC-19 «이번 제외»\nAI 루틴 추천받기\n[REQ-16]" as UC19 #D6D6D6
+    usecase "UC-20 «이번 제외»\n실제 가전 제어하고 상태 받기\n[REQ-17]" as UC20 #D6D6D6
+    usecase "UC-21 «이번 제외»\n집 근처에서·예약으로 실제 실행하기\n[REQ-18]" as UC21 #D6D6D6
+    usecase "UC-22 «이번 제외»\n할인 쿠폰으로 가전 구매하기\n[REQ-19]" as UC22 #D6D6D6
+  }
+
+  note "REQ-20(만들지 않음)\n레어 등급·랜덤 획득·현금 결제·\n개인 간 거래·가구 강화·합성" as N20
+}
+
+actor "LG전자·다나와\n(제품 사진)" as photo <<외부 시스템>> #DCEBFA
+actor "openAI API" as ai <<외부 시스템>> #DCEBFA
+actor "LG ThinQ" as thinq <<외부 시스템>> #DCEBFA
+actor "기상청 API" as kma <<외부 시스템>> #DCEBFA
+
+guest -- UC01
+guest -- UC25
+guest -- UC26
+
+member -- UC02
+member -- UC27
+member -- UC23
+member -- UC28
+member -- UC03
+member -- UC29
+member -- UC30
+member -- UC31
+member -- UC32
+member -- UC33
+member -- UC04
+member -- UC07
+member -- UC05
+member -- UC34
+member -- UC35
+member -- UC06
+member -- UC36
+member -- UC08
+UC37 -- member2
+UC11 -- member2
+UC38 -- member2
+UC39 -- member2
+UC09 -- member2
+UC40 -- member2
+UC41 -- member2
+UC10 -- member2
+UC13 -- member2
+UC14 -- member2
+UC15 -- member2
+UC18 -- member2
+UC16 -- member2
+UC17 -- member2
+UC42 -- member2
+UC12 -- member2
+UC19 -- member2
+UC20 -- member2
+UC21 -- member2
+UC22 -- member2
+
+admin -- UC24
+
+UC23 -- photo
+UC23 -- ai
+UC05 -- thinq
+UC37 -- thinq
+UC20 -- thinq
+UC21 -- thinq
+UC18 -- kma
+UC34 -- kma
+
+' include·extend: extend 화살표는 "추가되는 유스케이스 → 기본 유스케이스"
+UC23 .> UC02 : <<extend>>\n[목록에 없는 모델]
+UC28 .> UC23 : <<extend>>\n[맞는 사진이 없음]
+UC14 .> UC08 : <<extend>>\n[내게 없는 제품군]
+
+' 두 열 배치(보이지 않는 선)
+UC01 -[hidden]- UC11
+UC02 -[hidden]- UC37
+UC03 -[hidden]- UC39
+UC29 -[hidden]- UC09
+UC31 -[hidden]- UC40
+UC04 -[hidden]- UC13
+UC05 -[hidden]- UC15
+UC06 -[hidden]- UC12
+UC08 -[hidden]- UC19
+
+legend bottom
+  |= 색 |= 뜻 |
+  |<#FFFFFF> 흰색 | MVP |
+  |<#D6D6D6> 회색 | MVP 아님 (조건부·보류·이번 제외) |
+  |<#DCEBFA> 파란 액터 | 외부 시스템 |
+endlegend
+@enduml
