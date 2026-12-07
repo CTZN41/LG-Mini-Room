@@ -22,7 +22,6 @@ export function createDexView(model,member,register){
     title.textContent=selected?.name||(filterItem?'이 제품과 함께 쓰는 루틴':'드림룸 루틴 도감');content.replaceChildren();
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
     if(!selected){
-      content.append(node('p','기본 '+catalog.filter(p=>earned.has(p.id)).length+'/'+catalog.length+' · 세부 '+[...earned].filter(id=>id.includes('-')).length+'/'+detailCount.toLocaleString('ko-KR')));
       const missing=p=>p.products.filter(family=>!products.includes(family)).length;
       const choices=filterItem?catalog.filter(p=>p.products.some(family=>matchesProduct(filterItem,family))):catalog;
       if(filterItem)content.append(button('전체 도감',()=>open()));
