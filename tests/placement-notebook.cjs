@@ -23,7 +23,7 @@ async function check(browser,base,file,width,height){
     const s=getComputedStyle(b);return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.borderTopWidth==='0px'&&
       s.boxShadow==='none'&&b.offsetWidth>=44&&b.offsetHeight>=44&&!!b.getAttribute('aria-label');
   });
-  const items=(key='dotroom')=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k)).layouts.A,key);
+  const items=(key='dotroom')=>page.evaluate(k=>JSON.parse(roomStorage.getItem(k))?.layouts?.A ?? [],key);
   const monitors=async()=>(await items()).filter(o=>o.k===monitor);
   const monitorRow='#bagItems [data-item="'+monitor+'"]';
   const errors=[];
@@ -77,6 +77,24 @@ async function check(browser,base,file,width,height){
     const placed=await monitors();assert.equal(placed.length,1);
     assert.notDeepEqual([placed[0].x,placed[0].y],[initial.x,initial.y]);
     assert.ok(await page.locator('#overviewAdd').isHidden());
+    await tap('#remove');
+    const stowed = page.locator('#stowNotice');
+    await stowed.waitFor();
+    const textLines = await stowed.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+    assert.equal(textLines, 1, '수납 안내가 한 줄에 표시됩니다.');
+    const toast = await stowed.boundingBox(), inventory = await page.locator('#overviewAdd').boundingBox();
+    assert.ok(toast.y + toast.height < inventory.y && toast.x >= 0 && toast.x + toast.width <= width);
+    assert.deepEqual(await monitors(), []);
+    if (process.env.STOW_NOTICE_SHOTS) await page.screenshot({path: require('node:path').join(process.env.STOW_NOTICE_SHOTS, 'stow-' + width + '.png')});
+    await tap('#overviewAdd');
+    await page.locator('#routineBag .close').first().tap();
+    await tap('#undo');
+    assert.ok(await stowed.isHidden());
+    assert.deepEqual(await monitors(), placed);
     const view=await page.locator('#view').boundingBox();
     await page.touchscreen.tap(view.x+24,view.y+view.height*.22);
     await tap('#overviewAdd');await tap('#bagItems [data-family="모니터"]');

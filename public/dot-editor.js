@@ -1291,7 +1291,7 @@
       layouts[room]=previous;notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');return;
     }
     checkpoint(before);
-    if(life&&!selected.exhibit)notice('수납했어요. 되돌리기로 원래 위치에 놓을 수 있어요.');
+    if(life&&!selected.exhibit)showStatusNotice($('stowNotice'),'수납했어요. 되돌리기로 복원할 수 있어요.');
     select();refresh();
   }
   function undo(){
@@ -1313,6 +1313,7 @@
       if(wasWood)woodRooms.add(room);else woodRooms.delete(room);
       notice('되돌리기를 저장하지 못했어요. 다시 시도해 주세요.');return;
     }
+    showStatusNotice($('stowNotice'),'');
     hist[room].pop();select();refresh();
   }
   const pointers=new Map();let gesture=null;
@@ -2911,6 +2912,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(readOnly||gestureActive())return;
     if(panel==='routineSetup')clearConnectLink();
     if(!editMode&&!enterEditOverview())return;
+    showStatusNotice($('stowNotice'),'');
     clearScene();panel='idle';linking=null;editMode=!editMode;select();drawerOpen(false);
     if(my&&editMode)showApplianceDrawer();
     render();refresh();
