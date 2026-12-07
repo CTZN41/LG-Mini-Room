@@ -6,7 +6,7 @@
   --notebook-tone: #ff79ab;
   --bgm-background: #442639;
   --dream-accent: #8dd6b1;
-  --notebook-header-height: 78px;
+  --notebook-header-height: calc(var(--phone-status-inset) + 63px);
   --notebook-tab-offset: 40px;
   --notebook-tab-gap: 5px;
   --notebook-tab-height: 52px;
@@ -15,7 +15,7 @@
 
 @media (max-height: 660px) {
   :root {
-    --notebook-header-height: 60px;
+    --notebook-header-height: calc(var(--phone-status-inset) + 54px);
     --notebook-bottom-gap: 5px;
     --notebook-tab-offset: 6px;
     --notebook-tab-gap: 2px;
@@ -29,11 +29,13 @@
 :is(.hud,.room-wallet) progress{appearance:none;flex:1;min-width:20px;height:11px;border:1.5px solid #1a1c2c;border-radius:8px;overflow:hidden}
 :is(.hud,.room-wallet) progress::-webkit-progress-bar{background:white}
 :is(.hud,.room-wallet) progress::-webkit-progress-value{background:#ff8bb8}
-:is(.hud,.room-wallet) small{font:9px/1 Silkscreen,monospace;color:#514c63}
+:is(.hud,.room-wallet) small{min-width:4ch;white-space:nowrap;font:12px/16px Jua,sans-serif;color:#514c63}
 .hompy #level,.personal-browse #roomLevel{font:12px Silkscreen,monospace;letter-spacing:.5px;background:#ff9ec5;color:#241b2c;padding:4px 8px;border-radius:6px;box-shadow:0 2px #302534}
 .hompy #level,.personal-browse #roomLevel{min-width:58px;text-align:center}
-:is(.hud,.room-wallet) small{min-width:35px}
-.hompy #coins,.room-wallet #roomPoints{min-width:56px;display:inline-flex;gap:8px;align-items:center;font:13px Silkscreen,monospace;color:#231d30}
+.hompy #coins,.room-wallet #roomPoints{min-width:56px;min-height:30px;display:inline-flex;gap:5px;align-items:center;font:15px/16px Jua,sans-serif;color:#231d30}
+.hompy #coins svg,.room-wallet #roomPoints svg{flex:none;display:block;width:16px;height:16px}
+/* Center Jua’s numeral ink against the square coin. */
+:is(#coins,#roomPoints) > span{position:relative;top:1px}
 :is(.hud,.room-wallet) .quest{display:grid;place-items:center;background:white;color:color-mix(in srgb,var(--notebook-tone) 60%,#302838);border:1.5px solid #282232;width:30px;height:30px;flex:none;border-radius:50%;font:21px/1 sans-serif}
 :is(.hud,.room-wallet) .quest svg{display:block}
 /* Both versions of the right navigation use the same notebook tabs. */
@@ -119,13 +121,13 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 /* Home and room browsing share the same two header rows at every viewport size. */
 :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:var(--phone-status-inset) 14px 0}
 .personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}
-:is(.hompy .hud,.personal-browse .room-wallet){height:58px}
+:is(.hompy .hud,.personal-browse .room-wallet){height:40px}
 :is(.hompy #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
 :is(.hompy .hud,.personal-browse .room-wallet) progress{height:12px}
 :is(.hompy .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
 .personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
 @media(max-height:660px){
-  :is(.hompy .hud,.personal-browse .room-wallet){height:36px}
+  :is(.hompy .hud,.personal-browse .room-wallet){height:32px}
 }
 
 .hompy,.personal-browse{--capture-size:53px}
@@ -141,7 +143,7 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 #scanDream,.hompy .shoot{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h5l2-3h4l2%203h5v13H3z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2213%22%20r%3D%224%22/%3E%3C/svg%3E")}
 
 html[data-skin]:not([data-skin="sky"]) :is(body.hompy,body.personal-browse:not(.room-overview)) {background:var(--notebook-sky);}
-html[data-skin="night"] :is(.sky-top,#roomHud) :is(.status,.room-status,#coins,#roomPoints,#xpText) {color:white;}
+html[data-skin="night"] :is(.sky-top,#roomHud) :is(.status,.room-status,#coins,#roomPoints,#xpText,#roomXpText) {color:white;}
 html[data-tone="blue"] {--notebook-tone:#76b2ed;--bgm-background:#203755;--dream-accent:#ffc28a;}
 html[data-tone="purple"] {--notebook-tone:#b299e2;--bgm-background:#392c50;--dream-accent:#c4da8d;}
 html[data-tone="gold"] {--notebook-tone:#ffcf78;--bgm-background:#503b19;--dream-accent:#a9b8f3;}

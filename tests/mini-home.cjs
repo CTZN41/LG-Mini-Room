@@ -88,9 +88,9 @@ withServer(async base=>{
         assert.equal(overflow,false);
         if(width===360){
           const geometry=[
-            ['.hud .quest',316,41,30,30],['.badge b',252.5,106.5,56,56],
-            ['.room',23.5,190.5,285,242],['.switch',177.5,198.5,123,29],
-            ['.side a[href$="#search"]',322,386,34,52],['#rows .unit:first-child',23.5,471.5,285,44.4],
+            ['.hud .quest',316,32,30,30],['.badge b',252.5,98.5,56,56],
+            ['.room',23.5,182.5,285,242],['.switch',177.5,190.5,123,29],
+            ['.side a[href$="#search"]',322,378,34,52],['#rows .unit:first-child',23.5,463.5,285,44.4],
             ['#shoot',293,593,53,53],['#bgm',0,660,360,40]
           ];
           for(const [selector,x,y,w,h] of geometry){

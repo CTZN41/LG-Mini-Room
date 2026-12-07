@@ -19,7 +19,7 @@ withServer(async(base,file)=>{
     for(const path of ['wallet','home'])await p.route('**/api/members/'+path+'*',r=>r.fulfill({status:503,body:'{}'}));
     let bounds;
     const paths=['/miniroom/home','/editor?space=dream&app=thinq','/editor?space=my&app=thinq',
-      '/inventory?space=my&app=thinq','/members#guestbook','/members#search','/members#profile'];
+      '/inventory?space=my&app=thinq','/members#guestbook','/members#search','/members#profile','/members#balance'];
     for(const path of paths){
       const response=await p.goto(base+path,{waitUntil:'commit'});
       const doc=response?await response.text():null;
@@ -30,6 +30,7 @@ withServer(async(base,file)=>{
       const hud=p.locator('.hud,.room-wallet').first();
       await hud.waitFor();
       await p.evaluate(()=>document.fonts.ready);
+      assert.equal(await hud.locator('small').evaluate(el=>getComputedStyle(el).fontSize),'12px');
       const snapshot=await hud.evaluate(el=>{
         const links=[...el.querySelectorAll('a')];
         const clock=el.previousElementSibling.querySelector('time');
