@@ -378,7 +378,20 @@
   <header><h2 id="beddingPickerTitle">침구 바꾸기</h2><button class="close" aria-label="침구 닫기">×</button></header>
   <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul>
 </dialog>
-<dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label id="loftPartField" hidden>적용 범위 <select id="loftPart"><option value="all">전체 세트</option><option value="floor">바닥</option><option value="stair">계단</option><option value="rail">난간</option></select></label><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
+<dialog id="finishPicker" aria-labelledby="finishTitle">
+  <header>
+    <h2 id="finishTitle"></h2>
+    <button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button>
+  </header>
+  <div class="finish-preview"><canvas id="finishSample" width="92" height="64"></canvas></div>
+  <div class="finish-fields">
+    <label id="loftPartField" hidden>적용 범위
+      <select id="loftPart"><option value="all">전체 세트</option><option value="floor">바닥</option><option value="stair">계단</option><option value="rail">난간</option></select>
+    </label>
+    <label>색상 <select id="finishVariant"></select></label>
+  </div>
+  <footer><button id="finishReset">기본 마감</button><button id="finishApply" class="room-primary-action">적용</button></footer>
+</dialog>
 <dialog id="decorShop" role="main" aria-labelledby="shopTitle">
   <header><h2 id="shopTitle" tabindex="-1" autofocus>상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
   <nav aria-label="상점"><button data-shop="goods" aria-pressed="true">가구</button><button data-shop="sale">판매</button></nav>

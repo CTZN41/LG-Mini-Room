@@ -52,6 +52,16 @@ withServer(async (base,file)=>{
     };
     await design('all');
     await page.locator('#finishPicker[open]').waitFor();
+    for(const viewport of [{width:320,height:568},{width:390,height:844}]){
+      await page.setViewportSize(viewport);
+      for(const id of ['.close','#loftPart','#finishVariant','#finishReset','#finishApply']){
+        const box=await page.locator('#finishPicker '+id).boundingBox();
+        assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height,id+' '+JSON.stringify(box));
+      }
+    }
+    await page.locator('#finishPicker .close').tap();
+    await page.locator('#finishPicker').waitFor({state:'hidden'});
+    await design('all');
     assert.deepEqual(await page.locator('#finishVariant option').allInnerTexts(),['원목','아이보리 테라조','미드나잇 블루','테라코타']);
     await page.locator('#finishVariant').selectOption('midnight');
     if(shots)await page.locator('#finishPicker').screenshot({path:shots+'/loft_0_picker.png'});
