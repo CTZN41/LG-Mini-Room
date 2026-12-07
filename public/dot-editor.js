@@ -4355,12 +4355,12 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       title.textContent=routineName(record,records);
       li.append(title);
       const status=my?shelfState(record,registered):null;
-      const label=my?({play:'실행',visit:'방에서 보기',place:'배치하기',repair:'다시 연결'}[status.next]):'마이룸에서 열기';
+      const label=my?({play:'실행',visit:'방에서 보기',place:'배치하기',repair:'다시 연결'}[status.next]):'마이룸';
       action(label,()=>{
         if(!my){location.assign(inventoryUrl('my',{inventory:'1',savedRoutine:record.templateId}));return}
         $('routineBag').close();if(editMode)toggleEdit();useShelfRoutine(record,status);
-      },false,li);
-      if(record.templateId!==model.movieTemplate.id)action('상세 보기',()=>openDetails(record.templateId),false,li);
+      },false,li).classList.add('routine-main-action');
+      if(record.templateId!==model.movieTemplate.id)action('상세',()=>openDetails(record.templateId),false,li);
       host.append(li);
     }
   }

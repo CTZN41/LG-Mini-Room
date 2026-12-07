@@ -865,8 +865,11 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #routineBag [hidden]{display:none!important}
 #savedRoutineList{list-style:none;padding:0;margin:0;overflow:auto;min-height:0}
 #savedRoutineList li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 2px;border-bottom:1px solid #ebe5ef}
-#savedRoutineList li>strong{min-width:0;overflow-wrap:anywhere}
-#savedRoutineList button{flex:none;min-height:38px;border-radius:10px;background:#f6eff9;box-shadow:none}
+#savedRoutineList li[data-routine-id]{gap:6px}
+#savedRoutineList li>strong{flex:1;min-width:0;overflow-wrap:anywhere}
+#savedRoutineList button{flex:none;min-height:40px;border-radius:10px;background:#f6eff9;box-shadow:none}
+#savedRoutineList [data-routine-id] button{min-width:44px;padding:0 10px;border:1px solid #dbd2e0;border-radius:20px;background:white;color:#57465e;font-size:13px;white-space:nowrap}
+#savedRoutineList [data-routine-id] .routine-main-action{background:#f4e9fa;border-color:#ac8cb9;color:#523161}
 #savedRoutineList .inventory-empty{flex-direction:column;text-align:center;justify-content:center;min-height:140px;color:#66556c}
 #importRoutineDialog{background:#fff;color:#35273b;width:min(340px,90vw);border:2px solid #493a49;border-radius:16px;padding:16px;max-height:85dvh;overflow:auto}
 #importRoutineDialog header{display:flex;align-items:center;justify-content:space-between}
