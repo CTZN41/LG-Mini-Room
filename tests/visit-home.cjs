@@ -153,13 +153,19 @@ withServer(async (base,file)=>{
       await page.locator('#friendActions').getByRole('link',{name:'미니룸 방문'}).tap();
       await page.locator('#nickname').filter({hasText:'주인의 방'}).waitFor();
       const profile=page.locator('.profile'), avatar=profile.locator('.avatar');
-      const arrow=await back.boundingBox(), portrait=await avatar.boundingBox();
-      assert.ok(arrow.width>=44 && arrow.height>=44 && arrow.y+arrow.height<=portrait.y);
-      async function checkCenteredTitle(){
-        const row=await profile.boundingBox(), title=await page.locator('#nickname').boundingBox();
-        assert.ok(Math.abs(title.x+title.width/2-row.x-row.width/2)<=1,'visitor title centered on the page');
+      async function checkVisitorHeader(random){
+        const arrow=await back.boundingBox(), portrait=await avatar.boundingBox();
+        const info=await profile.locator('.who').boundingBox();
+        assert.ok(arrow.width>=44 && arrow.height>=44 && arrow.x+arrow.width<=portrait.x+1);
+        assert.ok(portrait.x+portrait.width<=info.x+1);
+        const middle=box=>box.y+box.height/2;
+        assert.ok(Math.abs(middle(arrow)-middle(portrait))<=1 && Math.abs(middle(arrow)-middle(info))<=1);
+        if(random){
+          const next=await profile.locator('.next-room').boundingBox();
+          assert.ok(info.x+info.width<=next.x+1 && Math.abs(middle(arrow)-middle(next))<=1);
+        }
       }
-      await checkCenteredTitle();
+      await checkVisitorHeader(false);
       await back.tap();
       await friendTile.waitFor();
       for(const name of ['wave1','wave2']){
@@ -168,7 +174,7 @@ withServer(async (base,file)=>{
       }
       await page.locator('#randomRoom').tap();
       await page.locator('.next-room').waitFor();
-      await checkCenteredTitle();
+      await checkVisitorHeader(true);
       const firstStop=new URL(page.url()).searchParams.get('visit');
       assert.ok(firstStop && firstStop!==hostId && firstStop!==guestId);
       await page.locator('.next-room').tap();
@@ -179,7 +185,7 @@ withServer(async (base,file)=>{
       await page.goto(home);
       await page.locator('.side').getByRole('link',{name:'홈',exact:true}).tap();
       await page.locator('#nickname').filter({hasText:'손님의 방'}).waitFor();
-      assert.equal((await avatar.boundingBox()).x,portrait.x,'same portrait alignment as own home');
+      assert.equal(await profile.locator('.visit-back,.visit-owner,.next-room').count(),0);
       assert.equal(await page.locator('.badge').isVisible(),true,'my own home still has its equipped-routine button');
       assert.equal(await page.locator('#copyUid').getAttribute('aria-label'),'UID 복사');
       assert.deepEqual(writes,[]);

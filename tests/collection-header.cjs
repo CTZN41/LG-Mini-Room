@@ -20,7 +20,8 @@ async function checkHeader(base) {
         }, pinned);
         await page.reload();
         const dex = page.locator('#dreamDexOpen');
-        await dex.filter({ hasText: pinned ? '집중 시간 청소 잠시 멈춤' : '루틴 도감' }).waitFor();
+        await dex.waitFor();
+        assert.equal(await dex.innerText(), '루틴 도감');
         await page.evaluate(() => document.fonts.ready);
         for (const count of ['150종', '3148종']) {
           // Exercise the longest count without adding thousands of catalog rows.
@@ -35,7 +36,7 @@ async function checkHeader(base) {
           assert.ok(Math.abs(middle(title) - middle(hint)) < 2 && Math.abs(middle(title) - middle(all)) < 2);
         }
         await dex.tap();
-        await page.locator('#dreamDex:modal').waitFor();
+        await page.locator('#dreamDex:modal').getByRole('heading',{name:'드림룸 루틴 도감',exact:true}).waitFor();
         await page.keyboard.press('Escape');
         await page.locator('#roomListAll').tap();
         await page.locator('#routineBag[open]').waitFor();

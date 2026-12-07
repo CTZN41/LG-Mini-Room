@@ -2883,15 +2883,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     return lights.every(Boolean)?lights:[];
   }
   function productRoutineActions(item){
-    if(!dexView)return;
-    const pin=dexView.productPin(item);
-    let first;
-    if(pin)first=action('장착 루틴 · '+pin.name,()=>dexView.openFor(item,pin.id),true);
-    if(dexView.canSuggest(item)){
-      const choices=action('이 제품의 루틴 조합',()=>dexView.openFor(item),!pin);
-      first??=choices;
-    }
-    if(first&&isTV(item))observeOffer(first,item);
+    if(!dexView?.canSuggest(item))return;
+    const choices=action('이 제품의 루틴 조합',()=>dexView.openFor(item),true);
+    if(isTV(item))observeOffer(choices,item);
   }
   function pressSwitch(sw){
     target=sw;poweredTV=null;
@@ -5429,8 +5423,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
       if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
         id=>location.assign(inventoryUrl('my',{dexCard:id})),
-        (id,details)=>earnRoutineExperience('read',id,{details}),
-        ()=>{if(panel==='product'||panel==='switchLink')render()});
+        (id,details)=>earnRoutineExperience('read',id,{details}));
       // A placement deep link can be confirmed before the first weather check finishes.
       if(accountSnapshot&&dexView){
         try{
