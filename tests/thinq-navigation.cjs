@@ -108,13 +108,13 @@ async function checkImportedEntry(base,browser,width,height){
     await tap('방 둘러보기');await p.reload();await p.locator('body.personal-browse').waitFor();
     assert.ok(await p.locator('#living').isHidden());
     assert.ok(!new URL(p.url()).searchParams.has('connect'));
-    await p.goto(entry);await button('방 둘러보기').waitFor();await p.reload();await tap('체험용 기기 사용');
-    await button('체험용 로봇청소기 배치').waitFor();
+    await p.goto(entry);await button('방 둘러보기').waitFor();await p.reload();await tap('가전 목록 불러오기');
+    await button('등록 로봇청소기 배치').waitFor();
     assert.equal(await p.locator('#lifeTitle').innerText(),'청소 시간');
     assert.equal(await p.getByLabel('재생할 TV').count(),0);
     await p.reload();await p.locator('body.personal-browse #sideInventory').waitFor();
-    await p.goto(entry);await button('체험용 로봇청소기 배치').waitFor();
-    assert.equal(await button('체험용 기기 사용').count(),0);
+    await p.goto(entry);await button('등록 로봇청소기 배치').waitFor();
+    assert.equal(await button('가전 목록 불러오기').count(),0);
     await p.goto(base+'/editor?space=my&connect=1&template=unknown-template');
     await p.locator('body.personal-browse #sideInventory').waitFor();
     assert.equal(await p.getByLabel('재생할 TV').count(),0);
@@ -122,7 +122,7 @@ async function checkImportedEntry(base,browser,width,height){
     await p.route('**/api/my-appliances',route=>route.fulfill({json:{mode:'thinq',devices}}));
     await p.goto(base+'/editor?space=my&app=thinq');await p.locator('body.personal-browse #sideInventory').waitFor();
     await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await p.locator('#library:modal').waitFor();
-    assert.equal(await button('체험용 기기 사용').count(),0);
+    assert.equal(await button('가전 목록 불러오기').count(),0);
     devices=[{id:'registered-tv',name:'내 TV',category:'TV',modelCode:'55LX1QKNA'}];
     await p.reload();await p.locator('body.personal-browse #sideInventory').waitFor();
     await p.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await p.locator('#libraryItems [data-product]').first().waitFor();

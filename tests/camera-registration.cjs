@@ -64,7 +64,7 @@ async function check(browser,width,height){
     await tap('배치 완료');await page.reload();await tap('배치 편집');
     assert.match(await page.locator('#products [data-unit="camera-unit:RD21GSGR"]').innerText(),/이 방에 배치됨/);
     assert.ok((await layout()).A.some(o=>o.deviceId==='camera-unit:RD21GSGR'));
-    await tap('배치 완료');await tap('등록 가전');await tap('체험용 기기 사용');
+    await tap('배치 완료');await tap('등록 가전');await tap('가전 목록 불러오기');
     assert.equal((await state()).myFixtureId,'sample-home-v1');
     assert.equal(await page.locator('#libraryItems [data-product="catalog:fridge:M876GBC472"]').count(),1);
     await callback({...fridge,id:'demo-vac',modelCode:'A727TA',category:'청소기'});await status('이미 등록');

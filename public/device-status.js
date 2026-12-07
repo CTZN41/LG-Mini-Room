@@ -3,15 +3,15 @@
 // Both screens follow the visible registered IDs. Each subscription owns its pending read.
 function watchDevicePower(labels, source, owner) {
   const unknown = '확인할 수 없음';
-  function display(readings, prefix) {
+  function display(readings) {
     for (const [id, label] of labels) {
       const power = readings.get(id);
-      const text = power === 'on' ? prefix + '켜짐' : power === 'off' ? prefix + '꺼짐' : unknown;
+      const text = power === 'on' ? '켜짐' : power === 'off' ? '꺼짐' : unknown;
       if (label.textContent !== text) label.textContent = text;
       label.dataset.power = power === 'on' || power === 'off' ? power : 'unknown';
     }
   }
-  display(new Map(), '');
+  display(new Map());
   if (!owner || !labels.size) return () => {};
 
   let request, timer, stopped = false;
@@ -25,14 +25,13 @@ function watchDevicePower(labels, source, owner) {
     const current = new AbortController();
     request = current;
     const deadline = setTimeout(() => current.abort(), 5000);
-    let values = new Map(), prefix = '';
+    let values = new Map();
     try {
       const response = await fetch('/api/members/device-status', { cache:'no-store', signal:current.signal });
       if (response.ok) {
         const data = await response.json();
         if (data.owner === owner && data.source === source && ['demo','thinq'].includes(source) && Array.isArray(data.readings)) {
           values = new Map(data.readings.map(row => [row.deviceId, row.power]));
-          prefix = source === 'demo' ? '체험 · ' : '';
         }
       }
     } catch {
@@ -41,14 +40,14 @@ function watchDevicePower(labels, source, owner) {
       clearTimeout(deadline);
       if (request === current) {
         request = null;
-        display(values, prefix);
+        display(values);
         timer = setTimeout(read, 15000);
       }
     }
   }
   function resume() {
     pause();
-    display(new Map(), '');
+    display(new Map());
     if (!document.hidden) void read();
   }
   document.addEventListener('visibilitychange', resume);

@@ -8,7 +8,7 @@ const p=await ctx.newPage();p.setDefaultTimeout(4500);const errors=[];p.on('page
 const button=n=>p.getByRole('button',{name:n,exact:true});
 const tap=async n=>width<500?button(n).tap():button(n).click();
 const rows=()=>p.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state']).savedRoutines);
-async function manage(){await p.locator('#more').click();await tap('체험용 TV 관리')}
+async function manage(){await p.locator('#more').click();await tap('등록 TV 관리')}
 async function screenHash(device){
 return p.evaluate(dev=>{
  const s=JSON.parse(localStorage['lg-miniroom.dot.my']),o=s.layouts[s.room].find(o=>o.deviceId===dev);
@@ -24,7 +24,7 @@ return p.evaluate(dev=>{
  return hash;
 },device);
 }
-await p.goto(url);await tap('체험용 기기 사용'); await tap('＋ 추가');await tap('영화 보기 연결');
+await p.goto(url);await tap('가전 목록 불러오기'); await tap('＋ 추가');await tap('영화 보기 연결');
 const picker=p.getByLabel('재생할 TV');assert.deepEqual(await picker.locator('option').allTextContents(),['TV 선택','거실 TV','침실 TV']);
 assert.ok(await button('미리보기').isDisabled());
 await picker.selectOption({label:'침실 TV'});await tap('＋ 조명 30%');
@@ -45,7 +45,7 @@ await tap('연결하고 재생');assert.deepEqual(await rows(),[original]);asser
 const idle=await screenHash('my-tv-1');await tap('연결하고 재생');await button('재생 종료').waitFor();assert.match(await p.locator('#lifeDetail').innerText(),/거실 TV 재생/);await p.waitForTimeout(650);assert.notEqual(await screenHash('my-tv-1'),idle);
 const updated=structuredClone(original);updated.bindings['tv-on']='my-tv-1';assert.deepEqual(await rows(),[updated]);await p.reload();await tap('영화 보기');assert.match(await p.locator('#lifeDetail').innerText(),/거실 TV 재생/);await tap('재생 종료');await button('영화 보기').waitFor();
 await manage();await tap('거실 TV 등록 해제');await tap('완료');await tap('TV 다시 연결');assert.equal(await rep.count(),0);assert.match(await p.locator('#lifeDetail').innerText(),/연결할 TV가 없어요/);
-await tap('체험용 TV 관리');await tap('침실 TV 등록');await tap('완료');await tap('TV 다시 연결');await rep.selectOption({label:'침실 TV'});await tap('연결하고 재생');assert.match(await p.locator('#lifeDetail').innerText(),/침실 TV 재생/);assert.deepEqual(errors,[]);await ctx.close();
+await tap('등록 TV 관리');await tap('침실 TV 등록');await tap('완료');await tap('TV 다시 연결');await rep.selectOption({label:'침실 TV'});await tap('연결하고 재생');assert.match(await p.locator('#lifeDetail').innerText(),/침실 TV 재생/);assert.deepEqual(errors,[]);await ctx.close();
 console.log(width+'x'+height+' PASS TV2 selected/saved/replayed; only chosen TV pixels changed; deregistered TV detected; cancel, failed write, retry, instant TV1 playback, reload and zero candidates verified.');
 }
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

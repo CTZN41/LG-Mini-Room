@@ -21,7 +21,7 @@ async function check(browser,width,height,base){
   const savedItems=()=>page.evaluate(()=>{const d=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'));return d.layouts[d.room]});
   try{
     await page.goto(base+'/editor?space=my');
-    await tap('체험용 기기 사용');
+    await tap('가전 목록 불러오기');
     await button('＋ 추가').waitFor();
     assert.equal(await page.getByLabel('재생할 TV').count(),0);
     const tv=(await savedItems()).find(o=>o.deviceId==='my-tv-1');

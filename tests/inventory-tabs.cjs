@@ -60,7 +60,7 @@ withServer(async (base,file)=>{
         await open('my');
         const lamps=()=>page.frames().find(f=>['/editor','/inventory'].includes(new URL(f.url()).pathname)).evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.A.filter(o=>o.k==='floor_lamp'));
         const initialLamps=await lamps();assert.equal(initialLamps.length,1);assert.ok(!initialLamps[0].deviceId);
-        await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();await page.evaluate(()=>roomStorage.whenSynced());
+        await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await page.getByRole('button',{name:'가전 목록 불러오기',exact:true}).tap();await page.evaluate(()=>roomStorage.whenSynced());
         assert.equal(await page.locator('#libraryItems [data-product="floor_lamp"]').count(),0);
         assert.deepEqual(await lamps(),initialLamps);
         await open('dream');await scope('dream');

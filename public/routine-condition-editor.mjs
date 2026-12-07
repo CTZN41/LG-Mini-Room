@@ -2,7 +2,7 @@ import {describeRule,needsWeather,validateRule,seoulClock} from './routine-condi
 import {places} from './routine-places.mjs';
 
 export {describeRule};
-export function conditionEditor({model,render,notice,run}){
+export function conditionEditor({model,render,notice,resultFamily,run}){
   const el=id=>document.getElementById(id);
   const dialog=el('conditionDialog'),form=el('conditionForm'),area=el('conditionArea'),status=el('conditionStatus');
   let recordId,requestVersion=0;
@@ -100,14 +100,15 @@ export function conditionEditor({model,render,notice,run}){
       if(request!==historyRequest||!run)return;
       const count=status=>run.steps.filter(step=>step.status===status).length;
       const summary=document.createElement('p'),list=document.createElement('ul');
-      summary.textContent='최근 예약 체험 · '+run.slot+' (한국) · 동작 확인 '+count('confirmed')+' · 실패 '+count('failed')+' · 제외 '+count('excluded')+(count('skipped')?' · 보류 '+count('skipped'):'');
+      summary.textContent='최근 예약 실행 · '+run.slot+' (한국) · 동작 확인 '+count('confirmed')+' · 실패 '+count('failed')+' · 제외 '+count('excluded')+(count('skipped')?' · 보류 '+count('skipped'):'');
       const units=model.registeredAppliances(),record=saved();
       for(const step of run.steps){
         const li=document.createElement('li'),unit=units.find(d=>d.id===step.deviceId);
         const action=record?.actions?.find(a=>a.actionId===step.actionId);
         const label=action?.label||step.label||step.operation;
         const outcome={confirmed:'동작 확인',failed:'실패',skipped:'필수 기기 재연결까지 보류',excluded:'제외'}[step.status];
-        li.textContent=[unit?.name,label,outcome,step.reason].filter(Boolean).join(' · ');
+        const reason=step.reason==='체험 응답을 지원하지 않는 기기예요'?'이 기기의 동작을 확인할 수 없어요':step.reason;
+        li.textContent=[unit&&resultFamily(unit,action),unit?.name,label,outcome,reason].filter(Boolean).join(' · ');
         list.append(li);
       }
       box.replaceChildren(summary,list);box.hidden=false;

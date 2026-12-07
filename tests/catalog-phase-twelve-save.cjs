@@ -40,7 +40,7 @@ async function run(browser,width,height,bodies){
   }
   await oldPage.goto(my);await ready(oldPage);
   const button=name=>oldPage.getByRole('button',{name,exact:true});
-  await button('체험용 기기 사용').tap();await oldPage.getByLabel('재생할 TV').selectOption({label:'침실 TV'});
+  await button('가전 목록 불러오기').tap();await oldPage.getByLabel('재생할 TV').selectOption({label:'침실 TV'});
   await button('＋ 조명 30%').tap();await button('미리보기').tap();await button('내 루틴에 저장').tap();
   const original=await read(oldPage),storageState=await prior.storageState();
   await prior.close();

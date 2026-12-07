@@ -52,7 +52,7 @@ async function run(browser,width,height){
         &&objects.every(o=>ProductCatalog.hasModel(o.k))&&objects.some(o=>o.k===tv)
         &&!api.isCollectibleProduct('catalog:tv:NO_SUCH_MODEL');
     },tv));
-    await visit('my');await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();
+    await visit('my');await page.getByRole('button',{name:'가전 목록 불러오기',exact:true}).tap();
     await tap('libraryButton');
     assert.ok(await page.locator('#libraryItems [data-product]').evaluateAll(nodes=>nodes.length>1&&nodes.every(n=>n.dataset.product==='floor_lamp'||ProductCatalog.hasModel(n.dataset.product))));
     await page.evaluate(()=>{

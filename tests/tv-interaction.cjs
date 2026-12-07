@@ -6,7 +6,7 @@ try{for(const space of ['my','dream']){
  const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  await p.goto(base+'/editor?space='+space);
  const btn=n=>p.getByRole('button',{name:n,exact:true}),layoutKey=space==='my'?'lg-miniroom.dot.my':'dotroom';
- if(space==='my')await btn('체험용 기기 사용').tap();
+ if(space==='my')await btn('가전 목록 불러오기').tap();
  else {
   for(const code of ['55LX1QKNA','27LX6TPGA']){
     await btn('가전 수집').tap();await p.locator('#openCatalog').tap();await p.locator('#catalogFamilies button').filter({hasText:'TV'}).tap();
