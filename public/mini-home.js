@@ -431,7 +431,7 @@ async function startVisit(){
       byId('level').textContent='LV.'+wallet.level;
       byId('xp').value=wallet.level>=99?10:wallet.xp%10;
       byId('xpText').textContent=wallet.level>=99?'MAX':wallet.xp%10+'/10';
-      showStatusNotice(byId('copyStatus'),'내 계정에 보관했어요.');
+      showStatusNotice(byId('copyStatus'),'내 루틴에 보관했어요.');
       await questReady;
     }
   });

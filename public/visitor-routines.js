@@ -11,7 +11,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   function link(label,href){const node=element('a',label);node.href=href;return node}
   function button(label,fn){const b=element('button',label);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(report);return b}
   function matchLink(copy){
-    return link(copy.name+(copy.sceneId?' · 장면 보기':' · 내 기기에 맞추기'),'/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
+    return link(copy.name+' · 내 기기에 맞추기','/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,equipCopy:'1',app:'thinq'}));
   }
   async function myOperations(){
     try{
@@ -19,7 +19,8 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       await ProductCatalog.loadModels();
       const model=await import('/state.js'),home=await model.inventoryHome();
       const {matchesProduct}=await import('/dream-dex.mjs');
-      return home.registered.map(unit=>{
+      const placedIds=new Set((home.placed||[]).map(item=>item.deviceId));
+      return home.registered.filter(unit=>placedIds.has(unit.id)).map(unit=>{
         ProductCatalog.restore(DotScene.products,unit.k);
         const options=model.customOptions(unit);
         return {unit,matches:family=>matchesProduct(unit,family),kinds:new Set(options.map(op=>op.kind)),operations:new Set(options.map(op=>op.actionId))};
@@ -52,8 +53,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const matching=compatibility(recipe,units);
     const timing=[recipe.timeBand||'시간 제한 없음'];
     if(recipe.weatherHint)timing.push(recipe.weatherHint);
-    if(recipe.weather?.minTemp!=null)timing.push('바깥 기온 '+recipe.weather.minTemp+'℃ 이상');
-    if(recipe.weather?.minHumidity!=null)timing.push('바깥 습도 '+recipe.weather.minHumidity+'% 이상');
+
     $('publicTiming').textContent='공유 조건 · '+timing.join(' · ');
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
     $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
@@ -67,16 +67,17 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       const info=element('div','');
       info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
       li.append(info);
-      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'내 가전 있음':'내 가전 없음'));return li;
+      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'마이룸에 배치됨':'배치된 가전 없음'));return li;
     }));
     $('detailActions').replaceChildren();
-    if(recipe.share&&room.owner.id!==myId()){
+    if(room.space==='my'&&recipe.share&&room.owner.id!==myId()){
+      const initialButtons=()=>Array.from($('detailActions').children).filter(b=>!b.disabled);
       let busy=false;
       async function keep(apply){
         if(busy)return;busy=true;
-        const host=$('detailActions');for(const b of host.children)b.disabled=true;
+        const enabled=initialButtons();for(const b of enabled)b.disabled=true;
         try{
-          const copy=await api('import',{source:room.owner.id,share:recipe.share});
+          const copy=await api('import',{source:room.owner.id,space:'my',share:recipe.share});
           const target=matchLink({...copy,name:recipe.name,sceneId:recipe.sceneId});
           const wallet=await api('wallet');
           await onImport(copy,target,wallet);
@@ -89,7 +90,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
               img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
               card.prepend(img);return card;
             });
-            $('couponNext').replaceChildren(...cards,target,link('쿠폰 제품 보기','/members#coupons'));
+            $('couponNext').replaceChildren(...cards,...(ready?[target]:[]),link('쿠폰 제품 보기','/members#coupons'));
             const dialog=$('couponDialog');
             let destination=null;
             dialog.returnValue='';
@@ -109,9 +110,13 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
           }else if(apply){QuestToast.go(target.href,myId(),copy.quest);return}
           else QuestToast.show(copy.quest);
         }catch(e){$('detailStatus').textContent=e.message}
-        finally{busy=false;for(const b of host.children)b.disabled=false}
+        finally{busy=false;for(const b of enabled)b.disabled=false}
       }
-      $('detailActions').append(button(recipe.sceneId?'내 도감에서 보기':'내 방에 적용',()=>keep(true)),button('가져가기',()=>keep(false)));
+      const ready=matching.some(Boolean)&&matching.every((unit,i)=>!recipe.steps[i].required||unit);
+      const configure=button('설정 후 장착',()=>keep(true));
+      configure.disabled=!ready;
+      $('detailActions').append(button('내 루틴에 가져오기',()=>keep(false)),configure);
+      if(!ready)$('detailStatus').textContent='내 루틴에 보관하고, 필수 가전을 마이룸에 놓은 뒤 장착할 수 있어요.';
     }
     $('recipeDetail').showModal();
   }

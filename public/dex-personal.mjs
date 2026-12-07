@@ -32,7 +32,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   const fields=dialog.querySelector('section'),status=dialog.querySelector('output');
   dialog.querySelector('.close').onclick=()=>dialog.close();
-  async function open(id,{copy=null,quick=false,prior=null,seedDevice=null}={}){
+  async function open(id,{copy=null,quick=false,prior=null,seedDevice=null,equip=false}={}){
     const direct=id==null,plan=direct?null:lookupPlan(id);
     if(!direct&&!plan)throw Error('도감 카드를 찾을 수 없어요.');
     if(!direct&&!copy&&!prior){
@@ -45,13 +45,14 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       if(!earned.includes(id))throw Error('내 드림룸에서 먼저 발견해 주세요.');
     }
     let key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
-    prior??=model.state.savedRoutines.find(r=>r.templateId===key);
+    prior??=model.state.savedRoutines.find(r=>r.templateId===key||(direct&&copy&&r.templateId==='friend-import-'+copy.id));
+    if(direct&&prior)key=prior.templateId;
     const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
     const save=async record=>{
       if(member&&model.homeSource==='demo'&&record.condition)record.demoSchedule=true;
-      model.saveRoutines([record],{replaceCondition:true});await globalThis.miniroomStorage?.whenSynced?.();
-      if(dialog.open)dialog.close();afterSave(record);
+      model.saveRoutines([record],{replaceCondition:true,equipSpace:equip?'my':undefined});await globalThis.miniroomStorage?.whenSynced?.();
+      if(dialog.open)dialog.close();afterSave(record,equip);
     };
     if(quick&&!direct&&prior&&!initial.ambiguous.length){afterSave(prior);return}
     if(quick&&!direct&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
@@ -90,7 +91,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
           operation.disabled=!selected;setValue();
         }
         unit.onchange=refresh;operation.onchange=setValue;refresh();
-        const remove=node('button','동작 빼기');remove.type='button';remove.onclick=()=>box.remove();
+        const remove=node('button','동작 빼기');remove.type='button';remove.disabled=!!(copy&&old&&old.required!==false);remove.onclick=()=>box.remove();
         box.append(unit.parentNode,operation.parentNode,value.parentNode,remove);add.before(box);
         drafts.push({box,unit,operation,value,optional:old?.required===false});
       }
@@ -137,8 +138,9 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     actionHeading.before(when,mode.parentNode,group);
     mode.onchange=()=>{group.hidden=mode.value!=='context';group.disabled=group.hidden};mode.onchange();
     const submit=form.querySelector('[type=submit]');
+    submit.textContent=equip?'저장하고 장착':'내 루틴에 저장';
     const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>matchesProduct(unit,step.family)))||[];
-    submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length):missing.length>0;
+    submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length)||!!copy?.steps?.some(s=>s.required&&!units.some(d=>model.customOptions(d).some(a=>a.actionId===s.operation))):missing.length>0;
     if(missing.length)status.textContent=missing.map(step=>step.family).join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
