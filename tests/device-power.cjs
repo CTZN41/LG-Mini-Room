@@ -38,8 +38,8 @@ withServer(async base => {
     const detail=page.locator('#registeredDetail[open]');
     const detailPower=text=>detail.locator('#registeredPower').filter({hasText:new RegExp('^'+text+'$')}).waitFor();
     await page.goto(home);
-    await power('거실 TV','켜짐');await power('침실 TV','꺼짐');
-    await unit('침실 TV').tap();await detailPower('꺼짐');
+    await page.getByText('등록된 가전이 없어요.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#rows .unit').count(),0,'legacy demo devices are excluded from the home list');
     await save(state,{...state,registeredTvIds:['my-tv-1']});
     assert.deepEqual((await (await ctx.request.get(url)).json()).readings,[{deviceId:'my-tv-1',power:'on'}]);
 

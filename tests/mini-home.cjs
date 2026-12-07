@@ -25,7 +25,7 @@ withServer(async base=>{
       const collectedAt=width===320?{}:{[fridge]:1700000000000,[key]:1710000000000,[robot]:1720000000000};
       const message='드림룸 방명록 시험 · 새로 꾸민 거실과 가전이 잘 어울려요. 다음에는 어떤 가전을 놓을지 궁금해요.';
       const data={'dotroom':{...layout,layouts:{...layout.layouts,A:[couch,{id:2,k:key,x:10,y:12,f:0,e:0}]}},
-        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'},exclusions:{}}],cameraAppliances:[{modelCode:'55LX1QKNA',category:'TV',displayName:'거실 TV'}]}};
+        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'},exclusions:{}}],cameraAppliances:[{modelCode:'55LX1QKNA',category:'TV',displayName:'거실 TV'},{modelCode:'M876GBC472',category:'냉장고',displayName:'주방 냉장고'},{modelCode:'FQ16ET4HSN',category:'에어컨',displayName:'거실 에어컨'}]}};
       const stateKey='lg-miniroom.state', layoutKey='lg-miniroom.dot.my';
       const initial={...data[stateKey],savedRoutines:[]};
       const active={...layout,layouts:{A:[...layout.layouts.A,...inactive]}};
@@ -38,6 +38,7 @@ withServer(async base=>{
       await save(layoutKey,layout,active);
       await save('dotroom',data.dotroom);
       assert.equal((await api('note',{owner,source:owner,space:'dream',message})).status(),201);
+      if(width!==390)assert.equal((await api('note',{owner,source:owner,space:'my',message:'마이룸 구경 왔어요.'})).status(),201);
       await p.goto(base+'/miniroom/home?space=dream');
       async function checkMusicBar(){
         const bars=await p.locator('#bgm .music-meter i').evaluateAll(items=>items.map(item=>{
@@ -131,7 +132,13 @@ withServer(async base=>{
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
       await p.locator('.unit small').first().waitFor();
       assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['켜짐','확인할 수 없음'].includes(t)));
-      await p.getByText('아직 남겨진 글이 없어요.').waitFor();
+      await p.locator('#notes').getByText(width===390?'아직 남겨진 글이 없어요.':'마이룸 구경 왔어요.',{exact:false}).waitFor();
+      assert.equal(await p.locator('#rows .unit').count(),2);
+      assert.equal(await p.locator('#all').innerText(),'전체 3 ›');
+      assert.ok((await p.locator('#rows .unit-detail').allTextContents()).every(text=>/미배치|룸에 배치됨/.test(text)));
+      const sheetBounds=await p.locator('#sheet').boundingBox(), notesBounds=await p.locator('#notes').boundingBox();
+      assert.equal(await p.locator('#sheet').evaluate(el=>el.scrollTop),0);
+      assert.ok(notesBounds.y+notesBounds.height<=sheetBounds.y+sheetBounds.height,'방명록 내용까지 첫 화면에 표시 '+width+' '+JSON.stringify({notesBounds,sheetBounds}));
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H01.png')});
       assert.deepEqual(posts,[],'home preview must not save or control anything');
       const size=await p.locator('.thinq-footer').boundingBox();
