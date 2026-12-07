@@ -1907,13 +1907,13 @@
         .sort((a,b)=>(model.state.collectedAt?.[b]||0)-(model.state.collectedAt?.[a]||0))
         .map(k=>({k}));
       const placed=new Set(Object.values(layouts).flat().filter(o=>!o.exhibit && o.bundleId==null).map(o=>o.k));
-      const rows=units.slice(0,space==='my'?3:2).map(unit=>{
+      const rows=units.slice(0,2).map(unit=>{
         const item=ProductCatalog.restore(M.products,unit.k), pic=document.createElement('canvas');
         pic.width=48;pic.height=42;M.thumbnail(pic,unit.k,tone);
-        const name=ProductCatalog.unitTitle(unit,item),shortName=ProductCatalog.listTitle(item.k,item.n);
+        const name=ProductCatalog.unitTitle(unit,item);
         const destination=space==='my'?placedRoom(unit.id):null;
         const isPlaced=space==='my'?!!destination:placed.has(unit.k);
-        const detail=space==='my'?(destination?destination+'룸에 배치됨':shortName===name?'미배치':shortName):(isPlaced?'드림룸에 놓임':'인벤토리에 보관');
+        const detail=space==='my'?(destination?destination+'룸에 배치됨':'미배치'):(isPlaced?'드림룸에 놓임':'인벤토리에 보관');
         return {key:unit.k,deviceId:unit.id,name,detail,collectedAt:model.state.collectedAt?.[unit.k],image:pic.toDataURL(),placed:isPlaced};
       });
       const image=roomSnapshot();
