@@ -186,11 +186,10 @@ withServer(async base=>{
         assert.equal(await p.locator('#roomBelow').getByRole('heading',{name:'수집한 가전'}).count(),0);
         assert.ok(await p.locator('#roomShortcuts').isHidden());
         if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-B01.png')});
-        await p.locator('#view').press('ArrowRight');await p.locator('#view').press('Enter');
-        await p.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).waitFor();
-        const sheet=p.locator('#sofaRoutines');
-        await sheet.getByRole('button',{name:'닫기',exact:true}).tap();
-        await sheet.waitFor({state:'hidden'});
+        // The old C layout held this TV. In the active room the saved movie offers placement.
+        await p.locator('#roomListItems').getByRole('button',{name:'영화 보기',exact:true}).tap();
+        await p.locator('body.personal-edit').waitFor();
+        await p.getByRole('button',{name:'취소',exact:true}).filter({visible:true}).first().tap();
       }
       await p.evaluate(()=>roomStorage.whenSynced());
       await p.reload();await current('A');
