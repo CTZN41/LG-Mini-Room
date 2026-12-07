@@ -5105,9 +5105,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     $('overviewLocation').textContent=room()+' '+M.names[room()]+' · 전체 보기';
     $('overviewSpace').textContent=(visitSpace||(my?'my':'dream'))==='my'?'마이룸':'드림룸';
     $('overviewEdit').textContent=editMode?'배치 완료':'배치 편집';
-    // The gesture hint is only shown while editing.
-    $('overviewHint').textContent=linking?(linking.chosen.length+1)+'번째 조명을 눌러 연결하세요 · '+linking.gangs+'구':'가구를 끌어 이동 · 빈 곳을 끌어 둘러보기';
-    $('overviewHint').hidden=!editMode&&!linking;
+    $('overviewHint').textContent=linking?(linking.chosen.length+1)+'번째 조명을 눌러 연결하세요 · '+linking.gangs+'구':'';
+    $('overviewHint').hidden=!linking;
     $('overviewAdd').hidden=!editMode;
     $('shareRoom').hidden=editMode;
     $('overviewRoom').hidden=editMode||$('overviewRoom').children.length<2;
