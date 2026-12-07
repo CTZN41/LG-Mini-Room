@@ -32,7 +32,6 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS room_cells(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_lofts(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,stair TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_refunds(owner TEXT NOT NULL REFERENCES members(id),source TEXT NOT NULL,cell TEXT NOT NULL,shrink TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,source,cell));
-    CREATE TABLE IF NOT EXISTS coupon_trials(owner TEXT NOT NULL,family TEXT NOT NULL,model TEXT NOT NULL,PRIMARY KEY(owner,family),FOREIGN KEY(owner,family) REFERENCES coupons(owner,family));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
     CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rewards(
@@ -227,10 +226,9 @@ export function walletSummary(db,id){
 export function wallet(db,id){
   const summary=walletSummary(db,id);
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
-  const coupons=db.prepare('SELECT c.family,c.import_id AS importId,c.created,t.model AS applied FROM coupons c LEFT JOIN coupon_trials t USING(owner,family) WHERE c.owner=? ORDER BY c.created,c.family').all(id);
-  const owned=coupons.length?ownedFamilies(states(db,id)):new Set();
+  const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? ORDER BY created,family').all(id);
   const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
-  return {...summary,counts,coupons:coupons.map(c=>couponCard(c,owned)),history,
+  return {...summary,counts,coupons:coupons.map(couponCard),history,
     daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((db.prepare('SELECT weighted_ms FROM dream_usage WHERE owner=?').get(id)?.weighted_ms||0)/60000)};
 }
 
@@ -282,21 +280,9 @@ export function claimDaily(db,id,now=Date.now()){
   if(daily.tasks.every(t=>t.done))grant(db,id,'daily',daily.day+'/bonus',daily.bonus,daily.bonusXp*2);
 }
 export function ownedDecor(db,id){return db.prepare('SELECT sku FROM decor_owned WHERE owner=?').all(id).map(r=>r.sku)}
-function couponCard(c,families){
-  const owned=families.has(c.family);
+function couponCard(c){
   const row=products().prepare('SELECT model_name AS model,product_name AS name FROM products WHERE category=? AND image_id IS NOT NULL ORDER BY model_name LIMIT 1').get(c.family);
-  return {...c,owned,product:row||null};
-}
-export function applyCoupon(db,id,{family,model}){
-  return atomic(db,()=>{
-    const coupon=wallet(db,id).coupons.find(c=>c.family===family);
-    if(!coupon||!coupon.product||coupon.product.model!==model)problem(400,'이 쿠폰에 해당하는 제품을 선택해 주세요.');
-    if(!coupon.applied){
-      if(coupon.owned)problem(409,'이미 등록한 제품군이에요.');
-      db.prepare('INSERT INTO coupon_trials VALUES(?,?,?)').run(id,family,model);
-    }
-    return wallet(db,id);
-  });
+  return {...c,product:row||null};
 }
 export function trade(db,id,{ticket,kind,item,quantity=1}){
   if(!Number.isSafeInteger(quantity)||quantity<1)problem(400,'구매 수량을 확인해 주세요.');

@@ -65,21 +65,16 @@ function showWallet(data){
   $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
   $('coupons').replaceChildren(...data.coupons.map(c=>{
     const row=element('li','');
-    row.append(element('strong',c.family+' · 체험용 쿠폰'),element('small',date(c.created)+' 발급'));
+    row.append(element('strong',c.family+' · 할인 쿠폰'),element('small',date(c.created)+' 발급'));
     if(c.product){
       const details=document.createElement('details'),caption=element('summary','제품 보기');
       const image=new Image();image.loading='lazy';image.width=80;image.height=80;image.alt=c.product.name;
       image.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
-      const use=button(c.applied?'체험 적용됨':c.owned?'이미 등록한 제품군':'이 제품에 체험 적용',async()=>{
-        use.disabled=true;
-        try{showWallet(await api('coupon-trial',{family:c.family,model:c.product.model}));$('status').textContent='체험 적용을 기록했어요.'}
-        catch(error){use.disabled=false;throw error}
-      });
-      use.disabled=!!(c.owned||c.applied);details.append(caption,image,element('p',c.product.name+' · '+c.product.model),use);row.append(details);
+      details.append(caption,image,element('p',c.product.name+' · '+c.product.model));row.append(details);
     }else row.append(element('small','연결할 판매 제품을 준비 중이에요.'));
     return row;
   }));
-  if(!data.coupons.length)$('coupons').textContent='발급된 체험용 쿠폰이 없어요.';
+  if(!data.coupons.length)$('coupons').textContent='발급된 할인 쿠폰이 없어요.';
 }
 function date(ms){return new Date(ms).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}
 const questTargets={'friend-visit':'#search',note:'#search',stranger:'#search',import:'#search'};
