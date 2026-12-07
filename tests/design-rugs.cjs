@@ -27,15 +27,20 @@ withServer(async (base,file)=>{
     const items=[{id:1,k:'art_04a',x:8,y:8,f:0,e:0,variant:'mint'}];
     rugs.forEach((k,i)=>items.push({id:2+i,k,x:8+((i+1)%4)*72,y:8+Math.floor((i+1)/4)*38,f:0,e:0}));
     items.push({id:20,k:'art_04f',x:250,y:84,f:1,turn:1,e:0},{id:21,k:'art_04g',x:200,y:96,f:0,turn:2,e:0});
-    const res=await post('save',{key:'dotroom',before:null,value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:items}})});
+    const res=await post('save',{key:'dotroom',before:null,value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:[...items,{id:99,k:'art_04b',x:35,y:35,f:0,e:0}]}})});
     assert.ok(res.ok(),await res.text());
 
     await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
+    const roomResponse=await page.request.get(base+'/api/members/room?id='+owner+'&space=dream');
+    assert.ok(roomResponse.ok());
+    const visibleItems=(await roomResponse.json()).items.map(o=>o.k);
+    assert.ok(!visibleItems.includes('art_04b'));
+    for(const k of rugs)assert.ok(visibleItems.includes(k),'방 조회에서 '+k);
     // Sizes on the floor: each new rug is within the shop's rug sizes (no bigger than 28 x 23).
     const sizes=await page.evaluate(rugs=>rugs.map(k=>{const d=DotScene.dims({k,f:0});return [k,d.w,d.d]}),rugs);
     for(const [k,w,d] of sizes)assert.ok(w<=28&&d<=23,k+' '+w+'x'+d);
     // Each drawing sits on its footprint: its opaque pixels lie inside the projected floor diamond (1px slack).
-    const fit=await page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.map(o=>{
+    const fit=await page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.filter(o=>o.k!=='art_04b').map(o=>{
       const {s,x,y}=DotScene.place('A','pink',o),{w,d}=DotScene.dims(o),p=(gx,gy)=>DotScene.project('A',gx,gy,0);
       const c=[p(o.x,o.y),p(o.x+w,o.y),p(o.x+w,o.y+d),p(o.x,o.y+d)];let out=0,all=0;
       const inside=(px,py)=>{let s1=0;for(let i=0;i<4;i++){const [ax,ay]=c[i],[bx,by]=c[(i+1)%4];const cr=(bx-ax)*(py-ay)-(by-ay)*(px-ax);if(cr<-2*Math.hypot(bx-ax,by-ay))return false}return true};
@@ -50,7 +55,14 @@ withServer(async (base,file)=>{
     await page.locator('#decorShop[open]').waitFor();
     for(let i=0;i<5&&await page.locator('#shopMore').isVisible();i++)await page.locator('#shopMore').click();
     const listed=await page.evaluate(()=>[...document.querySelectorAll('#shopGallery [data-sku]')].map(e=>e.dataset.sku));
+    assert.ok(!listed.includes('art_04b'));
     for(const k of rugs)assert.ok(listed.includes(k),'상점에 '+k);
+    await page.goto(base+'/inventory?space=dream&app=thinq');
+    await page.locator('#bagFilters [data-bag=furniture]').tap();
+    assert.deepEqual(await page.locator('#furnitureScope button').allTextContents(),['가구','벽지','바닥']);
+    for(const k of rugs)await page.locator('#bagItems [data-item="'+k+'"]').waitFor({state:'attached'});
+    assert.equal(await page.locator('#bagItems [data-item="art_04b"]').count(),0);
+    if(shots)await page.goto(base+'/shop?app=thinq');
     if(shots)await page.locator('#decorShop').screenshot({path:shots+'/rugs_shop.png'});
     assert.deepEqual(errors,[]);
     console.log('PASS 디자인 러그 8종: 상점 목록, 기존 러그 크기 이내, 네 방향 모두 바닥 칸에 맞게 그림');

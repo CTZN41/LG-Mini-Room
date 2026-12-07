@@ -92,7 +92,7 @@
       <div id="loftGrowPanel" hidden aria-live="polite">
         <strong>복층 넓히기 <span id="loftGrowSize"></span></strong><span id="loftGrowNote"></span><span id="loftGrowWallet"></span>
         <div><button id="loftGrowCancel">닫기</button><button id="loftGrowBuy"></button></div>
-        <button id="loftStairMove">계단 이동</button>
+        <div><button id="loftStairMove">계단 이동</button><button id="loftDesign">복층 디자인</button></div>
       </div>
       <div id="stairPanel" hidden aria-live="polite">
         <strong>계단 이동 <span id="stairPlace"></span></strong>
@@ -244,7 +244,7 @@
     <button data-scope="my">마이룸</button><button data-scope="dream">드림룸</button>
   </div>
   <div class="inventory-switch" id="furnitureScope" role="group" aria-label="보유 가구 분류" hidden>
-    <button data-kind="가구">가구</button><button data-kind="벽지">벽지</button><button data-kind="바닥">바닥</button><button data-kind="복층" hidden>복층</button>
+    <button data-kind="가구">가구</button><button data-kind="벽지">벽지</button><button data-kind="바닥">바닥</button>
   </div>
   <div class="inventory-switch" id="routineScope" role="group" aria-label="루틴 보기">
     <button data-mode="mine">내 루틴</button><button data-mode="book">도감</button>
@@ -378,19 +378,19 @@
   <header><h2 id="beddingPickerTitle">침구 바꾸기</h2><button class="close" aria-label="침구 닫기">×</button></header>
   <p>보유한 이불은 무료로 바꿔 씌울 수 있어요.</p><ul id="beddingChoices"></ul>
 </dialog>
-<dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
+<dialog id="finishPicker" aria-labelledby="finishTitle"><header><h2 id="finishTitle"></h2><button class="close" aria-label="닫기" onclick="this.closest('dialog').close()">×</button></header><canvas id="finishSample" width="92" height="64"></canvas><label id="loftPartField" hidden>적용 범위 <select id="loftPart"><option value="all">전체 세트</option><option value="floor">바닥</option><option value="stair">계단</option><option value="rail">난간</option></select></label><label>색상 <select id="finishVariant"></select></label><footer><button id="finishReset">기본 마감</button><button id="finishApply">이 색상 적용</button></footer></dialog>
 <dialog id="decorShop" role="main" aria-labelledby="shopTitle">
   <header><h2 id="shopTitle" tabindex="-1" autofocus>상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
   <nav aria-label="상점"><button data-shop="goods" aria-pressed="true">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor" aria-pressed="true">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
   <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
-  <p id="shopNotice" role="status"></p><section id="shopConfirm" hidden><p id="shopPrompt"></p>
+  <p id="shopNotice" role="status"></p><section id="shopConfirm" aria-labelledby="shopPrompt" hidden><p id="shopPrompt"></p>
     <fieldset id="shopQuantity" hidden><legend>구매 수량</legend>
       <div class="shop-stepper"><button type="button" id="shopMinus" aria-label="수량 줄이기">−</button>
       <input type="number" id="shopCount" aria-label="구매 수량" inputmode="numeric" min="1" step="1" value="1">
       <button type="button" id="shopPlus" aria-label="수량 늘리기">＋</button></div>
       <small id="shopLimit"></small></fieldset>
-    <p id="shopTotal" aria-live="polite" hidden></p><button id="shopCancel">취소</button><button id="shopSubmit" class="primary">확인</button></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
+    <p id="shopTotal" aria-live="polite" hidden></p><div class="shop-offer-actions"><button id="shopCancel">취소</button><button id="shopSubmit" class="room-primary-action">확인</button></div></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
 </dialog>
 <script>
   const shopPage=document.getElementById('decorShop');

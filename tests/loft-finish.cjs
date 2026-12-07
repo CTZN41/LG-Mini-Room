@@ -41,17 +41,16 @@ withServer(async (base,file)=>{
     await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
     await page.locator('#overview').tap();await page.locator('#loftViews').waitFor();await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
 
-    // 1. 보관함 → 가구 → 복층: the whole set, then one part on its own, then the whole set again.
-    const openLoftTab=async()=>{
-      await page.locator('#overviewAdd').tap();await page.locator('#routineBag[open]').waitFor();
-      await page.locator('#bagFilters [data-bag=furniture]').tap();
-      await page.locator('#furnitureScope [data-kind=복층]').tap();
-      await page.locator('#bagItems [data-loft-part=all]').waitFor();
+    await page.locator('#overviewAdd').tap();
+    await page.locator('#bagFilters [data-bag=furniture]').tap();
+    assert.deepEqual(await page.locator('#furnitureScope button').allTextContents(),['가구','벽지','바닥']);
+    await page.locator('#bookConfirm').tap();
+    await page.locator('#overviewLoft').tap();
+    const design=async(part)=>{
+      await page.locator('#loftDesign').tap();
+      await page.locator('#loftPart').selectOption(part);
     };
-    await openLoftTab();
-    assert.deepEqual(await page.locator('#bagItems [data-loft-part]').evaluateAll(n=>n.map(e=>e.innerText.replace(/\s+/g,' ').trim())),
-      ['전체 세트 · 원목 적용','바닥 · 원목 적용','계단 · 원목 적용','난간 · 원목 적용']);
-    await page.locator('#bagItems [data-loft-part=all] button').tap();
+    await design('all');
     await page.locator('#finishPicker[open]').waitFor();
     assert.deepEqual(await page.locator('#finishVariant option').allInnerTexts(),['원목','아이보리 테라조','미드나잇 블루','테라코타']);
     await page.locator('#finishVariant').selectOption('midnight');
@@ -59,15 +58,15 @@ withServer(async (base,file)=>{
     await page.locator('#finishApply').tap();
     await page.locator('#finishPicker').waitFor({state:'hidden'});
     assert.deepEqual((await saved()).finishes.A.loft,{floor:'midnight',stair:'midnight',rail:'midnight'});
-    await openLoftTab();
-    await page.locator('#bagItems [data-loft-part=rail] button').tap();
+    await design('rail');
     await page.locator('#finishVariant').selectOption('terracotta');await page.locator('#finishApply').tap();
     assert.deepEqual((await saved()).finishes.A.loft,{floor:'midnight',stair:'midnight',rail:'terracotta'},'난간만 따로');
-    await openLoftTab();
-    assert.match(await page.locator('#bagItems [data-loft-part=all]').innerText(),/부위별로 골랐어요/);
-    await page.locator('#bagItems [data-loft-part=all] button').tap();
+    await design('rail');
+    assert.equal(await page.locator('#finishVariant').inputValue(),'terracotta');
+    await page.locator('#loftPart').selectOption('all');
     await page.locator('#finishVariant').selectOption('midnight');await page.locator('#finishApply').tap();
     assert.deepEqual(await page.evaluate(()=>DotScene.loftFinish('A')),{floor:'midnight',stair:'midnight',rail:'midnight'});
+    await page.locator('#loftGrowCancel').tap();
     await page.waitForTimeout(300);await shot('loft_1_midnight');
 
     // 2. 배치 편집: a tap on the stair opens 계단 이동; only places that fit show; move it from the left to the right.

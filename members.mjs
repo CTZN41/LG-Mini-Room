@@ -189,7 +189,7 @@ function roomPreview(id,space,viewer,room='A'){
   const layout=JSON.parse((space==='my'?saves['lg-miniroom.dot.my']||saves['lg-miniroom.dot.my.thinq']:saves.dotroom)||'null');
   const theme=layout?.theme==='lime'?'lime':'pink';
   const owned=new Set(ownedDecor(database(),id));
-  const shown=(layout?.layouts?.[room]??[]).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&
+  const shown=(layout?.layouts?.[room]??[]).filter(o=>o&&typeof o.k==='string'&&!o.k.startsWith('camera:')&&!shop.retiredRugs.includes(o.k)&&
     (shop.isLight(o.k)||!Object.hasOwn(shop.goods,o.k)||owned.has(o.k)));
   // Items are numbered again for visitors; a smart switch keeps its links by the new numbers.
   const renumbered=new Map(shown.map((o,index)=>[o.id,index+1]));
