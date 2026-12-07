@@ -1,6 +1,6 @@
 import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan,describeStep,matchesProduct} from './dream-dex.mjs';
 
-export function createDexView(model,member,register,onRead){
+export function createDexView(model,member,register,onRead,onPinChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
@@ -10,6 +10,26 @@ export function createDexView(model,member,register,onRead){
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
   function pinned(){return byId.get(model.state.dreamDexPin)}
+  function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}
+  function productPin(item){
+    const p=pinned();
+    if(p&&usesItem(p,item))return p;
+  }
+  function missingProducts(p,v){return [...p.products,...v.extra].filter(f=>!products.includes(f))}
+  function discoveryHint(v,missing){
+    const placement=missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지';
+    return placement+' · '+v.hint.split(' → ').at(-1);
+  }
+  function appendProductHint(p){
+    const choices=p.variants.filter(v=>!earned.has(v.id)).map(v=>({v,missing:missingProducts(p,v)}));
+    const next=choices.sort((a,b)=>a.missing.length-b.missing.length)[0];
+    const box=node('aside','');box.className='product-dex-hint';
+    box.append(node('strong','세부 루틴 힌트'));
+    if(next){
+      box.append(node('p',next.v.name),node('p',discoveryHint(next.v,next.missing)));
+    }else box.append(node('p','이 제품과 관련된 세부 루틴을 모두 발견했어요.'));
+    content.append(box);
+  }
   function renderButton(){roomButton.textContent=pinned()?pinned().name+' · 힌트':'루틴 도감';roomButton.hidden=false}
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
@@ -25,7 +45,7 @@ export function createDexView(model,member,register,onRead){
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
     if(!selected){
       const missing=p=>p.products.filter(family=>!products.includes(family)).length;
-      const choices=filterItem?catalog.filter(p=>p.products.some(family=>matchesProduct(filterItem,family))):catalog;
+      const choices=filterItem?catalog.filter(p=>usesItem(p,filterItem)):catalog;
       if(filterItem)content.append(button('전체 도감',()=>open()));
       for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
         const b=button(p.name+' · '+(earned.has(p.id)?p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'),()=>show(p.id));
@@ -35,11 +55,16 @@ export function createDexView(model,member,register,onRead){
     }
     const p=selected,unlocked=earned.has(p.id);
     content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.join(' + ')));
-    if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p','함께 배치할 제품 · '+missing.join(' + ')));return}
+    if(filterItem){
+      content.append(node('p',cardPlan(p).guidance));
+      appendProductHint(p);
+    }
+    if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p',missing.length?'함께 배치할 제품 · '+missing.join(' + '):'배치 완료 후 발견 여부를 확인해 주세요.'));return}
     function registration(id){
       const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
     }
-    content.append(node('p',cardPlan(p).guidance),registration(p.id));
+    if(!filterItem)content.append(node('p',cardPlan(p).guidance));
+    content.append(registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;
       const feedback=node('div','');content.append(feedback);onRead(p.id,feedback);
@@ -47,11 +72,11 @@ export function createDexView(model,member,register,onRead){
     const active=pinned()===p;
     content.append(button(active?'힌트 장착 해제':'이 도감 힌트 장착',()=>{
       model.update(s=>{if(active)delete s.dreamDexPin;else s.dreamDexPin=p.id});
-      renderButton();render();
+      renderButton();render();onPinChange();
     }));
     const groups=[[],[],[]];
     for(const v of p.variants){
-      const missing=[...p.products,...v.extra].filter(k=>!products.includes(k));
+      const missing=missingProducts(p,v);
       const index=earned.has(v.id)?2:missing.length?1:0;
       groups[index].push({v,missing});
     }
@@ -61,9 +86,8 @@ export function createDexView(model,member,register,onRead){
       for(const {v,missing} of group){
         const row=node('details','');row.dataset.card=v.id;
         row.append(node('summary',v.name));
-        const condition=v.hint.split(' → ').at(-1);
         const plan=cardPlan(p,v);
-        row.append(node('p',i===2?plan.guidance:(missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지')+' · '+condition));
+        row.append(node('p',i===2?plan.guidance:discoveryHint(v,missing)));
         if(i!==2)row.append(node('p',plan.steps.filter(s=>s.family!=='커튼').map(describeStep).join(' / ')));
         if(i===2){
           row.append(registration(v.id));
@@ -77,8 +101,8 @@ export function createDexView(model,member,register,onRead){
   function open(id){filterItem=null;show(id)}
   roomButton.onclick=()=>open(pinned()?.id);
   renderButton();
-  return {total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>p.products.some(f=>matchesProduct(item,f))),
-    openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
+  return {total:catalog.length+detailCount,open,productPin,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+    openFor(item,id){filterItem=item;show(id)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
