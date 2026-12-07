@@ -681,10 +681,16 @@
     $('shrinkLayers').hidden=!loft;
     for(const b of $('shrinkLayers').children)b.setAttribute('aria-pressed',String(b.dataset.layer===P.layer));
     const choices=shrinkRules.choices(P.layer,floor,loft);
-    const issue=P.chosen?(P.layer==='loft'?shrinkRules.loftIssue(plan,loft,P.chosen):shrinkRules.groundIssue(plan,floor,loft,P.chosen)):null;
+    const blockedCells=new Map();
+    for(const cell of choices){
+      const key=cell.join(',');
+      const reason=P.layer==='loft'?shrinkRules.loftIssue(plan,loft,key):shrinkRules.groundIssue(plan,floor,loft,key);
+      if(reason)blockedCells.set(key,reason);
+    }
+    const issue=blockedCells.get(P.chosen);
     const doomed=P.chosen&&!issue?shrinkDoomed(P.layer,P.chosen):[];
     P.issue=issue;P.doomed=doomed.map(o=>o.id);
-    M.setShrink(P.room,{layer:P.layer,choices,chosen:issue?null:P.chosen,blocked:issue?P.chosen:null,blockers:issue?.blockers||null,doomed:new Set(P.doomed)});
+    M.setShrink(P.room,{layer:P.layer,choices,chosen:issue?null:P.chosen,blockedCells,blockers:issue?.blockers||null,doomed:new Set(P.doomed)});
     paintFrame();
     const groundPyeong=floor.size*plan.blockPyeong,loftPyeong=(loft?.cells.length||0)*plan.blockPyeong;
     $('expandArea').textContent=P.layer==='loft'?'복층 '+loftPyeong+'평':'1층 '+groundPyeong+'평';
@@ -702,20 +708,16 @@
     }
     if(!P.chosen){
       buy.textContent='줄일 칸이 없어요';buy.disabled=true;
-      // Use the same rules as the selected-cell preview and the server.
-      const candidates=choices.map(cell=>{
-        const key=cell.join(',');
-        const issue=P.layer==='loft'?shrinkRules.loftIssue(plan,loft,key):shrinkRules.groundIssue(plan,floor,loft,key);
-        return {key,issue};
-      });
-      const available=candidates.find(candidate=>!candidate.issue);
+      const available=choices.find(cell=>!blockedCells.has(cell.join(',')));
+      if(choices.length)line('줄일 수 있는 끝 칸 '+(choices.length-blockedCells.size)+'/'+choices.length+'개');
       if(available){
-        offerPick(P.layer,available.key,'줄일 수 있는 끝 칸 선택');
-        line('−를 눌러 다른 끝 칸을 직접 고를 수도 있어요.');
-      }else if(candidates.length){
-        const blocked=candidates.find(candidate=>candidate.issue.code==='loft-limit')||candidates[0];
-        line(blocked.issue.message);
-        if(blocked.issue.code==='loft-limit')offerLoftFirst();
+        offerPick(P.layer,available.join(','),'줄일 수 있는 끝 칸 선택');
+        line(blockedCells.size?'−를 누르면 환급액, ×를 누르면 막힌 이유를 볼 수 있어요.':'−를 눌러 환급액을 확인하세요.');
+      }else if(blockedCells.size){
+        const reasons=[...blockedCells.values()];
+        const reason=reasons.find(item=>item.code==='loft-limit')||reasons[0];
+        line(reason.message);
+        if(reason.code==='loft-limit')offerLoftFirst();
       }else{
         line(P.layer==='loft'?'줄일 복층이 없어요.':'기본 '+plan.basePyeong+'평은 줄일 수 없어요.');
       }
