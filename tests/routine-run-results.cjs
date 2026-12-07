@@ -17,9 +17,13 @@ withServer(async base=>{
       const record={anchorId:'sofa',templateId:'movie-night',bindings:{'tv-on':tv,'light-dim':light},exclusions:{'curtain-close':'no_device'}};
       const desk={exclusions:{},templateId:'desk-air',name:'책상 공기 정리',custom:true,personal:true,
         actions:[{actionId:'screen',operation:'guide',family:'모니터',label:'작업 화면과 입력 확인',required:true},
+          {actionId:'door',operation:'guide',family:'냉장고',label:'수납 후 냉장고 문 닫힘 확인',required:true},
+          {actionId:'hub',operation:'guide',family:'AI홈허브',label:'허브에서 연결 기기 상태 확인',required:true},
           {actionId:'clean',operation:'air-clean',family:'공기청정기',label:'자동 청정',required:true}],
-        bindings:{screen:'camera-unit:27U411A',clean:'camera-unit:AS065CWHA'},omitted:[]};
+        bindings:{screen:'camera-unit:27U411A',door:'camera-unit:B315DS11',hub:'camera-unit:HMAK4W',clean:'camera-unit:AS065CWHA'},omitted:[]};
       const cameraAppliances=[{id:'monitor',modelCode:'27U411A',category:'모니터',displayName:'LG 모니터'},
+        {id:'fridge',modelCode:'B315DS11',category:'냉장고',displayName:'LG 일반냉장고'},
+        {id:'hub',modelCode:'HMAK4W',category:'AI 홈 허브',displayName:'LG ThinQ ON'},
         {id:'purifier',modelCode:'AS065CWHA',category:'공기청정기',displayName:'LG 공기청정기'}];
       const state={schemaVersion:1,revision:1,dreamLayout:{},myLayout:{'light-slot':light},myFixtureId:'sample-home-v1',
         registeredTvIds:['my-tv-1',tv],collection:[],cameraAppliances,savedRoutines:[record,desk]};
@@ -54,21 +58,21 @@ withServer(async base=>{
         return route.fulfill({json:{...data,status:'failed',reason:'시험 기기 응답 실패'}});
       });
       await manage();await tap('영화 보기');
-      await line('침실 TV','동작 확인');await line('거실 조명','응답 대기');await line('커튼','제외');
+      await line('TV','동작 확인');await line('조명','응답 대기');await line('커튼','제외');
       assert.deepEqual(await results.locator('.result-family').allTextContents(),['TV','조명','커튼']);
-      release();await line('거실 조명','동작 확인');
+      release();await line('조명','동작 확인');
       assert.deepEqual(calls.map(d=>d.deviceId).sort(),[tv,light].sort());
       assert.equal((await readings()).find(d=>d.deviceId===tv).power,'on');
-      await tap('재생 종료');
+      await tap('나가기');
       assert.equal(await results.count(),0);
       // The room's routine list uses the same saved record as the manager.
       lightMode='failed';await page.locator('#roomListItems').getByRole('button',{name:'영화 보기'}).tap();
-      await line('침실 TV','동작 확인');await line('거실 조명','실패 · 시험 기기 응답 실패');
-      assert.equal(calls.length,4);await tap('재생 종료');
-      lightMode='offline';await manage();await tap('영화 보기');await line('거실 조명','응답 확인 불가');
+      await line('TV','동작 확인');await line('조명','실패 · 시험 기기 응답 실패');
+      assert.equal(calls.length,4);await tap('나가기');
+      lightMode='offline';await manage();await tap('영화 보기');await line('조명','응답 확인 불가');
       assert.equal(calls.length,6);assert.ok(calls.every(c=>[light,tv].includes(c.deviceId)));
       // A late response must not reopen a finished run.
-      await tap('재생 종료');
+      await tap('나가기');
       let finishOld;
       const oldReply=new Promise(resolve=>{finishOld=resolve});
       await page.route(endpoint,async route=>{
@@ -77,8 +81,8 @@ withServer(async base=>{
         await oldReply;
         return route.fulfill({json:{...data,status:'confirmed'}});
       });
-      await manage();await tap('영화 보기');await line('침실 TV','동작 확인');await line('거실 조명','응답 대기');
-      await tap('재생 종료');
+      await manage();await tap('영화 보기');await line('TV','동작 확인');await line('조명','응답 대기');
+      await tap('나가기');
       const delayed=page.waitForResponse(r=>r.url()===endpoint&&r.request().postDataJSON().deviceId===light);
       finishOld();await delayed;
       await page.unroute(endpoint);
@@ -86,10 +90,12 @@ withServer(async base=>{
       const mismatch=await post('demo-routine-step',{owner,templateId:'movie-night',actionId:'tv-on',operation:'tv-on',deviceId:'my-tv-1'});
       assert.equal((await mismatch.json()).status,'failed');
       await page.locator('#roomListItems').getByRole('button',{name:'책상 공기 정리'}).tap();
-      assert.deepEqual(await results.locator('.result-family').allTextContents(),['모니터','공기청정기']);
-      await line('모니터','직접 확인');await line('공기청정기','실패 · 이 기기의 동작을 확인할 수 없어요');
-      assert.match(await page.getByRole('button',{name:'재생 종료'}).innerText(),/이 방에 미배치/);
-      await tap('재생 종료');assert.equal(await results.count(),0);
+      assert.deepEqual(await results.locator('.result-family').allTextContents(),['모니터','냉장고','AI 홈 허브','공기청정기']);
+      assert.equal(await results.locator('li').first().innerText(),'모니터 - 작업 화면과 입력 확인');await line('공기청정기','실패 · 이 기기의 동작을 확인할 수 없어요');
+      assert.equal(await results.locator('li').nth(1).innerText(),'냉장고 - 수납 후 문 닫힘 확인');
+      assert.equal(await results.locator('li').nth(2).innerText(),'AI 홈 허브 - 연결 기기 상태 확인');
+      assert.doesNotMatch(await results.innerText(),/직접 확인|미배치/);
+      await tap('나가기');assert.equal(await results.count(),0);
       assert.deepEqual(errors,[]);await page.context().close();
       console.log('PASS',width,height,'preview sends zero, selected TV, partial/delayed/failed/unknown responses, exclusions, room list/manager and monitor/purifier families, demo state readback');
     }
