@@ -1022,11 +1022,13 @@ body:not(.room-overview) #roomFeedback:has(#robotCleaning:not([hidden])){top:40p
 #roomStatusTools{display:flex;align-items:center;gap:6px;container:room-status / inline-size}
 #roomStatusTools:not(:has(> :not([hidden]))){display:none}
 #roomStatusTools button{pointer-events:auto}
+#roomStatusTools{flex-wrap:wrap}
+#moveItemFloor{min-height:36px;padding:4px 10px;font-size:12px;border:1px solid #302735;border-radius:10px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;white-space:nowrap}
 #robotCleaning:not([hidden]){display:flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735;white-space:nowrap}
 .room-overview #robotCleaning{margin-left:auto}
 #robotCleaning button{min-height:28px;padding:0 8px;border:1.5px solid #302735;border-radius:8px;background:#ff9ec5;font-size:11px;box-shadow:none}
 @container room-status (max-width:365px){
-  #loftViews:not([hidden]) + #robotCleaning .cleaning-detail{display:none}
+  #loftViews:not([hidden]) ~ #robotCleaning .cleaning-detail{display:none}
   #roomStatusTools:has(#robotCleaning:not([hidden])) #loftViews button{min-width:40px;padding-inline:6px}
 }
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
