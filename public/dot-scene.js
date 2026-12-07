@@ -1390,7 +1390,7 @@ const curledCat=catRaster(23,27,c=>{
     if(key.startsWith('person-')||['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
       const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
-      actor={key,human,back:humanBack(human,key)};
+      actor={key,human,back:humanBack(human,key),sleepHead:sleepingHead(human,key)};
       return;
     }
     const front=pose(22,22),side=pose(22,22,{side:true}),walk=pose(22,21,{side:true,step:true});
@@ -1459,6 +1459,25 @@ const curledCat=catRaster(23,27,c=>{
     g.putImageData(pixels,0,0);
     return tile;
   }
+  // Keep the native standing pixels, including bangs, glasses and long side locks.
+  function sleepingHead(front,key){
+    const tile=canvas(23,19),g=tile.getContext('2d'),chin=key==='neutral'?14:15;
+    const source=front.getContext('2d').getImageData(0,0,23,19);
+    g.putImageData(source,0,0,0,0,23,chin);
+    if(key==='woman'){
+      for(const x of [0,16])g.putImageData(source,0,0,x,chin,7,19-chin);
+    }
+    // The sleepy avatar already has closed lids. The other portraits share the
+    // same eye columns; the bald portrait and the glasses use different rows.
+    if(key==='person-sleepy')return tile;
+    const glasses=key==='person-glasses',eyeY=key==='neutral'?8:glasses?11:10;
+    for(const x of [8,14]){
+      const cheek=x===8?10:12;
+      if(!glasses)g.drawImage(front,cheek,12,1,1,x-1,eyeY,3,2);
+      g.drawImage(front,x,eyeY,1,1,x-1,eyeY+Number(!glasses),2,1);
+    }
+    return tile;
+  }
   function drawRoomHuman(ctx,p,fx){
     const r=fx.reaction,kind=r?.kind,t=r?.once??0;
     const sweep=kind==='vacuum'?Math.sin(Math.PI*2*t):0;
@@ -1518,36 +1537,91 @@ const curledCat=catRaster(23,27,c=>{
     const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,z=elevation(room,o)+surfaceHeight(room,o),[x,y]=project(room,cx,cy,z);
     // A bed's front is its foot end: lying down, the head goes on the pillow at the other end and the body runs along
     // the bed. along/across are one floor unit along and across the bed, on screen.
-    const [fx,fy]=frontStep(heading(o)),length=Math.abs(fx)*w+Math.abs(fy)*d,back=length/2-8;
-    const [hx,hy]=project(room,cx-fx*back,cy-fy*back,z),screen=(a,b)=>[2*(a-b),a+b];
-    return {x,y,depth:cx+cy,head:{x:hx,y:hy},along:screen(fx,fy),across:screen(-fy,fx)};
+    const seat={x,y,depth:cx+cy};
+    if(restKind(o)!=='sleep')return seat;
+    const [fx,fy]=frontStep(heading(o));
+    return {...seat,head:bedPoint(room,'pink',o),along:[2*(fx-fy),fx+fy],across:[-2*(fx+fy),fx-fy]};
   }
-  // A person asleep lies on their back along the bed, tucked in: the head and shoulders of the standing picture are
-  // laid onto the pillow and the rest stays under the covers, following the floor angle whichever way the bed turns.
-  function drawLyingPerson(ctx,p,breath){
-    const across=.5,along=.62,shoulders=16,[sx,sy]=p.across,[lx,ly]=p.along;
-    const a=across*sx,b=across*sy,c=along*lx,d=along*ly;
-    ctx.save();ctx.imageSmoothingEnabled=false;
-    ctx.transform(a,b,c,d,Math.round(p.head.x-11.5*a-3*c),Math.round(p.head.y-breath-11.5*b-3*d));
-    ctx.drawImage(actor.human,0,0,23,shoulders,0,0,23,shoulders);
+  // Sample the equipped duvet in bed coordinates. Pull its hem up to the shoulders
+  // and taper it back into the original print. Cache in sprite space, including on a loft.
+  const sleepingCovers=new WeakMap();
+  function sleepingCover(p,bed,loc){
+    const surface=bed.f?loc.s.flipped:loc.s.im;
+    if(sleepingCovers.has(surface))return sleepingCovers.get(surface);
+    const ctx=canvas(loc.s.w,loc.s.h).getContext('2d');
+    const cover=ctx.createImageData(loc.s.w,loc.s.h),pixels=loc.s.pixels;
+    const [lx,ly]=p.along,[sx,sy]=p.across;
+    const hx=Math.round(p.head.x-loc.x),hy=Math.round(p.head.y-loc.y);
+    const edge=bed.k==='bed'?5.5:7;
+    const det=lx*sy-ly*sx;
+    for(let dy=-22;dy<=22;dy++)for(let dx=-38;dx<=38;dx++){
+      const v=(dx*sy-dy*sx)/det,u=(dy*lx-dx*ly)/det;
+      const width=1-(u/4.2)**2;
+      if(width<=0)continue;
+      const hem=edge-(edge-2.6)*width;
+      if(v<hem||v>edge+8)continue;
+      const fade=1-(v-hem)/(edge+8-hem);
+      const shift=(edge+2-hem)*fade,relief=width*fade;
+      const x=hx+dx,y=hy+dy;
+      const sampleX=Math.round(x+lx*shift),sampleY=Math.round(y+ly*shift+relief);
+      const src=4*(sampleY*loc.s.w+(bed.f?loc.s.w-1-sampleX:sampleX));
+      const dst=4*(y*loc.s.w+x);
+      const light=v-hem<.7?.94:v-hem<1.6?1.04:1+relief*(u<0?.03:-.04);
+      for(let c=0;c<3;c++)cover.data[dst+c]=pixels[src+c]*light;
+      cover.data[dst+3]=pixels[src+3];
+    }
+    ctx.putImageData(cover,0,0);
+    const layers={duvet:ctx.canvas,board:null};
+    // Only the headboard itself can hide the face. Keep the openings between slats.
+    if(rear(bed)){
+      const g=canvas(loc.s.w,loc.s.h).getContext('2d');
+      if(bed.f){g.translate(loc.s.w,0);g.scale(-1,1)}
+      if(bed.k==='bed')g.drawImage(bedArt(true,bed.bedding,'pink').layers[1],0,0);
+      else{
+        const slats=bed.k==='art_05a',end=slats?53:67;
+        const base=slats?artSprite({...bed,variant:'base'},decor[bed.k]).pixels:null;
+        for(let x=7;x<end;x++)for(let y=Math.ceil(46+(x-7)/2);y<loc.s.h;y++){
+          const i=(y*loc.s.w+x)*4;
+          if(!slats||base[i+1]<176)g.drawImage(loc.s.im,x,y,1,1,x,y,1,1);
+        }
+      }
+      layers.board=g.canvas;
+    }
+    sleepingCovers.set(surface,layers);
+    return layers;
+  }
+  function drawLyingPerson(ctx,p,bed,loc){
+    const h=p.head;
+    const {duvet,board}=sleepingCover(p,bed,loc);
+    // The collar follows the mattress. Only this strip of the selected shirt
+    // rotates with the body; the face keeps the standing sprite's pixel scale.
+    ctx.save();ctx.translate(h.x,h.y);
+    ctx.rotate(Math.atan2(p.along[1],p.along[0])-Math.PI/2);
+    ctx.drawImage(actor.human,5,15,13,4,-6,3,13,7);
     ctx.restore();
+    ctx.drawImage(duvet,loc.x,loc.y);
+    ctx.save();ctx.translate(Math.round(h.x),Math.round(h.y-(board?4:2)));
+    ctx.rotate(-Math.sign(p.along[0])*Math.PI/16);
+    ctx.drawImage(actor.sleepHead,-11,-8);
+    ctx.restore();
+    if(board)ctx.drawImage(board,loc.x,loc.y);
   }
   // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
   // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
-  function drawResting(ctx,fx){
+  function drawResting(ctx,fx,bed,loc){
     const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
-    if(actor.human&&kind==='sleep'&&p.head){drawLyingPerson(ctx,p,breath);drawSleepZ(ctx,p.head,fx.time);return}
+    if(actor.human&&kind==='sleep'){
+      if(bed){drawLyingPerson(ctx,p,bed,loc);drawSleepZ(ctx,p.head,fx.time)}
+      return;
+    }
     // On screen, a seat's front vector points along (dx-dy, dx+dy) in the room projection.
     const seatFront=actor.human&&kind==='sit'?frontStep(heading):null;
     const facingLeft=seatFront?seatFront[0]<seatFront[1]:fx.facingLeft;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(facingLeft)ctx.scale(-1,1);
     if(actor.human){
-      if(kind==='sleep'){ctx.rotate(-Math.PI/2);ctx.drawImage(actor.human,-24,-12-breath,23,27)}
-      else{
-        const [dx,dy]=seatFront;
-        ctx.drawImage(dx+dy<0?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
-      }
+      const [dx,dy]=seatFront;
+      ctx.drawImage(dx+dy<0?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
@@ -1784,7 +1858,13 @@ const curledCat=catRaster(23,27,c=>{
   }
   // The point on the yellow pillow, in front of the headboard, where the sleeper's face rests.
   function bedPoint(room,tone,o){
-    const loc=place(room,tone,o),p=bedArt(rear(o),o.bedding,tone).pillow;
+    const loc=place(room,tone,o),back=rear(o);
+    // Local sprite anchors measured on the pillow seam of each catalogue bed;
+    // the cushioned double uses the near pillow. place() includes loft height.
+    let p;
+    if(o.k==='bed')p=bedArt(back,o.bedding,tone).pillow;
+    else if(o.k==='art_05b')p=back?{x:64,y:75}:{x:110,y:51};
+    else p=back?{x:48,y:68}:{x:93,y:44};
     return {x:loc.x+(o.f?loc.s.w-p.x:p.x),y:loc.y+p.y,depth:o.x+o.y};
   }
   // Expansion mode: every open block next to the floor shows as a dashed floor with a +; a chosen block
@@ -2219,7 +2299,7 @@ const curledCat=catRaster(23,27,c=>{
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
         if(!catPainted&&o.id===perchId){drawCat(ctx,fx.cat,fx);catPainted=true}
-        if(!catPainted&&fx.rest&&o.id===fx.rest.itemId){drawResting(ctx,fx);catPainted=true}
+        if(!catPainted&&fx.rest&&o.id===fx.rest.itemId){drawResting(ctx,fx,o,{s,x,y});catPainted=true}
       }
     }
     if(fx&&!catPainted){if(fx.rest)drawResting(ctx,fx);else drawCat(ctx,fx.cat,fx)}
