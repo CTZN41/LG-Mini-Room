@@ -77,7 +77,7 @@
       <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
       <button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>인벤토리</button>
-      <div><button id="overviewExpand" hidden>방 크기 조절</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom">친구에게 자랑하기</button></div>
+      <div><button id="overviewExpand" hidden>방 크기 조절</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom" class="room-primary-action">친구에게 자랑하기</button></div>
       <div id="expandPanel" hidden aria-live="polite">
         <div id="sizeModes" role="group" aria-label="방 크기"><button data-mode="grow" aria-pressed="true">넓히기</button><button data-mode="shrink" aria-pressed="false">줄이기</button></div>
         <strong><span id="expandTitle">방 넓히기</span> <span id="expandArea"></span></strong><span id="expandWallet"></span>
@@ -112,7 +112,7 @@
     </div>
     <section id="scanPlaced" aria-labelledby="scanPlacedTitle" hidden>
       <div class="placed-message"><canvas id="placedThumb" width="48" height="48" aria-hidden="true"></canvas><div><h2 id="scanPlacedTitle" tabindex="-1"></h2><p id="placedDetail"></p></div><button id="placedClose" aria-label="배치 완료 안내 닫기">×</button></div>
-      <div class="placed-actions"><button id="placedEdit">배치 편집</button><button id="placedNext">루틴 보기</button></div>
+      <div class="placed-actions"><button id="placedEdit">배치 편집</button><button id="placedNext" class="room-primary-action">루틴 보기</button></div>
     </section>
     <div id="roomBelow">
     <section id="roomEntryError" hidden><p id="roomEntryMessage" role="alert"></p><button type="button" onclick="location.reload()">다시 시도</button></section>
@@ -229,7 +229,7 @@
   <button id="registeredPlace" class="primary"></button>
 </dialog>
 <dialog id="dreamDex" aria-labelledby="dreamDexTitle"><header><h2 id="dreamDexTitle">드림룸 루틴 도감</h2><button class="close" aria-label="도감 닫기">×</button></header><section></section></dialog>
-<dialog id="dexPersonal" aria-labelledby="dexPersonalTitle"><form><header><h2 id="dexPersonalTitle">내 기기에 맞추기</h2><button type="button" class="close" aria-label="설정 닫기">×</button></header><section></section><output role="status"></output><button type="submit">내 루틴에 저장</button></form></dialog>
+<dialog id="dexPersonal" aria-labelledby="dexPersonalTitle"><form><header><h2 id="dexPersonalTitle">내 기기에 맞추기</h2><button type="button" class="close" aria-label="설정 닫기">×</button></header><section></section><output role="status"></output><button type="submit" class="room-primary-action">내 루틴에 저장</button></form></dialog>
 <dialog id="routineBag" aria-labelledby="bagTitle">
   <header><h2 id="bagTitle">인벤토리</h2><button class="close" aria-label="인벤토리 닫기">×</button></header>
   <p id="inventoryLoading" role="alert" hidden><span></span> <button type="button" onclick="location.reload()">다시 시도</button></p>

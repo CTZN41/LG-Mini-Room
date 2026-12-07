@@ -229,7 +229,6 @@
     const info = await frameInfo();
     if (document.querySelector('.fx-level')) return;
     const opened = info?.frames.filter(f => f.level > fromLevel && f.level <= toLevel).at(-1);
-    const next = info?.frames.find(f => f.level > toLevel);
     const el = layer('div', 'fx-level', '<span class="fx-rays" aria-hidden="true"></span><div class="fx-card mini-notice" role="alertdialog" aria-modal="true" aria-labelledby="fxLevelTitle">' +
       '<small class="fx-up">LEVEL UP!</small><strong id="fxLevelTitle"></strong><span class="fx-from"></span>' +
       '<p class="fx-unlock"></p><img class="fx-frame" alt="" hidden><div class="fx-actions"><a class="fx-go" hidden></a><button type="button" class="fx-close">닫기</button></div></div>');
@@ -241,7 +240,7 @@
       picture.src = '/profile-frames/' + opened.level + '.png'; picture.hidden = false;
       go.textContent = '새 테두리 확인하기'; go.href = '/members?edit=frames#profile'; go.hidden = false;
       el.classList.add('has-frame');
-    } else message.textContent = next ? '다음 테두리는 Lv.' + next.level + ' · ' + next.name : '모든 테두리가 열려 있어요.';
+    } else message.remove();
     const restore = document.activeElement;
     const dismiss = () => {
       removeEventListener('keydown', onKey, true);

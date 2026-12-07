@@ -101,6 +101,15 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .copy-uid[hidden]{display:none}
 .copy-uid:disabled{cursor:default}
 /* Visiting a friend: no equipped-routine badge, the room switch can dim one room, a random visit has a next button. */
+.visiting .profile{
+  --profile-side:clamp(52px,16vw,64px);
+  display:grid;
+  grid-template-columns:var(--profile-side) minmax(0,1fr) var(--profile-side);
+}
+.home-screen.visiting .who{align-items:center}
+.visiting .room-owner{justify-content:center}
+.visiting .room-owner:has(.copy-uid:not([hidden]))::before{content:"";flex:0 0 28px}
+.visiting .profile .next-room{justify-self:end;padding-inline:6px;white-space:nowrap}
 .visiting .badge{display:none}
 .visiting .visit-back{display:grid;place-items:center;align-self:flex-start;flex:none;width:44px;height:44px;margin-bottom:-8px;color:inherit;text-decoration:none;font-size:24px}
 .switch button:disabled{opacity:.4;cursor:default}

@@ -20,7 +20,13 @@ withServer(async base=>{
         const [initialCount,total]=(await summary.innerText()).match(/\d+/g).map(Number);
         const collectedCount='수집 '+(initialCount+1)+'/'+total;
         await bag.locator('[data-bag=routine]').tap();await bag.locator('[data-mode=book]').tap();
-        await bag.getByRole('button',{name:'드림룸 도감 열기'}).tap();await sheet.locator('[data-dex-id=B03]').tap();
+        const openDex=bag.getByRole('button',{name:'드림룸 도감 열기'});
+        assert.ok((await openDex.boundingBox()).width>(await bag.boundingBox()).width*0.75);
+        assert.equal(await openDex.evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(255, 137, 181)');
+        await openDex.tap();
+        assert.ok(await sheet.locator('[data-dex-id]').evaluateAll(rows=>rows.every(row=>
+          row.scrollWidth<=row.clientWidth+1 && row.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(row).borderRadius)>=18)));
+        await sheet.locator('[data-dex-id=B03]').tap();
         assert.match(await sheet.innerText(),/함께 배치할 제품/);
         assert.equal(await sheet.locator('[data-register-card]').count(),0);
         await sheet.locator('.close').tap();

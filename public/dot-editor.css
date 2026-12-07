@@ -813,7 +813,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shareLink{box-sizing:border-box;width:100%;padding:10px 8px;margin-bottom:10px;font:14px sans-serif}
 #shareDialog footer button,#shareSettings{min-height:44px;flex:1;align-content:center;text-align:center;border-radius:10px}
 
-.room-overview #overviewTools #shareRoom{background:#ff89b5}
+
 
 #shopGallery button,#shopConfirm button{min-height:38px;padding:4px 8px}
 #shopGallery li{gap:4px;padding:6px}
@@ -1105,3 +1105,21 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #requestForm fieldset{margin:0;padding:10px;min-width:0}
 #requestForm input:not([type=checkbox]),#requestForm select{width:100%;min-height:42px;font:inherit}
 #requestForm label:has(input[type=checkbox]){display:block}
+
+/* Primary actions follow the room sharing button. Choices use the inventory pill. */
+.room-primary-action,
+.room-overview #overviewTools .room-primary-action,
+#placedNext.room-primary-action,
+#dreamDex [data-register-card]{
+  min-height:44px;padding:8px 14px;border:1.5px solid #302735;border-radius:10px;
+  background:#ff89b5;color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
+}
+#routineBag #bagRows>.room-primary-action{grid-column:1/-1;margin:0 0 4px}
+#dreamDex section{padding:3px 4px 5px}
+#dreamDex section button{margin:4px 0 8px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+#dreamDex section button:not([data-register-card]),#dreamDex header .close,#dreamDex summary,#routineBag #bagGroupBack{
+  min-height:44px;border:1px solid #dbd2e0;border-radius:22px;background:#fff;color:#57465e;box-shadow:none;
+}
+#dreamDex section button,#dreamDex summary{padding:9px 14px}
+#dreamDex [data-dex-id] small{display:block;font-weight:500}
+#dreamDex header .close{width:44px;padding:0}
