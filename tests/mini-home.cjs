@@ -50,7 +50,7 @@ withServer(async base=>{
       await p.locator('#notes').getByText('드림룸 방명록 시험',{exact:false}).waitFor();
       const visibleProducts=await p.locator('#rows .unit').evaluateAll(rows=>rows.map(a=>new URL(a.href).searchParams.get('product')));
       assert.deepEqual(visibleProducts,width===320?[ac,fridge]:[robot,key]);
-      assert.equal(await p.locator('#all').innerText(),'ALL 4 ›');
+      assert.equal(await p.locator('#all').innerText(),'전체 4 ›');
       assert.ok((await p.locator('.guest').boundingBox()).height>=108);
       const row=await p.locator('#notes p').evaluate(node=>({height:node.getBoundingClientRect().height,cut:node.scrollWidth>node.clientWidth,ellipsis:getComputedStyle(node).textOverflow}));
       assert.ok(row.height<26,'guestbook entry on home stays on one line');
@@ -70,9 +70,13 @@ withServer(async base=>{
         assert.equal(await p.locator('.badge svg:visible').count(),1);
         assert.equal(await p.locator('.badge svg:visible use').getAttribute('href'),'/home-icons.svg#'+(space==='my'?'night':'air'));
         assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
-        const guestHeading=await box('.guest header');
+        const guestCount=await box('#noteTotal'),allCount=await box('#all');
+        assert.ok(Math.abs(guestCount.x+guestCount.width-allCount.x-allCount.width)<=1,'두 개수 표시의 오른쪽 끝 정렬');
         if(space==='my')assert.equal(await p.locator('#shoot').count(),0);
-        else assert.ok(guestHeading.x+guestHeading.width<(await box('#shoot')).x,'camera must leave guestbook heading and notes readable');
+        else {
+          const camera=await box('#shoot');
+          assert.ok(guestCount.y+guestCount.height<=camera.y || camera.y+camera.height<=guestCount.y || guestCount.x+guestCount.width<=camera.x,'촬영 버튼이 새 글 수를 가리지 않음');
+        }
         const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
         assert.equal(overflow,false);
         if(width===360){

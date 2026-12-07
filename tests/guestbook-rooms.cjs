@@ -67,7 +67,7 @@ withServer(async base=>{
     assert.equal(await row.count(),1);
     const shape=await row.evaluate(node=>({height:node.getBoundingClientRect().height,cut:node.scrollWidth>node.clientWidth,name:node.querySelector('b').textContent}));
     assert.ok(shape.height<26,'한 줄');assert.ok(shape.cut,'긴 글은 …로 줄임');assert.equal(shape.name,'손님');
-    await home.locator('#noteTotal').getByText('NEW 1').waitFor();
+    await home.locator('#noteTotal').getByText('새 글 1개').waitFor();
     await row.tap();await home.waitForURL(/\/members\?.*space=dream.*#guestbook/);
     await home.locator('#notes li').nth(1).waitFor();
     assert.deepEqual(await home.locator('#notes li .note-room').allInnerTexts(),['드림룸','마이룸']);

@@ -66,14 +66,14 @@ withServer(async base=>{
     await v.reload();await v.locator('#guest[href]').waitFor();await v.locator('#guest').tap();
     await v.locator('#guestbook input').fill('반가워요');await v.locator('#guestbook button').tap();
     await v.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
-    await p.reload();await p.locator('#noteTotal').getByText('NEW 1').waitFor();
+    await p.reload();await p.locator('#noteTotal').getByText('새 글 1개').waitFor();
     assert.equal(await p.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
     await p.locator('#guest').tap();await p.locator('#notes li').filter({hasText:'반가워요'}).waitFor();
     assert.equal(await p.locator('#guestbook').isVisible(),false,'owner does not write on their own guestbook');
     assert.equal(new URL(p.url()).searchParams.get('from'),'home');
     await p.locator('#noteBack').tap();await p.waitForURL(base+'/miniroom/home?space=dream');
     assert.equal(host.pages().length,1);
-    await p.locator('#noteTotal').getByText('NEW 0').waitFor();
+    await p.locator('#noteTotal').getByText('새 글 0개').waitFor();
     await p.goto(base+'/members#guestbook');await p.locator('#noteBack').tap();
     await p.waitForURL(base+'/miniroom/home?space=dream');
     await p.locator('.avatar').tap();await p.locator('#closeFrames').tap();

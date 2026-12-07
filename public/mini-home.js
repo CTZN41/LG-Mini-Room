@@ -139,7 +139,7 @@ function renderPreview(data){
     byId('badgeLabel').textContent='장착 중';
     byId('badgeLabel').parentElement.setAttribute('aria-label','장착 중 · '+data.equipped.name);
   }
-  byId('all').textContent=data.unavailable?'ALL ›':'ALL '+data.count+' ›';
+  byId('all').textContent=data.unavailable?'전체 ›':'전체 '+data.count+' ›';
   const powerLabels=new Map();
   const rows=data.rows.map(unit=>{
     const a=document.createElement(visitId?'div':'a');a.className='unit';
@@ -193,7 +193,7 @@ async function showRoom(target,failed=false){
     byId('roomPoster')?.remove();
     byId('roomImage').hidden=true;byId('roomStatus').textContent='';
     if(!failed&&!visitId)showLastScene(target);
-    byId('all').textContent='ALL ›';byId('rows').replaceChildren();
+    byId('all').textContent='전체 ›';byId('rows').replaceChildren();
   }
   if(!failed&&(!cached||Date.now()-cached.time>15000))loadPreview(space);
   if(visitId){await showVisitor(target,sequence);return}
@@ -219,7 +219,7 @@ async function showRoom(target,failed=false){
       const p=document.createElement('p'),name=document.createElement('b');name.textContent=n.nickname;p.append(name,n.message);return p;
     }));
     if(!notes.length)byId('notes').textContent='아직 남겨진 글이 없어요.';
-    byId('noteTotal').textContent='NEW '+unread;
+    byId('noteTotal').textContent='새 글 '+unread+'개';
   }catch{if(sequence===loadNumber)byId('notes').textContent='계정 정보를 불러오지 못했어요. 새로고침해 주세요.'}
 }
 function requestRoom(target){

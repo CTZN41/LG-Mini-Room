@@ -58,7 +58,7 @@ withServer(async (base,file)=>{
       await rows.first().waitFor();
       assert.equal(await rows.count(),2);assert.equal(await rows.evaluateAll(list=>list.every(row=>row.tagName==='DIV')),true,'the friend\'s appliances are only shown');
       assert.match(await page.locator('#rows').innerText(),/냉장고/);
-      assert.equal(await page.locator('#all').innerText(),'ALL 2 ›');
+      assert.equal(await page.locator('#all').innerText(),'전체 2 ›');
       assert.equal(await page.locator('.switch [data-space=my]').isDisabled(),true,'a private 마이룸 is dimmed');
       assert.equal(await page.locator('#full').getAttribute('href'),'/editor?space=dream&app=thinq&homeAction=overview&visit='+hostId);
       const picture=await page.locator('#roomImage').getAttribute('src');
