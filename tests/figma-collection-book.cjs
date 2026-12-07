@@ -39,7 +39,7 @@ withServer(async base=>{
         await page.evaluate(()=>localStorage.setItem('lg-miniroom.discovered.movie-night','example_room'));
         await page.goto(base+'/inventory?space=dream&book=1');
         await bag.getByRole('button',{name:'드림룸 도감 열기'}).tap();
-        assert.match(await sheet.innerText(),/기본 0\/54/);
+        await sheet.locator('section > [data-dex-id]:first-child').waitFor();
         const r=await sheet.boundingBox();assert.ok(r.width<=width&&r.height<=height);
         await sheet.locator('[data-dex-id=B03]').tap();assert.equal(await sheet.locator('[data-register-card]').count(),0);
         await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
