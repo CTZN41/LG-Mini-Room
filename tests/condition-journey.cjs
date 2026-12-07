@@ -11,7 +11,7 @@ withServer(async base=>{
       const tap=name=>page.getByRole('button',{name,exact:true}).tap();
       const record=()=>page.evaluate(()=>JSON.parse(localStorage['lg-miniroom.state']).savedRoutines);
       try{
-        await page.goto(base+'/editor?space=my');await tap('조명 한 대로 체험');
+        await page.goto(base+'/editor?space=my');await tap('조명만 불러오기');
         await tap('＋ 추가');await tap('직접 만들기');await page.getByLabel('루틴 이름').fill('침실 조명 루틴');
         await page.getByRole('combobox',{name:'침실 조명',exact:true}).selectOption('light-off');
         await tap('미리보기');await tap('내 루틴에 저장');await tap('조건 설정');

@@ -118,8 +118,8 @@ withServer(async base=>{
       await p.getByRole('button',{name:'마이룸'}).tap();await p.locator('#roomImage[alt^="마이룸"]').waitFor();
       await checkHomeLayout('my');
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
-      await p.locator('.unit small').filter({hasText:'체험 · 켜짐'}).first().waitFor();
-      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['체험 · 켜짐','확인할 수 없음'].includes(t)));
+      await p.locator('.unit small').filter({hasText:'켜짐'}).first().waitFor();
+      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['켜짐','확인할 수 없음'].includes(t)));
       await p.getByText('아직 남겨진 글이 없어요.').waitFor();
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H01.png')});
       assert.deepEqual(posts,[],'home preview must not save or control anything');
