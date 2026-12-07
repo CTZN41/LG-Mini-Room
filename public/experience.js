@@ -113,7 +113,7 @@ function render(){
   }else if(panel==='preview'){
     const cinema=previewId===movie;
     title=cinema?'영화 보기':'잘 준비';
-    hint=(cinema?(lamp()?'TV 켜기 · 조명 밝기 30%':'TV 켜기'):products.filter(p=>p.effect&&items.some(o=>o.k===p.key)).map(p=>p.id==='air'?'에어컨 냉방':'공기청정기 자동 청정').join(' · '))+' · 실제 가전은 작동하지 않아요.';
+    hint=cinema?(lamp()?'TV 켜기 · 조명 밝기 30%':'TV 켜기'):products.filter(p=>p.effect&&items.some(o=>o.k===p.key)).map(p=>p.id==='air'?'에어컨 냉방':'공기청정기 자동 청정').join(' · ');
     action('미리보기 닫기',closePreview,true);
     const link=document.createElement('a');link.className='thinq';projectLink(link);$('controls').append(link);
   }else if(selected&&!ended){

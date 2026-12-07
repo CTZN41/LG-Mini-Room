@@ -9,6 +9,14 @@ withServer(async(base,file)=>{
   try{
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
     page.setDefaultTimeout(12000);
+    await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{
+      if(typeof DotScene==='undefined')return;
+      const paint=DotScene.paint;
+      DotScene.paint=function(...args){
+        window.drawnSofas=args[3].filter(item=>item.k==='art_01a').map(item=>item.variant);
+        return paint(...args);
+      };
+    }));
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const join=await page.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{
       name:'가구',nickname:'가구',username:'furniture-colors',password:'123456'}});
@@ -55,8 +63,9 @@ withServer(async(base,file)=>{
     await page.locator('#roomPointsValue').filter({hasText:String(start-150)}).waitFor();
     const place=async(color,save=true)=>{
       await enterInventory();await page.locator('#bagItems [data-item="'+sofa+'"] .bag-unit').tap();const select=page.locator('#placementVariant');
-      assert.equal(await select.locator('option').count(),4);
+      assert.equal(await select.locator('option').count(),8);
       await select.selectOption(color);
+      await page.waitForFunction(expected=>window.drawnSofas?.includes(expected),color);
       for(const [width,height] of [[320,568],[390,844],[360,780]]){
         await page.setViewportSize({width,height});
         const view=await page.locator('#view').boundingBox();
@@ -132,14 +141,34 @@ withServer(async(base,file)=>{
     await buyAnother();await place('charcoal',false);
     const room=async(space)=>(await (await page.request.get(base+'/api/members/room?id='+id+'&space='+space)).json());
     assert.deepEqual((await room('dream')).items.filter(o=>o.k===sofa).map(o=>o.variant),['mint','navy']);
-    await open('my');await place('charcoal');
-    assert.deepEqual((await room('my')).items.filter(o=>o.k===sofa).map(o=>o.variant),['charcoal']);
+    await open('my');await place('lilac');
+    assert.deepEqual((await room('my')).items.filter(o=>o.k===sofa).map(o=>o.variant),['lilac']);
+    for(const [space,expected] of [['my',['lilac']],['dream',['mint','navy']]]){
+      await page.goto(base+'/editor?space='+space+'&app=thinq');
+      await page.reload();
+      await page.waitForFunction(colours=>JSON.stringify(window.drawnSofas?.slice().sort())===JSON.stringify(colours),expected);
+    }
     assert.equal(await wallet(),start-450);
     await open();
+    await page.reload();await page.waitForFunction(()=>typeof DotScene!=='undefined' && document.querySelector('#decorShop[open]:not([aria-busy])'));
     const different=await page.evaluate(()=>{
       const pose={k:'art_01a',x:10,y:10,f:0,turn:0,e:0};
-      const image=color=>DotScene.place('A','pink',{...pose,variant:color}).s.im.toDataURL();
-      return image('mint')!==image('navy');
+      for(const k of RoomShop.inventoryFurniture){
+        for(let turn=0;turn<4;turn++){
+          const draw=variant=>DotScene.place('A','pink',{...pose,k,turn,f:turn%2,variant}).s;
+          const base=draw('base'),pink=draw('coral'),blue=draw('sky');
+          if(base.ax!==pink.ax||base.ay!==pink.ay||base.w!==pink.w||base.h!==pink.h)throw Error(k+' anchor');
+          let visible=0,changed=0;
+          for(let i=0;i<base.pixels.length;i+=4){
+            if(base.pixels[i+3]!==pink.pixels[i+3])throw Error(k+' opacity');
+            if(base.pixels[i+3]<128)continue;
+            visible++;
+            if(Math.abs(pink.pixels[i]-blue.pixels[i])>24)changed++;
+          }
+          if(changed<visible*.7||!visible)throw Error(k+' body colour '+turn+' '+changed+'/'+visible);
+        }
+      }
+      return true;
     });assert.ok(different);
     await page.locator('[data-shop=finish]').tap();await page.locator('#shopFilter').selectOption('벽지');
     assert.equal(await page.locator('#shopGallery li').count(),3);

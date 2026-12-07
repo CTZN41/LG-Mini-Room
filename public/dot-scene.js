@@ -16,12 +16,39 @@ const DotScene = (() => {
     brush.drawImage(furnitureAtlas,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
     return tile;
   }
-  function artSprite(o,info){
+  function colourBody(source,rgb){
+    const brush=canvas(source.width,source.height).getContext('2d');
+    brush.drawImage(source,0,0);
+    const image=brush.getImageData(0,0,source.width,source.height),pixels=image.data;
+    for(let i=0;i<pixels.length;i+=4){
+      if(!pixels[i+3])continue;
+      const light=(pixels[i]*.299+pixels[i+1]*.587+pixels[i+2]*.114)/255;
+      for(let c=0;c<3;c++){
+        // Use the original luminance for wood grain, textile patterns and the outline.
+        pixels[i+c]=light<.65 ? rgb[c]*(.14+.86*light/.65)
+          : rgb[c]+(255-rgb[c])*(light-.65)/.35*.72;
+      }
+    }
+    brush.putImageData(image,0,0);
+    return brush.canvas;
+  }
+  function artSprite(o,info,tone){
     const color=Object.hasOwn(info.variants,o.variant)?o.variant:'base';
-    const direction=[0,3,2,1][heading(o)],key=o.k+':'+color+':'+direction;
+    const direction=[0,3,2,1][heading(o)],lamp=RoomShop.isLight(o.k);
+    if(lamp&&color==='base')return familySprite(o,tone);
+    const key=[o.k,color,direction,lamp?tone:''].join(':');
     if(!furnitureSprites.has(key)){
-      const rect=info.variants[color].views[direction],mirror=Boolean(o.f);
-      furnitureSprites.set(key,prepareSprite(cropFurniture(rect,mirror),{ax:mirror?rect.width-rect.ax:rect.ax,ay:rect.ay},false));
+      let art,anchor;
+      if(lamp){
+        const original=familySprite(o,tone);
+        art=original.im;anchor=original;
+      }else{
+        const rect=info.variants.base.views[direction],mirror=Boolean(o.f);
+        art=cropFurniture(rect,mirror);
+        anchor={ax:mirror?rect.width-rect.ax:rect.ax,ay:rect.ay};
+      }
+      if(color!=='base')art=colourBody(art,info.variants[color].rgb);
+      furnitureSprites.set(key,prepareSprite(art,anchor,false));
     }
     return furnitureSprites.get(key);
   }
@@ -559,22 +586,23 @@ const DotScene = (() => {
     return storedViews.get(key);
   }
   function orientedSprite(o,t){
-    if(decor[o.k]?.variants)return artSprite(o,decor[o.k]);
+    if(decor[o.k]?.variants)return artSprite(o,decor[o.k],t);
     if(o.k==='bed')return bedSprite(o,t);
     const stored=storedSprite(o);
     if(stored)return stored;
     const base=familySprite(o,t);
-    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
+    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic'||products[o.k]?.catalogFamily==='조명')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
     if(!art||!base)return base;
     const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
     if(!images.has(key)){
       // A camera placeholder is only an icon. A collected canister gets a room-scale
       // body comparable in width to the robot vacuum, with the same floor contact.
       const generic=products[o.k].spriteKey==='camera_generic';
-      const c=generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
+      const light=products[o.k].catalogFamily==='조명';
+      const c=light?canvas(art.width,art.height):generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
       const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
       ctx.imageSmoothingEnabled=false;ctx.drawImage(art,Math.floor((c.width-w)/2),c.height-h,w,h);
-      const anchor=generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
+      const anchor=light?{ax:Math.floor(c.width/2),ay:c.height-1}:generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
       images.set(key,prepareSprite(c,anchor,false));
     }
     return images.get(key);
@@ -1314,7 +1342,7 @@ const curledCat=catRaster(23,27,c=>{
       for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
       ctx.restore();
     }
-    if((o.k==='floor_lamp'||o.k==='wall_light')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
+    if((o.k==='floor_lamp'||o.k==='wall_light'||products[o.k]?.catalogFamily==='조명')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
       const sconce=o.k==='wall_light',x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);

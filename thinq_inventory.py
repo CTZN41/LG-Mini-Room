@@ -20,6 +20,11 @@ CATEGORIES = {
 }
 
 
+# Some partner devices report a generic deviceType or marketing name.
+KNOWN_IOT = {"TMCS2W4W": "조명 스위치", "TMCS3W4W": "조명 스위치",
+             "LKW-LB032-W": "조명", "LKW-LB032-R": "조명", "GKW-MD082": "조명"}
+
+
 async def inventory():
     async with ClientSession() as session:
         api = ThinQApi(session=session, access_token=os.environ["THINQ_PAT"],
@@ -33,12 +38,12 @@ async def inventory():
         info = row["deviceInfo"]
         identifier = hashlib.sha256(row["deviceId"].encode()).hexdigest()
         model = info.get("modelName") or info.get("modelCode")
-        switch_model = next((value.strip().upper().split(".")[0] for value in
-                             (info.get("modelCode"), info.get("modelName")) if isinstance(value, str)
-                             and value.strip().upper().split(".")[0] in {"TMCS2W4W", "TMCS3W4W"}), None)
+        codes = (value.strip().upper().split(".")[0] for value in
+                 (info.get("modelCode"), info.get("modelName")) if isinstance(value, str))
+        matched = next((code for code in codes if code in KNOWN_IOT), None)
         devices[identifier] = {"id": "thinq-" + identifier,
-                               "category": "조명 스위치" if switch_model else CATEGORIES.get(info["deviceType"]),
-                               "modelCode": switch_model or model,
+                               "category": KNOWN_IOT.get(matched) or CATEGORIES.get(info["deviceType"]),
+                               "modelCode": matched or model,
                                "name": info.get("alias") or info["deviceType"]}
     return list(devices.values())
 

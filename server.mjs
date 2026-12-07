@@ -35,7 +35,7 @@ const cameraOrigin=cameraUrl.origin;
 // Render the first rows with their real catalog prices while the room engine initializes.
 const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inventoryFurniture.slice(0,8).map(sku=>{
   const item=roomShop.goods[sku];
-  const frame=item.variants?.base.views[0];
+  const frame=item.variants?.base.views?.[0];
   const name=item.name.replaceAll('&','&amp;').replaceAll('<','&lt;');
   // The inner viewport clips neighboring sprites in the atlas before scaling.
   let image='<span aria-hidden="true"></span>';
@@ -171,8 +171,6 @@ const pages = new Map([
   ["/dot-scene.js", ["dot-scene.js", "text/javascript; charset=utf-8"]],
   ["/dot-editor.js", ["dot-editor.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
-  ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
-  ["/room.js", ["room.js", "text/javascript; charset=utf-8"]],
   ["/state.js", ["state.js", "text/javascript; charset=utf-8"]],
 ]);
 

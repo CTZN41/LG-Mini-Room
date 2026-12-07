@@ -7,7 +7,7 @@ import shop from './public/shop-catalog.js';
 import expansions from './public/room-expansion.js';
 import {operations} from './community.mjs';
 
-const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',cleaner:'청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',switch:'조명 스위치',hub:'AI 홈 허브'};
+const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',cleaner:'청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',light:'조명',switch:'조명 스위치',hub:'AI 홈 허브'};
 const kinds={tv:'TV',light:'조명',curtain:'커튼',air:'에어컨',purifier:'공기청정기',washer:'세탁기',styler:'스타일러',robot_vacuum:'로봇청소기'};
 const cameraNames={'스탠바이미':'TV','벽걸이형 에어컨':'에어컨','시스템 에어컨':'에어컨','의류관리기':'스타일러','세탁 건조기':'세탁기','가습 공기청정기':'공기청정기'};
 let catalog;
@@ -501,7 +501,7 @@ export function buildLoft(db,id,{ticket,room,cells,stair}){
 // Grow a loft by one block per purchase. The block must be ground floor, share a side with the loft, and stay off the stair;
 // the loft may reach 40% of the ground floor (rounded down to blocks). A loft built larger under an earlier
 // rule is kept, but cannot grow until the floor allows it.
-export function expandLoft(db,id,{ticket,room,add,from}){
+export function expandLoft(db,id,{ticket,room,add,from,layoutKey,before}){
   const plan=expansions[room],cell=c=>Array.isArray(c)&&c.length===2&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=40);
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||!plan?.loft||!Array.isArray(add)||!add.length||add.length>40||!add.every(cell)||
     !Array.isArray(from)||!from.every(cell))problem(400,'넓힐 곳을 확인해 주세요.');
@@ -512,6 +512,11 @@ export function expandLoft(db,id,{ticket,room,add,from}){
     const item=room+':loft+:'+cellsKey(from)+'+'+cellsKey(add);
     const receipt=db.prepare('SELECT kind,item FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
     if(receipt){if(receipt.kind!=='loft'||receipt.item!==item)problem(409,'이 요청은 다른 거래에 사용됐어요.');return {charged:0}}
+    if(layoutKey!==undefined){
+      if(!furnitureLayouts.includes(layoutKey))problem(400,'방을 다시 선택해 주세요.');
+      const saved=db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,layoutKey)?.value??null;
+      if(saved!==before)problem(409,'다른 곳에서 배치가 바뀌었어요. 새로고침한 뒤 다시 골라 주세요.','layout-changed');
+    }
     const current=roomLofts(db,id)[room];
     if(!current)problem(409,'먼저 복층을 만들어 주세요.','no-loft');
     if(cellsKey(current.cells)!==cellsKey(from))problem(409,'복층 모양이 바뀌었어요. 다시 골라 주세요.','loft-changed',{loft:current});

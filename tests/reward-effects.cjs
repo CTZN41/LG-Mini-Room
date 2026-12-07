@@ -61,7 +61,7 @@ withServer(async base=>{
       await card.waitFor();
       assert.match(await card.locator('strong').innerText(),/Lv\.2/);
       assert.match(await card.innerText(),/레벨이 올랐어요/);
-      assert.match(await card.locator('.fx-unlock').innerText(),/다음 테두리는 Lv\.10/);
+      assert.equal(await card.locator('.fx-unlock').count(),0);
       assert.equal(await card.locator('.fx-go').isHidden(),true);
       const sheet=await card.locator('.fx-card').boundingBox();
       assert.ok(sheet.x>=0&&sheet.x+sheet.width<=width&&sheet.y>=0&&sheet.y+sheet.height<=height,'the level-up card fits the screen');
@@ -86,6 +86,15 @@ withServer(async base=>{
       assert.equal(await frameCard.evaluate(el=>el.matches(':popover-open')),true);
       await frameCard.locator('.fx-close').tap();
       await frameCard.waitFor({state:'detached'});
+
+      for(const [level,frame] of [[11,null],[20,'물방울 유리'],[98,'별빛 오르골'],[99,'불 켜진 미니룸']]){
+        await hud(level,1,40);
+        await frameCard.waitFor();
+        if(frame) assert.ok((await frameCard.locator('.fx-unlock').innerText()).includes(frame));
+        else assert.equal(await frameCard.locator('.fx-unlock').count(),0);
+        await frameCard.locator('.fx-close').tap();
+        await frameCard.waitFor({state:'detached'});
+      }
 
       // --- gains made while the page was closed are shown on arrival ---
       await page.evaluate(owner=>localStorage.setItem('miniroom.fx.seen.'+owner,JSON.stringify({level:1,val:0,points:0})),ownerId);

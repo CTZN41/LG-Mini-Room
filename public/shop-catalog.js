@@ -22,12 +22,26 @@ const RoomShop={
   set:{name:'레트로 거실 세트',price:350,items:['decor_coffee','decor_stool','decor_plant','decor_frame']},
   salePrice(key){return key.startsWith('catalog:fridge:')?40:30}
 };
+// Body colours are shared by the renderer and the server's saved-room projection.
+const bodyColours={
+  mint:{name:'민트',rgb:[115,195,165]},cream:{name:'크림',rgb:[221,197,147]},
+  navy:{name:'네이비',rgb:[68,92,151]},charcoal:{name:'차콜',rgb:[83,80,94]},
+  coral:{name:'코랄',rgb:[224,130,119]},lilac:{name:'라일락',rgb:[174,142,213]},
+  sky:{name:'하늘',rgb:[105,177,219]}
+};
+function furnitureVariants(original){
+  const options={base:original.base};
+  for(const [key,colour] of Object.entries(bodyColours)){
+    if(colour.name===original.base.name&&!original[key])continue;
+    options[key]=colour;
+  }
+  return options;
+}
 const furnitureData=typeof module!=='undefined'?require('../furniture-catalog.cjs').collection:
   typeof furnitureCatalog!=='undefined'?furnitureCatalog:{};
 for(const [sku,info] of Object.entries(furnitureData)){
-  // Furniture is sold in colours to choose from; a rug drawn as one design is sold as it is.
   if(Object.keys(info.variants).length<2&&info.category!=='러그')continue;
-  RoomShop.goods[sku]=info;
+  RoomShop.goods[sku]=info.w?{...info,variants:furnitureVariants(info.variants)}:info;
   RoomShop.listings.buy.push(sku);
   if(info.w)RoomShop.inventoryFurniture.push(sku);
 }
@@ -35,7 +49,7 @@ for(const [sku,info] of Object.entries(furnitureData)){
 RoomShop.switches={'catalog:switch:TMCS2W4W':2,'catalog:switch:TMCS3W4W':3};
 RoomShop.isLight=k=>k==='wall_light'||k==='floor_lamp';
 for(const [sku,name] of [['wall_light','벽 조명'],['floor_lamp','스탠드 조명']]){
-  RoomShop.goods[sku]={name,category:'조명',price:150,w:1};
+  RoomShop.goods[sku]={name,category:'조명',price:150,w:1,variants:furnitureVariants({base:{name:'기본'}})};
   RoomShop.inventoryFurniture.push(sku);
   RoomShop.listings.buy.push(sku);
 }
