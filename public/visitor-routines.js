@@ -5,7 +5,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   host.className='social visit-routine-dialogs';
   host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기">×</button></header><p id="bookLegend">분홍 · 내 가전으로 모두 가능　회색 · 기기 확인 필요</p><div id="recipeGrid"></div></dialog>
 <dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p id="publicTiming"></p><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
-<dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">체험용 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
+<dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">할인 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
   document.body.append(host);
   function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
   function link(label,href){const node=element('a',label);node.href=href;return node}
@@ -83,7 +83,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
           dismiss($('recipeDetail'));dismiss($('friendBook'));
           const coupons=wallet.coupons.filter(c=>c.importId===copy.id);
           if(coupons.length){
-            $('couponMessage').textContent=coupons.map(c=>c.family).join(' · ')+' 체험용 쿠폰을 보관했어요.';
+            $('couponMessage').textContent=coupons.map(c=>c.family).join(' · ')+' 할인 쿠폰을 보관했어요.';
             const cards=coupons.filter(c=>c.product).map(c=>{
               const card=link(c.product.name,'/members#coupons'),img=new Image(44,44);
               img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
