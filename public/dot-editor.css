@@ -30,6 +30,7 @@ main{flex:1;min-height:0;display:grid;gap:14px;padding:12px 16px max(14px,env(sa
 #keyboardTarget,.visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{position:absolute;left:8px;bottom:8px;padding:5px 8px;background:var(--paper);color:var(--ink);border:1px solid var(--line);pointer-events:none}
 .visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{content:'← → 제품 선택 · Enter로 열기'}
 #scene{position:absolute;display:block;max-width:none;pointer-events:none}
+#stowNotice{align-self:center;max-width:100%;padding:5px 10px;font-size:12px}
 #placementHint:not(:empty){align-self:center;width:fit-content;max-width:100%}
 .camera{flex:none;align-self:center;padding:4px 6px 12px;gap:7px}.zoom{background:var(--deep);color:var(--title);border:2px solid var(--line);gap:0}.zoom button{min-width:36px;min-height:32px;border:0;box-shadow:none;font-size:17px}.zoom output{min-width:48px;text-align:center;font:700 12px monospace}
 .selection{color:var(--title);background:var(--deep);border:2px solid var(--line);padding:9px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;min-height:62px}
