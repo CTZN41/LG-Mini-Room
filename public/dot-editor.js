@@ -286,6 +286,8 @@
     $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
     $('overviewLoft').textContent=roomLofts[room]?'복층 넓히기':'복층 만들기';
     $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan||stairMove);
+    $('moveItemFloor').hidden=$('loftViews').hidden||!life?.editing()||readOnly||!!bagDraft||!selected||!!M.products[selected.k].wall;
+    if(!$('moveItemFloor').hidden)$('moveItemFloor').textContent=selected.lv===2?'1층으로 옮기기':'복층으로 옮기기';
     if(stairMove&&(!life?.editing()||stairMove.room!==room))closeStairMove(true);
     if(loftGrow&&(!life?.editing()||loftGrow.room!==room))closeLoftGrow();
     if(loftPlan&&(!life?.editing()||loftPlan.room!==room))closeLoft();
@@ -928,11 +930,12 @@
   }
   // Floor views: 1층 lifts the loft away so what stands under it can be picked; 복층 furnishes the deck.
   let floorView='all';
-  function setFloorView(view){
-    floorView=roomLofts[room]?view:'all';M.setLoftView(room,floorView);select();
+  function setFloorView(view,keep=null){
+    floorView=roomLofts[room]?view:'all';M.setLoftView(room,floorView);select(keep);
     for(const b of $('loftViews').children)b.setAttribute('aria-pressed',String(b.dataset.view===floorView));
     paintFrame();refresh();
   }
+  bindTapButton($('moveItemFloor'),moveSelectedToOtherFloor);
   $('roomStatusTools').onpointerdown=e=>e.stopPropagation();
   for(const b of $('loftViews').children)bindTapButton(b,()=>setFloorView(b.dataset.view));
   // 복층 넓히기: every open block sharing a side with the loft shows a pink +. One block per purchase; the + set is
@@ -1136,8 +1139,8 @@
     for(const o of items)if(M.restsOnFurniture(M.products[o.k]))M.settleOnFurniture(room,o,items);
   }
   // Build the entire destination before changing any saved item.
-  function planMove(item,dx,dy,wall=null){
-    const next={...item,x:item.x+dx,y:item.y+dy,...(wall||{})};
+  function planMove(item,dx,dy,pose=null){
+    const next={...item,x:item.x+dx,y:item.y+dy,...pose};
     M.clamp(room,next);
     M.settleOnFurniture(room,next,ordered);
     const positions=new Map([[item,next]]);
@@ -1146,6 +1149,7 @@
     for(const rider of riders){
       const x=rider.x+(next.x-item.x),y=rider.y+(next.y-item.y);
       const moved={...rider,x,y};
+      if(pose?.lv)moved.lv=pose.lv;
       M.clamp(room,moved);
       if(moved.x!==x||moved.y!==y)issue='위에 올린 물건이 방 밖으로 나가요.';
       M.settleOnFurniture(room,moved,[next]);
@@ -1156,6 +1160,42 @@
       issue=issue||placementIssue(moved,destination);
     }
     return {positions,issue};
+  }
+  function moveSelectedToOtherFloor(){
+    if($('moveItemFloor').hidden||!selected||!list().includes(selected))return;
+    const item=selected,lv=item.lv===2?1:2,label=lv===2?'복층':'1층';
+    const fits=lv===2?M.fitsLoft:M.fitsFloor,{W,D}=M.roomData(room),{w,d}=M.dims(item);
+    // Search outwards from the item's floor coordinates. Keep every candidate on the
+    // actual deck, including items carried on a table, before trying collision checks.
+    const group=[item,...M.restingOn(room,item,ordered)];
+    function trySpot(x,y){
+      const dx=x-item.x,dy=y-item.y;
+      for(const member of group){
+        const atX=member.x+dx,atY=member.y+dy,size=M.dims(member);
+        if(atX<0||atY<0||atX+size.w>W||atY+size.d>D||!fits(room,member,atX,atY))return false;
+      }
+      const move=planMove(item,dx,dy,{lv});
+      if(move.issue||move.positions.get(item).x!==x||move.positions.get(item).y!==y)return false;
+      if(commitMove(move)){
+        hist[room].at(-1).floorMoveId=item.id;
+        setFloorView(lv===2?'loft':'ground',item);reveal();
+        showStatusNotice($('stowNotice'),label+'으로 옮겼어요.');
+      }
+      return true;
+    }
+    for(let radius=0;radius<=Math.max(W,D);radius++){
+      const left=Math.max(0,item.x-radius),right=Math.min(W-w,item.x+radius);
+      const top=Math.max(0,item.y-radius),bottom=Math.min(D-d,item.y+radius);
+      for(let y=top;y<=bottom;y++){
+        if(Math.abs(y-item.y)===radius){
+          for(let x=left;x<=right;x++)if(trySpot(x,y))return;
+        }else{
+          if(left===item.x-radius&&trySpot(left,y))return;
+          if(right===item.x+radius&&trySpot(right,y))return;
+        }
+      }
+    }
+    showStatusNotice($('stowNotice'),label+'에 놓을 자리가 없어요.');
   }
   // Magnet snap, shared by new and placed items. The user picks the item and the side it
   // approaches; the snap only closes the last gap along that one axis. Units are floor grid
@@ -1227,9 +1267,10 @@
       Object.assign(item,next);delete item.rotationOrigin;
     }
     if(bagDraft)return;
-    if(save({retryable:true})){checkpoint(before);return}
+    if(save({retryable:true})){checkpoint(before);return true}
     for(const [item,original] of originals){
       if(!('e' in original))delete item.e;
+      if(!('lv' in original))delete item.lv;
       Object.assign(item,original);
     }
     notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -1314,7 +1355,11 @@
       notice('되돌리기를 저장하지 못했어요. 다시 시도해 주세요.');return;
     }
     showStatusNotice($('stowNotice'),'');
-    hist[room].pop();select();refresh();
+    hist[room].pop();
+    const moved=previous.floorMoveId!=null&&restored.find(o=>o.id===previous.floorMoveId);
+    if(moved&&roomLofts[room]){
+      setFloorView(moved.lv===2?'loft':'ground',moved);reveal();
+    }else{select();refresh()}
   }
   const pointers=new Map();let gesture=null;
   function pinchData(){
