@@ -24,7 +24,7 @@ withServer(async(base,file)=>{
     const {seoulClock}=await import('../public/routine-conditions.mjs');
     const target=seoulClock(Date.now()+70000);
     await page.getByLabel('한국 시각').fill(target.time);
-    await page.getByLabel('앱을 닫아도 예약 시각에 체험 실행').check();await tap('조건 저장');
+    await page.getByLabel('앱을 닫아도 예약 시각에 실행').check();await tap('조건 저장');
     await page.locator('#conditionDialog').waitFor({state:'hidden'});
     const state=JSON.parse(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-miniroom.state'").get(id).value);
     const record=state.savedRoutines[0];

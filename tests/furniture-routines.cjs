@@ -64,7 +64,7 @@ async function check(browser,width,height,base){
     await tap('루틴 연결 설정');await page.getByRole('checkbox',{name:'영화 보기',exact:true}).check();
     await tap('연결 저장');await page.reload();await button('＋ 추가').waitFor();
     await tapItem(page,bed.id);await button('영화 보기').waitFor();await tap('취침 모드');
-    assert.match(await page.locator('#lifeDetail').innerText(),/조명 끄기.*미니룸 안에서만 실행해요/);
+    assert.match(await page.locator('#lifeDetail').innerText(),/조명 끄기/);
     await page.goBack();await tap('루틴 연결 설정');await page.getByRole('checkbox',{name:'영화 보기',exact:true}).uncheck();
     await tap('연결 저장');assert.equal(await button('영화 보기').count(),0);
     await tapItem(page,sofa.id);await button('영화 보기').waitFor();assert.equal(await button('취침 모드').count(),0);

@@ -3333,7 +3333,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function showRunResults(record){
     const run=playback,box=$('runResults'),rows=box.querySelector('ul');
     resultPlayback=run;rows.replaceChildren();box.hidden=false;
-    $('routinePreviewBadge').textContent='미니룸 체험 실행';
+    $('routinePreviewBadge').textContent='루틴 실행';
     const units=model.registeredAppliances();
     function row(title,state){
       const li=document.createElement('li'),name=document.createElement('span'),status=document.createElement('strong');
@@ -3536,7 +3536,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function playingSummary(record){
     if(record.custom)return customSummary(playback);
     if(record.templateId!==model.movieTemplate.id)return recipeSummary();
-    return nameOf(playback.bindings['tv-on'])+' 재생 중 · '+(playback.bindings['light-dim']?'조명 30%':'조명 제외')+' · 미니룸 안에서만 실행해요';
+    return nameOf(playback.bindings['tv-on'])+' 재생 중 · '+(playback.bindings['light-dim']?'조명 30%':'조명 제외');
   }
   function customSummary(record){
     const devices=model.registeredAppliances();
@@ -3547,7 +3547,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       const light=placed&&a.kind==='light'?' ('+(litLamps.has(placed.id)?'100%':'0%')+' → '+a.value+'%)':'';
       return ProductCatalog.unitTitle(d,M.products[d.k])+' '+a.label+(a.operation==='air-cool'&&a.value!=null?' '+a.value+'℃':a.operation==='light-dim'?' '+a.value+'%':'')+light+(placed?'':' (이 방에 미배치)');
     });
-    return results.join(' · ')+' · 미니룸 안에서만 실행해요'+(record.omitted?.length?' · 제외된 동작 '+record.omitted.join(', '):'');
+    return results.join(' · ')+(record.omitted?.length?' · 제외된 동작 '+record.omitted.join(', '):'');
   }
   function customSteps(record){
     return record.actions.map(a=>({deviceId:record.bindings[a.actionId],operation:a.operation}));
@@ -3874,7 +3874,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     mode.value=condition.time?(canSchedule&&existing.demoSchedule?'scheduled':'time'):'manual';time.value=condition.time||'23:00';days.value=condition.days||'weekday';
     const refreshMode=()=>{
       const timed=mode.value!=='manual';$('reviewSchedule').hidden=!timed;time.required=timed;
-      $('reviewNote').textContent=mode.value==='scheduled'?'앱을 닫아도 한국 시각에 체험 기기를 실행해요.':timed?'저장 후 내 루틴에서 조건을 확인하고 가상 실행할 수 있어요.':'방에서 직접 눌러 실행해요. 미니룸 안에서만 실행해요.';
+      $('reviewNote').textContent=mode.value==='scheduled'?'앱을 닫아도 지정한 시각(한국 시간)에 실행해요.':timed?'저장 후 내 루틴에서 조건을 확인하고 실행할 수 있어요.':'방에서 직접 눌러 실행해요.';
     };
     mode.onchange=refreshMode;refreshMode();
     $('reviewBack').onclick=()=>dialog.close();
@@ -4362,7 +4362,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       summary.push('캐릭터는 옆에서 청소기를 지켜봐요');
       if(!cleaningRuns[0].path.length)summary.push(blockedRobotMessage(cleaningRuns[0].item));
     }
-    return summary.join(' · ')+' · 미니룸 안에서만 실행해요';
+    return summary.join(' · ');
   }
   function renderRecipes(){
     if(panel==='applianceConfig'){
@@ -5098,7 +5098,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     renderPreviewChanges();
     const badge=$('routinePreviewBadge');
     badge.hidden=!playback;
-    if(playback)badge.textContent=resultPlayback===playback?'미니룸 체험 실행':!$('previewChanges').hidden?'미니룸 미리보기':'가상 미리보기';
+    if(playback)badge.textContent=resultPlayback===playback?'루틴 실행':!$('previewChanges').hidden?'미리보기':'루틴 미리보기';
     $('living').classList.toggle('model-card',panel==='product'&&!editMode);
     offer?.disconnect();offer=null;
     if(!((friend&&panel==='idle')||(!readOnly&&!my&&!editMode&&panel==='product'&&isTV(target))))offeredTarget=null;
@@ -5172,7 +5172,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       action('닫기',()=>setPanel('idle'));return;
     }
     if(samplePreview&&playback){
-      show('예시 방 · '+(recipe?.name||model.movieTemplate.name),'가상 미리보기 · 미니룸 안에서만 실행해요');
+      show('예시 방 · '+(recipe?.name||model.movieTemplate.name),'미리보기');
       action('인벤토리로 돌아가기',()=>closeMovie(),true);
       action('내 방에 맞추기',()=>location.assign(inventoryUrl('my',{inventoryConnect:recipe?.id||model.movieTemplate.id,source})));
       return;
@@ -5243,7 +5243,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     if(panel==='playing'){
       const light=!!playback.bindings['light-dim'];
-      show('영화 보기 재생 중',(my?nameOf(playback.bindings['tv-on']):'TV')+' 재생 · '+(light?'조명 30%':'조명 제외')+(my?' · 커튼 제외':' · 커튼 닫힘')+' · 미니룸 안에서만 실행해요');
+      show('영화 보기 재생 중',(my?nameOf(playback.bindings['tv-on']):'TV')+' 재생 · '+(light?'조명 30%':'조명 제외')+(my?' · 커튼 제외':' · 커튼 닫힘'));
       if(!still())action('연출 건너뛰기',()=>{skipped=true;walking=false;render();draw()});
       action('재생 종료',()=>closeMovie());
       if(my){if(previousPanel==='connect')action('실행 설정',()=>openRoutineReview(playback,movieFurniture));
