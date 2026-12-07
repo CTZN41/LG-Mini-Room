@@ -59,15 +59,16 @@ withServer(async(base,file)=>{
     const skus=()=>page.locator('#shopGallery [data-sku]').evaluateAll(rows=>rows.map(r=>r.dataset.sku));
     await page.setViewportSize({width:320,height:568});
     await filter.tap();await choose('러그');await page.keyboard.press('Escape');
-    assert.ok(await filter.evaluate(el=>el===document.activeElement));assert.equal(await filter.innerText(),'종류 필터 · 전체');
+    assert.ok(await filter.evaluate(el=>el===document.activeElement));assert.equal(await filter.innerText(),'필터');
     await filter.tap();await choose('러그');await apply();
     const rugs=await skus();assert.ok(rugs.length);
     await filter.tap();await choose('소파');await apply();
+    assert.equal(await filter.innerText(),'필터 2');
     const both=await skus();assert.equal(both.length,rugs.length+3);assert.ok(rugs.every(key=>both.includes(key)));
     await filter.tap();await picker.getByRole('button',{name:'선택 초기화'}).tap();
     await picker.getByRole('button',{name:'취소'}).tap();assert.deepEqual(await skus(),both);
     await filter.tap();await picker.getByRole('button',{name:'선택 초기화'}).tap();await apply();
-    assert.equal(await filter.innerText(),'종류 필터 · 전체');assert.equal((await skus()).length,shown);
+    assert.equal(await filter.innerText(),'필터');assert.equal((await skus()).length,shown);
     await filter.tap();await choose('소파');await apply();
     assert.equal(await page.locator('#shopGallery li').count(),3);
     const sofa='art_01a';

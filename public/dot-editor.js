@@ -5629,8 +5629,8 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       const groups=selectedGroups[tab];
       $('shopSubnav').hidden=sale;
       if(groups){
-        const names=[...groups];
-        filter.textContent='종류 필터 · '+(names.length>1?names[0]+' 외 '+(names.length-1)+'종':names[0]||'전체');
+        filter.textContent=groups.size?'필터 '+groups.size:'필터';
+        filter.setAttribute('aria-label',groups.size?'필터 '+groups.size+'개 선택, '+[...groups].join(', '):'필터, 전체 상품');
       }
       hideOffer();
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab||(button.dataset.shop==='goods'&&!sale)));
