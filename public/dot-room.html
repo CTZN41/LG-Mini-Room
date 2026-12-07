@@ -61,20 +61,22 @@
       <span id="sofaSelection" hidden aria-hidden="true">소파 선택됨</span>
       <span id="placedMarker" hidden aria-hidden="true"></span>
       <span id="keyboardTarget" role="status" hidden></span>
-      <span id="placementHint" class="mini-notice" role="status"></span>
-      <div id="roomStatusTools">
-        <nav id="loftViews" hidden aria-label="층 보기"><button data-view="all" aria-pressed="true">전체</button><button data-view="ground" aria-pressed="false">1층</button><button data-view="loft" aria-pressed="false">복층</button></nav>
-        <div id="robotCleaning" hidden>
-          <span id="robotCleaningText" role="status"><span class="cleaning-detail" aria-hidden="true">🧹 </span><span id="robotCleaningStatus"></span><span id="robotCleaningRemaining" class="cleaning-detail" hidden> 남음</span></span>
-          <button type="button" id="robotCleaningStop" aria-label="청소 멈추기"><span class="cleaning-detail">청소 </span>멈추기</button>
+      <div id="roomFeedback">
+        <div id="roomStatusTools">
+          <nav id="loftViews" hidden aria-label="층 보기"><button data-view="all" aria-pressed="true">전체</button><button data-view="ground" aria-pressed="false">1층</button><button data-view="loft" aria-pressed="false">복층</button></nav>
+          <div id="robotCleaning" hidden>
+            <span id="robotCleaningText" role="status"><span class="cleaning-detail" aria-hidden="true">🧹 </span><span id="robotCleaningStatus"></span><span id="robotCleaningRemaining" class="cleaning-detail" hidden> 남음</span></span>
+            <button type="button" id="robotCleaningStop" aria-label="청소 멈추기"><span class="cleaning-detail">청소 </span>멈추기</button>
+          </div>
         </div>
+        <span id="placementHint" class="mini-notice" role="status"></span>
       </div>
     </div>
     <span id="routinePreviewBadge" hidden></span><span id="roomContext" hidden></span>
     <button id="overview" aria-label="전체 보기" title="전체 보기" aria-pressed="false"><span aria-hidden="true"></span></button>
     <section id="overviewTools" hidden aria-label="전체 보기 도구">
       <header><strong id="overviewSpace"></strong><span id="overviewLocation"></span><output id="placementSaved" class="mini-notice" role="status" hidden></output></header>
-      <small id="overviewHint">두 손가락으로 확대 · 드래그로 둘러보기</small>
+      <small id="overviewHint" hidden></small>
       <nav id="overviewRoom" aria-label="전체 보기 방 구조"></nav>
       <button id="overviewAdd" aria-controls="routineBag" aria-haspopup="dialog" hidden>인벤토리</button>
       <div><button id="overviewExpand" hidden>방 크기 조절</button><button id="overviewLoft" hidden>복층 만들기</button><button id="overviewEdit">배치 편집</button><button id="shareRoom" class="room-primary-action">친구에게 자랑하기</button></div>

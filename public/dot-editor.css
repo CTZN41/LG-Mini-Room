@@ -30,8 +30,7 @@ main{flex:1;min-height:0;display:grid;gap:14px;padding:12px 16px max(14px,env(sa
 #keyboardTarget,.visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{position:absolute;left:8px;bottom:8px;padding:5px 8px;background:var(--paper);color:var(--ink);border:1px solid var(--line);pointer-events:none}
 .visiting #view:focus-visible:has(#keyboardTarget[hidden])::after{content:'← → 제품 선택 · Enter로 열기'}
 #scene{position:absolute;display:block;max-width:none;pointer-events:none}
-#placementHint:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);pointer-events:none}
-.room-overview #placementHint:not(:empty){top:44px}
+#placementHint:not(:empty){align-self:center;width:fit-content;max-width:100%}
 .camera{flex:none;align-self:center;padding:4px 6px 12px;gap:7px}.zoom{background:var(--deep);color:var(--title);border:2px solid var(--line);gap:0}.zoom button{min-width:36px;min-height:32px;border:0;box-shadow:none;font-size:17px}.zoom output{min-width:48px;text-align:center;font:700 12px monospace}
 .selection{color:var(--title);background:var(--deep);border:2px solid var(--line);padding:9px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;min-height:62px}
 .selectedName{display:flex;align-items:center;gap:7px;min-width:0;flex:1}.selectedName span{overflow-wrap:anywhere}#sample{width:36px;height:36px;background:var(--paper);border:1px solid var(--line)}
@@ -1016,9 +1015,11 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview #loftGrowPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #loftGrowBuy{background:#ff9ec5}
 /* Keep the floor controls and the cleaning status on one row at the edge of the room. */
-#roomStatusTools{position:absolute;z-index:2;top:40px;left:8px;right:8px;display:flex;align-items:center;gap:6px;pointer-events:none;container:room-status / inline-size}
-.room-overview #roomStatusTools{top:8px}
-.room-overview .room-stage:has(#overviewHint:not([hidden])) #roomStatusTools{top:38px}
+#roomFeedback{position:absolute;z-index:2;inset:8px 8px auto;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+body:not(.room-overview) #roomFeedback:has(#robotCleaning:not([hidden])){top:40px}
+.room-overview .room-stage:has(#overviewHint:not([hidden])) #roomFeedback{top:38px}
+#roomStatusTools{display:flex;align-items:center;gap:6px;container:room-status / inline-size}
+#roomStatusTools:not(:has(> :not([hidden]))){display:none}
 #roomStatusTools button{pointer-events:auto}
 #robotCleaning:not([hidden]){display:flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735;white-space:nowrap}
 .room-overview #robotCleaning{margin-left:auto}
