@@ -22,6 +22,8 @@ def build(source, output):
     products, variants, frames = [], [], []
     for kind in ("items", "finishes"):
         for code, item in manifest[kind].items():
+            if code.upper() == "04B":  # Retired round pile rug
+                continue
             surface = item.get("surface")
             if surface:
                 category, price = ("벽지" if surface == "벽" else "바닥"), 130

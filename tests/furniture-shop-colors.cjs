@@ -46,12 +46,25 @@ withServer(async(base,file)=>{
       assert.deepEqual((await response.json()).items,[]);
     }
     await open();assert.equal(await page.locator('[data-shop=bedding]').count(),0);
+    const shown=await page.locator('#shopGallery [data-sku]').count();
+    await page.locator('#shopMore').tap();
+    assert.ok(await page.locator('#shopGallery [data-sku]').count()>shown);
+    const lastCard=page.locator('#shopGallery [data-sku]').last();
+    await lastCard.getByRole('button').tap();
+    assert.equal(await lastCard.getByRole('button').getAttribute('aria-expanded'),'true');
+    await page.locator('#shopCancel').tap();
     await page.locator('#shopFilter').selectOption('소파');
     assert.equal(await page.locator('#shopGallery li').count(),3);
     const sofa='art_01a';
     assert.equal(await row(sofa).innerText(),'구매');
     for(const width of [320,360,390]){
       await page.setViewportSize({width,height:780});
+      const second=page.locator('#shopGallery [data-sku]').nth(1);
+      await second.getByRole('button').tap();
+      const confirm=await page.locator('#shopConfirm').boundingBox(),card=await second.boundingBox();
+      assert.ok(confirm.y>=card.y+card.height-1 && confirm.y<card.y+card.height+14,'상품 바로 아래 구매 창');
+      assert.ok(confirm.x>=0 && confirm.x+confirm.width<=width);
+      await page.locator('#shopCancel').tap();
       assert.ok(await row(sofa).evaluate(b=>b.scrollWidth<=b.clientWidth && b.getBoundingClientRect().right<=innerWidth));
     }
     await page.setViewportSize({width:360,height:780});

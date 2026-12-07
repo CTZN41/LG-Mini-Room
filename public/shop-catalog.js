@@ -1,6 +1,7 @@
 // Cosmetic editions reuse the room's sprite geometry and have their own palette.
 const RoomShop={
   // Published lists are separate from the sprite definitions used by saved rooms.
+  retiredRugs:['art_04b','decor_rug','rug_round'],
   inventoryFurniture:[],
   listings:{buy:[],sell:[]},
   goods:{
@@ -8,7 +9,6 @@ const RoomShop={
     decor_stool:{base:'stool',name:'레트로 스툴',price:100},
     decor_plant:{base:'plant_small',name:'살구빛 도트 화분',price:100},
     decor_frame:{base:'frame',name:'레트로 벽 장식',price:80},
-    decor_rug:{base:'rug_round',name:'노을빛 원형 러그',price:130},
     decor_dresser:{base:'dresser',name:'레트로 서랍장',price:150}
   },
   // Names for bedding already equipped in older rooms. These items are no longer sold.
