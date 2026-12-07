@@ -124,3 +124,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .floor-views:not([hidden]){position:absolute;left:7px;top:7px;display:flex;gap:3px;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
 .floor-views button{min-height:20px;padding:2px 8px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}
 .floor-views button[aria-pressed=true]{color:var(--edge);background:var(--room-switch-accent,var(--notebook-tone))}
+
+.home-routine-scene{width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;pointer-events:none}
+#homeRoutinePlay{position:absolute;left:7px;bottom:7px;max-width:calc(100% - 55px);min-height:32px;padding:4px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:white;color:var(--edge);border:1px solid currentColor;border-radius:9px;font:inherit;font-size:12px}

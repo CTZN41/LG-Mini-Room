@@ -1855,12 +1855,30 @@
         parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image,views:floorShots(image),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
         return;
       }
-      let equipped;
+      let equipped, equippedRecord;
       if(model.state.equippedRoutines?.[space]){
         // The preview can still display the room if the registry is temporarily offline.
         const records=space==='my'?model.state.savedRoutines:await model.inventoryHome().then(home=>home.records,()=>[]);
         const record=model.equippedRoutine(space,records);
+        equippedRecord=record;
         if(record)equipped={id:record.templateId,name:record.name||[model.movieTemplate,...model.applianceTemplates].find(t=>t.id===record.templateId)?.name};
+      }
+      if(params.get('playEquipped')==='1'){
+        const started=space==='my'&&await life.previewEquipped(equippedRecord);
+        if(started){
+          const [left,top,right,bottom]=roomBounds(room);
+          window.paintHomeRoutine=canvas=>{
+            paintFrame();
+            if(canvas.width!==right-left||canvas.height!==bottom-top){
+              canvas.width=right-left;canvas.height=bottom-top;
+            }
+            const context=canvas.getContext('2d');
+            context.clearRect(0,0,canvas.width,canvas.height);
+            context.drawImage(cv,-left,-top);
+          };
+        }
+        parent.postMessage({type:'miniroom-home-playback',started:!!started},location.origin);
+        return;
       }
       const units=space==='my'?model.inventoryAppliances():[...new Set(model.state.collection)]
         .filter(model.isCollectibleProduct)
@@ -2460,6 +2478,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     return point;
   }
   function animate(){
+    if(params.get('homePreview')==='1'&&params.get('playEquipped')==='1')return;
     if(!raf)raf=requestAnimationFrame(function tick(now){
       raf=0;
       if(now-lastFrame>=60){lastFrame=now;draw()}
@@ -3943,19 +3962,38 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     };
     dialog.showModal();
   }
+  function sceneEffects(record,steps){
+    const effects={};
+    for(const step of steps){
+      const deviceId=record.bindings[step.actionId];
+      if(!deviceId||step.operation==='guide')continue;
+      const item=list().find(o=>o.deviceId===deviceId&&visible(o));
+      if(item)effects[item.id]=['air-off','robot-pause'].includes(step.operation)?step.operation:
+        groups[step.kind]?step.kind:step.operation||step.actionId;
+    }
+    return effects;
+  }
+  async function previewEquipped(record){
+    if(!my||!record)return false;
+    if(record.custom&&!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
+    const steps=record.custom?record.actions:batchTemplates.find(t=>t.id===record.templateId)?.actions;
+    if(!steps||shelfState(record,model.registeredAppliances()).next!=='play')return false;
+    recipeEffects=sceneEffects(record,steps);
+    if(!Object.keys(recipeEffects).length)return false;
+    playback={...record,bindings:{...record.bindings}};
+    if(!list().some(item=>item.deviceId===playback.bindings['light-dim']&&visible(item)))delete playback.bindings['light-dim'];
+    beginCleaningScene(recipeEffects);
+    const screen=list().find(item=>recipeEffects[item.id]==='tv-on');
+    if(screen&&!cleaningRuns.length)watch(screen);
+    return true;
+  }
   function playCustom(record,from,replay=false){
     if(from!=='composer')composerFurniture=from==='furniture'?furniture:null;
     const verified=(record.dexId||record.personal)?structuredClone(record):model.customRoutine(record.name,customSteps(record),record.templateId);
     if(from==='friendMatch')Object.assign(verified,{condition:record.condition,importDevices:record.importDevices});
     if(record.scene==='bedtime')verified.scene='bedtime';
     if(record.omitted)verified.omitted=record.omitted;
-    recipeEffects={};
-    for(const a of verified.actions){
-      const deviceId=verified.bindings[a.actionId];
-      if(!deviceId||a.operation==='guide')continue;
-      const item=list().find(o=>o.deviceId===deviceId&&visible(o));
-      if(item)recipeEffects[item.id]=['air-off','robot-pause'].includes(a.operation)?a.operation:groups[a.kind]?a.kind:a.operation;
-    }
+    recipeEffects=sceneEffects(verified,verified.actions);
     if(!replay)history.pushState({...history.state,dotMovie:true},'');
     beginCleaningScene(recipeEffects);
     if(!cleaningRuns.length){
@@ -5715,7 +5753,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
-  return {checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
+  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 
