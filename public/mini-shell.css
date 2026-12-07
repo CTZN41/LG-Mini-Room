@@ -117,9 +117,7 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
   body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
 }
 /* Home and room browsing share the same two header rows at every viewport size. */
-:is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:7px 14px 0}
-:is(.hompy .status,.personal-browse .room-status){display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;font:750 14px/1.35 "Malgun Gothic",system-ui,sans-serif;color:#1a1c2c}
-:is(.hompy .status,.personal-browse .room-status) img{width:62px;height:12px}
+:is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:var(--phone-status-inset) 14px 0}
 .personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}
 :is(.hompy .hud,.personal-browse .room-wallet){height:58px}
 :is(.hompy #level,.personal-browse #roomLevel){min-width:59px;height:22px;padding:3px 8px;background:#ff77a8}
@@ -127,7 +125,6 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 :is(.hompy .hud,.personal-browse .room-wallet) progress::-webkit-progress-value{background:linear-gradient(90deg,#ffc2da,#ff77a8)}
 .personal-browse #spaces #more{position:static;flex:none;width:32px;min-height:30px;margin:0 4px 0 0;color:#514c63;font:700 17px/1 system-ui,sans-serif}
 @media(max-height:660px){
-  :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){padding-top:2px}
   :is(.hompy .hud,.personal-browse .room-wallet){height:36px}
 }
 
@@ -143,9 +140,6 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 }
 #scanDream,.hompy .shoot{--tool-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h5l2-3h4l2%203h5v13H3z%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2213%22%20r%3D%224%22/%3E%3C/svg%3E")}
 
-html[data-skin="sunset"] {--notebook-sky:linear-gradient(#ffa98e,#ffdfb5 60%,#fff1df);}
-html[data-skin="night"] {--notebook-sky:radial-gradient(circle at 20% 10%,#fff8cc 0 1px,transparent 2px) 0 0/63px 91px,linear-gradient(#505589,#888db8);}
-html[data-skin="blossom"] {--notebook-sky:linear-gradient(#f5accd,#ffecf1);}
 html[data-skin]:not([data-skin="sky"]) :is(body.hompy,body.personal-browse:not(.room-overview)) {background:var(--notebook-sky);}
 html[data-skin="night"] :is(.sky-top,#roomHud) :is(.status,.room-status,#coins,#roomPoints,#xpText) {color:white;}
 html[data-tone="blue"] {--notebook-tone:#76b2ed;--bgm-background:#203755;--dream-accent:#ffc28a;}

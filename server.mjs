@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import {notebookHud} from './notebook-hud.mjs';
+import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
@@ -255,6 +255,9 @@ const server = createServer(async (request, response) => {
     }
     if(file==='shop-catalog.js')
       body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);
+    if(file==='index.html'){
+      body=Buffer.from(body.toString().replace('<!-- phone-status -->',()=>phoneStatus('status','data-thinq-clock')));
+    }
     if(file==='index.html' && isMember?.intro_seen){
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
     }
@@ -280,7 +283,7 @@ const server = createServer(async (request, response) => {
       if(params.get('space')==='my')hints.push('<link rel="modulepreload" href="/routine-condition-editor.mjs">');
       body=Buffer.from(body.toString().replace('</head>',()=>hints.join('')+'</head>'));
     }
-    if(isMember && ['members.html','mini-home.html','dot-room.html'].includes(file)){
+    if(isMember && ['index.html','members.html','mini-home.html','dot-room.html'].includes(file)){
       const attrs=['skin','tone','note_alert'].map(key=>'data-'+key.replace('_','-')+'="'+String(isMember[key]).replace(/[^a-z]/g,'')+'"').join(' ');
       body=Buffer.from(body.toString().replace('<html ', '<html '+attrs+' '));
     }
