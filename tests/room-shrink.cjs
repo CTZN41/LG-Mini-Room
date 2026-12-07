@@ -46,19 +46,19 @@ withServer(async (base,file)=>{
 
     await page.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const p=DotScene.paint;DotScene.paint=function(...a){window.painted=a[3];return p.apply(this,a)}}));
     const layout=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')));
-    const open=async()=>{
-      await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
-      await page.locator('#overview').tap();await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit').waitFor();
-      await page.locator('#overviewExpand').filter({hasText:'방 크기'}).tap();await page.locator('#expandPanel').waitFor();
-      await page.locator('#sizeModes [data-mode=shrink]').tap();
+    const open=async(screen=page)=>{
+      await screen.goto(base+'/editor?space=dream&app=thinq');await screen.locator('body.personal-browse').waitFor();
+      await screen.locator('#overview').tap();await screen.locator('#overviewEdit').tap();await screen.locator('body.room-overview.personal-edit').waitFor();
+      await screen.locator('#overviewExpand').filter({hasText:'방 크기'}).tap();await screen.locator('#expandPanel').waitFor();
+      await screen.locator('#sizeModes [data-mode=shrink]').tap();
     };
-    const tapCell=async(key,layer)=>{
-      const at=await page.evaluate(([key,layer])=>{
+    const tapCell=async(key,layer,screen=page)=>{
+      const at=await screen.evaluate(([key,layer])=>{
         const {w,d}=DotScene.blockSize('A'),[cx,cy]=key.split(',').map(Number),z=layer==='loft'?DotScene.loftOf('A').z:0;
         const [x,y]=DotScene.project('A',(cx+.5)*w,(cy+.5)*d,z),c=document.querySelector('#scene'),r=c.getBoundingClientRect(),k=r.width/c.width;
         return {x:r.x+x*k,y:r.y+y*k};
       },[key,layer]);
-      await page.touchscreen.tap(at.x,at.y);
+      await screen.touchscreen.tap(at.x,at.y);
     };
     const detail=()=>page.locator('#shrinkDetail').innerText();
     await open();
@@ -204,6 +204,45 @@ withServer(async (base,file)=>{
     const old=await quote({layer:'ground',cell:[1,2],from:[[0,2],[1,2]],loftFrom:[]});
     assert.deepEqual([old.status,old.body.refund,old.body.verified],[200,150,true]);
     await ctx.close();
+    // Two floor plans from the reported mobile cases, using isolated members and real purchase receipts.
+    for(const scenario of [
+      {width:390,height:844,floor:[[0,2],[1,2],[2,2],[2,1],[2,0]],loft:[[0,0],[1,0]],stair:{x:124,y:48,dir:'right'},count:'4/5개'},
+      {width:320,height:568,floor:[[0,2],[1,2],[1,3],[0,3]],loft:[[0,0],[1,0],[1,1]],stair:{x:0,y:62,dir:'front'},count:'0/4개'}
+    ]){
+      const {width,height,floor,loft,stair,count}=scenario;
+      const phone=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});
+      phone.setDefaultTimeout(10000);
+      try{
+        await join(phone,base,'shrink-'+width);
+        const member=(await (await phone.request.get(base+'/api/members/me')).json()).user.id;
+        db.prepare("INSERT INTO rewards VALUES(?,'test','mobile',3000,0,?)").run(member,Date.now());
+        const expanded=await phone.request.post(base+'/api/members/room-expand',{headers:H,data:{owner:member,room:'A',ticket:t('screen-'+width),add:floor,from:[]}});
+        assert.equal(expanded.status(),200,await expanded.text());
+        db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(member,'A',JSON.stringify(loft),JSON.stringify(stair));
+        const balance=async()=>(await (await phone.request.get(base+'/api/members/wallet')).json()).points;
+        const before=await balance(),summary=phone.locator('#shrinkDetail'),action=phone.locator('#expandBuy');
+        await open(phone);await summary.filter({hasText:count}).waitFor();
+        if(count==='0/4개'){
+          await summary.filter({hasText:'복층을 4평까지'}).waitFor();
+          await action.tap();await summary.filter({hasText:'복층 6평 → 4평'}).waitFor();
+          await phone.locator('#shrinkDetail [data-refund="0"]').waitFor();await action.tap();
+          await phone.locator('#expandArea').filter({hasText:'1층 16평'}).waitFor();
+        }else{
+          await tapCell('2,0','ground',phone);await summary.filter({hasText:'계단이 이 칸에 있어요'}).waitFor();
+          assert.ok(await action.isDisabled());
+        }
+        await tapCell('0,2','ground',phone);
+        await summary.locator('[data-refund="150"]').waitFor();assert.equal(await balance(),before);
+        await action.tap();
+        const expected=(floor.length+3)*2+'평';
+        await phone.locator('#expandArea').filter({hasText:'1층 '+expected}).waitFor();
+        await phone.reload();await phone.locator('body.personal-browse').waitFor();
+        const room=(await (await phone.request.get(base+'/api/members/room?id='+member+'&space=dream')).json());
+        assert.deepEqual(room.floor.cells.map(String).sort(),floor.map(String).filter(k=>k!=='0,2').sort());
+        assert.equal(room.loft.cells.length,2);assert.equal(await balance(),before+150);
+        console.log('PASS '+width+'×'+height+' 끝 칸 '+count+' · 터치 저장 · 환급 · 새로고침');
+      }finally{await phone.context().close()}
+    }
     console.log('PASS 줄이기: 조명 걸친 1층 칸·복층 6→4평·마지막 복층과 계단 철거·한 번만 환급·보관함·새로고침·서버 규칙·예전 영수증');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
