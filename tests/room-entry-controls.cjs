@@ -17,6 +17,7 @@ withServer(async base=>{
     assert.equal(await page.locator('#shoot').count(),0);
     await page.locator('#roomTab').tap();
     await page.locator('body.personal-browse[data-space=my]').waitFor();
+    assert.ok(await page.locator('#roomContext').isHidden());
     assert.ok(await page.locator('#roomShortcuts').isHidden());
     assert.ok(await page.locator('#living').isHidden());
     assert.equal(await page.locator('.camera, #scanDream').count(),0);

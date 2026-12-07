@@ -5172,10 +5172,12 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       $('editHeading').closest('h1').after($('editMode'));
       $('spaces').append($('libraryButton'));
     }
-    const context=$('roomContext');context.hidden=!browse;
-    if(browse&&panel!=='scanPlaced')context.textContent=my?'마이룸 · 등록 가전':'✦ 수집 가전 '+new Set(model.state.collection.filter(model.isCollectibleProduct)).size+'종 · 가상 루틴 체험';
-    const equipped=my&&model.equippedRoutine(space);
-    if(browse&&panel!=='scanPlaced'&&equipped)context.textContent='장착 루틴 · '+routineName(equipped);
+    const context=$('roomContext');
+    if(panel!=='scanPlaced'){
+      const equipped=my&&model.equippedRoutine(space);
+      context.textContent=equipped?'장착 루틴 · '+routineName(equipped):'';
+    }
+    context.hidden=!browse||(panel!=='scanPlaced'&&!context.textContent);
   }
   function render(){
     if(resultPlayback!==playback){resultPlayback=null;$('runResults').hidden=true}

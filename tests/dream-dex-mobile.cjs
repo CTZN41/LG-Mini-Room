@@ -23,7 +23,12 @@ withServer(async base=>{
     },item.id);
     const tapTV=()=>require('./support/tap-room-item.cjs')(page,tv,'dotroom');
     await tapTV();
-    await page.getByRole('button',{name:'이 제품의 루틴 조합'}).tap();
+    assert.ok(await page.locator('#roomContext').isHidden());
+    const actions=page.locator('#lifeActions');
+    const combo=actions.getByRole('button',{name:'이 제품의 루틴 조합'});
+    const close=actions.getByRole('button',{name:'닫기',exact:true});
+    assert.ok((await combo.boundingBox()).height>=44 && (await close.boundingBox()).height>=44);
+    await close.tap();await tapTV();await combo.tap();
     const dex=page.locator('#dreamDex:modal');await dex.locator('[data-dex-id=B03]').tap();
     assert.match(await dex.locator('.product-dex-hint').innerText(),/비 오는 저녁 영화[\s\S]*지금 배치 유지[\s\S]*비 관측/);
     await dex.getByRole('heading',{name:/지금 배치로 발견 가능/}).waitFor();
