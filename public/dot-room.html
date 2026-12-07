@@ -383,7 +383,7 @@
   <header><h2 id="shopTitle" tabindex="-1" autofocus>상점</h2><button class="close" aria-label="상점 닫기">×</button></header>
   <nav aria-label="상점"><button data-shop="goods" aria-pressed="true">가구</button><button data-shop="sale">판매</button></nav>
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor" aria-pressed="true">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
-  <label id="shopFilterLabel">종류 <select id="shopFilter"><option value="">전체</option></select></label></div>
+  <button type="button" id="shopFilter" aria-haspopup="dialog" aria-controls="shopFilterDialog">종류 필터 · 전체</button></div>
   <p id="shopNotice" role="status"></p><section id="shopConfirm" aria-labelledby="shopPrompt" hidden><p id="shopPrompt"></p>
     <fieldset id="shopQuantity" hidden><legend>구매 수량</legend>
       <div class="shop-stepper"><button type="button" id="shopMinus" aria-label="수량 줄이기">−</button>
@@ -391,6 +391,11 @@
       <button type="button" id="shopPlus" aria-label="수량 늘리기">＋</button></div>
       <small id="shopLimit"></small></fieldset>
     <p id="shopTotal" aria-live="polite" hidden></p><div class="shop-offer-actions"><button id="shopCancel">취소</button><button id="shopSubmit" class="room-primary-action">확인</button></div></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>
+</dialog>
+<dialog id="shopFilterDialog" aria-labelledby="shopFilterTitle">
+  <header><h2 id="shopFilterTitle">종류 필터</h2><button id="shopFilterReset" type="button">선택 초기화</button></header>
+  <div id="shopFilterChoices" role="group" aria-label="상품 종류"></div>
+  <footer><button id="shopFilterCancel" type="button">취소</button><button id="shopFilterApply" type="button" class="room-primary-action">적용</button></footer>
 </dialog>
 <script>
   const shopPage=document.getElementById('decorShop');
