@@ -4,7 +4,7 @@
   const PLAY='<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M4 1.5l11 6.5-11 6.5z" fill="currentColor"/></svg>';
   const PAUSE='<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><rect x="3.5" y="1.5" width="4" height="13" rx="1.2" fill="currentColor"/><rect x="10.5" y="1.5" width="4" height="13" rx="1.2" fill="currentColor"/></svg>';
   slot.insertAdjacentHTML('afterend',`<div id="bgm" class="bgm"><button type="button" class="pick"><b class="music-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></b><span><small>BGM · 미니룸</small><strong>탭해서 곡 고르기</strong></span></button><button type="button" class="skip" aria-label="다음 곡" hidden><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 1l8 6-8 6zM10 1l7 6-7 6z" fill="currentColor"/></svg></button><button class="transport" aria-label="배경음악 재생">${PLAY}</button></div>
-<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 내 BGM 플레이리스트</h2><small class="free count">0곡</small><button class="close" aria-label="BGM 닫기">×</button></header>
+<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 내 BGM 플레이리스트</h2><small class="free count" hidden></small><button class="close" aria-label="BGM 닫기">×</button></header>
 <p role="status"></p>
 <div class="modes"><button type="button" role="switch" aria-checked="true" data-mode="repeat">반복 재생</button><button type="button" role="switch" aria-checked="false" data-mode="shuffle">랜덤 재생</button></div>
 <div class="cats" role="group" aria-label="분류"></div><div class="tracks"></div><div class="queue"></div><div class="actions"><button type="button" class="queue-toggle" aria-expanded="false"></button><button class="apply" disabled>저장</button></div></dialog>`);
@@ -55,10 +55,11 @@
     transport.setAttribute('aria-label',playing?'배경음악 정지':'배경음악 재생');
     transport.setAttribute('aria-pressed',String(playing));
     transport.innerHTML=playing?PAUSE:PLAY;
-    countLabel.textContent=chosen.length+'곡';
+    countLabel.hidden=chosen.length===0;
+    countLabel.textContent=chosen.length?chosen.length+'곡':'';
     music.classList.toggle('viewing-queue',showQueue);
     queueToggle.setAttribute('aria-expanded',String(showQueue));
-    queueToggle.textContent=showQueue?'곡 고르기':'플레이리스트 '+chosen.length+'곡';
+    queueToggle.textContent=showQueue?'곡 고르기':chosen.length?'플레이리스트 '+chosen.length+'곡':'플레이리스트';
     if(showQueue)renderQueue();
     for(const button of music.querySelectorAll('.modes button'))button.setAttribute('aria-checked',String(modes[button.dataset.mode]));
     for(const chip of music.querySelectorAll('.cats button'))chip.setAttribute('aria-pressed',String((chip.dataset.category||'')===category));

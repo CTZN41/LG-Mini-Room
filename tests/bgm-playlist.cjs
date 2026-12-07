@@ -82,6 +82,8 @@ const ids=['t1','t2','t3','t4','t5','t6'];
         await mine.goto(base+'/miniroom/home?space=dream');
         await mine.locator('#bgm .pick').click();
         await mine.locator('#music').waitFor();
+        assert.ok(await mine.locator('#music .count').isHidden());
+        assert.doesNotMatch(await mine.locator('#music').innerText(),/0곡/);
         assert.equal(await mine.locator('#music .track-row').count(),6);
         await mine.locator('#music .cats').getByRole('button',{name:'잔잔·휴식'}).click();
         assert.equal(await mine.locator('#music .track-row:visible').count(),3);

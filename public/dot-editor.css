@@ -737,8 +737,6 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopSubnav{margin:8px 0}#shopSubnav nav{padding:0;gap:5px;background:transparent}
 #shopSubnav [data-shop],#shopMore{border:1px solid #dbd2e0;border-radius:20px;background:white;color:#57465e;box-shadow:none}
 #shopSubnav [data-shop][aria-pressed=true]{background:#f4e9fa;border-color:#8d689e;color:#523161}
-#placementColor{font-size:13px;line-height:2}
-#placementVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
 #finishPicker{width:min(344px,calc(var(--phone-w) - 28px));padding:14px 16px 18px;border:1px solid #cabdd1;border-radius:16px;background:white;color:#302735;box-shadow:0 3px 12px #30273526}
 #finishPicker header{margin-bottom:8px}
 #finishPicker .close{width:44px;height:44px;padding:0;border:0;background:transparent;box-shadow:none;font:24px/1 system-ui}
@@ -989,13 +987,13 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 .room-overview.placing-from-bag #view{grid-area:1/1}
 .room-overview.placing-from-bag #overviewTools{display:contents}
 .room-overview.placing-from-bag #overviewTools #bagPlacement{
-  position:static;grid-area:2/1;min-width:0;padding-inline:2px;
+  position:static;grid-area:2/1;min-width:0;padding-inline:2px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:6px 8px;
 }
 .room-overview.placing-from-bag .room-stage:has(#overviewTools:not([hidden])) .map-zoom{
   grid-area:1/1;position:relative;inset:auto;place-self:end;margin:0 10px 14px 0;
 }
 .room-overview #bagPlacementName{font-size:12px;overflow-wrap:anywhere}
-.room-overview #bagPlacement>div{display:flex}
+.room-overview #bagPlacement>div{display:flex;grid-column:1/-1}
 .room-overview #bagPlaceConfirm{background:#ff9ec5}
 /* Room expansion: the plan panel replaces the edit buttons while the purple preview is shown. */
 .room-overview.expanding-room #overviewTools>div:not(#expandPanel),
@@ -1086,8 +1084,7 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #bagItems .bag-unit:has(.bag-placement-action){display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:6px}
 #bagItems .bag-placement-action{display:inline-grid;place-items:center;min-height:40px;padding:4px 12px;white-space:nowrap;color:#302735;background:#ff9ec5;border:1px solid #302735;border-radius:9px;box-shadow:0 2px #302735;font-weight:700}
 #bagItems .bag-unit:disabled .bag-placement-action{opacity:.48;box-shadow:none}
-#overviewTools #placementColor{display:none}
-.room-overview.placing-from-bag #overviewTools #placementColor:not([hidden]){display:flex;justify-self:center;align-items:center;gap:6px;pointer-events:auto;padding:3px 8px;border:1px solid #b6aab9;border-radius:9px;background:white;color:#302735}
+.room-overview #placementColor{grid-column:2}
 
 .selection-info,.selection-tools{display:contents}
 .room-overview.personal-edit .studio{
@@ -1109,7 +1106,6 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-overview.personal-edit #overviewTools #overviewEdit,.room-overview.personal-edit #selectedColor{
   box-sizing:border-box;flex:0 0 var(--edit-action-width);height:var(--edit-action-height);margin-inline-start:auto;
 }
-.room-overview.personal-edit #selectedColor{pointer-events:auto;padding:4px 8px}
 .room-overview.personal-edit #overviewAdd:not([hidden]),.room-overview.personal-edit .selection:has(#actions:not([hidden])) .selection-tools{
   position:absolute;z-index:2;left:50%;bottom:var(--edit-dock-bottom);transform:translateX(-50%);
 }
@@ -1127,9 +1123,12 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-overview.personal-edit .selection:has(#actions[hidden]) #undo:disabled,
 .room-overview.personal-edit .studio:has(#actions:not([hidden])) #overviewAdd,
 .room-overview:is(.placing-from-bag,.expanding-room,.building-loft,.growing-loft) #overviewAdd{display:none!important}
-#selectedColor:not([hidden]){position:relative;display:inline-grid;place-items:center;font-size:12px;border:1px solid #302735;border-radius:8px;box-shadow:0 2px #302735;background:white;color:#302735}
-#selectedVariant{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-#selectedColor:focus-within{outline:2px solid #8146a0;outline-offset:2px}
+/* Keep the selected option visible and let the native picker handle the whole touch target. */
+.color-choice,#finishPicker label.color-choice{position:relative;min-width:0;align-self:end;pointer-events:auto;color:#302735;font-size:12px}
+.color-choice>span,#bagPlacement .color-choice>span{position:absolute;inset-inline-start:8px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:inherit;white-space:nowrap}
+.color-choice::after{content:"▾";position:absolute;inset-inline-end:7px;top:50%;transform:translateY(-50%);pointer-events:none}
+.color-choice select,#finishPicker .color-choice select{appearance:none;display:block;width:100%;height:44px;box-sizing:border-box;padding:0 19px 0 40px;border:1px solid #cfbfd7;border-radius:12px;background:#fff;color:inherit;font:inherit;text-overflow:ellipsis;cursor:pointer}
+.color-choice select:focus-visible{outline:2px solid #8146a0;outline-offset:2px}
 /* 계단 옮기기: same frame as the loft panels; the room keeps the candidate stair spots outlined on the floor. */
 .room-overview.moving-stair #overviewTools>div:not(#stairPanel),.room-overview.moving-stair #overviewHint,
 .room-overview.moving-stair .studio>.selection,.room-overview.moving-stair .map-zoom,.room-overview.moving-stair #overviewAdd{display:none!important}
