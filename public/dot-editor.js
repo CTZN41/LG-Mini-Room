@@ -2159,7 +2159,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       const message=(action==='read'?'도감 첫 열람':'오늘 첫 루틴 실행')+' +'+xp+' EXP';
       if(details?.isConnected){
         const line=document.createElement('p');line.setAttribute('role','status');line.textContent=message;details.append(line);
-      }else notice(message);
+      }else if(!details)notice(message);
     }catch{notice('경험치 적립을 확인하지 못했어요. 연결 후 다시 시도해 주세요.')}
   }
   const humanUse={
@@ -5414,7 +5414,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       }});
     }
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
-      if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,id=>location.assign(inventoryUrl('my',{dexCard:id})));
+      if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
+        id=>location.assign(inventoryUrl('my',{dexCard:id})),
+        (id,details)=>earnRoutineExperience('read',id,{details}));
       if(params.has('dex'))dexView?.open(params.get('dex'));
       const retry=()=>{if(!document.hidden)checkDiscoveries()};
       $('view').addEventListener('room-environment',retry);

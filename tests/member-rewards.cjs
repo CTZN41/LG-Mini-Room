@@ -128,14 +128,30 @@ withServer(async (base,filename)=>{
     assert.ok(receipts.every(r=>r.xp===13));
     const exp=(action,templateId='movie-night')=>post(newcomer,'routine-experience',{owner:fresh,action,templateId,space:'dream',product:tv});
     assert.equal((await exp('read')).xp,0);
-    await post(newcomer,'save',{owner:fresh,key:'lg-miniroom.discovered.movie-night',value:'collection',before:null});
-    for(const [action,points] of [['read',3],['run',2]]){
-      const credits=await Promise.all(Array.from({length:4},()=>exp(action)));
-      assert.equal(credits.reduce((sum,r)=>sum+r.xp,0),points);
-    }
+    assert.equal((await exp('read','B03')).xp,0,'TV만 배치하면 영화 보기 도감은 아직 잠겨 있다');
+    const movieLayout={...personal,layouts:{A:[...personal.layouts.A,{k:'catalog:switch:TMCS2W4W',x:12,y:12}]}};
+    await post(newcomer,'save',{owner:fresh,key:'dotroom',before:JSON.stringify(personal),value:JSON.stringify(movieLayout)});
+    const discovered=await (await newcomer.request.get(origin+'dream-discoveries')).json();
+    assert.ok(discovered.ids.includes('movie-night'));
+    await freshPage.goto(base+'/inventory?space=dream&book=1');
+    await freshPage.getByRole('button',{name:'드림룸 도감 열기'}).tap();
+    const dex=freshPage.locator('#dreamDex:modal');
+    await dex.locator('[data-dex-id=B03]').tap();
+    await dex.getByText('도감 첫 열람 +3 EXP').waitFor();
+    assert.ok((await Promise.all(['B03','movie-night','B03','movie-night'].map(id=>exp('read',id)))).every(r=>r.xp===0));
+    const credits=await Promise.all(Array.from({length:4},()=>exp('run')));
+    assert.equal(credits.reduce((sum,r)=>sum+r.xp,0),2);
     const leveled=await wallet(newcomer);assert.equal(leveled.xp,18);assert.equal(leveled.level,2);assert.equal(leveled.points,320);
+    const variant=discovered.dex.earned.find(id=>id.startsWith('B03-'));
+    assert.ok(variant,'현재 시간대에 해당하는 세부 도감도 발견된다');
+    const detail=dex.locator('[data-card="'+variant+'"]');
+    await detail.locator('summary').tap();
+    await detail.getByText('도감 첫 열람 +3 EXP').waitFor();
+    assert.equal((await exp('read',variant)).xp,0);
+    await freshPage.close();
     const clockDb=new (require('node:sqlite').DatabaseSync)(filename);
     try{
+      clockDb.exec('PRAGMA busy_timeout=5000');
       const {routineExperience,dreamUsage}=await import('../rewards.mjs');
       const midnight=Date.parse('2030-01-01T15:00:00Z');
       const run={action:'run',templateId:'movie-night',space:'dream',product:tv};
