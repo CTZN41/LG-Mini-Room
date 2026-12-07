@@ -217,7 +217,8 @@ export async function inventoryHome(){
   const stored=home.mode==='demo'?demo:thinq;
   const layout=read('lg-miniroom.dot.my'+suffix);
   const registered=uniqueDevices((home.mode==='thinq'?matchedAccountDevices(home.devices):[]).concat(cameraDevices(stored)));
-  const placed=layout?(layout.layouts?.[layout.room]||[]).filter(o=>registered.some(d=>d.id===o.deviceId&&d.k===o.k)):null;
+  const placed=layout?(layout.layouts?.A||[]).filter(o=>o&&o.bundleId==null&&!o.exhibit&&registered.some(d=>
+    d.id===o.deviceId&&(d.k===o.k||o.k==='floor_lamp'&&d.registeredLight))):null;
   const locations={};
   for(const [room,items] of Object.entries(layout?.layouts||{})){
     if(Array.isArray(items))for(const item of items)if(item.deviceId&&item.bundleId==null)locations[item.deviceId]=room;

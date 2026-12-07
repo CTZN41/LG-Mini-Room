@@ -148,6 +148,12 @@ export function saveThinQLights(owner,devices){
 }
 function verifyRoutineEdits(conn,owner,stateKey,previous,next){
   const changed=next.savedRoutines.filter(record=>!previous?.savedRoutines?.some(old=>isDeepStrictEqual(record,old)));
+  const equipped=next.equippedRoutines?.my;
+  if(equipped&&!isDeepStrictEqual(equipped,previous?.equippedRoutines?.my)){
+    const target=next.savedRoutines.find(r=>r.templateId===equipped.templateId&&r.anchorId===equipped.anchorId);
+    if(!target)fail(409,'내 기기와 조건을 먼저 설정해 주세요.');
+    if(!changed.includes(target))changed.push(target);
+  }
   if(!changed.length)return;
   const thinq=stateKey.endsWith('.thinq');
   const layout=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?')
@@ -166,6 +172,15 @@ function verifyRoutineEdits(conn,owner,stateKey,previous,next){
     if(code===unit.modelCode||code===encodeURIComponent(unit.modelCode)||item.k==='floor_lamp'&&unit.category==='조명')placedIds.add(item.deviceId);
   }
   for(const record of changed){
+    if(record?.importId&&!record.dexId){
+      const source=listImports(conn,owner).find(copy=>copy.id===record.importId);
+      const selected=(record.actions||[]).filter(step=>placedIds.has(record.bindings?.[step.actionId]));
+      if(!source||source.dexId||!['dex-import-'+source.id,'friend-import-'+source.id].includes(record.templateId)||!source.steps.filter(s=>s.required).every(step=>{
+        const index=selected.findIndex(s=>s.operation===step.operation);
+        if(index<0)return false;
+        selected.splice(index,1);return true;
+      }))fail(409,'가져온 루틴의 필수 기기를 먼저 연결해 주세요.','routine_device_not_placed');
+    }
     const steps=record?.dexId?lookupPlan(record.dexId)?.steps:
       [movieTemplate,...applianceTemplates].find(t=>t.id===record?.templateId)?.actions||record?.actions;
     if(!record||!steps||!hasPlacedBindings(record,placedIds,steps))
@@ -178,7 +193,7 @@ export function bootstrap(request){
   const grant=user&&database().prepare('SELECT gangs,light_ids FROM thinq_light_grants WHERE owner=?').get(user.id);
   return user?{user:profile(user),bgm:bgmOf(user),floors:roomFloors(database(),user.id),lofts:roomLofts(database(),user.id),
     switchGrant:grant?.gangs||0,registeredLightIds:JSON.parse(grant?.light_ids||'[]'),
-    decor:ownedDecor(database(),user.id),decorQuantities:decorQuantities(database(),user.id),entries:entries(user.id)}:null;
+    routineImports:listImports(database(),user.id),decor:ownedDecor(database(),user.id),decorQuantities:decorQuantities(database(),user.id),entries:entries(user.id)}:null;
 }
 function sessionCookie(request,value,maxAge){
   const secure=request.socket.encrypted || process.env.MINIROOM_HTTPS==='1';
@@ -505,6 +520,7 @@ export async function serveMembers(request,response,url){
       return send(200,{guestbook:guestbook(conn,owner,user.id)});
     }
     if(path==='import'){
+      if(data.space&&data.space!=='my')fail(400,'친구 마이룸의 설정한 루틴만 가져올 수 있어요.');
       if(data.source===user.id)fail(400,'친구의 방에서 루틴을 가져오세요.');
       const room=roomPreview(data.source,'my');
       const recipe=room.recipes.find(r=>r.share===data.share);

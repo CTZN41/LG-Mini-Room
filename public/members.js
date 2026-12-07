@@ -195,7 +195,7 @@ function showNotes(rows){
   if(!rows.length)$('notes').textContent='첫 방명록을 남겨 주세요.';
 }
 function matchLink(copy){
-  return link(copy.name+(copy.sceneId?' · 장면 보기':' · 내 기기에 맞추기'),'/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,app:'thinq'}));
+  return link(copy.name+' · 내 기기에 맞추기','/editor?'+new URLSearchParams({space:'my',friendImport:copy.id,equipCopy:'1',app:'thinq'}));
 }
 async function loadCopies(){
   const {imports}=await api('imports');
@@ -217,7 +217,7 @@ const {openBook,myOperations,showDetail}=createVisitorRoutineBook({
   async onImport(copy,target,wallet){
     await loadCopies();showWallet(wallet);
     if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
-    $('status').textContent='내 계정에 보관했어요.';
+    $('status').textContent='내 루틴에 보관했어요.';
   }
 });
 const tutorialDialog=$('tutorialReward');

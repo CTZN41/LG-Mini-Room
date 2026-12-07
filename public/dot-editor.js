@@ -3473,8 +3473,31 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     showDex();
   }
   let personalEditor=null,matchFamily=null;
-  function editDex(record){
-    return personalEditor(record.dexId??null,{prior:record,copy:record.importId?{id:record.importId}:null});
+  const importedCopies=accountSnapshot?.routineImports||[];
+  function unconfiguredCopies(records){
+    return importedCopies.filter(copy=>!records.some(r=>r.importId===copy.id||r.templateId==='friend-import-'+copy.id||r.templateId==='dex-import-'+copy.id));
+  }
+  function configureCopy(copy){
+    if(!my){location.assign(inventoryUrl('my',{friendImport:copy.id,equipCopy:'1'}));return}
+    if($('routineBag').open)$('routineBag').close();
+    return personalEditor(copy.dexId??null,{copy,equip:true});
+  }
+  function pendingCopyRow(copy,units,tag,host){
+    const row=document.createElement(tag),title=document.createElement('strong'),status=document.createElement('small');
+    row.dataset.importId=copy.id;title.textContent=copy.name;
+    const available=units.slice();
+    const ready=copy.steps.filter(s=>s.required).every(step=>{
+      const index=available.findIndex(d=>supportsSavedStep(d,step));
+      if(index<0)return false;
+      available.splice(index,1);return true;
+    })&&copy.steps.some(step=>units.some(d=>supportsSavedStep(d,step)));
+    status.textContent=ready?'내 설정 필요':'필수 가전 배치 필요';
+    row.append(title,status);host.append(row);
+    action('설정 후 장착',()=>configureCopy(copy),false,row).disabled=!ready;
+  }
+  function editDex(record,equip=false){
+    const copy=importedCopies.find(c=>c.id===record.importId);
+    return personalEditor(record.dexId??null,{prior:record,copy:copy||(record.importId?{id:record.importId}:null),equip});
   }
   const openConditions=conditions?.conditionEditor({model,render,notice,resultFamily,run:record=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()))});
   function collectedModels(state){
@@ -3512,8 +3535,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         const mark=record.templateId===model.movieTemplate.id?'📺':record.scene==='bedtime'?'🌙':'▶';
         tile(routineName(record,records),play,null,mark);
       }
+      const pending=unconfiguredCopies(records);
+      for(const copy of pending)tile(copy.name,()=>setPanel('manageRoutines'),null,'☆');
       tile('추가',openShelfAdd,null,'＋');
-      if(!records.length)empty('아직 저장한 루틴이 없어요');
+      if(!records.length&&!pending.length)empty('아직 저장한 루틴이 없어요');
     }else{
       const keys=collectedModels(model.state),families=new Set();
       for(const key of keys){
@@ -3535,10 +3560,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       action('나가기',closeMovie,true,$('routineTools')).classList.add('room-primary-action');
       return;
     }
-    show('내 루틴 '+records.length);
+    const pending=unconfiguredCopies(records);
+    show('내 루틴 '+(records.length+pending.length));
     action('＋ 추가',openShelfAdd,false,$('routineTools'));
     action('닫기',()=>{setPanel('idle');$('roomListAll').focus()},false,$('routineTools'));
-    if(!records.length){
+    for(const copy of pending)pendingCopyRow(copy,model.placedRoutineAppliances(),'div',host);
+    if(!records.length&&!pending.length){
       if(devices.length)show('내 루틴 0','＋ 추가에서 첫 루틴을 만들어 보세요.');
       else action('등록 가전 열기',openLibrary);
       return;
@@ -3561,7 +3588,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(record.dexId||record.personal){
         action('내 설정',()=>editDex(record),false,row);
         const equipped=model.equippedRoutine('my')===record;
-        action(equipped?'장착 해제':'루틴 장착',()=>{model.equipRoutine('my',equipped?null:record);render()},false,row);
+        const equipButton=action(equipped?'장착 해제':'설정 후 장착',()=>{
+          if(equipped){model.equipRoutine('my',null);render()}else editDex(record,true);
+        },false,row);
+        equipButton.disabled=!equipped&&record.actions.some(s=>s.required&&!model.placedRoutineAppliances().some(d=>supportsSavedStep(d,s)));
         continue;
       }
       action('조건 설정',()=>openConditions(record,name),false,row);
@@ -3728,6 +3758,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(!res.ok)throw Error('로그인 후 가져온 루틴을 열어 주세요.');
       friendCopy=(await res.json()).imports.find(copy=>String(copy.id)===id);
       if(!friendCopy)throw Error('이 계정에 보관된 루틴이 없어요.');
+      if(params.get('equipCopy')==='1'){setPanel('idle');await configureCopy(friendCopy);return}
       if(friendCopy.dexId){setPanel('idle');await personalEditor(friendCopy.dexId,{copy:friendCopy});return}
       if(friendCopy.personal){setPanel('idle');await personalEditor(null,{copy:friendCopy});return}
       if(friendCopy.sceneId&&model.lifeScenes.some(scene=>scene.id===friendCopy.sceneId)){
@@ -4154,7 +4185,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     for(const b of $('bagFilters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.bag===filter));
     host.replaceChildren();
     if(routines){
-      if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+$('savedRoutineList').querySelectorAll('[data-routine-id]').length+'개');
+      if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+$('savedRoutineList').querySelectorAll('[data-routine-id],[data-import-id]').length+'개');
       else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       return;
     }
@@ -4285,9 +4316,11 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const url=inventoryUrl(d.from,{product:d.k,...(d.id?{deviceId:d.id}:{})});
     url.pathname='/editor';url.searchParams.set('placeItem',d.k);location.assign(url);
   }
-  function savedRoutineRows(records,registered,unknown,openDetails){
+  function savedRoutineRows(records,registered,unknown,openDetails,placed){
     const host=$('savedRoutineList');host.replaceChildren();
-    if(!records.length){
+    const pending=unconfiguredCopies(records);
+    for(const copy of pending)pendingCopyRow(copy,placed,'li',host);
+    if(!records.length&&!pending.length){
       const empty=document.createElement('li');empty.className='inventory-empty';
       empty.textContent=unknown?'내 루틴을 불러오지 못했어요.':'아직 저장한 루틴이 없어요.';
       if(!unknown)action('도감 둘러보기',()=>chooseRoutineMode('book'),false,empty);
@@ -4336,7 +4369,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const dialog=$('routineBag');
     const request=Symbol();bagRequest=request;
     async function drawRows(){
-      let records,registered=[],unknown=false;
+      let records,registered=[],placed=[],unknown=false;
       if(accountSnapshot&&dexView&&bagFilter==='routine'&&routineMode==='book'){
         try{
           const res=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
@@ -4348,12 +4381,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           records=model.homeSource==='unavailable'?[]:model.state.savedRoutines;
           unknown=model.homeSource==='unavailable';
 
-          registered=model.registeredAppliances();
+          registered=model.registeredAppliances();placed=model.placedRoutineAppliances();
         }else{
           const snapshot=await model.inventoryHome();
           if(request!==bagRequest)return;
           inventorySnapshot=snapshot;records=snapshot.records;
           registered=snapshot.registered||[];
+          const ids=new Set((snapshot.placed||[]).map(o=>o.deviceId));placed=registered.filter(d=>ids.has(d.id));
+          if(importedCopies.length&&!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
         }
       }catch{records=[];unknown=true}
       if(request!==bagRequest||!dialog.open)return;
@@ -4363,10 +4398,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         if(!my){location.assign(inventoryUrl('my',{inventory:'1',savedRoutine:id}));return}
         if(record?.dexId||record?.personal)editDex(record);
         else{dialog.close();setPanel('manageRoutines')}
-      });
+      },placed);
       if(!my&&bagFilter==='appliance'&&applianceScope!=='dream')showBagItems(bagFilter,bagGroup);
       if(bagFilter==='routine'){
-        if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+records.length+'개');
+        if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+(records.length+unconfiguredCopies(records).length)+'개');
         else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       }
     }
@@ -5313,8 +5348,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(my&&!readOnly){
       ({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
       const {createPersonalEditor}=await import('./dex-personal.mjs');
-      personalEditor=createPersonalEditor({model,member:accountSnapshot,notice,afterSave:record=>{
-        revealSavedRoutine=record.templateId;setPanel('manageRoutines');notice(record.name+' · 내 루틴에 저장됨');
+      personalEditor=createPersonalEditor({model,member:accountSnapshot,notice,afterSave:(record,equipped)=>{
+        revealSavedRoutine=record.templateId;setPanel('manageRoutines');notice(record.name+(equipped?' · 마이룸에 장착됨':' · 내 루틴에 저장됨'));
       }});
     }
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){

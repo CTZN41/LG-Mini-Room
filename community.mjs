@@ -89,6 +89,11 @@ export function discoveredRecipes(saves,earned){
   }
   return legacy;
 }
+function sharedLabel(operation,label){
+  if(operation==='light-dim')return '조명 밝기 조절';
+  if(operation==='air-cool')return '에어컨 냉방';
+  return label;
+}
 export function publicRecipes(saves){
   const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
@@ -101,7 +106,7 @@ export function publicRecipes(saves){
       const c=r.condition||{};
       const weatherHint=publicWeather(c);
       recipes.push({share,dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
-        steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))});
+        steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))});
       continue;
     }
     const scene=scenes.get(r.sceneId??r.templateId);
@@ -109,7 +114,7 @@ export function publicRecipes(saves){
     for(const a of r.actions){
       if(!a||!Object.hasOwn(r.bindings,a.actionId)||!r.bindings[a.actionId])continue;
       const step=publicStep(a.operation||a.actionId,a.required!==false);
-      if(step)steps.push(r.personal&&step.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step);
+      if(step)steps.push({...step,label:sharedLabel(step.operation,step.label)});
     }
     if(!steps.length)continue;
     const template=templates.find(t=>t.id===r.templateId);
@@ -130,14 +135,14 @@ function readImport(row){
   const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
   if(card)return {id:row.id,share:row.share,dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
     weatherHint:importWeather(copy),
-    steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}))};
+    steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))};
   const scene=scenes.get(copy.sceneId);
   const name=scene?.name||templates.find(t=>t.name===copy.name)?.name||'사용자 루틴';
   const weatherHint=importWeather(copy);
   return {id:row.id,share:row.share,...(copy.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,
     timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
     ...(weatherHint?{weatherHint}:{}),
-    steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return copy.personal&&step?.operation==='light-dim'?{...step,label:'조명 밝기 조절'}:step}).filter(Boolean)};
+    steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return step&&{...step,label:sharedLabel(step.operation,step.label)}}).filter(Boolean)};
 }
 export function notes(db,owner,space){
   return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
