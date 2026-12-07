@@ -32,7 +32,7 @@ try{for(const [width,height] of [[320,568],[390,844],[844,390],[1150,750]]){
  await btn('재생 종료').click();await btn('미리보기').waitFor();assert.equal(await scene(),friendFrame);
  assert.deepEqual(await store(),original);await btn('내 방에 맞추기').click();await check('my');
  assert.equal(await p.locator('#lifeTitle').innerText(),'영화 보기 연결');
- await p.reload();await check('my');await btn('체험용 기기 사용').click();
+ await p.reload();await check('my');await btn('가전 목록 불러오기').click();
  await p.getByLabel('재생할 TV').selectOption('my-tv-2');await btn('미리보기').click();await btn('내 루틴에 저장').click();await btn('영화 보기').waitFor();
  await p.evaluate(()=>roomStorage.whenSynced());await p.reload();await btn('영화 보기').click();assert.match(await p.locator('#lifeDetail').innerText(),/침실 TV 재생/);
  const saved=await p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines.find(r=>r.templateId==='movie-night'));

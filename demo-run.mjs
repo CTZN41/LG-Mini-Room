@@ -37,7 +37,7 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation}){
   if(!routine||!Object.hasOwn(routine.bindings||{},actionId)||routine.bindings[actionId]!==deviceId||storedOperation!==operation)
     return {...result,reason:'저장된 연결이 변경됐어요'};
   if(!Object.hasOwn(operations,operation)||devices(state).get(deviceId)!==operations[operation][0])
-    return {...result,reason:'체험 응답을 지원하지 않는 기기예요'};
+    return {...result,reason:'이 기기의 동작을 확인할 수 없어요'};
   if((routine.personal||routine.dexId)&&['air-cool','light-dim'].includes(operation)){
     const cool=operation==='air-cool',value=action.value;
     if(!Number.isInteger(value)||value<(cool?18:1)||value>(cool?30:100))return {...result,reason:'기기 설정값을 확인해 주세요'};

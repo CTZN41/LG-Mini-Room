@@ -102,7 +102,7 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 .shelf-row .routine-card{flex:1;min-width:0;min-height:44px;text-align:left;border:0;box-shadow:none;background:transparent}
 #lifeActions .shelf-row button{white-space:normal;overflow-wrap:anywhere}
 .shelf-row small,.shelf-row #lifeDetail{display:block;font-size:12px;font-weight:500;color:var(--muted)}
-.shelf-row .playing{background:var(--accent)}
+.routine-shelf #lifeActions:empty{display:none}
 .shelf-row button+button{max-width:82px;min-height:40px;font-size:12px}
 #shelfChoices{display:grid;gap:8px}#shelfChoices button{text-align:left;min-height:42px}
 
@@ -520,7 +520,6 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse #lifeActions .shelf-row .routine-card{grid-column:1/-1;border:0;font:14px Jua,sans-serif;min-height:36px;text-align:left;padding:1px 4px}
 .personal-browse #lifeActions .shelf-row button+button{max-width:none}
 .personal-browse #lifeActions .shelf-row small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.personal-browse #lifeActions .shelf-row .playing{background:var(--room-tint)}
 .personal-browse #lifeTitle{font-size:12px}.personal-browse #lifeDetail{font-size:11px}
 .personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5;background:#101014}
 .personal-browse .thinq-tabs a[aria-current=page]{background:#ff79a9}
@@ -731,20 +730,33 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 .my-placement-editor #bagPlaceConfirm{background:#ff85b4}
 
 #decorShop[open]{width:min(350px,calc(var(--phone-w) - 20px));height:min(80dvh,680px);max-height:85dvh;border:1.5px solid #302735;border-radius:16px;background:white;color:#1a1c2c;box-shadow:0 3px #302735}
-#decorShop nav{display:flex;padding:3px;background:#f3eff3;border-radius:10px}
+#decorShop nav{display:flex;padding:3px;gap:2px;background:#f2edf6;border-radius:12px}
 #decorShop [data-shop]{flex:1;min-height:40px;white-space:nowrap;padding:0 2px;border:1px solid transparent;background:transparent;color:inherit;box-shadow:none;border-radius:8px}
-#decorShop [aria-pressed=true]{border-color:#302735;background:white}
+#decorShop>nav [aria-pressed=true]{background:#483350;color:white;border-color:#483350}
 #shopNotice{font-size:13px;color:#705c6b}
-#shopSubnav{margin:8px 0}#shopSubnav nav{background:#fff7fa}
-#shopFilterLabel,#placementColor,#finishPicker label{font-size:13px;line-height:2}
-#shopFilter,#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
+#shopSubnav{margin:8px 0}#shopSubnav nav{padding:0;gap:5px;background:transparent}
+#shopSubnav [data-shop],#shopMore{border:1px solid #dbd2e0;border-radius:20px;background:white;color:#57465e;box-shadow:none}
+#shopSubnav [data-shop][aria-pressed=true]{background:#f4e9fa;border-color:#8d689e;color:#523161}
+#placementColor,#finishPicker label{font-size:13px;line-height:2}
+#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
 #finishPicker canvas{display:block;margin:10px auto;image-rendering:pixelated}
 #shopGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:6px;list-style:none}
-#shopGallery li{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
+#shopGallery li[data-sku]{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}
 
 #shopGallery[data-tab=sale]{grid-template-columns:1fr}
-#shopGallery[data-tab=sale] li{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
+#shopGallery[data-tab=sale] li[data-sku]{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
+#shopFilter,#shopFilterDialog #shopFilterReset{min-height:40px;margin-top:6px;padding:0 14px;border:1px solid #cabbd1;border-radius:20px;background:white;color:#523161;box-shadow:none}
+#shopFilterDialog{width:min(340px,calc(100vw - 32px));max-height:80dvh;border:1px solid #56455e;border-radius:16px;background:white;color:#302735;box-shadow:0 3px #49364f}
+#shopFilterDialog[open]{display:flex;flex-direction:column;gap:12px}
+#shopFilterDialog header{margin:0}
+#shopFilterDialog #shopFilterReset{margin:0}
+#shopFilterChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#shopFilterChoices label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid #dbd2e0;border-radius:12px;cursor:pointer}
+#shopFilterChoices label:has(:checked){background:#f4e9fa;border-color:#8d689e}
+#shopFilterChoices input{width:16px;height:16px;accent-color:#694578}
+#shopFilterDialog footer{display:flex;gap:8px}
+#shopFilterDialog footer button{flex:1;min-height:44px;border:1px solid #483350;border-radius:12px;box-shadow:0 2px #483350}
 #decorShop>header .close{width:44px;height:44px;min-width:44px;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:24px/1 system-ui}
 #shopGallery .shop-purchase{align-self:end;min-height:40px;max-width:100%;padding:4px 8px;border:1px solid #302735;border-radius:9px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;font-weight:700;word-break:keep-all}
 #shopGallery .shop-purchase:disabled{background:#eee9ed;color:#635965;box-shadow:none;opacity:1}
@@ -815,20 +827,28 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 
 #shopGallery button,#shopConfirm button{min-height:38px;padding:4px 8px}
-#shopGallery li{gap:4px;padding:6px}
-#shopGallery[data-tab=sale] li button{margin-left:auto;flex-shrink:0}
-#shopConfirm:not([hidden]){position:sticky;top:0;z-index:1;background:#fff3fa;border:2px solid #382d3c;border-radius:10px;padding:8px}
-#shopConfirm p{margin:0 0 6px}
-#shopQuantity{margin:6px 0;padding:0;border:0}
+#shopGallery li[data-sku]{gap:4px;padding:6px}
+#shopGallery[data-tab=sale] li[data-sku] button{margin-left:auto;flex-shrink:0}
+#shopGallery .shop-offer{grid-column:1/-1;list-style:none;min-width:0}
+#shopGallery [data-sku]:has([aria-expanded=true]){border-color:#8d689e;background:#f4e9fa}
+#shopConfirm:not([hidden]){display:grid;gap:8px;background:#fbf8fc;border:1px solid #dbd2e0;border-radius:12px;padding:12px;color:#302735}
+#shopConfirm p{margin:0}
+#shopQuantity{min-width:0;margin:0;padding:0;border:0}
+#shopQuantity legend{font-size:12px}
 .shop-stepper{display:inline-flex;align-items:center;gap:4px;margin:4px 6px 4px 0}
-.shop-stepper input{font:inherit;text-align:center;width:5ch;min-height:38px}
+#shopConfirm .shop-stepper button,#shopConfirm #shopCancel{border:1px solid #cfc3d6;background:white;border-radius:18px;color:#523e5b;box-shadow:none;min-width:38px}
+.shop-stepper input{font:inherit;text-align:center;width:5ch;min-height:38px;background:white;color:#302735;border:1px solid #cfc3d6;border-radius:8px}
+.shop-offer-actions{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+#shopConfirm #shopSubmit{border:1.5px solid #302735;background:#ff89b5;color:#302735;border-radius:10px;box-shadow:0 2px #302735}
 #shopTotal{font-weight:bold}
 
 #runResults:not([hidden]){display:block;grid-column:1/-1;background:#fff6fa;border:1px solid #e2d2de;border-radius:10px;padding:7px 10px}
 #runResults h3{font-size:13px;margin:0 0 4px}
 #runResults ul{padding:0;margin:0;list-style:none;max-height:18dvh;overflow:auto}
 #runResults li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:3px 0;font-size:12px}
-#runResults li strong{text-align:right}
+#runResults .result-family{font-weight:700}
+#runResults li span{min-width:0;overflow-wrap:anywhere}
+#runResults li strong{max-width:46%;text-align:right;word-break:keep-all}
 /* 미니룸 안에 띄운 LG 카메라 (기본 카메라로 찍은 사진을 판독) */
 dialog.camera-frame{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff}
 dialog.camera-frame::backdrop{background:#000}
@@ -845,8 +865,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #routineBag [hidden]{display:none!important}
 #savedRoutineList{list-style:none;padding:0;margin:0;overflow:auto;min-height:0}
 #savedRoutineList li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 2px;border-bottom:1px solid #ebe5ef}
-#savedRoutineList li div{min-width:0}
-#savedRoutineList small{display:block;color:#716778;margin-top:4px}
+#savedRoutineList li>strong{min-width:0;overflow-wrap:anywhere}
 #savedRoutineList button{flex:none;min-height:38px;border-radius:10px;background:#f6eff9;box-shadow:none}
 #savedRoutineList .inventory-empty{flex-direction:column;text-align:center;justify-content:center;min-height:140px;color:#66556c}
 #importRoutineDialog{background:#fff;color:#35273b;width:min(340px,90vw);border:2px solid #493a49;border-radius:16px;padding:16px;max-height:85dvh;overflow:auto}
@@ -1120,6 +1139,7 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #requestForm label:has(input[type=checkbox]){display:block}
 
 /* Primary actions follow the room sharing button. Choices use the inventory pill. */
+.personal-browse #routineTools .room-primary-action,
 .room-primary-action,
 .room-overview #overviewTools .room-primary-action,
 #placedNext.room-primary-action,

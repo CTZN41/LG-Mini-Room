@@ -20,7 +20,7 @@ export function matchesProduct(unit,family){
 }
 const manualSteps={
   '모션·조도센서':'동선의 움직임과 밝기 확인','온습도센서':'실내 온도와 습도 읽기','공기질센서':'실내 공기질 읽기',
-  AI홈허브:'허브에서 연결 기기 상태 확인',냉장고:'수납 후 냉장고 문 닫힘 확인',모니터:'작업 화면과 입력 확인',
+  AI홈허브:'연결 기기 상태 확인',냉장고:'수납 후 문 닫힘 확인',모니터:'작업 화면과 입력 확인',
   가습기:'물통과 실내 습도 확인 후 가습 준비',제습기:'배수통 확인 후 제습 준비',무선청소기:'틈새를 직접 청소',
   워시콤보:'세탁·건조 연속 코스 확인',워시타워:'세탁물을 건조통으로 옮기고 코스 확인',
   독립형건조기:'필터와 건조 코스 확인',독립형세탁기:'세탁물과 코스 확인',세탁기:'세탁물과 코스 확인'
@@ -134,5 +134,5 @@ export function cardPlan(parent,detail=null){
 
 export function describeStep(step){
   const setting=step.operation==='air-cool'?' '+step.value+'℃':step.operation==='light-dim'?' '+step.value+'%':'';
-  return step.family+' · '+step.label+setting+(step.operation==='guide'?' (직접 확인)':'');
+  return step.family+' - '+step.label+setting;
 }

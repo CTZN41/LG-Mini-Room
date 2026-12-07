@@ -117,8 +117,10 @@
   }
   function valid(raw){
     if(!raw||!raw.layouts||typeof raw.layouts!=='object'||Array.isArray(raw.layouts))return false;
-    for(const group of activeRooms.map(r=>raw.layouts[r])){
-      if(Array.isArray(group))group.forEach(ProductCatalog.migratePlacement);
+    for(const r of activeRooms){
+      if(!Array.isArray(raw.layouts[r]))continue;
+      raw.layouts[r]=raw.layouts[r].filter(o=>!RoomShop.retiredRugs.includes(o?.k));
+      raw.layouts[r].forEach(ProductCatalog.migratePlacement);
     }
     if(raw.room!=null&&!Object.hasOwn(M.names,raw.room))return false;
     if(raw.theme!=null&&!['pink','lime'].includes(raw.theme))return false;
@@ -139,7 +141,7 @@
       room=activeRooms.includes(wanted)?wanted:activeRooms[0];
     }
     tone=raw?.theme||'pink';
-    stash=Array.isArray(raw?.stash)?raw.stash.filter(o=>o&&typeof o.k==='string'):[];
+    stash=Array.isArray(raw?.stash)?raw.stash.filter(o=>o&&typeof o.k==='string'&&!RoomShop.retiredRugs.includes(o.k)):[];
     const saved=raw?.layouts||{};
     layouts=Object.fromEntries(activeRooms.filter(r=>saved[r]).map(r=>[r,saved[r]]));
     woodRooms=new Set(raw?.woodRooms||[]);
@@ -1071,6 +1073,26 @@
     S.home=S.at;closeStairMove();
     notice('계단을 옮겼어요. 원래 계단 자리에는 이제 가구를 놓을 수 있어요.');
   }
+  bindTapButton($('loftDesign'),()=>{
+    if(!loftGrow||growBusy)return;
+    const dialog=$('finishPicker'),part=$('loftPart'),color=$('finishVariant'),current=M.loftFinish(room);
+    $('finishTitle').textContent='복층 디자인';
+    $('loftPartField').hidden=false;part.value='all';
+    color.replaceChildren(...Object.entries(M.loftSets).map(([id,set])=>new Option(set.name,id)));
+    const finish=id=>part.value==='all'?{floor:id,stair:id,rail:id}:{[part.value]:id};
+    color.onchange=()=>M.loftSwatch($('finishSample'),{...current,...finish(color.value)},part.value==='all'?null:part.value);
+    part.onchange=()=>{
+      color.value=current[part.value==='all'?'floor':part.value];
+      color.onchange();
+    };
+    part.onchange();
+    const apply=id=>{
+      if(applyLoftFinish(finish(id))){dialog.close();showLoftGrow();notice('복층 마감을 적용했어요.')}
+    };
+    $('finishApply').onclick=()=>apply(color.value);
+    $('finishReset').onclick=()=>apply('wood');
+    dialog.showModal();
+  });
   bindTapButton($('loftStairMove'),()=>openStairMove('grow'));
   bindTapButton($('stairPrev'),()=>stepStair(-1));
   bindTapButton($('stairNext'),()=>stepStair(1));
@@ -1792,7 +1814,7 @@
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
       }
       const conditions=space==='my'?await import('./routine-condition-editor.mjs'):null;
-      life=createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
+      life=createLivingRoom({model,applyFinish,getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
@@ -1965,7 +1987,7 @@ function pageNavigation(page,select){
   }
   nav.append(button('이전',page.index-1),status,button('다음',page.index+1));return nav;
 }
-function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
+function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
@@ -2182,7 +2204,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(isTV({k}))return '영화 보기에서 화면을 켜요.';
     if(k==='floor_lamp')return '영화 보기에서 조명을 30%로 낮춰요.';
     const t=recipeFor(k),a=t?.actions.find(a=>a.kind===groupFor(k));
-    return a?t.name+'에서 '+a.label+' 동작을 체험해요.':'방을 꾸미는 수집품이에요. 연결된 루틴은 아직 없어요.';
+    return a?t.name+'에서 '+a.label+' 동작을 확인할 수 있어요.':'방을 꾸미는 수집품이에요. 연결된 루틴은 아직 없어요.';
   }
   const savedRecipe=t=>model.state.savedRoutines.find(r=>r.templateId===t.id);
   function restoreDeviceIds(raw){
@@ -3291,7 +3313,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const label=groups[a.kind].label;
     const unplaced=unplacedOptions(a);
     for(const unit of unplaced){
-      const name=options.length+unplaced.length===1?(sample?'체험용 ':'등록 ')+label:ProductCatalog.unitTitle(unit,M.products[unit.k]);
+      const name=options.length+unplaced.length===1?'등록 '+label:ProductCatalog.unitTitle(unit,M.products[unit.k]);
       action(name+' 배치',()=>placeAppliance(a,unit));
     }
     if(!options.length){
@@ -3402,14 +3424,23 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     else runSavedRecipe(templates.find(t=>t.id===record.templateId),from);
     if(playback)showRunResults(record);
   }
+  function resultFamily(unit,step){
+    return M.products[unit?.k]?.catalogFamily||unit?.category||step?.family||kindName(unit?.kind||step?.kind);
+  }
   function showRunResults(record){
     const run=playback,box=$('runResults'),rows=box.querySelector('ul');
     resultPlayback=run;rows.replaceChildren();box.hidden=false;
     $('routinePreviewBadge').textContent='루틴 실행';
     const units=model.registeredAppliances();
-    function row(title,state){
+    function row(title,state,family){
       const li=document.createElement('li'),name=document.createElement('span'),status=document.createElement('strong');
-      name.textContent=title;status.textContent=state;li.append(name,status);rows.append(li);return status;
+      if(family){
+        const category=document.createElement('b');
+        category.className='result-family';category.textContent=family;name.append(category);
+      }
+      name.append((family?' - ':'')+title);li.append(name);
+      if(state){status.textContent=state;li.append(status)}
+      rows.append(li);return status;
     }
     async function dispatch(step,deviceId,status){
       try{
@@ -3431,10 +3462,11 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     for(const step of run.actions){
       const id=run.bindings[step.actionId],unit=units.find(d=>d.id===id);
       const label=step.label||movieActions[step.kind]||step.actionId;
-      const name=unit?ProductCatalog.unitTitle(unit,M.products[unit.k]):kindName(step.kind);
-      const status=row(name+' · '+label,id?'응답 대기':'제외');
-      if(!id)continue;
-      if(step.operation==='guide'){status.textContent='직접 확인';continue}
+      const actionLabel=label==='수납 후 냉장고 문 닫힘 확인'?'수납 후 문 닫힘 확인':
+        label==='허브에서 연결 기기 상태 확인'?'연결 기기 상태 확인':label;
+      const guide=step.operation==='guide';
+      const status=row(actionLabel,id?(guide?'':'응답 대기'):'제외',resultFamily(unit,step));
+      if(!id||guide)continue;
       if(!accountSnapshot||model.homeSource!=='demo'){status.textContent='기기 응답 미연동';continue}
       void dispatch(step,id,status);
     }
@@ -3500,7 +3532,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function editDex(record){
     return personalEditor(record.dexId??null,{prior:record,copy:record.importId?{id:record.importId}:null});
   }
-  const openConditions=conditions?.conditionEditor({model,render,notice,run:record=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()))});
+  const openConditions=conditions?.conditionEditor({model,render,notice,resultFamily,run:record=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()))});
   function collectedModels(state){
     return [...new Set([...(state?.collection||[]),...Object.keys(RoomShop.switches)])].filter(model.isCollectibleProduct)
       .sort((a,b)=>(state?.collectedAt?.[b]||0)-(state?.collectedAt?.[a]||0));
@@ -3554,37 +3586,34 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function renderRoutineShelf(running,scrollTop){
     const records=model.state.savedRoutines,devices=model.registeredAppliances();
     const host=$('lifeActions');
-    show(running?'실행 중인 루틴':'내 루틴 '+records.length);
-    if(!running){
-      action('＋ 추가',openShelfAdd,false,$('routineTools'));
-      action('닫기',()=>{setPanel('idle');$('roomListAll').focus()},false,$('routineTools'));
+    if(running){
+      show('실행 중인 루틴');
+      action('나가기',closeMovie,true,$('routineTools')).classList.add('room-primary-action');
+      return;
     }
+    show('내 루틴 '+records.length);
+    action('＋ 추가',openShelfAdd,false,$('routineTools'));
+    action('닫기',()=>{setPanel('idle');$('roomListAll').focus()},false,$('routineTools'));
     if(!records.length){
       if(devices.length)show('내 루틴 0','＋ 추가에서 첫 루틴을 만들어 보세요.');
       else action('등록 가전 열기',openLibrary);
       return;
     }
     for(const record of records){
-      const active=running&&record.templateId===playback.templateId;
-      if(running&&!active)continue;
       const state=shelfState(record,devices),name=routineName(record);
       const row=document.createElement('div');row.className='shelf-row';
       row.dataset.routineId=record.templateId;host.append(row);
       let label=name;
       if(record.templateId===model.movieTemplate.id&&state.next!=='play')label=state.detail;
-      if(active)label='재생 종료';
-      const main=action(name+(active?' · 종료':''),active?()=>closeMovie():()=>useShelfRoutine(record,state),false,row);
+      const main=action(name,()=>useShelfRoutine(record,state),false,row);
       main.className='routine-card';main.setAttribute('aria-label',label);
-      const detail=active?$('lifeDetail'):document.createElement('small');
-      detail.id=active?'lifeDetail':'shelf-'+record.templateId;
-      detail.textContent=active?playingSummary(record):state.detail;
+      const detail=document.createElement('small');detail.id='shelf-'+record.templateId;
+      detail.textContent=state.detail;
       main.setAttribute('aria-describedby',detail.id);main.append(detail);
-      if(active)main.classList.add('playing');
       if(record.condition){
         const summary=document.createElement('small');
-        summary.textContent=(record.demoSchedule?'예약 체험 · ':'')+conditions.describeRule(record.condition);main.append(summary);
+        summary.textContent=(record.demoSchedule?'예약 · ':'')+conditions.describeRule(record.condition);main.append(summary);
       }
-      if(running)continue;
       if(record.dexId||record.personal){
         action('내 설정',()=>editDex(record),false,row);
         const equipped=model.equippedRoutine('my')===record;
@@ -3599,16 +3628,11 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       }
     }
     host.scrollTop=scrollTop;
-    if(!running&&revealSavedRoutine){
+    if(revealSavedRoutine){
       const row=Array.from(host.children).find(el=>el.dataset.routineId===revealSavedRoutine);
       row?.scrollIntoView({block:'nearest'});
       revealSavedRoutine=null;
     }
-  }
-  function playingSummary(record){
-    if(record.custom)return customSummary(playback);
-    if(record.templateId!==model.movieTemplate.id)return recipeSummary();
-    return nameOf(playback.bindings['tv-on'])+' 재생 중 · '+(playback.bindings['light-dim']?'조명 30%':'조명 제외');
   }
   function customSummary(record){
     const devices=model.registeredAppliances();
@@ -4114,6 +4138,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   function editFinish(key){
     const info=RoomShop.goods[key],picker=$('finishVariant'),dialog=$('finishPicker'),sample=$('finishSample');
     picker.replaceChildren(...Object.entries(info.variants).map(([id,v])=>new Option(v.name,id)));
+    $('loftPartField').hidden=true;
     $('finishTitle').textContent=info.name;
     picker.onchange=()=>sample.getContext('2d').drawImage(M.surfaceTexture(key,picker.value),0,0,sample.width,sample.height);
     picker.onchange();
@@ -4125,39 +4150,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply(null);
     dialog.showModal();
   }
-  function editLoftFinish(part,label){
-    const current=M.loftFinish(room()),picker=$('finishVariant'),dialog=$('finishPicker'),sample=$('finishSample');
-    const whole=part==='all',same=current.floor===current.stair&&current.stair===current.rail;
-    picker.replaceChildren(...Object.entries(M.loftSets).map(([id,v])=>new Option(v.name,id)));
-    picker.value=whole?(same?current.floor:'wood'):current[part];
-    $('finishTitle').textContent='복층 '+label;
-    const trial=id=>whole?{floor:id,stair:id,rail:id}:{...current,[part]:id};
-    picker.onchange=()=>M.loftSwatch(sample,trial(picker.value),whole?null:part);
-    picker.onchange();
-    const apply=id=>{
-      if(applyLoftFinish(whole?{floor:id,stair:id,rail:id}:{[part]:id})){dialog.close();$('routineBag').close();notice('복층 마감을 적용했어요.')}
-    };
-    $('finishApply').onclick=()=>apply(picker.value);$('finishReset').onclick=()=>apply('wood');
-    dialog.showModal();
-  }
-  // 복층 tab: the whole set, then the floor, the stair and the railing on their own.
-  function renderLoftFinish(host){
-    const current=M.loftFinish(room()),sets=M.loftSets,same=current.floor===current.stair&&current.stair===current.rail;
-    bookProgress(null,0,'복층 꾸미기');host.classList.remove('book-families');
-    for(const [part,label] of [['all','전체 세트'],['floor','바닥'],['stair','계단'],['rail','난간']]){
-      const row=document.createElement('li'),button=document.createElement('button'),sample=document.createElement('canvas');
-      const name=document.createElement('span'),action=document.createElement('span');
-      row.dataset.loftPart=part;sample.width=48;sample.height=42;sample.setAttribute('aria-hidden','true');
-      M.loftSwatch(sample,current,part==='all'?null:part);
-      name.textContent=label+' · '+(part==='all'?(same?sets[current.floor].name:'부위별로 골랐어요'):sets[current[part]].name);
-      action.className='bag-placement-action';action.textContent='적용';
-      button.type='button';button.className='bag-unit';button.disabled=readOnly;
-      button.append(sample,name,action);button.onclick=()=>editLoftFinish(part,label);
-      row.append(button);host.append(row);
-    }
-  }
   function renderFinishInventory(host){
-    if(furnitureScope==='복층'){renderLoftFinish(host);return}
     const keys=[...purchasedDecor].filter(key=>RoomShop.goods[key]?.category===furnitureScope);
     bookProgress(null,0,furnitureScope+' '+keys.length+'종');
     host.classList.remove('book-families');
@@ -4207,8 +4200,6 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     bagFilter=filter;bagGroup=group;
     $('bagGroupNav').hidden=true;
     $('furnitureScope').hidden=filter!=='furniture';
-    const loftTab=$('furnitureScope').querySelector('[data-kind=복층]');
-    if(loftTab){loftTab.hidden=!M.loftOf(room());if(loftTab.hidden&&furnitureScope==='복층')furnitureScope='가구'}
     for(const b of $('furnitureScope').children)b.setAttribute('aria-pressed',String(b.dataset.kind===furnitureScope));
     $('applianceScope').hidden=filter!=='appliance';$('routineScope').hidden=!routines;
     for(const b of $('applianceScope').children)b.setAttribute('aria-pressed',String(b.dataset.scope===applianceScope));
@@ -4360,11 +4351,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     for(const record of records){
       const li=document.createElement('li');li.dataset.routineId=record.templateId;
-      const title=document.createElement('strong'),caption=document.createElement('small');
+      const title=document.createElement('strong');
       title.textContent=routineName(record,records);
-      const steps=record.actions||batchTemplates.find(t=>t.id===record.templateId)?.actions||[];
-      caption.textContent=steps.filter(a=>record.bindings[a.actionId]).map(a=>a.label||batchLabel(a)).join(' · ');
-      const info=document.createElement('div');info.append(title,caption);li.append(info);
+      li.append(title);
       const status=my?shelfState(record,registered):null;
       const label=my?({play:'실행',visit:'방에서 보기',place:'배치하기',repair:'다시 연결'}[status.next]):'마이룸에서 열기';
       action(label,()=>{
@@ -4759,7 +4748,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     $('libraryDemo').hidden=!(my&&sample&&model.state.myFixtureId!=='sample-home-v1');
     $('libraryDemo').onclick=()=>{prepare();openLibrary()};
     if(my&&params.get('observe')!=='1')$('libraryDemo').after($('manageTVs'));
-    $('libraryNote').textContent=my?(sample?(hasHome()?'등록한 가전은 배치 편집에서 방에 놓을 수 있어요.':'연결된 계정이 없어요. 체험용 기기를 사용할 수 있어요.'):
+    $('libraryNote').textContent=my?(sample?(hasHome()?'등록한 가전은 배치 편집에서 방에 놓을 수 있어요.':'목록을 불러와 방에 놓을 가전을 선택하세요.'):
       model.homeSource==='thinq'?'이 계정에서 방에 배치할 수 있는 등록 가전이에요.':'ThinQ 등록 목록을 읽지 못했어요.'):'사진은 기기 안에서만 사용해요. 후보 체험에는 예시 제품이 표시돼요.';
     $('collectionPhoto').hidden=my;
     $('openCatalog').hidden=true;$('catalogBrowse').hidden=true;
@@ -5295,15 +5284,15 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(renderRecipes())return;
     if(panel==='repair'){
       const any=liveTVs().length>0;
-      show('영화 보기 · TV 다시 연결',any?'대체 TV를 선택하면 기존 조명 설정으로 바로 재생해요.':sample?'연결할 TV가 없어요. 체험용 TV를 등록해 주세요.':'ThinQ 등록 목록에서 연결할 TV를 찾지 못했어요.');
+      show('영화 보기 · TV 다시 연결',any?'대체 TV를 선택하면 기존 조명 설정으로 바로 재생해요.':sample?'연결할 TV가 없어요. TV를 등록해 주세요.':'ThinQ 등록 목록에서 연결할 TV를 찾지 못했어요.');
       if(any){
         tvPicker('대체 TV');
         action('연결하고 재생',()=>{startMovie('repair');if(playback)showRunResults(saved())},true).disabled=!available(bindings['tv-on']);
-      }else if(sample)action('체험용 TV 관리',manageTVs,true);
+      }else if(sample)action('등록 TV 관리',manageTVs,true);
       action('취소',()=>setPanel('idle'));return;
     }
     if(panel==='devices'){
-      show('체험용 TV 관리','등록을 해제하면 해당 TV는 루틴의 연결 목록에서 빠집니다.');
+      show('등록 TV 관리','등록을 해제하면 해당 TV는 루틴의 연결 목록에서 빠집니다.');
       for(const d of tvCatalog()){
         const key=model.demoModels[d.id==='my-tv-1'?'tvset':'standbyme'];
         if(!owned(key).some(unit=>unit.camera))deviceAction(d);
@@ -5316,8 +5305,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     }
     if(panel==='repairStep'){renderStepRepair();return}
     if(panel==='routineSetup'){
-      show((recipe||model.movieTemplate).name+' 연결','체험용 기기를 준비한 뒤 이 루틴에 쓸 가전을 선택하세요.');
-      action('체험용 기기 사용',prepare,true);
+      show((recipe||model.movieTemplate).name+' 연결','목록을 불러와 이 루틴에 쓸 가전을 선택하세요.');
+      action('가전 목록 불러오기',prepare,true);
       action('방 둘러보기',()=>setPanel('idle'));return;
     }
     if(panel==='idle'&&!readOnly){
@@ -5326,9 +5315,9 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       return;
     }
     if(panel==='setup'){
-      show('마이룸','등록 가전에서 내 가전을 추가하거나 체험용 기기로 방을 둘러보세요.');
-      action('체험용 기기 사용',prepare,true);
-      if(sample&&!hasHome())action('조명 한 대로 체험',prepareLightHome);
+      show('마이룸','등록 가전에서 방에 놓을 기기를 선택하세요.');
+      action('가전 목록 불러오기',prepare,true);
+      if(sample&&!hasHome())action('조명만 불러오기',prepareLightHome);
       action('드림룸 도감 열기',showDex).classList.add('room-primary-action');return;
     }
     if(panel==='playing'){
@@ -5345,7 +5334,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       const missing=model.registeredTVs().length?'등록된 TV가 전원 켜기를 지원하지 않아요.':'연결할 TV가 없어요.';
       show('영화 보기 연결',(liveTVs().length?'TV 필수':'TV 필수 · '+missing)+' · 조명 선택 · 커튼은 연결할 기기 없음');
       tvPicker('재생할 TV');
-      if(sample&&model.state.myFixtureId!=='sample-light-v1'&&!liveTVs().length)action('체험용 TV 관리',manageTVs);
+      if(sample&&model.state.myFixtureId!=='sample-light-v1'&&!liveTVs().length)action('등록 TV 관리',manageTVs);
       for(const a of model.actions.filter(a=>a.kind==='light')){
         const lights=model.candidates(a);
         for(const device of lights){
@@ -5465,7 +5454,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     $('washerComparison').hidden=compareWashers;
     if(menu){$('view').tabIndex=-1;$('view').setAttribute('aria-label','드림룸 미리보기')}
     if(friend)$('view').setAttribute('aria-label',compareWashers?'세탁기 비교. 제품을 탭하거나 방향키로 선택하고 Enter로 모델 정보를 확인하세요.':'예시 친구 방. 소파를 누르거나 방향키로 선택한 뒤 Enter로 루틴을 열 수 있어요.');
-    if(samplePreview)$('view').setAttribute('aria-label','루틴 체험용 예시 방');
+    if(samplePreview)$('view').setAttribute('aria-label','루틴 미리보기 방');
     if(model.observing){
       if(menu)$('dreamLink').addEventListener('click',()=>log('miniroom_open'));
       $('observationFile').hidden=false;
@@ -5481,11 +5470,51 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const shop=$('decorShop'),status=$('shopNotice'),submit=$('shopSubmit');
     const filter=$('shopFilter');
     const furnitureGroups=[...new Set(RoomShop.inventoryFurniture.map(k=>RoomShop.goods[k].category))];
-    filter.onchange=()=>showShop(shopTab);
+    const filterDialog=$('shopFilterDialog'),choices=$('shopFilterChoices');
+    const selectedGroups={decor:new Set(),finish:new Set()};
+    filter.onclick=()=>{
+      const groups=shopTab==='finish'?['벽지','바닥']:furnitureGroups;
+      choices.replaceChildren(...groups.map(group=>{
+        const label=document.createElement('label'),input=document.createElement('input');
+        input.type='checkbox';input.value=group;input.checked=selectedGroups[shopTab].has(group);
+        label.append(input,group);return label;
+      }));
+      filterDialog.showModal();
+      (choices.querySelector('input:checked') || choices.querySelector('input'))?.focus();
+    };
+    $('shopFilterReset').onclick=()=>{
+      for(const input of choices.querySelectorAll('input'))input.checked=false;
+    };
+    $('shopFilterCancel').onclick=()=>filterDialog.close();
+    $('shopFilterApply').onclick=()=>{
+      selectedGroups[shopTab]=new Set(Array.from(choices.querySelectorAll('input:checked'),input=>input.value));
+      filterDialog.close();showShop(shopTab);
+    };
     let shopTab='decor',processing=false;
     const pendingKey='miniroom.trade.'+accountSnapshot?.user.id;
     const pendingTrade=()=>accountSnapshot&&JSON.parse(sessionStorage.getItem(pendingKey)||'null');
-    let offerScroll=0,offerVersion=0;
+    const gallery=$('shopGallery'),confirm=$('shopConfirm');
+    const offerRow=document.createElement('li');
+    offerRow.className='shop-offer';
+    let offerButton=null,offerScroll=0,offerVersion=0;
+    function hideOffer(){
+      confirm.hidden=true;
+      offerButton?.setAttribute('aria-expanded','false');
+      offerButton=null;
+      gallery.before(confirm);offerRow.remove();
+    }
+    function placeOffer(item){
+      hideOffer();
+      const cards=Array.from(gallery.children),idx=cards.findIndex(card=>card.dataset.sku===item);
+      if(idx>=0){
+        const card=cards[idx];
+        const end=shopTab!=='sale'&&idx%2===0&&cards[idx+1]?cards[idx+1]:card;
+        end.after(offerRow);offerRow.append(confirm);
+        offerButton=card.querySelector('button');
+        offerButton.setAttribute('aria-expanded','true');
+      }
+      confirm.hidden=false;
+    }
     function resetQuantity(){
       offerVersion++;
       $('shopQuantity').hidden=true;$('shopTotal').hidden=true;
@@ -5528,7 +5557,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       resetQuantity();
       const ticket=transactionId();
       const request={kind,item,ticket,owner:accountSnapshot.user.id};
-      $('shopConfirm').hidden=false;
+      placeOffer(item);
       let detail=price+'P 사용';
       if(kind==='sell'){
         const count=model.placedCounts(stored('dotroom')?.layouts).get(model.stockKey(item))||0;
@@ -5543,7 +5572,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     function resumeTrade(request){
       resetQuantity();
       if(my&&request.kind==='sell'){status.textContent='드림룸 상점에서 이전 판매 결과를 확인해 주세요.';return}
-      $('shopConfirm').hidden=false;$('shopPrompt').textContent='이전 거래의 처리 결과를 확인해 주세요.';
+      placeOffer(request.item);$('shopPrompt').textContent='이전 거래의 처리 결과를 확인해 주세요.';
       submit.textContent='거래 다시 확인';submit.onclick=()=>sendTrade(request);
     }
     function reloadShop(message){
@@ -5563,7 +5592,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         const response=await fetch('/api/members/trade',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify(request)});
         const result=await response.json();
         if(!response.ok){
-          if(response.status<500){sessionStorage.removeItem(pendingKey);$('shopConfirm').hidden=true}
+          if(response.status<500){sessionStorage.removeItem(pendingKey);hideOffer()}
           if(result.code==='already-owned'){
             reloadShop('이미 구매한 상품이에요.');return;
           }
@@ -5578,7 +5607,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         purchasedDecor.clear();
         for(const key of Object.keys(result.decorQuantities))purchasedDecor.add(key);
         processing=false;
-        showShop(shopTab,$('shopGallery').children.length);
+        showShop(shopTab,gallery.querySelectorAll('[data-sku]').length);
         status.textContent='구매했어요.';
         shop.scrollTop=offerScroll;
         $('shopGallery').querySelector('[data-sku="'+CSS.escape(request.item)+'"] button:enabled')?.focus({preventScroll:true});
@@ -5587,34 +5616,35 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         status.textContent=e.message;if(pendingTrade())resumeTrade(request);
       }finally{processing=false;$('shopQuantity').disabled=false;submit.disabled=false;$('shopCancel').disabled=false}
     }
-    $('shopCancel').onclick=()=>{resetQuantity();$('shopConfirm').hidden=true};
+    $('shopCancel').onclick=()=>{const button=offerButton;resetQuantity();hideOffer();button?.focus({preventScroll:true})};
     shop.addEventListener('cancel',e=>{if(processing)e.preventDefault()});
     function showShop(tab,visibleCount=24){
       if(processing)return;
       resetQuantity();
       if(my&&tab==='sale')tab='decor';
       shop.querySelector('[data-shop=sale]').hidden=my;
-      if(tab!==shopTab||filter.options.length<=1){
-        const groups=tab==='finish'?['벽지','바닥']:furnitureGroups;
-        filter.replaceChildren(new Option('전체',''),...groups.map(g=>new Option(g,g)));
-      }
       shopTab=tab;const sale=tab==='sale',finish=tab==='finish';
-      $('shopSubnav').hidden=sale;$('shopFilterLabel').hidden=tab!=='decor'&&!finish;
-      $('shopConfirm').hidden=true;
+      const groups=selectedGroups[tab];
+      $('shopSubnav').hidden=sale;
+      if(groups){
+        filter.textContent=groups.size?'필터 '+groups.size:'필터';
+        filter.setAttribute('aria-label',groups.size?'필터 '+groups.size+'개 선택, '+[...groups].join(', '):'필터, 전체 상품');
+      }
+      hideOffer();
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab||(button.dataset.shop==='goods'&&!sale)));
       const collection=sale?JSON.parse(roomStorage.getItem('lg-miniroom.state')||'null')?.collection||[]:[];
       const keys=sale?RoomShop.listings.sell.filter(k=>collection.includes(k)&&model.isCollectibleProduct(k)):
         RoomShop.listings.buy.filter(k=>{
           const info=RoomShop.goods[k];
-          if(!info)return k==='retro-set'&&!finish&&!filter.value;
+          if(!info)return k==='retro-set'&&!finish&&!groups.size;
           const surface=['벽지','바닥'].includes(info.category);
-          return surface===finish&&(!filter.value||info.category===filter.value);
+          return surface===finish&&(!groups.size||groups.has(info.category));
         });
       status.textContent=keys.length
         ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'')
         :(sale?'지금은 판매할 수 있는 가전이 없어요.':'등록된 상품이 없어요.');
       if(keys.length&&!accountSnapshot)status.textContent='로그인 후 거래 가능';
-      const gallery=$('shopGallery');gallery.dataset.tab=tab;gallery.replaceChildren();
+      gallery.dataset.tab=tab;gallery.replaceChildren();
       function card(key){
         const bundle=key==='retro-set',info=bundle?RoomShop.set:RoomShop.goods[key];
         const sprite=bundle?info.items[0]:key;
@@ -5638,6 +5668,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         }
         button.disabled=partial||inUse||!accountSnapshot||(finish&&owned);
         row.dataset.sku=key;
+        button.setAttribute('aria-controls','shopConfirm');button.setAttribute('aria-expanded','false');
         button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
         row.append(pic,document.createTextNode(name));
         if(!sale){
