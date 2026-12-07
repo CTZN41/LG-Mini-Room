@@ -123,7 +123,7 @@
     <section id="cameraReturn" hidden><p role="alert"></p><a href="/">ThinQ 홈 열기</a></section>
     <section id="roomList" hidden aria-labelledby="roomListTitle">
       <header><h2 id="roomListTitle"></h2><small id="roomListSubtitle" aria-hidden="true"></small>
-        <button id="dreamDexOpen" type="button" hidden>루틴 도감</button><button id="roomListAll" type="button">ALL <span id="roomListCount"></span> ›</button></header>
+        <button id="dreamDexOpen" type="button" hidden>루틴 도감</button><button id="roomListAll" type="button" aria-label="루틴 목록 전체 보기" hidden>ALL ›</button></header>
       <div id="roomListItems"></div>
     </section>
     <div id="comboHint" class="mini-notice" role="status"></div>
@@ -250,8 +250,7 @@
     <button data-mode="mine">내 루틴</button><button data-mode="book">도감</button>
   </div>
   <div class="book-progress"><span id="bookCount" role="status"></span><progress id="bookProgress" aria-labelledby="bookCount"></progress></div>
-  <div id="bookLegend">분홍 · 내 기기로 모두 가능　 회색 · 기기 확인 필요</div>
-  <div id="bagRows"></div>
+  <div id="bagRows" hidden><button type="button" class="room-primary-action" id="inventoryDexOpen">드림룸 도감 열기</button></div>
   <ul id="savedRoutineList" hidden></ul>
   <div id="bagGroupNav" hidden><button id="bagGroupBack" type="button">← 종류 목록</button><strong id="bagGroupTitle"></strong></div>
   <ul id="bagItems" hidden></ul>

@@ -47,7 +47,7 @@ async function check(base,browser,width,height) {
     await page.locator('[data-item="'+tvKey+'"] .bag-unit').tap();await page.locator('#bagPlaceConfirm').tap();
     await tap('배치 완료');
     await page.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
-    await page.locator('#overview').tap();await page.locator('#roomListAll').waitFor();
+    await page.locator('#overview').tap();await page.locator('#dreamDexOpen').waitFor();
     const dream=await read('dotroom'),state=await read('lg-miniroom.state');
     assert.ok(state.collection.includes(tvKey));
     assert.equal(state.myFixtureId??null,null);

@@ -47,8 +47,8 @@ withServer(async base=>{
     await page.goto(base+'/editor?space=dream&app=thinq');
     await page.locator('body.personal-browse[data-space=dream]').waitFor();
     await strip.getByText('수집한 가전 목록').waitFor();
-    await strip.getByText('가전을 촬영해 첫 제품을 수집해 보세요').waitFor();
-    await strip.getByRole('button',{name:'전체 보기'}).tap();
+    // New dream rooms already own the two starter switches.
+    await strip.getByRole('button',{name:'조명 스위치',exact:true}).tap();
     await page.locator('#routineBag[open] [data-scope=dream][aria-pressed=true]').waitFor();
     await page.locator('#sideMiniroom').tap();await strip.waitFor();
     assert.ok(await page.locator('#living').isHidden());
@@ -71,7 +71,7 @@ withServer(async base=>{
       await capture(page,{id:modelCode,modelCode,category:'냉장고',displayName:'냉장고'});
       await page.locator('#keepScanned').tap();await page.locator('#scanStored .close').tap();
     }
-    await strip.getByText('2종',{exact:true}).waitFor();
+    assert.ok(await strip.getByRole('button',{name:'전체 보기'}).isHidden());
     const fridge=strip.getByRole('button',{name:'냉장고',exact:true});
     assert.equal(await fridge.count(),1);await fridge.tap();
     await page.locator('#bagGroupTitle').getByText('냉장고',{exact:true}).waitFor();
@@ -83,9 +83,8 @@ withServer(async base=>{
       await page.locator('#keepScanned').tap();await page.locator('#scanStored .close').tap();
     }
     await page.setViewportSize({width:320,height:568});
-    await strip.getByText('6종',{exact:true}).waitFor();
     const row=page.locator('#roomListItems');
-    assert.equal(await row.getByRole('button').count(),5);
+    assert.equal(await row.getByRole('button').count(),6);
     const before=await camera.boundingBox();
     await row.getByRole('button').last().scrollIntoViewIfNeeded();
     assert.ok(await row.evaluate(el=>el.scrollLeft>0));
@@ -94,6 +93,7 @@ withServer(async base=>{
     await row.getByRole('button').last().tap();
     await page.locator('#bagGroupTitle').getByText(lastFamily,{exact:true}).waitFor();
     await page.locator('#sideMiniroom').tap();
+    await fridge.waitFor();
     const picker=page.waitForEvent('filechooser');
     await camera.tap();await (await picker).setFiles([]);
 

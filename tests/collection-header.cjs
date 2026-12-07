@@ -23,22 +23,19 @@ async function checkHeader(base) {
         await dex.waitFor();
         assert.equal(await dex.innerText(), '루틴 도감');
         await page.evaluate(() => document.fonts.ready);
-        for (const count of ['150종', '3148종']) {
-          // Exercise the longest count without adding thousands of catalog rows.
-          await page.locator('#roomListCount').evaluate((el, value) => el.textContent = value, count);
-          const boxes = await Promise.all(['#roomList header', '#roomListTitle', '#dreamDexOpen', '#roomListAll']
-            .map(selector => page.locator(selector).boundingBox()));
-          const [header, title, hint, all] = boxes;
-          const right = box => box.x + box.width;
-          const middle = box => box.y + box.height / 2;
-          assert.ok(title.x >= header.x - 1 && right(title) <= hint.x + 1);
-          assert.ok(hint.width > 0 && right(hint) <= all.x + 1 && right(all) <= right(header) + 1);
-          assert.ok(Math.abs(middle(title) - middle(hint)) < 2 && Math.abs(middle(title) - middle(all)) < 2);
-        }
+        const header=page.locator('#roomList header');
+        const title=page.locator('#roomListTitle');
+        assert.doesNotMatch(await header.innerText(),/ALL|\d+종/);
+        const font=el=>getComputedStyle(el).font;
+        assert.equal(await dex.evaluate(font),await title.evaluate(font));
+        const [row,left,right]=await Promise.all([header,title,dex].map(el=>el.boundingBox()));
+        assert.ok(left.x+left.width<=right.x);
+        assert.ok(Math.abs(right.x+right.width-row.x-row.width)<2);
+        assert.ok(Math.abs(left.y+left.height/2-right.y-right.height/2)<2);
         await dex.tap();
         await page.locator('#dreamDex:modal').getByRole('heading',{name:'드림룸 루틴 도감',exact:true}).waitFor();
         await page.keyboard.press('Escape');
-        await page.locator('#roomListAll').tap();
+        await page.locator('#roomListItems button').first().tap();
         await page.locator('#routineBag[open]').waitFor();
       }
       console.log('PASS collection header and both actions, width', width);

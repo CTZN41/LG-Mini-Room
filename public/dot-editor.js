@@ -3543,8 +3543,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     section.hidden=false;
     $('roomListTitle').textContent=my?'루틴 목록':'수집한 가전 목록';
     $('roomListSubtitle').textContent=my?'MY ROUTINES':'COLLECTION';
-    $('roomListAll').setAttribute('aria-label',$('roomListTitle').textContent+' 전체 보기');
-    $('roomListAll').onclick=my?()=>setPanel('manageRoutines'):()=>openBag('appliance');
+    $('roomListAll').hidden=!my;
+    $('roomListAll').onclick=()=>setPanel('manageRoutines');
     items.replaceChildren();
     function tile(name,open,sprite,mark){
       const button=document.createElement('button'),icon=document.createElement('span'),label=document.createElement('span');
@@ -3561,7 +3561,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     if(my){
       const records=model.state.savedRoutines;
-      $('roomListCount').textContent='';
       for(const record of records){
         const play=()=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()));
         const mark=record.templateId===model.movieTemplate.id?'📺':record.scene==='bedtime'?'🌙':'▶';
@@ -3571,7 +3570,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(!records.length)empty('아직 저장한 루틴이 없어요');
     }else{
       const keys=collectedModels(model.state),families=new Set();
-      $('roomListCount').textContent=keys.length+'종';
       for(const key of keys){
         const product=M.products[key]||ProductCatalog.restore(M.products,key);
         if(!product)continue;
@@ -4190,7 +4188,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     host.scrollTop=scroll;
   }
-  let routineProgress=null;
   function bookProgress(count,total,label){
     const progress=$('bookProgress');
     $('bookCount').textContent=count===null?label:label+' '+count+'/'+total;
@@ -4210,10 +4207,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     $('savedRoutineList').hidden=!routines||routineMode!=='mine';
     for(const b of $('bagFilters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.bag===filter));
     host.replaceChildren();
-    $('bookLegend').hidden=!routines||routineMode!=='book';
     if(routines){
       if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+$('savedRoutineList').querySelectorAll('[data-routine-id]').length+'개');
-      else bookProgress(...(routineProgress||[null,0,'루틴 확인 중']));
+      else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       return;
     }
     const basicFurniture=filter==='furniture';
@@ -4367,13 +4363,19 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
   }
   function chooseRoutineMode(mode){
+    if(mode===routineMode)return;
     routineMode=mode;showBagItems('routine');
+    const panel=$(mode==='book'?'bagRows':'savedRoutineList');
+    if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      panel.getAnimations().forEach(animation=>animation.cancel());
+      panel.animate([{opacity:0.65,transform:'translateX('+(mode==='book'?6:-6)+'px)'},{opacity:1,transform:'none'}],{duration:140,easing:'ease-out'});
+    }
     if(mode==='book')refreshBagRoutines();
   }
   function openPlacementInventory(){openBag('appliance')}
   function openBag(filter='routine',group='',focusKey){
     const dialog=$('routineBag');
-    routineProgress=null;homeLookupFailed=false;inventorySnapshot=null;
+    homeLookupFailed=false;inventorySnapshot=null;
     if(filter==='appliance')applianceScope=my?'my':'dream';
     if(filter==='routine'&&focusKey)routineMode=(focusKey===model.movieTemplate.id||model.lifeScenes.some(s=>s.id===focusKey))?'book':'mine';
     bagPositions.clear();bagGroups.clear();bagPages.clear();showBagItems(filter,group,focusKey);
@@ -4385,9 +4387,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     refreshBagRoutines(filter==='routine'?focusKey:null);
   }
   function refreshBagRoutines(focusTemplate=null){
-    const dialog=$('routineBag'),rows=$('bagRows');
-    rows.replaceChildren();
-    const loading=document.createElement('p');loading.textContent='루틴을 불러오는 중이에요.';rows.append(loading);
+    const dialog=$('routineBag');
     const request=Symbol();bagRequest=request;
     async function drawRows(){
       let records,registered=[],unknown=false;
@@ -4419,18 +4419,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         else{dialog.close();setPanel('manageRoutines')}
       });
       if(!my&&bagFilter==='appliance'&&applianceScope!=='dream')showBagItems(bagFilter,bagGroup);
-      rows.replaceChildren();
-      action('드림룸 도감 열기',showDex,false,rows).classList.add('room-primary-action');
-      $('bookLegend').hidden=true;
       if(bagFilter==='routine'){
         if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+records.length+'개');
         else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
       }
     }
-    drawRows().catch(()=>{if(request===bagRequest){
-      rows.textContent='인벤토리를 읽지 못했어요. 다시 열어 주세요.';
-      routineProgress=[null,0,'루틴 확인 필요'];if(bagFilter==='routine')bookProgress(...routineProgress);
-    }});
+    drawRows().catch(()=>{
+      if(request===bagRequest&&dialog.open&&bagFilter==='routine')bookProgress(null,0,'루틴 확인 필요');
+    });
   }
   let bagRequest=null;
   function recipeSummary(){
@@ -5711,6 +5707,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     for(const b of $('furnitureScope').children)b.onclick=()=>{
       furnitureScope=b.dataset.kind;showBagItems('furniture');$('bagItems').scrollTop=0;
     };
+    $('inventoryDexOpen').onclick=showDex;
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
     $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?saveEditing():toggleEdit()};
