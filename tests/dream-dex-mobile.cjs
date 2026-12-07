@@ -30,11 +30,13 @@ withServer(async base=>{
     assert.ok((await combo.boundingBox()).height>=44 && (await close.boundingBox()).height>=44);
     await close.tap();await tapTV();await combo.tap();
     const dex=page.locator('#dreamDex:modal');await dex.locator('[data-dex-id=B03]').tap();
-    assert.match(await dex.locator('.product-dex-hint').innerText(),/비 오는 저녁 영화[\s\S]*지금 배치 유지[\s\S]*비 관측/);
+    assert.match(await dex.locator('.product-dex-hint').innerText(),/비 오는 저녁 영화[\s\S]*17시부터 20시 \/ 비 오는 날/);
     await dex.getByRole('heading',{name:/지금 배치로 발견 가능/}).waitFor();
     await dex.getByRole('heading',{name:/제품을 더 놓으면 발견 가능/}).waitFor();
     await dex.locator('[data-card="B03-01"] summary').tap();
-    assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/저녁.*비 관측/);
+    assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/17시부터 20시 \/ 비 오는 날/);
+    await dex.locator('[data-card="B03-20"] summary').tap();
+    assert.match(await dex.locator('[data-card="B03-20"]').innerText(),/AI 홈 허브 놓기.*비 오는 날/);
     await dex.getByRole('button',{name:'이 도감 힌트 장착'}).tap();
     now+=120000;await page.clock.setFixedTime(now);
     await page.goto(base+'/editor?space=dream');
@@ -44,7 +46,7 @@ withServer(async base=>{
     await equipped.tap();
     await dex.getByRole('heading',{name:'영화 보기',exact:true}).waitFor();
     assert.match(await dex.locator('.product-dex-hint').innerText(),/세부 루틴 힌트/);
-    assert.match(await dex.innerText(),/조명 밝기 조절 30%/);
+    assert.doesNotMatch(await dex.innerText(),/직접 확인|비 관측|같은 방에/);
     await dex.getByRole('button',{name:'힌트 장착 해제'}).tap();
     await dex.locator('.close').tap();
     assert.equal(await equipped.count(),0);
@@ -57,7 +59,7 @@ withServer(async base=>{
     const found=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')).earned);
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')).earned.includes('B03-01'));
     await page.reload();await page.locator('#dreamDexOpen').tap();
-    await dex.locator('[data-card="B03-01"] summary').tap();assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/TV 켜기/);
+    await dex.locator('[data-card="B03-01"] summary').tap();assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/비 오는 날/);
     assert.equal((await found()).filter(id=>id==='B03-01').length,1);assert.deepEqual(issues,[]);
     console.log('PASS 390x844 Chrome touch: TV → matching routines → detail hint, equip/unequip, direct equipped shortcut, evening rain, reload detail');
     const member=await browser.newContext({viewport:{width:360,height:780},hasTouch:true,isMobile:true});

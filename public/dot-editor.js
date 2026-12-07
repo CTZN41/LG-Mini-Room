@@ -213,10 +213,10 @@
       for(const o of items)if(o.links&&!o.links.every(id=>lights.has(id)))delete o.links;
     }
   }
-  function save({retryable=false}={}){
+  function save({retryable=false,placed=false}={}){
     if(readOnly||!storageOK)return false;
     pruneLinks();
-    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));life?.checkDiscoveries();return true}
+    try{rememberFurniture(list());roomStorage.setItem(storeKey,record(room));life?.checkDiscoveries(placed);return true}
     catch{
       if(!retryable){storageOK=false;notice('자동 저장을 사용할 수 없어요. 방 메뉴에서 배치 파일을 저장해 주세요.')}
       return false;
@@ -498,7 +498,7 @@
     if(life&&RoomShop.goods[k]?.variants&&!RoomShop.isLight(k))return startBagPlacement({k,id:unitId},()=>drawerOpen(false));
     const o=newPlacement(k);if(!o)return;
     checkpoint();life?.bindUnit(o,unitId);list().push(o);select(o);drawerOpen(false);
-    const persisted=save();refresh();fit();reveal();if(persisted){life?.placementClue(o);return o}
+    const persisted=save({placed:true});refresh();fit();reveal();if(persisted)return o
   }
   function startBagPlacement(unit,enterEditor,onFinish=null){
     if(!storageOK){notice('저장할 수 없어 배치를 시작하지 못했어요.');return}
@@ -537,7 +537,7 @@
       const back=kept>=0?stash.splice(kept,1)[0]:null;
       if(back){const {id,x,y,f,turn,e,lv,deviceId,variant,...own}=back;Object.assign(item,own)}
       list().push(item);
-      if(!save({retryable:true})){list().pop();if(back)stash.splice(kept,0,back);notice('배치를 저장하지 못했어요. 다시 시도해 주세요.');return}
+      if(!save({retryable:true,placed:true})){list().pop();if(back)stash.splice(kept,0,back);notice('배치를 저장하지 못했어요. 다시 시도해 주세요.');return}
       checkpoint(before,back);
     }
     bagDraft=null;select(commit?item:null);
@@ -545,7 +545,7 @@
 
     inventory();refresh();view.focus({preventScroll:true});
     const done=afterBagPlacement;afterBagPlacement=null;
-    if(done)done(commit,item);else if(commit)life.placementClue(item);
+    if(done)done(commit,item);
     // A new smart switch is linked to its lights as soon as the room is out of 배치 편집.
     if(commit&&life.isSwitch(item))life.queueSwitchLink(item);
   }
@@ -4024,9 +4024,10 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
   const movieActions={
     tv:'TV 켜기',light:'조명 30%',curtain:'커튼 닫기'
   };
-  let discoveryCheck=null,recheck=false,dexView=null;
-  function checkDiscoveries(){
+  let discoveryCheck=null,recheck=false,dexView=null,placementBaseline=null;
+  function checkDiscoveries(placedProduct=false){
     if(space!=='dream'||readOnly||params.has('homePreview')||compareWashers)return;
+    if(placedProduct&&dexView)placementBaseline??=dexView.snapshot();
     if(discoveryCheck){recheck=true;return}
     // Read only committed placements. The drag preview and display models never count.
     let placed;
@@ -4049,12 +4050,13 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         if($('routineBag').open&&routineMode==='book')refreshBagRoutines();
       }
     })().catch(()=>notice('도감 확인을 잠시 미뤘어요. 잠시 후 다시 확인해요.')).finally(()=>{
-      discoveryCheck=null;if(recheck){recheck=false;checkDiscoveries()}
+      discoveryCheck=null;
+      if(recheck){recheck=false;checkDiscoveries();return}
+      if(placementBaseline){
+        const previous=placementBaseline;placementBaseline=null;
+        dexView.openNew(previous);
+      }
     });
-  }
-  function placementClue(added){
-    if(space!=='dream'||readOnly)return;
-    checkDiscoveries();
   }
   function batchLabel(a){
     return movieActions[a.kind]||groups[a.kind].label+' '+a.label;
@@ -5071,7 +5073,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       }
       const started=startBagPlacement({k:exact,name},()=>{if(!editMode)toggleEdit()},(committed,item)=>{
         if(editMode)toggleEdit();
-        if(committed){placementClue(item);showPlaced(item,name,isNew)}
+        if(committed)showPlaced(item,name,isNew)
         else showStored(exact,name,isNew,'배치를 취소했어요. 제품은 인벤토리에 있어요.');
       });
       if(!started)showStored(exact,name,isNew,'지금은 방에 놓을 수 없어 인벤토리에 보관했어요.');
@@ -5429,6 +5431,13 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         id=>location.assign(inventoryUrl('my',{dexCard:id})),
         (id,details)=>earnRoutineExperience('read',id,{details}),
         ()=>{if(panel==='product'||panel==='switchLink')render()});
+      // A placement deep link can be confirmed before the first weather check finishes.
+      if(accountSnapshot&&dexView){
+        try{
+          const res=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
+          if(res.ok)dexView.apply((await res.json()).dex);
+        }catch{/* The normal discovery check retries when connectivity returns. */}
+      }
       if(params.has('dex'))dexView?.open(params.get('dex'));
       const retry=()=>{if(!document.hidden)checkDiscoveries()};
       $('view').addEventListener('room-environment',retry);
@@ -5767,7 +5776,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
-  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,placementClue,positionScanMarker,editing:()=>editMode,frame,tap,
+  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,restoreDeviceIds,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 

@@ -78,7 +78,7 @@ async function check(base,browser,width,height) {
     assert.ok(!await page.evaluate(()=>lastRoomFrame.curtain||lastRoomFrame.dim));
     assert.equal(await button('재생 종료').count(),0);
     await tap('이 제품의 루틴 조합');await page.locator('[data-dex-id=B03]').tap();
-    assert.match(await page.locator('#dreamDex:modal').innerText(),/함께 배치할 제품 · 조명스위치/);
+    assert.match(await page.locator('#dreamDex:modal').innerText(),/조명 스위치 놓기/);
     await require('./support/place-movie-lighting.cjs')(page,base);
     const arranged=await read('dotroom');
     await page.goto(base+'/inventory?space=dream&book=1');await tap('드림룸 도감 열기');

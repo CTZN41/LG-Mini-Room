@@ -26,9 +26,10 @@ withServer(async base=>{
         {id:'unit-two',name:'침실 TV',category:'TV',modelCode:'55LX1QKNA'}]}}));
       await page.goto(base+'/editor?space=dream');
       await page.locator('#sideInventory').waitFor();
-      await require('./support/place-movie-lighting.cjs')(page,base);
+      await require('./support/place-movie-lighting.cjs')(page,base,{movieUnlocks:false});
       for(const [category,code] of [['TV','55LX1QKNA'],['로봇청소기','R560BL1']]){
         await collect(base,page,category,code);
+        await page.locator('#dreamDex:modal .close').tap();
         await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
       }
       await page.goto(base+'/inventory?space=dream&book=1');
