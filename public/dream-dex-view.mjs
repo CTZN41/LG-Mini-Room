@@ -1,6 +1,6 @@
 import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan,describeStep,matchesProduct} from './dream-dex.mjs';
 
-export function createDexView(model,member,register){
+export function createDexView(model,member,register,onRead){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
@@ -13,7 +13,9 @@ export function createDexView(model,member,register){
   function renderButton(){roomButton.textContent=pinned()?pinned().name+' · 힌트':'루틴 도감';roomButton.hidden=false}
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
+  let pendingRead=null;
   function show(id){
+    pendingRead=id;
     selected=byId.get(id)||null;render();
     if(!dialog.open)dialog.showModal();
     content.scrollTop=0;
@@ -38,6 +40,10 @@ export function createDexView(model,member,register){
       const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
     }
     content.append(node('p',cardPlan(p).guidance),registration(p.id));
+    if(pendingRead===p.id){
+      pendingRead=null;
+      const feedback=node('div','');content.append(feedback);onRead(p.id,feedback);
+    }
     const active=pinned()===p;
     content.append(button(active?'힌트 장착 해제':'이 도감 힌트 장착',()=>{
       model.update(s=>{if(active)delete s.dreamDexPin;else s.dreamDexPin=p.id});
@@ -59,7 +65,10 @@ export function createDexView(model,member,register){
         const plan=cardPlan(p,v);
         row.append(node('p',i===2?plan.guidance:(missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지')+' · '+condition));
         if(i!==2)row.append(node('p',plan.steps.filter(s=>s.family!=='커튼').map(describeStep).join(' / ')));
-        if(i===2)row.append(registration(v.id));
+        if(i===2){
+          row.append(registration(v.id));
+          row.addEventListener('toggle',()=>{if(row.open)onRead(v.id,row)});
+        }
         content.append(row);
       }
     }

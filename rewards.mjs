@@ -1,4 +1,6 @@
 import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
+import {discoverySource} from './public/scene-discovery.mjs';
+import {legacyCards} from './public/dream-dex.mjs';
 import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {scanModel} from './catalog.mjs';
 import {DatabaseSync} from 'node:sqlite';
@@ -247,10 +249,13 @@ export function routineExperience(db,id,{action,templateId,space,product},now=Da
   if(typeof templateId!=='string'||!templateId||templateId.length>120)problem(400,'루틴을 확인해 주세요.');
   const template=[movieTemplate,...applianceTemplates].find(t=>t.id===templateId);
   const discovery=template&&db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,'lg-miniroom.discovered.'+templateId);
-  const known=['collection','my_room','example_room'].includes(discovery?.value);
+  const known=[discoverySource,'collection','my_room','example_room'].includes(discovery?.value);
   if(action==='read'){
-    if(!known)return {xp:0};
-    return {xp:grant(db,id,'routine-read',templateId,0,6)?3:0};
+    const card=db.prepare('SELECT card FROM dex_award WHERE owner=? AND card=?').get(id,templateId);
+    if(!known&&!card)return {xp:0};
+    // An older client may already have claimed the same card under its scene name.
+    const event=Object.keys(legacyCards).find(scene=>legacyCards[scene]===templateId)??templateId;
+    return {xp:grant(db,id,'routine-read',event,0,6)?3:0};
   }
   if(action!=='run')problem(400,'루틴 동작을 확인해 주세요.');
   const layoutKeys=space==='dream'?['dotroom']:space==='my'?['lg-miniroom.dot.my','lg-miniroom.dot.my.thinq']:[];

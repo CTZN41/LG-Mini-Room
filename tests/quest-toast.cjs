@@ -52,7 +52,7 @@ withServer(async (base,file)=>{
       const view=apply?await guest.newPage():page;
       await view.goto(base+'/members?visit='+friend+'&space=my#visit');
       await view.locator('#openBook').tap();
-      await view.locator('#recipeGrid button').filter({hasText:'테스트 영화'}).tap();
+      await view.locator('#recipeGrid').getByRole('button',{name:/사용자 루틴 ·/}).tap();
       await view.locator('#detailActions').getByRole('button',{name:apply?'내 방에 적용':'가져가기'}).tap();
       const coupon=view.locator('#couponDialog[open]');
       await coupon.waitFor();
