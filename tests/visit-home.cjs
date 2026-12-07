@@ -155,7 +155,11 @@ withServer(async (base,file)=>{
       const profile=page.locator('.profile'), avatar=profile.locator('.avatar');
       const arrow=await back.boundingBox(), portrait=await avatar.boundingBox();
       assert.ok(arrow.width>=44 && arrow.height>=44 && arrow.y+arrow.height<=portrait.y);
-      const titleX=(await page.locator('#nickname').boundingBox()).x;
+      async function checkCenteredTitle(){
+        const row=await profile.boundingBox(), title=await page.locator('#nickname').boundingBox();
+        assert.ok(Math.abs(title.x+title.width/2-row.x-row.width/2)<=1,'visitor title centered on the page');
+      }
+      await checkCenteredTitle();
       await back.tap();
       await friendTile.waitFor();
       for(const name of ['wave1','wave2']){
@@ -164,6 +168,7 @@ withServer(async (base,file)=>{
       }
       await page.locator('#randomRoom').tap();
       await page.locator('.next-room').waitFor();
+      await checkCenteredTitle();
       const firstStop=new URL(page.url()).searchParams.get('visit');
       assert.ok(firstStop && firstStop!==hostId && firstStop!==guestId);
       await page.locator('.next-room').tap();
@@ -175,7 +180,6 @@ withServer(async (base,file)=>{
       await page.locator('.side').getByRole('link',{name:'홈',exact:true}).tap();
       await page.locator('#nickname').filter({hasText:'손님의 방'}).waitFor();
       assert.equal((await avatar.boundingBox()).x,portrait.x,'same portrait alignment as own home');
-      assert.equal((await page.locator('#nickname').boundingBox()).x,titleX,'same title alignment as own home');
       assert.equal(await page.locator('.badge').isVisible(),true,'my own home still has its equipped-routine button');
       assert.equal(await page.locator('#copyUid').getAttribute('aria-label'),'UID 복사');
       assert.deepEqual(writes,[]);

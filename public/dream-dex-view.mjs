@@ -28,7 +28,7 @@ export function createDexView(model,member,register){
       if(filterItem)content.append(button('전체 도감',()=>open()));
       for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
         const b=button(p.name+' · '+(earned.has(p.id)?p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'),()=>show(p.id));
-        b.append(node('small',' · '+p.products.join(' + ')));b.dataset.dexId=p.id;content.append(b);
+        b.append(node('small',p.products.join(' + ')));b.dataset.dexId=p.id;content.append(b);
       }
       return;
     }
