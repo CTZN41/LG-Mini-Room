@@ -55,7 +55,7 @@ withServer(async (base,file)=>{
       });
       assert.ok(at,'방향 '+turn+': 화면 안에 보이는 침대 자리가 없음');
       await page.touchscreen.tap(at.x,at.y);
-      await page.waitForFunction(()=>window.fx?.rest?.kind==='sleep',null,{timeout:20000,polling:200}).catch(e=>{throw Error('방향 '+turn+'에서 잠들지 않음')});
+      await page.waitForFunction(()=>window.fx?.rest?.kind==='sleep' && window.sleepDraw,null,{timeout:20000,polling:200}).catch(e=>{throw Error('방향 '+turn+'에서 잠들지 않음')});
       // The head is on the pillow end: away from the bed's middle, toward the opposite of its front (foot) side.
       const pose=await page.evaluate(()=>{const r=window.fx.rest,p=r.point;return {dx:p.head.x-p.x,dy:p.head.y-p.y,along:p.along}});
       const toFoot=pose.dx*pose.along[0]+pose.dy*pose.along[1];
@@ -112,8 +112,10 @@ withServer(async (base,file)=>{
       const saveFrame=async name=>{
         if(shots)writeFileSync(joinPath(shots,sku+'-'+turn+'-'+avatar+'-'+name+'.png'),Buffer.from(await frame(box),'base64'));
       };
-      await saveFrame('standing');await toggle();
-      await page.waitForFunction(()=>window.fx?.rest?.kind==='sleep');
+      await saveFrame('standing');
+      await page.evaluate(()=>{window.sleepDraw=null});
+      await toggle();
+      await page.waitForFunction(()=>window.fx?.rest?.kind==='sleep' && window.sleepDraw);
       await saveFrame('sleep');await toggle();await awake();
       assert.equal(await frame(portraitBox),portrait,'일어나면 원래 아바타가 같은 픽셀로 복원됨');
       await saveFrame('wake');
