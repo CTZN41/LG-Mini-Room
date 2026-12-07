@@ -479,6 +479,10 @@ const DotScene = (() => {
   // 'all' shows both floors; 'ground' lifts the loft away (its stair footprint stays marked on the floor);
   // 'loft' dims the ground floor so the deck can be furnished.
   function setLoftView(room,view){const L=lofts.get(room);if(L)L.view=view}
+  // In the 1층 view the stair's floor is outlined only while furniture is being placed (nothing can stand there);
+  // just looking at the room, and on the home card, the floor stays clean.
+  let stairMarks=false;
+  function setStairMarks(on){stairMarks=!!on}
   const loftView=room=>lofts.get(room)?.view||'all';
   // Most loft blocks allowed: 40% of the ground floor, rounded down to whole blocks.
   function loftLimit(room){return Math.floor(floorCellSet(room).size*.4)}
@@ -2167,7 +2171,7 @@ const curledCat=catRaster(23,27,c=>{
     let catPainted=!fx?.cat;
     const perchId=fx?.reaction?.perchPose?fx.reaction.itemId:null;
     const loft=lofts.get(room);
-    if(loft?.view==='ground'&&loft.stair){
+    if(loft?.view==='ground'&&loft.stair&&stairMarks){
       const s=loft.stair,p=(x,y)=>project(room,x,y,0);
       ctx.save();ctx.strokeStyle='#6a45c9';ctx.lineWidth=1;ctx.setLineDash([3,2]);ctx.fillStyle='rgba(150,112,230,.18)';
       ctx.beginPath();[p(s.x0,s.y0),p(s.x1,s.y0),p(s.x1,s.y1),p(s.x0,s.y1)].forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));
@@ -2215,5 +2219,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {catalogSprite:familySprite,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();
