@@ -1870,7 +1870,7 @@
         const rows=units.slice(0,2).map(o=>{
           const item=ProductCatalog.restore(M.products,o.k),pic=document.createElement('canvas');
           pic.width=48;pic.height=42;M.thumbnail(pic,o.k,tone);
-          return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:ProductCatalog.listTitle(item.k,item.n),image:pic.toDataURL()};
+          return {key:o.k,name:ProductCatalog.unitTitle({k:o.k},item),detail:room+'룸에 배치됨',image:pic.toDataURL()};
         });
         const image=roomSnapshot();
         parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image,views:floorShots(image),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);

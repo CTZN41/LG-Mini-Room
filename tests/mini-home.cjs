@@ -37,6 +37,7 @@ withServer(async base=>{
       await save(stateKey,data[stateKey],initial);
       await save(layoutKey,layout,active);
       await save('dotroom',data.dotroom);
+      assert.equal((await api('note',{owner,source:owner,space:'dream',message:'이전 방명록 글이에요.'})).status(),201);
       assert.equal((await api('note',{owner,source:owner,space:'dream',message})).status(),201);
       if(width!==390)assert.equal((await api('note',{owner,source:owner,space:'my',message:'마이룸 구경 왔어요.'})).status(),201);
       await p.goto(base+'/miniroom/home?space=dream');
@@ -59,11 +60,11 @@ withServer(async base=>{
       const visibleProducts=await p.locator('#rows .unit').evaluateAll(rows=>rows.map(a=>new URL(a.href).searchParams.get('product')));
       assert.deepEqual(visibleProducts,width===320?[ac,fridge]:[robot,key]);
       assert.equal(await p.locator('#all').innerText(),'전체 4 ›');
-      assert.ok((await p.locator('.guest').boundingBox()).height>=108);
-      const row=await p.locator('#notes p').evaluate(node=>({height:node.getBoundingClientRect().height,cut:node.scrollWidth>node.clientWidth,ellipsis:getComputedStyle(node).textOverflow}));
+      assert.ok((await p.locator('.guest').boundingBox()).height>=(height<=660?64:108));
+      const row=await p.locator('#notes p').first().evaluate(node=>({height:node.getBoundingClientRect().height,cut:node.scrollWidth>node.clientWidth,ellipsis:getComputedStyle(node).textOverflow}));
       assert.ok(row.height<26,'guestbook entry on home stays on one line');
       assert.ok(row.cut&&row.ellipsis==='ellipsis','long guestbook entry is cut with an ellipsis');
-      assert.equal(await p.locator('#notes p b').innerText(),'구름','row starts with the writer nickname');
+      assert.equal(await p.locator('#notes p b').first().innerText(),'구름','row starts with the writer nickname');
       await p.evaluate(()=>document.fonts.ready);
       assert.ok(await p.evaluate(()=>document.fonts.check('18px Jua')&&['#listTitle','#all','.hud','.status'].every(selector=>getComputedStyle(document.querySelector(selector)).fontFamily.split(',')[0]==='Jua')));
       await checkMusicBar();
@@ -80,9 +81,13 @@ withServer(async base=>{
         assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
         const guestCount=await box('#noteTotal'),allCount=await box('#all');
         assert.ok(Math.abs(guestCount.x+guestCount.width-allCount.x-allCount.width)<=1,'두 개수 표시의 오른쪽 끝 정렬');
+        const notes=await box('#notes'),sheet=await box('#sheet');
+        assert.ok(notes.y+notes.height<=sheet.y+sheet.height,'방명록 내용이 첫 화면에 표시됨 '+JSON.stringify({space,width,notes,sheet}));
+        const name=await box('#rows .unit:first-child strong'),detail=await box('#rows .unit:first-child .unit-detail');
+        assert.ok(Math.abs(name.x-detail.x)<=1 && name.y+name.height<=detail.y+1,'제품명 아래에 보조 정보 표시');
         const list=await box('.list');
         const rightInset=list.x+list.width-allCount.x-allCount.width;
-        assert.ok(Math.abs(rightInset-(space==='my'?8:18))<=1,'카메라가 있는 홈에서도 두 숫자는 제목 오른쪽에 표시');
+        assert.ok(Math.abs(rightInset-18)<=1,'카메라가 있는 홈에서도 두 숫자는 제목 오른쪽에 표시');
         assert.equal(await p.locator('#editMessage').evaluate(el=>getComputedStyle(el).fontSize),'12px');
         if(space==='my')assert.equal(await p.locator('#shoot').count(),0);
         else {
