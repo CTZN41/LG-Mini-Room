@@ -5472,7 +5472,26 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     const shop=$('decorShop'),status=$('shopNotice'),submit=$('shopSubmit');
     const filter=$('shopFilter');
     const furnitureGroups=[...new Set(RoomShop.inventoryFurniture.map(k=>RoomShop.goods[k].category))];
-    filter.onchange=()=>showShop(shopTab);
+    const filterDialog=$('shopFilterDialog'),choices=$('shopFilterChoices');
+    const selectedGroups={decor:new Set(),finish:new Set()};
+    filter.onclick=()=>{
+      const groups=shopTab==='finish'?['벽지','바닥']:furnitureGroups;
+      choices.replaceChildren(...groups.map(group=>{
+        const label=document.createElement('label'),input=document.createElement('input');
+        input.type='checkbox';input.value=group;input.checked=selectedGroups[shopTab].has(group);
+        label.append(input,group);return label;
+      }));
+      filterDialog.showModal();
+      (choices.querySelector('input:checked') || choices.querySelector('input'))?.focus();
+    };
+    $('shopFilterReset').onclick=()=>{
+      for(const input of choices.querySelectorAll('input'))input.checked=false;
+    };
+    $('shopFilterCancel').onclick=()=>filterDialog.close();
+    $('shopFilterApply').onclick=()=>{
+      selectedGroups[shopTab]=new Set(Array.from(choices.querySelectorAll('input:checked'),input=>input.value));
+      filterDialog.close();showShop(shopTab);
+    };
     let shopTab='decor',processing=false;
     const pendingKey='miniroom.trade.'+accountSnapshot?.user.id;
     const pendingTrade=()=>accountSnapshot&&JSON.parse(sessionStorage.getItem(pendingKey)||'null');
@@ -5606,21 +5625,22 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
       resetQuantity();
       if(my&&tab==='sale')tab='decor';
       shop.querySelector('[data-shop=sale]').hidden=my;
-      if(tab!==shopTab||filter.options.length<=1){
-        const groups=tab==='finish'?['벽지','바닥']:furnitureGroups;
-        filter.replaceChildren(new Option('전체',''),...groups.map(g=>new Option(g,g)));
-      }
       shopTab=tab;const sale=tab==='sale',finish=tab==='finish';
-      $('shopSubnav').hidden=sale;$('shopFilterLabel').hidden=tab!=='decor'&&!finish;
+      const groups=selectedGroups[tab];
+      $('shopSubnav').hidden=sale;
+      if(groups){
+        const names=[...groups];
+        filter.textContent='종류 필터 · '+(names.length>1?names[0]+' 외 '+(names.length-1)+'종':names[0]||'전체');
+      }
       hideOffer();
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab||(button.dataset.shop==='goods'&&!sale)));
       const collection=sale?JSON.parse(roomStorage.getItem('lg-miniroom.state')||'null')?.collection||[]:[];
       const keys=sale?RoomShop.listings.sell.filter(k=>collection.includes(k)&&model.isCollectibleProduct(k)):
         RoomShop.listings.buy.filter(k=>{
           const info=RoomShop.goods[k];
-          if(!info)return k==='retro-set'&&!finish&&!filter.value;
+          if(!info)return k==='retro-set'&&!finish&&!groups.size;
           const surface=['벽지','바닥'].includes(info.category);
-          return surface===finish&&(!filter.value||info.category===filter.value);
+          return surface===finish&&(!groups.size||groups.has(info.category));
         });
       status.textContent=keys.length
         ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'')

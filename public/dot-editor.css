@@ -737,8 +737,8 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopSubnav{margin:8px 0}#shopSubnav nav{padding:0;gap:5px;background:transparent}
 #shopSubnav [data-shop],#shopMore{border:1px solid #dbd2e0;border-radius:20px;background:white;color:#57465e;box-shadow:none}
 #shopSubnav [data-shop][aria-pressed=true]{background:#f4e9fa;border-color:#8d689e;color:#523161}
-#shopFilterLabel,#placementColor,#finishPicker label{font-size:13px;line-height:2}
-#shopFilter,#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
+#placementColor,#finishPicker label{font-size:13px;line-height:2}
+#placementVariant,#finishVariant{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #998b9b;border-radius:6px;padding:4px}
 #finishPicker canvas{display:block;margin:10px auto;image-rendering:pixelated}
 #shopGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:6px;list-style:none}
 #shopGallery li[data-sku]{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
@@ -746,6 +746,17 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 #shopGallery[data-tab=sale]{grid-template-columns:1fr}
 #shopGallery[data-tab=sale] li[data-sku]{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
+#shopFilter,#shopFilterDialog #shopFilterReset{min-height:40px;margin-top:6px;padding:0 14px;border:1px solid #cabbd1;border-radius:20px;background:white;color:#523161;box-shadow:none}
+#shopFilterDialog{width:min(340px,calc(100vw - 32px));max-height:80dvh;border:1px solid #56455e;border-radius:16px;background:white;color:#302735;box-shadow:0 3px #49364f}
+#shopFilterDialog[open]{display:flex;flex-direction:column;gap:12px}
+#shopFilterDialog header{margin:0}
+#shopFilterDialog #shopFilterReset{margin:0}
+#shopFilterChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+#shopFilterChoices label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:1px solid #dbd2e0;border-radius:12px;cursor:pointer}
+#shopFilterChoices label:has(:checked){background:#f4e9fa;border-color:#8d689e}
+#shopFilterChoices input{width:16px;height:16px;accent-color:#694578}
+#shopFilterDialog footer{display:flex;gap:8px}
+#shopFilterDialog footer button{flex:1;min-height:44px;border:1px solid #483350;border-radius:12px;box-shadow:0 2px #483350}
 #decorShop>header .close{width:44px;height:44px;min-width:44px;padding:0;border:0;background:transparent;box-shadow:none;color:inherit;font:24px/1 system-ui}
 #shopGallery .shop-purchase{align-self:end;min-height:40px;max-width:100%;padding:4px 8px;border:1px solid #302735;border-radius:9px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;font-weight:700;word-break:keep-all}
 #shopGallery .shop-purchase:disabled{background:#eee9ed;color:#635965;box-shadow:none;opacity:1}
