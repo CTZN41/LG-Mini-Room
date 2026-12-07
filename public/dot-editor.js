@@ -2882,6 +2882,17 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     const lights=(sw.links||[]).map(id=>list().find(o=>o.id===id&&isLamp(o)&&visible(o)));
     return lights.every(Boolean)?lights:[];
   }
+  function productRoutineActions(item){
+    if(!dexView)return;
+    const pin=dexView.productPin(item);
+    let first;
+    if(pin)first=action('장착 루틴 · '+pin.name,()=>dexView.openFor(item,pin.id),true);
+    if(dexView.canSuggest(item)){
+      const choices=action('이 제품의 루틴 조합',()=>dexView.openFor(item),!pin);
+      first??=choices;
+    }
+    if(first&&isTV(item))observeOffer(first,item);
+  }
   function pressSwitch(sw){
     target=sw;poweredTV=null;
     const n=gangsOf(sw),lights=linkedLights(sw);
@@ -5356,6 +5367,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
       const next=linking.chosen.length+1;
       show('조명 연결 · '+linking.gangs+'구 스위치','누르는 순서가 켜지는 순서예요. '+Math.min(next,linking.gangs)+'번째로 켜질 조명을 눌러 주세요 ('+linking.chosen.length+'/'+linking.gangs+')');
       if(linking.chosen.length)action('선택 지우기',()=>{linking.chosen.length=0;render();draw()});
+      productRoutineActions(linking.sw);
       action('취소',cancelLink);
       return;
     }
@@ -5392,10 +5404,7 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
         const t=recipeFor(k);
         if(my&&t&&!compareWashers)action('내 루틴',()=>setPanel('manageRoutines'),true);
       }
-      if(dexView?.canSuggest(item)){
-        const button=action('이 제품의 루틴 조합',()=>dexView.openFor(item),true);
-        if(isTV(item))observeOffer(button,item);
-      }
+      productRoutineActions(item);
       action('닫기',()=>tap(null));return;
     }
     if(space==='dream'&&room()==='C'&&list().some(o=>o.exhibit)){
@@ -5416,7 +5425,8 @@ function createLivingRoom({model,applyFinish,applyLoftFinish,getLayouts,enterEdi
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
       if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
         id=>location.assign(inventoryUrl('my',{dexCard:id})),
-        (id,details)=>earnRoutineExperience('read',id,{details}));
+        (id,details)=>earnRoutineExperience('read',id,{details}),
+        ()=>{if(panel==='product'||panel==='switchLink')render()});
       if(params.has('dex'))dexView?.open(params.get('dex'));
       const retry=()=>{if(!document.hidden)checkDiscoveries()};
       $('view').addEventListener('room-environment',retry);
