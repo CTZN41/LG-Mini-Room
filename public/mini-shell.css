@@ -1,6 +1,3 @@
-@font-face{font-family:Jua;src:url('/fonts/jua.woff') format('woff');font-display:swap}
-@font-face{font-family:Silkscreen;src:url('/fonts/silkscreen.woff') format('woff');font-display:swap}
-@font-face{font-family:"Status Noto";src:url('/fonts/status.ttf') format('truetype');font-weight:500;font-display:swap}
 
 :root {
   --notebook-border: 1px solid #adc4d5;

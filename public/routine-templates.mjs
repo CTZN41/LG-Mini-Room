@@ -41,3 +41,11 @@ export const lifeScenes=[
     description:'밖에 비가 오는 저녁에 영화를 시작해요.',steps:[{operation:'tv-on',kind:'tv',label:'TV 켜기',required:true}]}
 
 ];
+
+export function hasPlacedBindings(record, placedIds, steps=record.actions){
+  const bindings=record.bindings||{};
+  const selected=Object.values(bindings);
+  return Array.isArray(steps)&&steps.length>0&&selected.length>0&&
+    selected.every(id=>placedIds.has(id))&&
+    steps.every(step=>!step.required||placedIds.has(bindings[step.actionId]));
+}

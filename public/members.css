@@ -121,7 +121,6 @@
 .social #sheet .searchbox button{flex:none;white-space:nowrap;min-width:48px}
 .social #sheet a.primary:not(.segments a),.social #sheet button.primary{background:#ff85b4}
 .social #guestbook button{white-space:nowrap}
-.social #sheet #noteBack{justify-self:start;border:0;padding:3px}
 .social #profileForm label.card{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:center}
 .social #profileForm input[type=checkbox]{appearance:none;width:42px;height:25px;border-radius:16px;border:1.5px solid #302735;background:#dedbe0;cursor:pointer;position:relative}
 .social #profileForm input[type=checkbox]::after{content:'';position:absolute;left:2px;top:2px;width:17px;height:17px;border:1px solid #302735;border-radius:100%;background:white}

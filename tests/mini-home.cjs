@@ -17,7 +17,7 @@ withServer(async base=>{
       p.on('pageerror',err=>errors.push(err.message));p.on('request',r=>{if(r.method()==='POST')posts.push(r.url())});
       const api=(part,data)=>ctx.request.post(base+'/api/members/'+part,{headers:{'X-Miniroom':'1'},data});
       const {id:owner}=await (await api('join',{name:'검수',username:'home-'+width,password:'123456',nickname:'구름'})).json();
-      const inactive=[{id:8,k:key,x:12,y:12,f:0,e:0,deviceId:'my-tv-1'}];
+      const inactive=[{id:8,k:key,x:12,y:12,f:0,e:0,deviceId:'camera-unit:55LX1QKNA'}];
       const couch={id:1,k:'sofa',x:46,y:26,turn:1,f:1,e:0};
       const layout={layoutVersion:1,room:'C',theme:'pink',woodRooms:['A','B','C'],layouts:{A:[couch],C:inactive}};
       const fridge='catalog:fridge:M876GBC472',ac='catalog:ac:FQ16ET4HSN',robot='catalog:robot:R560BL1';
@@ -25,11 +25,18 @@ withServer(async base=>{
       const collectedAt=width===320?{}:{[fridge]:1700000000000,[key]:1710000000000,[robot]:1720000000000};
       const message='드림룸 방명록 시험 · 새로 꾸민 거실과 가전이 잘 어울려요. 다음에는 어떤 가전을 놓을지 궁금해요.';
       const data={'dotroom':{...layout,layouts:{...layout.layouts,A:[couch,{id:2,k:key,x:10,y:12,f:0,e:0}]}},
-        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'my-tv-1'},exclusions:{}}],myFixtureId:'sample-home-v1'}};
-      // Register the units before placing them, just as the app does.
-      for(const key of ['lg-miniroom.state','dotroom','lg-miniroom.dot.my']){
-        assert.equal((await api('save',{owner,key,before:null,value:JSON.stringify(data[key])})).status(),200);
+        'lg-miniroom.dot.my':layout,'lg-miniroom.state':{schemaVersion:1,revision:1,collection,collectedAt,dreamLayout:{},myLayout:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'},exclusions:{}}],cameraAppliances:[{modelCode:'55LX1QKNA',category:'TV',displayName:'거실 TV'}]}};
+      const stateKey='lg-miniroom.state', layoutKey='lg-miniroom.dot.my';
+      const initial={...data[stateKey],savedRoutines:[]};
+      const active={...layout,layouts:{A:[...layout.layouts.A,...inactive]}};
+      async function save(key,value,before=null){
+        assert.equal((await api('save',{owner,key,before:before&&JSON.stringify(before),value:JSON.stringify(value)})).status(),200);
       }
+      await save(stateKey,initial);
+      await save(layoutKey,active);
+      await save(stateKey,data[stateKey],initial);
+      await save(layoutKey,layout,active);
+      await save('dotroom',data.dotroom);
       assert.equal((await api('note',{owner,source:owner,space:'dream',message})).status(),201);
       await p.goto(base+'/miniroom/home?space=dream');
       async function checkMusicBar(){
@@ -57,7 +64,7 @@ withServer(async base=>{
       assert.ok(row.cut&&row.ellipsis==='ellipsis','long guestbook entry is cut with an ellipsis');
       assert.equal(await p.locator('#notes p b').innerText(),'구름','row starts with the writer nickname');
       await p.evaluate(()=>document.fonts.ready);
-      assert.ok(await p.evaluate(()=>document.fonts.check('18px Jua')&&document.fonts.check('9px Silkscreen')));
+      assert.ok(await p.evaluate(()=>document.fonts.check('18px Jua')&&['#listTitle','#all','.hud','.status'].every(selector=>getComputedStyle(document.querySelector(selector)).fontFamily.split(',')[0]==='Jua')));
       await checkMusicBar();
       if(width===360){
         const box=await p.locator('.room').boundingBox(),bgm=await p.locator('#bgm').boundingBox();
@@ -118,7 +125,7 @@ withServer(async base=>{
       await p.getByRole('button',{name:'마이룸'}).tap();await p.locator('#roomImage[alt^="마이룸"]').waitFor();
       await checkHomeLayout('my');
       assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
-      await p.locator('.unit small').filter({hasText:'켜짐'}).first().waitFor();
+      await p.locator('.unit small').first().waitFor();
       assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['켜짐','확인할 수 없음'].includes(t)));
       await p.getByText('아직 남겨진 글이 없어요.').waitFor();
       if(width===360)await p.screenshot({path:path.join(tmpdir(),'miniroom-H01.png')});

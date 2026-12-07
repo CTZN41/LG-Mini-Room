@@ -13,7 +13,7 @@ export function compileCard(plan, units, {prior, copy, picks={}, values={}, cond
     if(selected)bindings[step.actionId]=selected;
     else{
       exclusions[step.actionId]=options.length?'unselected':'no_device';
-      if(options.length&&step.required)ambiguous.push(step.actionId);
+      if(step.required)ambiguous.push(step.actionId);
     }
     const value=values[step.actionId]??prior?.actions?.find(a=>a.actionId===step.actionId)?.value??step.value;
     if(step.operation==='air-cool'&&(!Number.isInteger(value)||value<18||value>30))throw Error('냉방 온도는 18~30℃로 설정하세요.');
@@ -46,15 +46,15 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     let key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
     prior??=model.state.savedRoutines.find(r=>r.templateId===key);
-    const units=model.registeredAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
+    const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
     const save=async record=>{
       if(member&&model.homeSource==='demo'&&record.condition)record.demoSchedule=true;
       model.saveRoutines([record],{replaceCondition:true});await globalThis.miniroomStorage?.whenSynced?.();
       if(dialog.open)dialog.close();afterSave(record);
     };
-    if(quick&&prior){afterSave(prior);return}
-    if(quick&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
+    if(quick&&!direct&&prior&&!initial.ambiguous.length){afterSave(prior);return}
+    if(quick&&!direct&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
     fields.replaceChildren();status.textContent='';
     dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
     if(plan)fields.append(node('p',plan.guidance));
@@ -100,7 +100,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       else if(copy)for(const step of copy.steps)addStep(step);
       else addStep(null,seedDevice);
       if(!compatible.length){
-        fields.append(node('p','동작을 지원하는 가전을 먼저 등록해 주세요.'));
+        fields.append(node('p','동작을 지원하는 가전을 마이룸에 먼저 배치해 주세요.'));
         const link=node('a','등록 가전 열기');link.href='/editor?space=my&homeAction=registered';fields.append(link);
       }
     }
@@ -136,7 +136,10 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     while(group.nextSibling)group.append(group.nextSibling);
     actionHeading.before(when,mode.parentNode,group);
     mode.onchange=()=>{group.hidden=mode.value!=='context';group.disabled=group.hidden};mode.onchange();
-    const submit=form.querySelector('[type=submit]');submit.disabled=false;
+    const submit=form.querySelector('[type=submit]');
+    const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>matchesProduct(unit,step.family)))||[];
+    submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length):missing.length>0;
+    if(missing.length)status.textContent=missing.map(step=>step.family).join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
       try{
@@ -168,7 +171,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
         }
         const numbers={};
         for(const [key,input] of Object.entries(values))if(picks[key].value)numbers[key]=input.valueAsNumber;
-        const next=compileCard(plan,model.registeredAppliances(),{prior,copy,condition,place:place.value||null,
+        const next=compileCard(plan,model.placedRoutineAppliances(),{prior,copy,condition,place:place.value||null,
           picks:Object.fromEntries(Object.entries(picks).map(([key,input])=>[key,input.value])),values:numbers});
         if(next.ambiguous.length)throw Error('실행할 '+next.ambiguous.join(', ')+' 기기를 선택하세요.');
         await save(next.record);

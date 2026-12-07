@@ -2,7 +2,7 @@ import {characters,people,sceneCharacter} from './room-characters.mjs';
 import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
-import {promisify} from 'node:util';
+import {isDeepStrictEqual,promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 
 const filepath=process.env.MINIROOM_MEMBERS_DB||fileURLToPath(new URL('./data/miniroom-members.sqlite',import.meta.url));
@@ -17,7 +17,8 @@ import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
-import {lifeScenes} from './public/routine-templates.mjs';
+import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
+import {lookupPlan} from './public/dream-dex.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function archiveWeather(sample){if(sample?.weather)recordObservation(database(),sample,Date.now())}
@@ -56,6 +57,8 @@ function database(){
   setupSceneHistory(conn);setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
   conn.exec('BEGIN IMMEDIATE');
   try{
+    if(!conn.prepare('PRAGMA table_info(thinq_light_grants)').all().some(col=>col.name==='devices'))
+      conn.exec("ALTER TABLE thinq_light_grants ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
     setupFriendRequests(conn);
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
@@ -140,8 +143,34 @@ export function saveThinQLights(owner,devices){
     return;
   }
   const lightIds=[...new Set(devices.filter(d=>d.category==='조명'&&d.id).map(d=>d.id))];
-  database().prepare('INSERT INTO thinq_light_grants(owner,gangs,light_ids) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET gangs=excluded.gangs,light_ids=excluded.light_ids')
-    .run(owner,shop.switchGrant(devices),JSON.stringify(lightIds));
+  database().prepare('INSERT INTO thinq_light_grants(owner,gangs,light_ids,devices) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET gangs=excluded.gangs,light_ids=excluded.light_ids,devices=excluded.devices')
+    .run(owner,shop.switchGrant(devices),JSON.stringify(lightIds),JSON.stringify(devices.map(({id,modelCode,category})=>({id,modelCode,category}))));
+}
+function verifyRoutineEdits(conn,owner,stateKey,previous,next){
+  const changed=next.savedRoutines.filter(record=>!previous?.savedRoutines?.some(old=>isDeepStrictEqual(record,old)));
+  if(!changed.length)return;
+  const thinq=stateKey.endsWith('.thinq');
+  const layout=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?')
+    .get(owner,'lg-miniroom.dot.my'+(thinq?'.thinq':''));
+  const units=new Map();
+  if(thinq){
+    const grant=conn.prepare('SELECT devices FROM thinq_light_grants WHERE owner=?').get(owner);
+    for(const unit of JSON.parse(grant?.devices||'[]'))units.set(unit.id,unit);
+  }
+  for(const unit of next.cameraAppliances||[])if(unit?.modelCode)units.set('camera-unit:'+unit.modelCode,unit);
+  const placedIds=new Set();
+  for(const item of JSON.parse(layout?.value||'null')?.layouts?.A||[]){
+    const unit=units.get(item?.deviceId);
+    if(!unit||item.bundleId!=null||item.exhibit)continue;
+    const code=stockKey(item.k)?.split(':').at(-1);
+    if(code===unit.modelCode||code===encodeURIComponent(unit.modelCode)||item.k==='floor_lamp'&&unit.category==='조명')placedIds.add(item.deviceId);
+  }
+  for(const record of changed){
+    const steps=record?.dexId?lookupPlan(record.dexId)?.steps:
+      [movieTemplate,...applianceTemplates].find(t=>t.id===record?.templateId)?.actions||record?.actions;
+    if(!record||!steps||!hasPlacedBindings(record,placedIds,steps))
+      fail(409,'루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.','routine_device_not_placed');
+  }
 }
 export const notebookBalance=id=>walletSummary(database(),id);
 export function bootstrap(request){
@@ -545,6 +574,7 @@ export async function serveMembers(request,response,url){
           }
           if(collectionState&&data.value){
             const next=JSON.parse(data.value);
+            verifyRoutineEdits(conn,user.id,data.key,JSON.parse(prior),next);
             const cards=next.savedRoutines.filter(r=>r?.dexId);
             if(cards.length){
               const earned=new Set(dexStatus(conn,user.id).earned);

@@ -67,8 +67,6 @@ button:disabled {opacity:.6}
 @media(min-width:501px) and (min-height:570px){main{max-width:390px}.intro section,.account{min-height:min(844px,100dvh)}}
 @media(max-height:650px){.intro section{padding:12px 15px 14px}.door-copy{padding-top:20px}.door-actions{margin-top:15px}.grass{height:80px}.door-art,.door-cat{bottom:72px}.door-art{width:74px}.slides{gap:8px}.steps{margin-top:0}.sheet{padding:12px}.vignette{height:clamp(135px,30vh,180px)}.pill{margin:12px 0 5px}}
 
-@font-face{font-family:Jua;src:url('/fonts/jua.woff') format('woff');font-display:swap}
-@font-face{font-family:Silkscreen;src:url('/fonts/silkscreen.woff') format('woff');font-display:swap}
 .intro{border-radius:28px;overflow:hidden}
 .intro .slides{height:min(100dvh,844px);min-height:min(100dvh,844px);padding:10px 16px max(24px,env(safe-area-inset-bottom));gap:10px}
 .intro-status{margin-inline:6px}
