@@ -14,5 +14,5 @@ module.exports=async function placeMovieLighting(page,base,{movieUnlocks=true}={
   await page.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
   await page.locator('#overview').tap();
   await page.getByRole('button',{name:'취소',exact:true}).tap();
-  await page.locator('#roomListAll').waitFor();
+  await page.locator('#dreamDexOpen').waitFor();
 };

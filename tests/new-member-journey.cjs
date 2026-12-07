@@ -86,7 +86,7 @@ withServer(async base=>{
     await p.locator('#bagItems .bag-unit').tap();await tap('여기에 놓기');await tap('배치 완료');
     await p.locator('#overviewEdit').filter({hasText:'배치 편집'}).waitFor();
     await p.locator('#overview').tap();
-    await p.locator('#roomListAll').waitFor();
+    await p.locator('#dreamDexOpen').waitFor();
     // Tap an opaque, visible pixel on the TV that this new member actually placed.
     const tvPoint=await p.evaluate(key=>{
       const layout=JSON.parse(roomStorage.getItem('dotroom'));
