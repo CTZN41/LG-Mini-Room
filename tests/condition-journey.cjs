@@ -42,11 +42,11 @@ withServer(async base=>{
         await check();await message.getByText(/조건 맞음/).waitFor();
         assert.match(await message.innerText(),/서울 종로구 · 기상청 관측/);
         assert.equal(await page.getByRole('button',{name:'재생 종료',exact:true}).count(),0);
-        weather.temperature=27.9;await tap('방에서 가상 실행');
+        weather.temperature=27.9;await tap('방에서 실행');
         await message.getByText(/아직 안 맞음/).waitFor();assert.ok(await page.locator('#conditionRun').isHidden());
         weather.observedAt='2026-11-27T07:00:00Z';await check();
         await message.getByText(/날씨 확인 대기/).waitFor();
-        weather={observedAt:now,temperature:28,raining:true};await check();await tap('방에서 가상 실행');
+        weather={observedAt:now,temperature:28,raining:true};await check();await tap('방에서 실행');
         await tap('재생 종료');await tap('조건 설정');assert.deepEqual(await record(),configured);
         await page.unroute('**/api/routine-context?**');
         await tap('조건 해제');await page.locator('#conditionDialog').waitFor({state:'hidden'});

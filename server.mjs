@@ -171,8 +171,6 @@ const pages = new Map([
   ["/dot-scene.js", ["dot-scene.js", "text/javascript; charset=utf-8"]],
   ["/dot-editor.js", ["dot-editor.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
-  ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
-  ["/room.js", ["room.js", "text/javascript; charset=utf-8"]],
   ["/state.js", ["state.js", "text/javascript; charset=utf-8"]],
 ]);
 

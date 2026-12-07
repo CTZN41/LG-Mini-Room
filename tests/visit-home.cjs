@@ -145,11 +145,37 @@ withServer(async (base,file)=>{
       // --- my own room is unchanged ---
       const mine=await (await guest.request.get(base+'/api/members/room?id='+guestId+'&space=dream')).json();
       assert.deepEqual(mine.items.map(o=>o.k),['art_03a']);
-      await page.getByRole('link',{name:'설정으로 돌아가기'}).tap();
-      await page.waitForURL(u=>u.pathname==='/members'&&u.hash==='#profile');
+      const back=page.getByRole('link',{name:'친구 목록으로 돌아가기'});
+      const friendTile=page.locator('#friends [data-uid="'+hostId+'"] button');
+      await back.tap();
+      await page.waitForURL(u=>u.pathname==='/members'&&u.hash==='#search');
+      await friendTile.tap();
+      await page.locator('#friendActions').getByRole('link',{name:'미니룸 방문'}).tap();
+      await page.locator('#nickname').filter({hasText:'주인의 방'}).waitFor();
+      const profile=page.locator('.profile'), avatar=profile.locator('.avatar');
+      const arrow=await back.boundingBox(), portrait=await avatar.boundingBox();
+      assert.ok(arrow.width>=44 && arrow.height>=44 && arrow.y+arrow.height<=portrait.y);
+      const titleX=(await page.locator('#nickname').boundingBox()).x;
+      await back.tap();
+      await friendTile.waitFor();
+      for(const name of ['wave1','wave2']){
+        const stranger=await browser.newContext(options);
+        try{await join(stranger,name,name)}finally{await stranger.close()}
+      }
+      await page.locator('#randomRoom').tap();
+      await page.locator('.next-room').waitFor();
+      const firstStop=new URL(page.url()).searchParams.get('visit');
+      assert.ok(firstStop && firstStop!==hostId && firstStop!==guestId);
+      await page.locator('.next-room').tap();
+      await page.waitForURL(u=>u.pathname==='/miniroom/home' && u.searchParams.get('random')==='1' && u.searchParams.get('visit')!==firstStop);
+      await back.tap();
+      await page.waitForURL(u=>u.pathname==='/members' && u.hash==='#search');
+      await friendTile.waitFor();
       await page.goto(home);
       await page.locator('.side').getByRole('link',{name:'홈',exact:true}).tap();
       await page.locator('#nickname').filter({hasText:'손님의 방'}).waitFor();
+      assert.equal((await avatar.boundingBox()).x,portrait.x,'same portrait alignment as own home');
+      assert.equal((await page.locator('#nickname').boundingBox()).x,titleX,'same title alignment as own home');
       assert.equal(await page.locator('.badge').isVisible(),true,'my own home still has its equipped-routine button');
       assert.equal(await page.locator('#copyUid').getAttribute('aria-label'),'UID 복사');
       assert.deepEqual(writes,[]);
