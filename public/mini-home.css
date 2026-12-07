@@ -32,7 +32,7 @@ h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important
 .list{flex:none}.list header,.guest header{justify-content:space-between}.list header{min-height:29px;padding:1px 14px 0 0}
 h2{font:15px/1.3 Jua,sans-serif}.list header>a,.guest header small{font:600 13px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:#92365c}
 #rows{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.unit{display:flex;align-items:center;gap:8px;min-height:44px;padding:5px 10px;border:1.5px solid var(--edge);border-radius:11px}
-[data-space=dream] .unit{border-color:#b99bdf}.unit img{width:29px;height:29px;padding:3px;background:#f5f3f7;border-radius:6px;object-fit:contain;image-rendering:pixelated}
+.unit img{width:29px;height:29px;padding:3px;background:#f5f3f7;border-radius:6px;object-fit:contain;image-rendering:pixelated}
 .unit strong,.unit-detail{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.unit strong{font:13px/1.3 Jua,sans-serif;max-width:52%}
 .unit-detail{font-size:10px;color:#706572;flex:1}.unit small{flex:none;white-space:nowrap;background:#f1eff2;color:#665e69;font:10px/1.25 Jua,sans-serif;border-radius:12px;padding:3px 6px}
 .unit.placed small{background:#eee6fa;color:#674589}.unit small::before{content:"";display:inline-block;width:5px;height:5px;background:currentColor;border-radius:50%;margin-right:3px}
@@ -58,17 +58,22 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .switch{width:123px;height:29px;right:7px;top:7px;align-items:center;justify-content:center;padding:3px}
 .home-screen .switch button{display:flex;flex:1;align-items:center;justify-content:center;gap:2px;padding:0;height:20px}
 .home-screen .unit{height:44.4px;border-radius:12px}
+.home-screen .unit{
+  display:grid;grid-template-columns:28px minmax(0,1fr) auto;grid-template-rows:auto auto;
+  align-content:center;gap:0 8px
+}
+.home-screen .unit img{grid-area:1/1/3/2}
+.home-screen .unit strong{grid-area:1/2;max-width:none}
+.home-screen .unit-detail{grid-area:2/2}
+.home-screen .unit small{grid-area:1/3/3/4}
 .home-screen .unit img{width:28px;height:28px;border-radius:8px;background:#fff1f6}
-.home-screen[data-space=dream] .unit{border-color:#b99af2}
-.home-screen[data-space=dream] .unit img{background:#f1eaff}
 .home-screen .unit.placed small{color:#5b3fa0;background:#ede4ff}
-.home-screen{--count-inset:8px}
-.home-screen:has(#shoot){--count-inset:18px}
+.home-screen{--count-inset:18px}
 .home-screen .list header{padding-right:var(--count-inset)}
-.home-screen .guest{min-height:108px;margin-bottom:12px;padding:12px calc(var(--count-inset) - 1px) 14px 13px;background:#fff1f6;border-color:#ffb3cf;border-radius:14px}
-.home-screen .guest header{min-height:20px;margin-bottom:6px}
+.home-screen .guest{min-height:108px;margin-bottom:12px;padding:8px calc(var(--count-inset) - 1px) 14px 13px;background:#fff1f6;border-color:#ffb3cf;border-radius:14px}
+.home-screen .guest header{min-height:20px;margin-bottom:3px}
 .home-screen .guest header b{font-size:15px}
-.home-screen .guest #notes{display:grid;gap:6px;font-size:13px;line-height:1.55}
+.home-screen .guest #notes{display:grid;gap:2px;font-size:13px;line-height:1.55}
 .home-screen:has(#shoot) .guest #notes{padding-right:22px}
 .home-screen .guest p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
 .home-screen .guest p b{font-size:13px}
@@ -77,6 +82,16 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen .thinq-tabs a{color:#8e8e93}
 @media(max-height:660px){
   .home-screen .who{height:52px}
+  .home-screen.visiting .profile{height:54px}
+  .home-screen.visiting .room{height:clamp(88px,16dvh,106px)}
+
+  .home-screen #sheet{gap:3px}
+  .home-screen .unit{min-height:40px;height:40px;padding-block:2px}
+  .home-screen .guest #notes{gap:1px}
+  .home-screen .room{height:clamp(108px,21dvh,139px)}
+  .home-screen #rows{gap:4px}
+  .home-screen .guest{min-height:64px;margin-bottom:4px;padding-block:5px}
+
 
   .hompy.home-screen .thinq-footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
 }

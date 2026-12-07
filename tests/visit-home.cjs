@@ -11,7 +11,7 @@ const fridge='catalog:fridge:M876GBC472',ac='catalog:ac:FQ16ET4HSN';
 withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    for(const [width,height] of [[390,844],[320,568]]){
+    for(const [width,height] of [[320,568],[390,844]]){
       const options={viewport:{width,height},isMobile:true,hasTouch:true};
       const host=await browser.newContext(options),guest=await browser.newContext(options);
       const post=(ctx,path,data)=>ctx.request.post(base+'/api/members/'+path,{headers,data});
@@ -24,8 +24,10 @@ withServer(async (base,file)=>{
       }
       assert.ok((await post(host,'profile-frame',{owner:hostId,level:1,avatar:width===390?'man':'cat'})).ok());
       const layout={layoutVersion:1,room:'A',theme:'lime',layouts:{A:[{id:1,k:'art_03d',x:69,y:37,f:0,e:0},{id:2,k:fridge,x:5,y:5,f:0,e:0},{id:3,k:ac,x:35,y:5,f:0,e:0},{id:4,k:'art_03a',x:70,y:8,f:0,e:0}]}};
-      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'host-tv'}}],dreamLayout:{},myLayout:{}};
-      for(const [key,value] of [['lg-miniroom.state',state],['dotroom',layout]])assert.ok((await post(host,'save',{owner:hostId,key,before:null,value:JSON.stringify(value)})).ok(),key);
+      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'}}],dreamLayout:{},myLayout:{}};
+      state.cameraAppliances=[{category:'TV',modelCode:'55LX1QKNA',displayName:'거실 TV'}];
+      const myLayout={...layout,layouts:{A:[{id:1,k:'catalog:tv:55LX1QKNA',x:12,y:12,f:0,e:0,deviceId:'camera-unit:55LX1QKNA'}]}};
+      for(const [key,value] of [['lg-miniroom.dot.my',myLayout],['lg-miniroom.state',state],['dotroom',layout]])assert.ok((await post(host,'save',{owner:hostId,key,before:null,value:JSON.stringify(value)})).ok(),key);
       assert.ok((await post(host,'status',{owner:hostId,message:'놀러 오세요'})).ok());
       assert.ok((await post(guest,'trade',{owner:guestId,ticket:randomUUID(),kind:'buy',item:'art_03a'})).ok());
       const ownLayout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:1,k:'art_03a',x:20,y:20,turn:1,f:1,e:0}]}};
@@ -59,6 +61,9 @@ withServer(async (base,file)=>{
       assert.equal(await rows.count(),2);assert.equal(await rows.evaluateAll(list=>list.every(row=>row.tagName==='DIV')),true,'the friend\'s appliances are only shown');
       assert.match(await page.locator('#rows').innerText(),/냉장고/);
       assert.equal(await page.locator('#all').innerText(),'전체 2 ›');
+      assert.deepEqual(await rows.locator('.unit-detail').allTextContents(),['A룸에 배치됨','A룸에 배치됨']);
+      const notes=await page.locator('#notes').boundingBox(),book=await page.locator('#sheet').boundingBox();
+      assert.ok(notes.y+notes.height<=book.y+book.height,'친구 홈에서도 방명록을 바로 읽을 수 있음 '+JSON.stringify({width,notes,book}));
       assert.equal(await page.locator('.switch [data-space=my]').isDisabled(),true,'a private 마이룸 is dimmed');
       assert.equal(await page.locator('#full').getAttribute('href'),'/editor?space=dream&app=thinq&homeAction=overview&visit='+hostId);
       const picture=await page.locator('#roomImage').getAttribute('src');
