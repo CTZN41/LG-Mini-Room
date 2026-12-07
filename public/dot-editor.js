@@ -280,6 +280,7 @@
     return count?'이 방에 '+count+'개 배치':'미배치';
   }
   function updateTools(){
+    M.setStairMarks(!!life?.editing());
     $('overviewExpand').hidden=!life?.editing()||!!bagDraft||!expansionOffer();
     if(expansionPlan&&(!life?.editing()||expansionPlan.room!==room))cancelExpansion();
     $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
