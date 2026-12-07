@@ -417,7 +417,11 @@ async function startVisit(){
   const back=document.createElement('a');
   back.className='visit-back';back.href='/members#search';
   back.setAttribute('aria-label','친구 목록으로 돌아가기');back.textContent='‹';
-  document.querySelector('.profile').before(back);
+  const profile=document.querySelector('.profile');
+  const owner=document.createElement('div');
+  owner.className='visit-owner';
+  profile.prepend(back,owner);
+  owner.append(profile.querySelector('.avatar'),profile.querySelector('.who'));
   const routines=createVisitorRoutineBook({
     api:memberRequest,myId:()=>meId,currentRoom:()=>visitedRoom?.space===requestedSpace?visitedRoom:null,prepareDevices:prepareVisitDevices,onCount:visitRoutineCount,
     report:error=>{showStatusNotice(byId('copyStatus'),error.message)},
@@ -462,7 +466,7 @@ async function startVisit(){
         }catch(error){byId('roomStatus').textContent=error.message}
         finally{next.disabled=false}
       };
-      document.querySelector('.profile').append(next);   // where the equipped-routine button sits on my own home
+      profile.append(next);
     }
     requestRoom(wanted);
   }catch(error){

@@ -1,6 +1,6 @@
 import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
-export function createDexView(model,member,register,onRead,onPinChange){
+export function createDexView(model,member,register,onRead){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
@@ -9,12 +9,7 @@ export function createDexView(model,member,register,onRead,onPinChange){
   if(!member&&!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>model.discovery(id)));
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
-  function pinned(){return byId.get(model.state.dreamDexPin)}
   function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}
-  function productPin(item){
-    const p=pinned();
-    if(p&&usesItem(p,item))return p;
-  }
   function missingProducts(p,v){return [...p.products,...v.extra].filter(f=>!products.includes(f))}
   const conditions={
     morning:'6시부터 9시',day:'9시부터 17시',evening:'17시부터 20시',night:'20시부터 다음 날 6시',
@@ -35,7 +30,6 @@ export function createDexView(model,member,register,onRead,onPinChange){
     }else box.append(node('p','이 제품과 관련된 세부 루틴을 모두 발견했어요.'));
     content.append(box);
   }
-  function renderButton(){roomButton.textContent=pinned()?pinned().name+' · 힌트':'루틴 도감';roomButton.hidden=false}
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
   let pendingRead=null;
@@ -70,11 +64,6 @@ export function createDexView(model,member,register,onRead,onPinChange){
       pendingRead=null;
       const feedback=node('div','');content.append(feedback);onRead(p.id,feedback);
     }
-    const active=pinned()===p;
-    content.append(button(active?'힌트 장착 해제':'이 도감 힌트 장착',()=>{
-      model.update(s=>{if(active)delete s.dreamDexPin;else s.dreamDexPin=p.id});
-      renderButton();render();onPinChange();
-    }));
     const groups=[[],[],[]];
     for(const v of p.variants){
       const missing=missingProducts(p,v);
@@ -99,8 +88,8 @@ export function createDexView(model,member,register,onRead,onPinChange){
   }
   dialog.querySelector('.close').onclick=()=>dialog.close();
   function open(id){filterItem=null;show(id)}
-  roomButton.onclick=()=>open(pinned()?.id);
-  renderButton();
+  roomButton.onclick=()=>open();
+  roomButton.hidden=false;
   function openNew(previous){
     if(!previous)return;
     const id=[...earned].find(key=>!previous.has(key));
@@ -112,8 +101,8 @@ export function createDexView(model,member,register,onRead,onPinChange){
       if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
     }
   }
-  return {snapshot:()=>ready?new Set(earned):null,openNew,total:catalog.length+detailCount,open,productPin,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
-    openFor(item,id){filterItem=item;show(id)},count:()=>ready?earned.size:null,
+  return {snapshot:()=>ready?new Set(earned):null,openNew,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+    openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
