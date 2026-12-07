@@ -1,7 +1,7 @@
 @startuml usecase_full
 ' 03 · 유스케이스 다이어그램 (전체 버전, 가로 배치)
-' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 REQ-01~20과 세부 요구사항
-' UC-01·02·03·04·05·08·09는 usecase_core.puml과 같다.
+' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 REQ-01~21과 세부 요구사항
+' UC-01·02·03·04·05·08·09·13·26은 usecase_core.puml과 같다.
 ' 흰색 = MVP(02의 '예(핵심)'·'예(포함)'), 회색 = MVP 아님(조건부·보류·아니오)
 ' 액터는 쓰는 유스케이스마다 잇는다. 진한 선 = MVP, 옅은 선 = MVP 아님.
 ' REQ-20은 만들지 않기로 한 정책이라 유스케이스가 아닌 메모로 적는다.
@@ -29,10 +29,10 @@ actor "회원" as member
 actor "관리자" as admin
 
 rectangle "LG 미니룸" {
-  package "체험" as P1 {
+  package "체험·계정" as P1 {
     usecase "UC-01\n로그인 없이 방 체험하기\n[REQ-01]" as UC01
     usecase "UC-25\n체험 루틴 미리보기\n[REQ-01-03]" as UC25
-    usecase "UC-26\n로그인하고 이어 가기\n[REQ-01-05]" as UC26
+    usecase "UC-26\n회원가입·로그인하기\n[REQ-21, REQ-01-05]" as UC26
   }
   package "가전 수집" as P2 {
     usecase "UC-27\n수집 목록 보기\n[REQ-02-05]" as UC27
@@ -57,7 +57,7 @@ rectangle "LG 미니룸" {
   }
   package "상점·부가 꾸미기" as P5 {
     usecase "UC-14 «조건부»\n할인 쿠폰 받기\n[REQ-14]" as UC14 #D6D6D6
-    usecase "UC-13 «조건부»\n상점에서 꾸미기 아이템 사기\n[REQ-13]" as UC13 #D6D6D6
+    usecase "UC-13\n상점에서 꾸미기 아이템 사기\n[REQ-13]" as UC13
     usecase "UC-15 «조건부»\n방 BGM 플레이리스트 만들기\n[REQ-15-01·02]" as UC15 #D6D6D6
     usecase "UC-16 «조건부»\n아바타 고르고 움직여 보기\n[REQ-15-05·06]" as UC16 #D6D6D6
     usecase "UC-17 «조건부»\n스마트 스위치에 조명 연결하기\n[REQ-15-07]" as UC17 #D6D6D6
@@ -94,6 +94,7 @@ rectangle "LG 미니룸" {
 guest -[#302735]- UC01
 guest -[#302735]- UC25
 guest -[#302735]- UC26
+member -[#302735]- UC26
 member -[#302735]- UC27
 member -[#302735]- UC02
 member -[#302735]- UC23
@@ -110,7 +111,7 @@ member -[#302735]- UC40
 member -[#302735]- UC41
 member -[#302735]- UC10
 member -[#A9A3B0]- UC14
-member -[#A9A3B0]- UC13
+member -[#302735]- UC13
 member -[#A9A3B0]- UC15
 member -[#A9A3B0]- UC16
 member -[#A9A3B0]- UC17

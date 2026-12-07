@@ -1,6 +1,6 @@
 @startuml
 ' 03 · 유스케이스 다이어그램 (핵심 버전)
-' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 Must(REQ-01~05)와 MVP에 포함한 REQ-08·09
+' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 Must(REQ-01~05·13·21)와 MVP에 포함한 REQ-08·09
 ' UC-ID는 usecase_full.puml과 같다.
 
 top to bottom direction
@@ -25,8 +25,10 @@ actor "회원" as member
 
 rectangle "LG 미니룸" {
   usecase "UC-01\n로그인 없이 방 체험하기\n[REQ-01]" as UC01
+  usecase "UC-26\n회원가입·로그인하기\n[REQ-21, REQ-01-05]" as UC26
   usecase "UC-02\nLG가전 수집하기(사진촬영)\n[REQ-02]" as UC02
   usecase "UC-03\n드림룸 꾸미기\n[REQ-03]" as UC03
+  usecase "UC-13\n상점에서 꾸미기 아이템 사기\n[REQ-13]" as UC13
   usecase "UC-04\n루틴 발견하고 미리보기\n[REQ-04]" as UC04
   usecase "UC-05\n내 루틴 저장하고 다시 실행하기\n[REQ-05]" as UC05
   usecase "UC-08\n루틴 가져와 내 기기에 맞추기\n[REQ-08]" as UC08
@@ -36,8 +38,11 @@ rectangle "LG 미니룸" {
 actor "openAI API" as ai <<외부 시스템>> #DCEBFA
 actor "LG ThinQ" as thinq <<외부 시스템>> #DCEBFA
 guest -- UC01
+guest -- UC26
+member -- UC26
 member -- UC02
 member -- UC03
+member -- UC13
 member -- UC04
 member -- UC05
 member -- UC08
