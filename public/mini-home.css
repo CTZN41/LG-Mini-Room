@@ -15,7 +15,7 @@ h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important
 .profile{gap:10px;height:75px;flex:none}.avatar{width:60px;height:60px;display:grid;place-items:center;border:var(--notebook-border);border-radius:14px;background:#ffe5ee;flex:none}.avatar img{width:44px;height:auto;image-rendering:pixelated}
 .who{flex:1;min-width:0}.who h1{font:18px/1.2 Jua,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who small{display:block;margin:4px 0;color:#817680;font:9px/1.15 Silkscreen,monospace;white-space:nowrap}
-.message{display:block;background:#f6f4f5;border-radius:6px;padding:2px 8px;font:500 10px/1.5 "Status Noto","Malgun Gothic",sans-serif}
+.message{display:block;background:#f6f4f5;border-radius:6px;padding:2px 8px;font:500 12px/16px "Status Noto","Malgun Gothic",sans-serif}
 .badge{flex:none;display:grid;justify-items:center;padding:0}.badge b{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--room-switch-accent,var(--notebook-tone));border:2px solid var(--edge);box-shadow:0 3px var(--edge);font:36px/1 monospace;color:#ffe177;text-shadow:1px 1px #282032,-1px -1px #282032}
 .badge span{border-radius:8px;background:color-mix(in srgb,var(--room-switch-accent,var(--notebook-tone)) 24%,#1a1c2c);color:white;padding:3px 6px;font:10px/1 Jua,sans-serif}
 .badge span{margin-top:3px}
@@ -62,13 +62,14 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen[data-space=dream] .unit{border-color:#b99af2}
 .home-screen[data-space=dream] .unit img{background:#f1eaff}
 .home-screen .unit.placed small{color:#5b3fa0;background:#ede4ff}
-.home-screen{--count-inset:14px}
-.home-screen:has(#shoot){--count-inset:40px}
+.home-screen{--count-inset:8px}
+.home-screen:has(#shoot){--count-inset:18px}
 .home-screen .list header{padding-right:var(--count-inset)}
 .home-screen .guest{min-height:108px;margin-bottom:12px;padding:12px calc(var(--count-inset) - 1px) 14px 13px;background:#fff1f6;border-color:#ffb3cf;border-radius:14px}
 .home-screen .guest header{min-height:20px;margin-bottom:6px}
 .home-screen .guest header b{font-size:15px}
 .home-screen .guest #notes{display:grid;gap:6px;font-size:13px;line-height:1.55}
+.home-screen:has(#shoot) .guest #notes{padding-right:22px}
 .home-screen .guest p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
 .home-screen .guest p b{font-size:13px}
 .hompy.home-screen .thinq-footer{background:#0e0e10}

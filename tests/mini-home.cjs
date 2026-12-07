@@ -79,6 +79,10 @@ withServer(async base=>{
         assert.equal(await p.locator('.thinq-tabs [aria-current]').getAttribute('href'),'/miniroom/home?space='+space);
         const guestCount=await box('#noteTotal'),allCount=await box('#all');
         assert.ok(Math.abs(guestCount.x+guestCount.width-allCount.x-allCount.width)<=1,'두 개수 표시의 오른쪽 끝 정렬');
+        const list=await box('.list');
+        const rightInset=list.x+list.width-allCount.x-allCount.width;
+        assert.ok(Math.abs(rightInset-(space==='my'?8:18))<=1,'카메라가 있는 홈에서도 두 숫자는 제목 오른쪽에 표시');
+        assert.equal(await p.locator('#editMessage').evaluate(el=>getComputedStyle(el).fontSize),'12px');
         if(space==='my')assert.equal(await p.locator('#shoot').count(),0);
         else {
           const camera=await box('#shoot');
