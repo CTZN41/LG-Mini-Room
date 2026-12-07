@@ -909,7 +909,15 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 .personal-browse:not(.room-overview) .studio:has(#roomList:not([hidden])) .room-actions{
   position:absolute;bottom:4px;right:0;height:auto;padding:0
 }
-.personal-browse[data-space=dream] #roomListItems{margin-right:calc(var(--capture-size) + 8px)}
+/* Let the product name set the tile width and keep the scrollbar below the text. */
+.personal-browse[data-space=dream] #roomListItems{
+  height:auto;min-height:0;padding-block:2px 8px;overflow-y:hidden;
+  margin-right:calc(var(--capture-size) + 8px);
+}
+.personal-browse[data-space=dream] #roomListItems button{
+  flex:0 0 auto;min-width:clamp(57px,calc((100% - 12px)/4),67px);
+  padding-inline:3px;line-height:1.35;
+}
 @media(max-height:660px){
   #roomListItems{height:60px}
   .room-list-icon{width:36px}

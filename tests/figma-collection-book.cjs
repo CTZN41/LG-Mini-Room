@@ -27,7 +27,7 @@ withServer(async base=>{
         assert.ok(await sheet.locator('[data-dex-id]').evaluateAll(rows=>rows.every(row=>
           row.scrollWidth<=row.clientWidth+1 && row.getBoundingClientRect().height>=44 && parseFloat(getComputedStyle(row).borderRadius)>=18)));
         await sheet.locator('[data-dex-id=B03]').tap();
-        assert.match(await sheet.innerText(),/함께 배치할 제품/);
+        assert.match(await sheet.innerText(),/TV 놓기/);
         assert.equal(await sheet.locator('[data-register-card]').count(),0);
         await sheet.locator('.close').tap();
         const item={id:key,category:'TV',modelCode:'55LX1QKNA',displayName:'LG 올레드 포제'};

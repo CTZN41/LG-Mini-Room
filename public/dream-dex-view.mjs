@@ -1,4 +1,4 @@
-import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,cardPlan,describeStep,matchesProduct} from './dream-dex.mjs';
+import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
 export function createDexView(model,member,register,onRead,onPinChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
@@ -16,9 +16,14 @@ export function createDexView(model,member,register,onRead,onPinChange){
     if(p&&usesItem(p,item))return p;
   }
   function missingProducts(p,v){return [...p.products,...v.extra].filter(f=>!products.includes(f))}
+  const conditions={
+    morning:'6시부터 9시',day:'9시부터 17시',evening:'17시부터 20시',night:'20시부터 다음 날 6시',
+    weekday:'평일',weekend:'주말',rain:'비 오는 날',snowOrMixed:'눈이나 진눈깨비 오는 날',
+    hot:'바깥 기온 28℃ 이상',cold:'바깥 기온 10℃ 이하',humid:'바깥 습도 70% 이상',dry:'바깥 습도 40% 이하'
+  };
+  function familyName(name){return ({AI홈허브:'AI 홈 허브',조명스위치:'조명 스위치'})[name]||name}
   function discoveryHint(v,missing){
-    const placement=missing.length?'같은 방에 '+missing.join(' + ')+' 놓기':'지금 배치 유지';
-    return placement+' · '+v.hint.split(' → ').at(-1);
+    return [...missing.map(f=>familyName(f)+' 놓기'),...v.when.map(k=>conditions[k])].filter(Boolean).join(' / ');
   }
   function appendProductHint(p){
     const choices=p.variants.filter(v=>!earned.has(v.id)).map(v=>({v,missing:missingProducts(p,v)}));
@@ -49,21 +54,17 @@ export function createDexView(model,member,register,onRead,onPinChange){
       if(filterItem)content.append(button('전체 도감',()=>open()));
       for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
         const b=button(p.name+' · '+(earned.has(p.id)?p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'),()=>show(p.id));
-        b.append(node('small',p.products.join(' + ')));b.dataset.dexId=p.id;content.append(b);
+        b.append(node('small',p.products.map(familyName).join(' + ')));b.dataset.dexId=p.id;content.append(b);
       }
       return;
     }
     const p=selected,unlocked=earned.has(p.id);
-    content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.join(' + ')));
-    if(filterItem){
-      content.append(node('p',cardPlan(p).guidance));
-      appendProductHint(p);
-    }
-    if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p',missing.length?'함께 배치할 제품 · '+missing.join(' + '):'배치 완료 후 발견 여부를 확인해 주세요.'));return}
+    content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.map(familyName).join(' + ')));
+    if(filterItem)appendProductHint(p);
+    if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p',missing.length?missing.map(f=>familyName(f)+' 놓기').join(' / '):'배치 완료 후 발견 여부를 확인해 주세요.'));return}
     function registration(id){
       const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
     }
-    if(!filterItem)content.append(node('p',cardPlan(p).guidance));
     content.append(registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;
@@ -86,9 +87,8 @@ export function createDexView(model,member,register,onRead,onPinChange){
       for(const {v,missing} of group){
         const row=node('details','');row.dataset.card=v.id;
         row.append(node('summary',v.name));
-        const plan=cardPlan(p,v);
-        row.append(node('p',i===2?plan.guidance:discoveryHint(v,missing)));
-        if(i!==2)row.append(node('p',plan.steps.filter(s=>s.family!=='커튼').map(describeStep).join(' / ')));
+        const hint=discoveryHint(v,i===2?v.extra:missing);
+        if(hint)row.append(node('p',hint));
         if(i===2){
           row.append(registration(v.id));
           row.addEventListener('toggle',()=>{if(row.open)onRead(v.id,row)});
@@ -101,7 +101,18 @@ export function createDexView(model,member,register,onRead,onPinChange){
   function open(id){filterItem=null;show(id)}
   roomButton.onclick=()=>open(pinned()?.id);
   renderButton();
-  return {total:catalog.length+detailCount,open,productPin,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+  function openNew(previous){
+    if(!previous)return;
+    const id=[...earned].find(key=>!previous.has(key));
+    if(!id)return;
+    const parent=id.split('-')[0];
+    open(parent);
+    if(parent!==id){
+      const row=content.querySelector('[data-card="'+id+'"]');
+      if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
+    }
+  }
+  return {snapshot:()=>ready?new Set(earned):null,openNew,total:catalog.length+detailCount,open,productPin,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
     openFor(item,id){filterItem=item;show(id)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
