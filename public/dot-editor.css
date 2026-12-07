@@ -191,7 +191,6 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #routineBag>header .close{margin-left:auto}
 .book-progress{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;background:#fff1f7;border:1px solid #423541;border-radius:10px;font-size:12px}
 .book-progress progress{flex:1;min-width:20px;height:10px;accent-color:#ec669b}
-.book-progress a{font-size:11px;min-height:32px;padding:7px 2px;background:transparent;box-shadow:none;border:0;text-decoration:underline}
 #routineBag #bagFilters{margin:8px 0;background:#f3eff2;border-radius:12px;padding:2px;gap:2px}
 #bagFilters button[data-bag]{border:1px solid transparent;border-radius:10px;background:transparent;box-shadow:none}
 #bagFilters button[data-bag][aria-pressed=true]{border-color:#493a49;background:white}

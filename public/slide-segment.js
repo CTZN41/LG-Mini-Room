@@ -9,7 +9,7 @@
     ['.switch', '[data-space]'],      // home: which room the preview shows
     ['.space-switch', 'a'],           // room editor: 마이룸 / 드림룸 (links)
     ['#bagFilters', 'button'],        // inventory: 가전 / 루틴 / 가구
-    ['.inventory-switch', 'button']   // inventory: 마이룸·드림룸·전체보기, 내 루틴·도감
+    ['.inventory-switch', 'button']   // inventory: 마이룸·드림룸, 내 루틴·도감
   ];
   const isActive = item => item.getAttribute('aria-pressed') === 'true' || item.hasAttribute('aria-current');
 
