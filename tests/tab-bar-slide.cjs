@@ -39,7 +39,14 @@ withServer(async base=>{
         const signals=await status.locator('img').boundingBox();
         const clock=await status.locator('time,#environmentLabel').boundingBox();
         assert.equal(await status.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)',url);
+        if(url.startsWith('/?tab=')){
+          assert.equal(await page.locator('.thinq-status-strip').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)',url);
+          assert.equal(await status.locator('img').evaluate(el=>getComputedStyle(el).filter),'brightness(0) invert(1)',url);
+        }
         if(url.includes('devices')){
+          assert.equal(await page.locator('#devices header img').count(),0);
+          assert.equal(await page.locator('#devices').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)');
+          assert.equal(await page.locator('#home h1').textContent(),'우리 집');
           const tip=page.locator('.entry-tip');
           const box=await tip.boundingBox();
           const footer=await page.locator('.thinq-footer').boundingBox();
