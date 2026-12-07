@@ -4351,11 +4351,9 @@ function createLivingRoom({model,applyFinish,getLayouts,enterEditOverview,leaveE
     }
     for(const record of records){
       const li=document.createElement('li');li.dataset.routineId=record.templateId;
-      const title=document.createElement('strong'),caption=document.createElement('small');
+      const title=document.createElement('strong');
       title.textContent=routineName(record,records);
-      const steps=record.actions||batchTemplates.find(t=>t.id===record.templateId)?.actions||[];
-      caption.textContent=steps.filter(a=>record.bindings[a.actionId]).map(a=>a.label||batchLabel(a)).join(' · ');
-      const info=document.createElement('div');info.append(title,caption);li.append(info);
+      li.append(title);
       const status=my?shelfState(record,registered):null;
       const label=my?({play:'실행',visit:'방에서 보기',place:'배치하기',repair:'다시 연결'}[status.next]):'마이룸에서 열기';
       action(label,()=>{
