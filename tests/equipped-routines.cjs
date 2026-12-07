@@ -44,7 +44,7 @@ withServer(async base=>{
         await book('my');await detail('영화 보기');await tap('루틴 장착');await confirm('취소');
         assert.equal((await stored()).equippedRoutines,undefined);
         await sheet.waitFor();await tap('루틴 장착');await confirm('장착하기');
-        await sheet.waitFor();await tap('닫기');assert.equal(await page.locator('#bagRows article').count(),1);await page.locator('[data-mode=mine]').tap();await page.locator('#savedRoutineList [data-routine-id="custom-light"]').getByRole('button',{name:'상세 보기'}).tap();await tap('루틴 교체');await confirm('취소');
+        await sheet.waitFor();await tap('닫기');assert.equal(await page.locator('#bagRows article').count(),1);await page.locator('[data-mode=mine]').tap();await page.locator('#savedRoutineList [data-routine-id="custom-light"]').getByRole('button',{name:'상세',exact:true}).tap();await tap('루틴 교체');await confirm('취소');
         assert.equal((await stored()).equippedRoutines.my.templateId,'movie-night');
         await sheet.waitFor();await tap('루틴 교체');await confirm('교체하기');
         assert.equal((await stored()).equippedRoutines.my.templateId,'custom-light');
