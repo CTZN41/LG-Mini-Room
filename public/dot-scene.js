@@ -1515,13 +1515,28 @@ const curledCat=catRaster(23,27,c=>{
   }
   // The middle of the seat or the mattress, on its surface (the loft deck included).
   function restPoint(room,o){
-    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,[x,y]=project(room,cx,cy,elevation(room,o)+surfaceHeight(room,o));
-    return {x,y,depth:cx+cy};
+    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,z=elevation(room,o)+surfaceHeight(room,o),[x,y]=project(room,cx,cy,z);
+    // A bed's front is its foot end: lying down, the head goes on the pillow at the other end and the body runs along
+    // the bed. along/across are one floor unit along and across the bed, on screen.
+    const [fx,fy]=frontStep(heading(o)),length=Math.abs(fx)*w+Math.abs(fy)*d,back=length/2-8;
+    const [hx,hy]=project(room,cx-fx*back,cy-fy*back,z),screen=(a,b)=>[2*(a-b),a+b];
+    return {x,y,depth:cx+cy,head:{x:hx,y:hy},along:screen(fx,fy),across:screen(-fy,fx)};
+  }
+  // A person asleep lies on their back along the bed, tucked in: the head and shoulders of the standing picture are
+  // laid onto the pillow and the rest stays under the covers, following the floor angle whichever way the bed turns.
+  function drawLyingPerson(ctx,p,breath){
+    const across=.5,along=.62,shoulders=16,[sx,sy]=p.across,[lx,ly]=p.along;
+    const a=across*sx,b=across*sy,c=along*lx,d=along*ly;
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.transform(a,b,c,d,Math.round(p.head.x-11.5*a-3*c),Math.round(p.head.y-breath-11.5*b-3*d));
+    ctx.drawImage(actor.human,0,0,23,shoulders,0,0,23,shoulders);
+    ctx.restore();
   }
   // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
   // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
   function drawResting(ctx,fx){
     const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
+    if(actor.human&&kind==='sleep'&&p.head){drawLyingPerson(ctx,p,breath);drawSleepZ(ctx,p.head,fx.time);return}
     // On screen, a seat's front vector points along (dx-dy, dx+dy) in the room projection.
     const seatFront=actor.human&&kind==='sit'?frontStep(heading):null;
     const facingLeft=seatFront?seatFront[0]<seatFront[1]:fx.facingLeft;
@@ -1536,15 +1551,18 @@ const curledCat=catRaster(23,27,c=>{
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
-    if(kind==='sleep'&&fx.time){
-      const t=(fx.time%3000)/3000;ctx.fillStyle='#574351';
-      for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
-        const r=(t+k)%1,zx=Math.round(p.x)+6+Math.round(4*r),zy=Math.round(p.y)-26-Math.round(10*r);
-        ctx.globalAlpha=Math.min(1,2*(1-r));
-        glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
-      }
-      ctx.globalAlpha=1;
+    if(kind==='sleep')drawSleepZ(ctx,{x:p.x,y:p.y-14},fx.time);
+  }
+  // Two small z's drift up from a sleeper's head.
+  function drawSleepZ(ctx,at,time){
+    if(!time)return;
+    const t=(time%3000)/3000;ctx.fillStyle='#574351';
+    for(const [k,glyph] of [[0,['###','.#.','###']],[.5,['####','..#.','.#..','####']]]){
+      const r=(t+k)%1,zx=Math.round(at.x)+6+Math.round(4*r),zy=Math.round(at.y)-12-Math.round(10*r);
+      ctx.globalAlpha=Math.min(1,2*(1-r));
+      glyph.forEach((row,j)=>[...row].forEach((ch,i)=>{if(ch==='#')ctx.fillRect(zx+i,zy+j,1,1)}));
     }
+    ctx.globalAlpha=1;
   }
   function drawCat(ctx,p,fx) {
     if(actor.human&&fx.actorTap){drawRoomHuman(ctx,p,fx);return}
