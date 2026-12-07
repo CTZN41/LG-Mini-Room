@@ -50,7 +50,7 @@ withServer(async (base,file)=>{
     };
     await openLoftTab();
     assert.deepEqual(await page.locator('#bagItems [data-loft-part]').evaluateAll(n=>n.map(e=>e.innerText.replace(/\s+/g,' ').trim())),
-      ['전체 세트 · 원목 변경','바닥 · 원목 변경','계단 · 원목 변경','난간 · 원목 변경']);
+      ['전체 세트 · 원목 적용','바닥 · 원목 적용','계단 · 원목 적용','난간 · 원목 적용']);
     await page.locator('#bagItems [data-loft-part=all] button').tap();
     await page.locator('#finishPicker[open]').waitFor();
     assert.deepEqual(await page.locator('#finishVariant option').allInnerTexts(),['원목','아이보리 테라조','미드나잇 블루','테라코타']);

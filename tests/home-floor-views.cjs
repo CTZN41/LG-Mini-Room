@@ -42,6 +42,11 @@ withServer(async (base,file)=>{
     assert.notEqual(ground,all,'1층 사진으로 바뀜');
     assert.equal(await page.locator('#floorViews [data-view=ground]').getAttribute('aria-pressed'),'true');
     if(shots)await page.locator('.room').screenshot({path:shots+'/home_ground.png'});
+    // The 1층 picture has no outline of the stair's floor (only placing furniture shows it).
+    const purple=src=>page.evaluate(async src=>{const im=new Image();im.src=src;await im.decode();const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
+      const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,c.width,c.height).data;let n=0;
+      for(let i=0;i<d.length;i+=4)if(d[i]===106&&d[i+1]===69&&d[i+2]===201)n++;return n},src);
+    assert.equal(await purple(ground),0,'홈 1층 사진에 계단 자리 점선 없음');
     await page.locator('#floorViews [data-view=loft]').tap();
     const loft=await src();
     assert.ok(loft!==all&&loft!==ground,'복층 사진으로 바뀜');
@@ -49,12 +54,22 @@ withServer(async (base,file)=>{
     await page.locator('#floorViews [data-view=all]').tap();
     assert.equal(await src(),all,'전체로 돌아옴');
     assert.ok(page.url().includes('/miniroom/home'),'버튼을 눌러도 방으로 넘어가지 않음');
+    // In the room: 1층 while just looking has no outline; while placing furniture it does.
+    await page.goto(base+'/editor?space=dream&app=thinq');await page.locator('body.personal-browse').waitFor();
+    await page.locator('#overview').tap();await page.locator('#loftViews:not([hidden])').waitFor();
+    const scenePurple=()=>page.evaluate(()=>{const c=document.querySelector('#scene'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;
+      for(let i=0;i<d.length;i+=4)if(d[i]===106&&d[i+1]===69&&d[i+2]===201)n++;return n});
+    await page.locator('#loftViews [data-view=ground]').tap();await page.waitForTimeout(300);
+    assert.equal(await scenePurple(),0,'둘러볼 때 1층 보기에 점선 없음');
+    await page.locator('#overviewEdit').tap();await page.locator('body.personal-edit').waitFor();
+    await page.locator('#loftViews [data-view=ground]').tap();await page.waitForTimeout(300);
+    assert.ok(await scenePurple()>10,'배치 편집 중 1층 보기에는 계단 자리 표시');
     assert.deepEqual(errors,[]);await page.close();
 
     const plain=await account('home-plain',false);
     await plain.page.waitForTimeout(500);
     assert.ok(await plain.page.locator('#floorViews').isHidden(),'복층 없는 방에는 버튼 없음');
     assert.deepEqual(plain.errors,[]);
-    console.log('PASS 홈 방 카드 층 보기: 복층 있으면 전체·1층·복층 사진 전환, 방으로 안 넘어감, 복층 없으면 버튼 없음');
+    console.log('PASS 홈 방 카드 층 보기: 복층 있으면 전체·1층·복층 사진 전환, 1층에 계단 점선 없음(배치 편집 중에만), 방으로 안 넘어감, 복층 없으면 버튼 없음');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

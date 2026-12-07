@@ -63,11 +63,11 @@ withServer(async (base,file)=>{
         await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await page.getByRole('button',{name:'체험용 기기 사용',exact:true}).tap();await page.evaluate(()=>roomStorage.whenSynced());
         assert.equal(await page.locator('#libraryItems [data-product="floor_lamp"]').count(),0);
         assert.deepEqual(await lamps(),initialLamps);
-        await open('dream');await scope('all');
+        await open('dream');await scope('dream');
         assert.equal(await bag.locator('[data-family="조명"]').count(),0);await bag.locator('[data-family="TV"]').tap();
-        await bag.locator('#bagItems [data-unit]').nth(1).waitFor();
-        assert.equal(await bag.locator('#bagItems [data-unit]').count(),2);
-        assert.equal(await bag.locator('#bagItems [data-item]').count(),3);
+        await bag.locator('#bagItems [data-item]').first().waitFor();
+        assert.equal(await bag.locator('#bagItems [data-unit]').count(),0);
+        assert.equal(await bag.locator('#bagItems [data-item]').count(),1);
         await scope('my');await bag.locator('[data-family="TV"]').tap();assert.equal(await bag.locator('#bagItems [data-item]').count(),2);
         await tab('routine');await mode('book');await movie();await take.tap();
         const dialog=page.locator('#importRoutineDialog[open]'),save=dialog.getByRole('button',{name:'내 루틴에 추가'});
