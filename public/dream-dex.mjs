@@ -7,6 +7,13 @@ const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'
 const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
 const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.id,[p,v]])]));
 export const activeCard=id=>cards.has(id);
+export const dexTotal=cards.size;
+export const localDexKey='miniroom.demo.dream-dex.v1';
+export function localDexAwards(cache,discovery){
+  const earned=new Set((cache?.earned||[]).filter(activeCard));
+  if(!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>discovery(id)));
+  return earned;
+}
 export function lookupPlan(id){const card=cards.get(id);return card?cardPlan(...card):null}
 // These four identifiers belonged to the original preset editor.
 const prototypeCards=new Map([
