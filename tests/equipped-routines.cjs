@@ -24,6 +24,10 @@ withServer(async (base,file)=>{
         const res=await post('save',{key,before,value:JSON.stringify(value)});
         assert.ok(res.ok(),await res.text());
       }
+      await page.goto(base+'/editor?space=dream&app=thinq');
+      await page.getByRole('button',{name:'장착 루틴',exact:true}).tap();
+      await page.locator('#dreamDex:modal').getByText('아직 장착한 루틴이 없어요.').waitFor();
+      await page.locator('#dreamDex .close').tap();
       const my=await placeDevices(base,page.context(),user.id,[['tv','TV','55LX1QKNA']]);
       const names=['아침 TV','저녁 TV'];
       my.savedRoutines=names.map((name,i)=>({templateId:'custom-tv-'+i,anchorId:'my-room',personal:true,custom:true,name,
