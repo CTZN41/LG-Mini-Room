@@ -127,8 +127,8 @@ function stopHomePlayback(){
 }
 playButton.onclick=()=>{
   if(homePlayback){stopHomePlayback();return}
-  if(visitId||requestedSpace!=='my')return;
-  const options=previews.get('my')?.data.equippedOptions||[];
+  if(visitId||requestedSpace!=='dream')return;
+  const options=(previews.get('dream')?.data.equippedOptions||[]).filter(r=>r.anchor==='dream-room');
   if(options.length>1){
     const dialog=byId('previewRoutines'),list=dialog.querySelector('section');
     list.replaceChildren(...options.map(record=>{
@@ -142,7 +142,7 @@ function playRoutine(record){
   showFloor('all');
   const frame=document.createElement('iframe'),canvas=document.createElement('canvas');
   frame.className='reader';frame.inert=true;frame.setAttribute('aria-hidden','true');
-  frame.src=editor('my',{homePreview:'1',playEquipped:'1',...(record?{routineId:record.id,anchor:record.anchor}:{})});
+  frame.src=editor('dream',{homePreview:'1',playEquipped:'1',...(record?{routineId:record.id,anchor:record.anchor}:{})});
   canvas.className='home-routine-scene';canvas.setAttribute('aria-hidden','true');
   byId('roomStatus').textContent='';
   const timer=setTimeout(()=>playbackError(),20000);
@@ -196,9 +196,10 @@ function renderPreview(data){
   const my=space==='my'&&!visitId;
   byId('badgeLabel').textContent='장착 루틴';
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
-  playButton.hidden=!my||!data.equipped||requestedSpace!==space;
+  playButton.hidden=space!=='dream'||!!visitId||!data.equippedOptions?.some(r=>r.anchor==='dream-room')||requestedSpace!==space;
   if(!playButton.hidden){
-    playButton.dataset.name=data.equippedOptions?.length>1?'장착 루틴 선택':data.equipped.name||'장착 루틴';
+    const options=data.equippedOptions.filter(r=>r.anchor==='dream-room');
+    playButton.dataset.name=options.length>1?'장착 루틴 선택':options[0].name;
     playButton.textContent='▶ '+playButton.dataset.name;
     playButton.setAttribute('aria-label',playButton.dataset.name+' 미리보기 시작 또는 종료');
     playButton.setAttribute('aria-pressed','false');

@@ -40,6 +40,9 @@ withServer(async base=>{
         const clock=await status.locator('time,#environmentLabel').boundingBox();
         assert.equal(await status.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)',url);
         if(url.startsWith('/?tab=')){
+          const bodyFonts=await page.locator('.screen:not([hidden])').evaluate(el=>
+            [...el.querySelectorAll('h1,h2,strong,a,button')].map(n=>getComputedStyle(n).fontFamily));
+          assert.ok(bodyFonts.length && bodyFonts.every(font=>font.startsWith('"Apple SD Gothic Neo"')),url+' ThinQ text');
           const home=url==='/?tab=home';
           const background=await page.evaluate(()=>({
             strip:getComputedStyle(document.querySelector('.thinq-status-strip')).backgroundColor,
@@ -76,9 +79,9 @@ withServer(async base=>{
         assert.equal(entry.radius,'28px',entry.url+' rounded corners');
         assert.deepEqual(entry.pill,entry.active,entry.url+' highlight sits under the current tab');
         assert.ok(entry.pillCorners.every(radius=>radius>=entry.pill[3]/2),entry.url+' fully rounded highlight');
-        assert.deepEqual(entry.look,seen[0].look,entry.url+' same icons, font and size');
+        const font=entry.url.startsWith('/?tab=')?'Apple SD Gothic Neo':'Jua';
+        assert.deepEqual(entry.look,Array(5).fill(font+' 11px 400 22x22'),entry.url+' tab typeface and icon size');
       }
-      assert.deepEqual(seen[0].look,Array(5).fill('Jua 11px 400 22x22'),'the look of the room tab: Jua 11px, 22px icons');
       // The bar is centered in its footer: as much room below as above.
       const {footer,nav:bar}=seen[0];
       assert.ok(Math.abs((bar[1]-footer[1])-(footer[1]+footer[3]-bar[1]-bar[3]))<=1,'equal space above and below the bar');

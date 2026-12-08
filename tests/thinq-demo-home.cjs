@@ -56,7 +56,7 @@ async function verify(base) {
     await page.goto(base+'/?tab=devices');
     await page.locator('.registered-device').filter({hasText:'거실 TV'}).tap();
     await page.locator('#registeredDetail[open]').waitFor();
-    assert.equal(await page.locator('#registeredPlacement').innerText(),'마이룸에 배치됨');
+    assert.equal(await page.locator('#registeredPlacement').innerText(),'배치');
     await shot(page,'demo_4_detail_placed');
 
     // An account that is not in the file has no ThinQ appliances.

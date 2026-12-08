@@ -59,7 +59,7 @@ withServer(async base=>{
       await page.reload();await page.locator('body.personal-browse').waitFor();
       for(const device of devices){
         await openFromHome(device.name);
-        assert.equal(await detail.locator('#registeredPlacement').innerText(),'마이룸에 배치됨');
+        assert.equal(await detail.locator('#registeredPlacement').innerText(),'배치');
         await button('방에서 보기').tap();
         await page.locator('body.room-overview.personal-edit').waitFor();
         assert.equal(await page.locator('#overviewLocation').innerText(),'A 롱 스튜디오 · 전체 보기');

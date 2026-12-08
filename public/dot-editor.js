@@ -1881,7 +1881,7 @@
       const equipped=options.at(-1);
       const equippedRecord=params.has('routineId')?equippedList.find(r=>r.templateId===params.get('routineId')&&r.anchorId===params.get('anchor')):equippedList.at(-1);
       if(params.get('playEquipped')==='1'){
-        const started=space==='my'&&await life.previewEquipped(equippedRecord);
+        const started=space==='dream'&&await life.previewEquipped(equippedRecord);
         if(started){
           const [left,top,right,bottom]=roomBounds(room);
           window.paintHomeRoutine=canvas=>{
@@ -3061,6 +3061,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const draft=destination==='composer'&&playback?.custom?playback:null;
     if(destination==='connect'&&playback)bindings={...playback.bindings};
     if(cleaningRuns.length)for(const id of [...wanders.keys()])stopCleaning(id);
+    if(playback?.dreamPreview){stopReaction();if(target&&wanders.has(target.id))stopCleaning(target.id)}
     playback=null;skipped=false;recipeEffects={};cleaningRuns=[];
     if(previewFurniture.length){
       for(const item of previewFurniture){
@@ -4012,17 +4013,34 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return effects;
   }
   async function previewEquipped(record){
-    if(!my||!record)return false;
-    if(record.custom&&!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
-    const steps=record.custom?record.actions:batchTemplates.find(t=>t.id===record.templateId)?.actions;
-    if(!steps||shelfState(record,model.registeredAppliances()).next!=='play')return false;
-    recipeEffects=sceneEffects(record,steps);
-    if(!Object.keys(recipeEffects).length)return false;
-    playback={...record,bindings:{...record.bindings}};
-    if(!list().some(item=>item.deviceId===playback.bindings['light-dim']&&visible(item)))delete playback.bindings['light-dim'];
-    beginCleaningScene(recipeEffects);
-    const screen=list().find(item=>recipeEffects[item.id]==='tv-on');
-    if(screen&&!cleaningRuns.length)watch(screen);
+    if(my||record?.anchorId!=='dream-room')return false;
+    const {lookupPlan,dreamCategory,matchesProduct}=await import('./dream-dex.mjs');
+    const category=dreamCategory(record);
+    return !!category&&previewDreamRoutine(lookupPlan(record.templateId.slice(4)),category,matchesProduct,true);
+  }
+  function previewDreamRoutine(plan,category,match,embedded=false){
+    if(my||readOnly||editMode||playback)return false;
+    const items=list().filter(o=>!o.exhibit&&o.bundleId==null&&visible(o));
+    if(!plan.discover.products.every(f=>items.some(o=>match(o,f))))return false;
+    const actions=plan.steps.map(step=>({step,item:items.find(o=>match(o,step.family))})).filter(action=>action.item);
+    if(!actions.length)return false;
+    // Variant-specific choreography can override its category's first appliance.
+    const family=plan.previewFamily||category.previewFamily;
+    const focus=actions.find(a=>a.step.family===family)||actions[0];
+    const {item,step}=focus;
+    previousPanel='idle';
+    if(!embedded)history.pushState({...history.state,dotMovie:true},'');
+    const now=performance.now();
+    sceneBeforeMovie={target,standing,start,walking,elapsed:now-started};
+    resting=null;stopReaction();
+    recipeEffects=Object.fromEntries(actions.map(({item,step})=>[item.id,
+      ['air-off','robot-pause'].includes(step.operation)?step.operation:groups[step.kind]?step.kind:step.operation]));
+    playback={templateId:'dex-'+plan.id,name:plan.name,dreamPreview:true,custom:true,bindings:{},actions:plan.steps};
+    panel='dreamPreview';
+    const kind=['robot-pause','air-off','tv-off'].includes(step.operation)?'inspect':
+      isTV(item)?'tv':isSwitch(item)?'switch':isLamp(item)?'lamp':tapKind(baseKey(item.k))||groupFor(item.k)||'inspect';
+    approachAppliance(item,kind,true);
+    if(!embedded){render();draw();if(!still())animate()}
     return true;
   }
   function playCustom(record,from,replay=false){
@@ -4725,8 +4743,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       changeRoom(targetRoom);startBagPlacement(d,enterEditor);
     }
   }
-  let stopDevicePower=()=>{};
-  $('registeredDetail').addEventListener('close',()=>{if(!$('registeredDetail').open)stopDevicePower()});
   function showProductPhoto(photoId, fallback, key){
     // Replace pending requests so a slower previous model cannot change this card.
     const previous=$(photoId), photo=previous.cloneNode(false);
@@ -4757,8 +4773,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const pic=$('registeredPicture');pic.hidden=!item;
     if(item)M.thumbnail(pic,d.k,tone());
     showProductPhoto('registeredPhoto',pic,d.k);
-    // Members have one room (A), so the old B and C rooms are not offered and the room name is not repeated.
-    $('registeredPlacement').textContent=destination?(activeRooms.length>1?destination+'룸에 배치됨':'마이룸에 배치됨'):'미배치';
+    $('registeredPlacement').textContent=destination?'배치':'미배치';
     const button=$('registeredPlace');
     button.textContent=placementLabel(d);button.disabled=!item||(!destination&&!canAdd(d.k,d.id));
     const select=$('registeredRoom');
@@ -4766,13 +4781,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     select.value=activeRooms.includes(room())?room():activeRooms[0];
     $('registeredRoomChoice').hidden=!!destination||button.disabled||activeRooms.length<2;
     button.onclick=()=>placeRegistered(d,select.value);
-    const compose=$('registeredCompose');compose.hidden=!model.customOptions(d).length;
-    compose.disabled=!model.placedRoutineAppliances().some(unit=>unit.id===d.id);
-    compose.title=compose.disabled?'마이룸에 먼저 배치해 주세요.':'';
-    compose.onclick=()=>{$('registeredDetail').close();if($('library').open)$('library').close();personalEditor(null,{seedDevice:d.id})};
     $('registeredDetail').showModal();
-    stopDevicePower();
-    stopDevicePower=watchDevicePower(new Map([[d.id,$('registeredPower')]]),model.homeSource,accountSnapshot?.user.id);
   }
   function openLibrary(){
     photoPicker?.reset();
@@ -5148,7 +5157,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function syncUsage(){
     if(!usageSession)return;
-    const devices=playback?(playback.custom?Object.keys(recipeEffects).length:
+    const devices=playback&&!playback.dreamPreview?(playback.custom?Object.keys(recipeEffects).length:
       Object.entries(playback.bindings).reduce((ids,[action,device])=>device?ids.add(device===true?action:device):ids,new Set()).size):0;
     const weight=document.hidden?0:Math.min(8,Math.max(0,devices-1));
     if(weight===usageWeight)return;
@@ -5193,7 +5202,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const equipped=model.equippedRecords(space);
       context.textContent=equipped.length>1?'장착 루틴 '+equipped.length+'개':equipped.length?'장착 루틴 · '+routineName(equipped[0]):'';
     }
-    context.hidden=!browse||(panel!=='scanPlaced'&&!context.textContent);
+    $('dreamEquippedOpen').hidden=!browse||space!=='dream'||panel!=='idle'||!dexView;
+    context.hidden=!browse||(panel!=='scanPlaced'&&(space==='dream'||!context.textContent));
   }
   function render(){
     if(syncHomeWatch){void syncHomeWatch();if(pendingLocationRuns.length)queueMicrotask(runNextLocationRoutine)}
@@ -5290,6 +5300,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(panel==='friendLoading'){show('가져온 루틴','불러오는 중…');return}
     if(panel==='friendMatch'){renderFriendMatch();return}
     if(panel==='linkRetry'){renderLinkRetry();return}
+    if(panel==='dreamPreview'){
+      show(playback.name,'드림룸 루틴 미리보기');action('미리보기 종료',()=>closeMovie('idle'),true);return;
+    }
     if(panel==='customPlaying'){
       const record=playback;
       show(routineName(record),customSummary(record));
@@ -5443,7 +5456,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
       if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
         id=>location.assign(inventoryUrl('my',{dexCard:id})),
-        (id,details)=>earnRoutineExperience('read',id,{details}));
+        (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,renderRoomChrome);
       // A placement deep link can be confirmed before the first weather check finishes.
       if(accountSnapshot&&dexView){
         try{
@@ -5798,7 +5811,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         const message=sessionStorage.getItem(pendingKey+'.notice');
         if(message){status.textContent=message;sessionStorage.removeItem(pendingKey+'.notice')}
       }
-      if(action==='equipped'){if(my)setPanel('manageRoutines');else dexView?.open()}
+      if(action==='equipped'){if(my)setPanel('manageRoutines');else dexView?.openEquipped()}
       if(action==='registered'&&my)openLibrary();
       if(action==='device'&&my)showRegistered(params.get('deviceId'));
       if(action==='products'&&!inventoryLanding)openProductInventory(key);

@@ -30,6 +30,17 @@ export function equippedRefs(state,space){
   const value=state?.equippedRoutines?.[space];
   return Array.isArray(value)?value:value?[value]:[];
 }
+export function dreamCategory(ref){
+  if(ref?.anchorId!=='dream-room'||typeof ref.templateId!=='string'||!ref.templateId.startsWith('dex-'))return null;
+  return cards.get(ref.templateId.slice(4))?.[0]||null;
+}
+export function dreamEquipWeight(state){
+  return Math.min(8,equippedRefs(state,'dream').reduce((sum,ref)=>{
+    if(!dreamCategory(ref))return sum;
+    const {products}=lookupPlan(ref.templateId.slice(4)).discover;
+    return sum+Math.max(0,new Set(products).size-1);
+  },0));
+}
 export function sameRoutine(a,b){
   return !!a&&!!b&&a.templateId===b.templateId&&a.anchorId===b.anchorId;
 }
@@ -76,6 +87,14 @@ function replacePresets(state,onReplace){
 export function reconcileSavedCards(state,onReplace){
   if(!Array.isArray(state?.savedRoutines))return false;
   let changed=replacePresets(state,onReplace);
+  const refs=equippedRefs(state,'dream'),seen=new Set();
+  const latest=refs.slice().reverse().filter(ref=>{
+    const category=dreamCategory(ref);
+    if(!category)return true;
+    if(seen.has(category.id))return false;
+    seen.add(category.id);return true;
+  }).reverse();
+  if(latest.length!==refs.length){writeEquipment(state,'dream',latest);changed=true}
   state.savedRoutines=state.savedRoutines.filter(record=>{
     const hasManual=record?.actions?.some(step=>step.operation==='guide');
     if(!record?.dexId&&!hasManual)return true;
@@ -226,7 +245,7 @@ export function cardPlan(parent,detail=null){
     if(term==='snowOrMixed')defaults.precipitation=['snow','mixed'];
   }
   const steps=planSteps(parent,detail);
-  return {id,name:detail?.name||parent.name,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
+  return {id,name:detail?.name||parent.name,previewFamily:detail?.previewFamily||parent.previewFamily,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
     defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps,
     guidance:steps.map(describeStep).join(' · ')};
 }

@@ -36,7 +36,6 @@
   <script defer src="product-catalog.js"></script>
   <script defer src="shop-catalog.js"></script><script defer src="room-expansion.js"></script><script defer src="dot-scene.js"></script>
   <script defer src="account-storage.js"></script>
-  <script defer src="/device-status.js"></script>
   <script defer src="room-environment.js"></script><link rel="stylesheet" href="/quest-toast.css"><script defer src="/quest-toast.js"></script><link rel="stylesheet" href="/reward-fx.css"><script defer src="/reward-fx.js"></script><script defer src="dot-editor.js"></script>
   <script defer src="mini-music.js"></script>
   <link rel="stylesheet" href="thinq/shell.css"><link rel="stylesheet" href="/slide-segment.css"><script defer src="/slide-segment.js"></script>
@@ -56,6 +55,7 @@
 <main>
   <section class="studio" aria-label="방 배치">
     <div class="room-stage">
+    <button type="button" id="dreamEquippedOpen" aria-label="장착 루틴" hidden><svg aria-hidden="true"><use href="/home-icons.svg#night"></use></svg><span>장착 루틴</span></button>
     <div id="view" class="room-sky" tabindex="0" aria-label="방 캔버스. 둘러볼 때 좌우 방향키로 제품을 고르고 Enter로 열 수 있어요. 편집할 때 제품을 끌어 이동하세요.">
       <canvas id="scene" aria-label="방 전체와 배치한 제품"></canvas>
       <img id="entryPoster" alt="" hidden>
@@ -233,9 +233,8 @@
   <header><h2 id="registeredTitle">등록 가전</h2><button class="icon-cross close" aria-label="가전 상세 닫기">×</button></header>
   <div class="device-summary"><img id="registeredPhoto" class="catalog-product-photo" alt="제품 사진" hidden><canvas id="registeredPicture" width="64" height="54" aria-hidden="true"></canvas>
     <div><strong id="registeredProduct"></strong><small id="registeredModel"></small></div></div>
-  <p id="registeredPlacement"></p><p>가동 상태 · <strong id="registeredPower" role="status">확인할 수 없음</strong></p>
+  <p id="registeredPlacement"></p>
   <label id="registeredRoomChoice">배치할 방 <select id="registeredRoom"></select></label>
-  <button id="registeredCompose">이 가전으로 루틴 만들기</button>
   <button id="registeredPlace" class="primary"></button>
 </dialog>
 <dialog id="dreamDex" aria-labelledby="dreamDexTitle"><header><h2 id="dreamDexTitle">드림룸 루틴 도감</h2><button class="icon-cross close" aria-label="도감 닫기">×</button></header><section></section></dialog>

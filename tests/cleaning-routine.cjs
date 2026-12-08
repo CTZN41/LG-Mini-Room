@@ -21,55 +21,47 @@ withServer(async base=>{
           };
         });
       });
-      const items=[
-        {id:1,k:'catalog:robot:R560BL1',x:45,y:8,deviceId:'robot-a'},
-        {id:2,k:'catalog:robot:R560BL1',x:16,y:19,deviceId:'robot-b'},
-        {id:3,k:'catalog:purifier:AS206NGHA',x:5,y:40,deviceId:'purifier'}
-      ];
-      await p.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:items.map(o=>({
-        id:o.deviceId,name:o.deviceId,category:o.id===3?'공기청정기':'로봇청소기',modelCode:o.k.split(':')[2]
-      }))}}));
-      const api=(path,data)=>p.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data});
-      const join=await api('join',{username:'clean-'+width,password:'123456',name:'청소',nickname:'검수'});
+      const join=await p.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
+        data:{username:'clean-'+width,password:'123456',name:'청소',nickname:'검수'}});
       assert.equal(join.status(),201);
       const {id:owner}=await join.json();
-      const record={templateId:'cleaning-time',anchorId:'robot_vacuum',
-        bindings:{'robot-clean':'robot-b',...(withPurifier?{'air-clean':'purifier'}:{})},exclusions:withPurifier?{}:{'air-clean':true}};
-      const layout={layoutVersion:1,room:'A',woodRooms:['A'],theme:'pink',layouts:{A:items.map(o=>({...o,e:0,f:0}))}};
-      for(const [key,value] of Object.entries({
-        'lg-miniroom.state.thinq':{schemaVersion:1,revision:1,collection:[],dreamLayout:{},myLayout:{},
-          savedRoutines:[record],equippedRoutines:{my:{templateId:record.templateId,anchorId:record.anchorId}}},
-        'lg-miniroom.dot.my.thinq':layout
-      }))assert.equal((await api('save',{owner,key,before:null,value:JSON.stringify(value)})).status(),200);
+      const state=await require('./support/placed-routine-devices.cjs')(base,p.context(),owner,[
+        ['robot','로봇청소기','R560BL1'],['purifier','공기청정기','AS206NGHA']
+      ]);
+      const before=JSON.stringify(state);
+      const actions=[{actionId:'step-0',operation:'robot-clean',label:'청소 시작',kind:'robot_vacuum',required:true}];
+      const bindings={'step-0':'camera-unit:R560BL1'};
+      if(withPurifier){
+        actions.push({actionId:'step-1',operation:'air-clean',label:'자동 청정',kind:'purifier',required:true});
+        bindings['step-1']='camera-unit:AS206NGHA';
+      }
+      const record={templateId:'custom-clean',anchorId:'my-room',custom:true,personal:true,name:'청소 시간',
+        actions,bindings,condition:{},exclusions:{}};
+      state.savedRoutines=[record];
+      state.equippedRoutines={my:{templateId:record.templateId,anchorId:record.anchorId}};
+      const saved=await p.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},
+        data:{owner,key:'lg-miniroom.state',before,value:JSON.stringify(state)}});
+      assert.ok(saved.ok(),await saved.text());
       async function scene(frame){
-        await frame.waitForFunction(()=>window.cleaningFrame?.appliances[2]==='robot_vacuum');
-        assert.deepEqual(await frame.evaluate(()=>cleaningFrame.appliances),withPurifier?{2:'robot_vacuum',3:'purifier'}:{2:'robot_vacuum'});
+        await frame.waitForFunction(()=>window.cleaningFrame?.appliances[1]==='robot_vacuum');
+        assert.deepEqual(await frame.evaluate(()=>cleaningFrame.appliances),withPurifier?{1:'robot_vacuum',2:'purifier'}:{1:'robot_vacuum'});
         if(reducedMotion==='reduce')assert.equal(await frame.evaluate(()=>cleaningFrame.movingUnits.size),0);
-        else await frame.waitForFunction(()=>window.cleaningFrame?.movingUnits.has(2));
+        else await frame.waitForFunction(()=>window.cleaningFrame?.movingUnits.has(1));
       }
       await p.goto(base+'/miniroom/home?space=my');
-      const play=p.locator('#homeRoutinePlay'),canvas=p.locator('.home-routine-scene');
-      await play.tap();await canvas.waitFor();
-      const frame=p.frames().find(f=>f.url().includes('playEquipped=1'));
-      await scene(frame);
-      assert.ok(await canvas.evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)));
-      await play.tap();assert.equal(await canvas.count(),0);
-      await p.locator('#roomImage').waitFor();
-      await play.tap();await p.locator('[data-space=dream][aria-pressed]').tap();
-      assert.ok(await play.isHidden());assert.equal(await canvas.count(),0);
+      assert.ok(await p.locator('#homeRoutinePlay').isHidden());
       assert.deepEqual(commands,[]);
-      await p.locator('[data-space=my][aria-pressed]').tap();
       await p.locator('#roomTab').tap();
       for(let pass=0;pass<2;pass++){
         await p.locator('#roomListItems').getByRole('button',{name:/청소 시간/}).tap();
         await scene(p);
-        await p.getByRole('button',{name:'재생 종료',exact:true}).first().tap();
+        await p.getByRole('button',{name:'나가기',exact:true}).first().tap();
         await p.waitForFunction(()=>window.cleaningFrame&&!Object.keys(cleaningFrame.appliances).length);
         if(!pass)await p.reload();
       }
       assert.deepEqual(errors,[]);
       await p.context().close();
-      console.log('PASS',width,height,reducedMotion,'home playback, cancel, room switch, saved device IDs, stop and reload');
+      console.log('PASS',width,height,reducedMotion,'my home without playback, saved device IDs, stop and reload');
     }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
