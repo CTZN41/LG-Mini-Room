@@ -1,6 +1,6 @@
 export const homeRadius = 500;
 export const locationNames = Object.freeze({arrival:'귀가', departure:'외출'});
-export const locationHelp = '집 반경 500m를 기준으로 마이룸을 열어 둔 동안 실행해요.';
+export const locationHelp = `내 마이룸 화면을 보는 동안, 집 반경 ${homeRadius}m에 들어오거나 나가면 실행해요.`;
 
 export async function accountHome(owner) {
   const response = await fetch('/api/members/home-location', {cache:'no-store'});
