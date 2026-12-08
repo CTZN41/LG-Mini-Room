@@ -105,7 +105,9 @@ function matchedAccountDevices(devices){
     if(d.category==='조명'||d.k==='floor_lamp'){
       return [{...d,k:ProductCatalog.matchModel('조명',d.modelCode)||'floor_lamp',registeredLight:true,kind:'light',capability:d.capability||'brightness.set'}];
     }
-    const k=ProductCatalog.matchModel(d.category,d.modelCode);
+    // A unit whose ThinQ model code is not in the catalog is placed with its kind's dot, like an unmatched camera label.
+    const k=ProductCatalog.matchModel(d.category,d.modelCode)||(d.category&&d.modelCode?
+      ProductCatalog.cameraProduct(DotScene.products,{modelCode:d.modelCode,category:d.category,displayName:d.name||d.category}).k:null);
     if(!k)return [];
     return [{...d,k,...(d.category==='TV'?{kind:'tv',capability:d.capability||'power.set'}:{})}];
   });

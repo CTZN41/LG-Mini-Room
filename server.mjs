@@ -65,7 +65,8 @@ async function sendInventory(request,response,forDeviceTab=false){
     }
     const live=devices.flatMap(d=>{
       const model=d.category?deviceModel(d.modelCode,d.category):null;
-      if(!model&&d.category!=='조명'&&d.k!=='floor_lamp')return [];
+      // ThinQ may report an internal code (CST_…) instead of a sale model: keep the unit by its kind, without a photo.
+      if(!model&&!d.category&&d.k!=='floor_lamp')return [];
       return [card(d.id,d.name,d.category,d.modelCode,d.room,model)];
     });
     const saved=records.filter(r=>r?.modelCode).map(r=>card(cameraUnitId(r.modelCode),r.displayName,r.category,
