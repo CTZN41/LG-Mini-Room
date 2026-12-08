@@ -1194,6 +1194,8 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
   min-height:44px;padding:8px 14px;border:1.5px solid #302735;border-radius:10px;
   background:#ff89b5;color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
 }
+.routine-location-hint:not([hidden]){display:grid;justify-items:start;gap:8px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.routine-location-hint .room-primary-action{display:inline-flex;align-items:center}
 #routineBag #bagRows>.room-primary-action{grid-column:1/-1;margin:0 0 4px}
 #dreamDex section{padding:3px 4px 5px}
 #dreamDex section button{margin:4px 0 8px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}

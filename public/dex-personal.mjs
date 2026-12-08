@@ -152,7 +152,8 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     const place=select('실외 날씨 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],copy&&!prior?'':initial.record.place);
     while(group.nextSibling)group.append(group.nextSibling);
     actionHeading.before(when,mode.parentNode,group);
-    const hint=node('p',locationHelp+' '),settings=node('a','집 위치 설정');
+    const hint=node('p',locationHelp),settings=node('a','집 위치 설정');
+    hint.className='routine-location-hint';settings.className='room-primary-action';
     settings.href='/members#profile';hint.append(settings);group.before(hint);
     mode.onchange=()=>{
       group.hidden=mode.value!=='context';group.disabled=group.hidden;

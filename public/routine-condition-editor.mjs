@@ -13,7 +13,8 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   const account=el('account-data')&&JSON.parse(el('account-data').textContent).user;
   el('conditionStartField').hidden=!account;
   const settings=document.createElement('a');settings.href='/members#profile';settings.textContent='집 위치 설정';
-  el('conditionLocationHint').append(locationHelp+' ',settings);
+  settings.className='room-primary-action';
+  const hint=el('conditionLocationHint');hint.className='routine-location-hint';hint.append(locationHelp,settings);
   function fields(){
     const geo=el('conditionStart').value!=='context';
     el('conditionContext').hidden=el('conditionContext').disabled=geo;el('conditionLocationHint').hidden=!geo;
