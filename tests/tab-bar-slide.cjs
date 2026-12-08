@@ -40,7 +40,19 @@ withServer(async base=>{
         const clock=await status.locator('time,#environmentLabel').boundingBox();
         assert.equal(await status.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)',url);
         if(url.startsWith('/?tab=')){
-          assert.equal(await page.locator('.thinq-status-strip').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)',url);
+          const home=url==='/?tab=home';
+          const background=await page.evaluate(()=>({
+            strip:getComputedStyle(document.querySelector('.thinq-status-strip')).backgroundColor,
+            screen:getComputedStyle(document.querySelector('.screen:not([hidden])')).backgroundImage,
+            canvas:getComputedStyle(document.body).backgroundImage,
+            base:getComputedStyle(document.body).backgroundColor
+          }));
+          assert.equal(background.strip,'rgba(0, 0, 0, 0)',url);
+          assert.equal(background.base,'rgb(0, 0, 0)',url);
+          if(home){
+            assert.match(background.canvas,/radial-gradient/);
+            assert.equal(background.screen,'none','one continuous gradient behind clock and content');
+          }else assert.equal(background.canvas,'none',url);
           assert.equal(await status.locator('img').evaluate(el=>getComputedStyle(el).filter),'brightness(0) invert(1)',url);
         }
         if(url.includes('devices')){
