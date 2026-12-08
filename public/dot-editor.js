@@ -3532,11 +3532,11 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const records=model.state.savedRoutines;
       for(const record of records){
         const play=()=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()));
-        const mark=record.templateId===model.movieTemplate.id?'📺':record.scene==='bedtime'?'🌙':'▶';
+        const mark=model.validRoutineIcon(record.icon)||(record.templateId===model.movieTemplate.id?'📺':record.scene==='bedtime'?'🌙':'▶');
         tile(routineName(record,records),play,null,mark);
       }
       const pending=unconfiguredCopies(records);
-      for(const copy of pending)tile(copy.name,()=>setPanel('manageRoutines'),null,'☆');
+      for(const copy of pending)tile(copy.name,()=>setPanel('manageRoutines'),null,model.validRoutineIcon(copy.icon)||'☆');
       tile('추가',openShelfAdd,null,'＋');
       if(!records.length&&!pending.length)empty('아직 저장한 루틴이 없어요');
     }else{

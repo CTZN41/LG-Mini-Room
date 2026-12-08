@@ -50,6 +50,18 @@ withServer(async (base,file)=>{
     await page.reload();await add.tap();
     await page.getByRole('button',{name:'직접 만들기',exact:true}).tap();
     const form=page.locator('#dexPersonal:modal');
+    for(const [width,height] of [[920,900],[320,568],[390,844]]){
+      await page.setViewportSize({width,height});
+      const fits=await form.evaluate(dialog=>{
+        const box=dialog.getBoundingClientRect(),phone=document.body.getBoundingClientRect();
+        const section=dialog.querySelector('section'),save=dialog.querySelector('[type=submit]').getBoundingClientRect();
+        return box.left>=phone.left&&box.right<=phone.right&&box.top>=phone.top&&box.bottom<=phone.bottom&&
+          section.scrollWidth<=section.clientWidth+1&&save.bottom<=box.bottom;
+      });
+      assert.ok(fits,'dialog must fit phone at '+width+'×'+height);
+    }
+    await form.getByRole('radio',{name:'청소',exact:true}).check();
+    if(process.env.ROUTINE_SCREENSHOT)await page.screenshot({path:process.env.ROUTINE_SCREENSHOT});
     await form.getByLabel('루틴 이름').fill('배치한 TV 켜기');
     await form.getByLabel('가전',{exact:true}).selectOption(unit);
     await form.locator('[type=submit]').tap();
@@ -58,11 +70,24 @@ withServer(async (base,file)=>{
     await page.locator('#roomList').getByText('배치한 TV 켜기',{exact:true}).waitFor();
     const final=readEntries();
     const state=JSON.parse(final[key]);
+    assert.equal(state.savedRoutines[0].icon,'🧹');
+    assert.ok(await page.locator('#roomList').getByText('🧹',{exact:true}).isVisible());
+    const {publicRecipes}=await import('../community.mjs');
+    assert.equal(publicRecipes(final)[0].icon,'🧹');
     assert.equal(state.savedRoutines[0].bindings['step-0'],unit);
     for(const [k,v] of Object.entries(final))saved.set(k,v);
     assert.ok((await write(layoutKey,layout([]))).ok());
     assert.ok((await write(key,{...state,revision:state.revision+1})).ok());
     await denied(record);
+    // The discovery is seeded so this also covers editing a known card in a room missing its devices.
+    await page.route('**/api/members/dream-discoveries',route=>route.fulfill({json:{dex:{earned:['B25']}}}));
+    await page.goto(base+'/editor?space=my&app=thinq&dexCard=B25');
+    await form.getByRole('heading',{name:'냉장고 문 확인'}).waitFor();
+    assert.equal(await form.getByRole('radio').count(),8);
+    assert.ok(await form.getByRole('button',{name:'내 루틴에 저장'}).isDisabled());
+    assert.match(await form.locator('output').innerText(),/냉장고.*AI홈허브/);
+    if(process.env.FRIDGE_SCREENSHOT)await page.screenshot({path:process.env.FRIDGE_SCREENSHOT});
+    await form.getByRole('button',{name:'설정 닫기'}).tap();
     for(const source of ['home','editor']){
       await page.goto(base+'/members?space=my&from='+source+'#guestbook');
       const back=page.getByRole('link',{name:'방으로 돌아가기'});

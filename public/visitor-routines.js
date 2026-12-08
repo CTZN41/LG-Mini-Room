@@ -3,7 +3,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   const $=id=>document.getElementById(id);
   const host=document.createElement('div');
   host.className='social visit-routine-dialogs';
-  host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기">×</button></header><p id="bookLegend">분홍 · 내 가전으로 모두 가능　회색 · 기기 확인 필요</p><div id="recipeGrid"></div></dialog>
+  host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기">×</button></header><div id="recipeGrid"></div></dialog>
 <dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p id="publicTiming"></p><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
 <dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">할인 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
   document.body.append(host);
@@ -45,8 +45,8 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     });
   }
   const stepIcons={'tv-on':'📺','light-dim':'💡','light-off':'🌙','curtain-close':'🪟','air-cool':'❄️','air-clean':'🌀','air-quiet':'🌀','wash-normal':'🧺','style-refresh':'👔','robot-clean':'🧹'};
-  function routineSymbol(step){
-    const icon=element('span',stepIcons[step?.operation]||'✦');
+  function routineSymbol(step,iconChoice){
+    const icon=element('span',iconChoice||stepIcons[step?.operation]||'✦');
     icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
   }
   function showDetail(room,recipe,units){
@@ -56,7 +56,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
 
     $('publicTiming').textContent='공유 조건 · '+timing.join(' · ');
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
-    $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0]));
+    $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0],recipe.icon));
     $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
     $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
       const unit=matching[i],li=element('li','');
@@ -131,7 +131,6 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const sheet=$('friendBook');
     if(sheet.open)return;
     const request=++bookRequest;
-    $('bookLegend').hidden=dream;
     $('recipeGrid').textContent='루틴을 불러오는 중이에요.';
     $('bookCount').textContent='';
     sheet.showModal();
@@ -150,7 +149,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     $('recipeGrid').replaceChildren(...recipes.map(r=>{
       const b=button(r.name,()=>showDetail(room,r,units));
       const ready=dream||compatibility(r,units).every((unit,i)=>!r.steps[i].required||unit);
-      b.prepend(routineSymbol(r.steps[0]));
+      b.prepend(routineSymbol(r.steps[0],r.icon));
       b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
     }));
     if(!recipes.length)$('recipeGrid').textContent=dream?'아직 발견한 루틴이 없어요.':'아직 설정한 루틴이 없어요.';

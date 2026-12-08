@@ -1,4 +1,4 @@
-import {movieTemplate,applianceTemplates,lifeScenes} from './public/routine-templates.mjs';
+import {validRoutineIcon,movieTemplate,applianceTemplates,lifeScenes} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
 import {lookupPlan,legacyCards} from './public/dream-dex.mjs';
 
@@ -94,6 +94,9 @@ function sharedLabel(operation,label){
   if(operation==='air-cool')return '에어컨 냉방';
   return label;
 }
+function sharedIcon(record){
+  return validRoutineIcon(record.icon)?{icon:record.icon}:{};
+}
 export function publicRecipes(saves){
   const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
@@ -105,7 +108,7 @@ export function publicRecipes(saves){
       if(recipes.some(recipe=>recipe.share===share))continue;
       const c=r.condition||{};
       const weatherHint=publicWeather(c);
-      recipes.push({share,dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
+      recipes.push({share,...sharedIcon(r),dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
         steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))});
       continue;
     }
@@ -123,7 +126,7 @@ export function publicRecipes(saves){
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
     const weatherHint=publicWeather(r.condition);
     if(recipes.some(recipe=>recipe.share===share))continue;
-    recipes.push({share,...(r.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+    recipes.push({share,...sharedIcon(r),...(r.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
       ...(weatherHint?{weatherHint}:{}),steps});
   }
   return recipes;
@@ -133,13 +136,13 @@ export function publicRecipes(saves){
 function readImport(row){
   const copy=JSON.parse(row.recipe);
   const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
-  if(card)return {id:row.id,share:row.share,dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
+  if(card)return {id:row.id,share:row.share,...sharedIcon(copy),dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
     weatherHint:importWeather(copy),
     steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))};
   const scene=scenes.get(copy.sceneId);
   const name=scene?.name||templates.find(t=>t.name===copy.name)?.name||'사용자 루틴';
   const weatherHint=importWeather(copy);
-  return {id:row.id,share:row.share,...(copy.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,
+  return {id:row.id,share:row.share,...sharedIcon(copy),...(copy.personal===true?{personal:true}:{}),...(scene?{sceneId:scene.id}:{}),name,
     timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
     ...(weatherHint?{weatherHint}:{}),
     steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return step&&{...step,label:sharedLabel(step.operation,step.label)}}).filter(Boolean)};
