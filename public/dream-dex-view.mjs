@@ -1,5 +1,7 @@
 import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
+import {missingCardFamilies} from './dex-personal.mjs';
+
 export function createDexView(model,member,register,onRead,preview,onEquipmentChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
@@ -32,7 +34,24 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
   }
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
-  let pendingRead=null,equipmentList=false;
+  let pendingRead=null,equipmentList=false,myRoomInventory;
+  dialog.addEventListener('close',()=>{myRoomInventory=null});
+  function registration(id){
+    const b=button('마이룸에 이대로 등록',()=>register(id));
+    b.dataset.registerCard=id;
+    b.disabled=true;
+    b.setAttribute('aria-busy','true');
+    myRoomInventory??=model.inventoryHome();
+    myRoomInventory.then(({registered,placed})=>{
+      const placedIds=new Set((placed||[]).map(item=>item.deviceId));
+      const missing=missingCardFamilies(lookupPlan(id),registered.filter(unit=>placedIds.has(unit.id)));
+      b.disabled=missing.length>0;
+      if(b.disabled)b.title=missing.map(f=>familyName(f)+' 놓기').join(' / ');
+    }).catch(()=>{
+      b.title='마이룸 배치를 확인하지 못했어요.';
+    }).finally(()=>b.removeAttribute('aria-busy'));
+    return b;
+  }
   const equippedButton=document.getElementById('dreamEquippedOpen');
   function openEquipped(){
     equipmentList=true;selected=null;filterItem=null;render();
@@ -132,9 +151,6 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.map(familyName).join(' + ')));
     if(filterItem)appendProductHint(p);
     if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p',missing.length?missing.map(f=>familyName(f)+' 놓기').join(' / '):'배치 완료 후 발견 여부를 확인해 주세요.'));return}
-    function registration(id){
-      const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
-    }
     content.append(equipButton(p.id,p.products.filter(f=>!products.includes(f))),registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;

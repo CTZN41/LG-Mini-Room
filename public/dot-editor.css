@@ -1215,7 +1215,7 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 #routineBag #bagRows>.room-primary-action{grid-column:1/-1;margin:0 0 4px}
 #dreamDex section{padding:3px 4px 5px}
 #dreamDex section button{margin:4px 0 8px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
-#dreamDex section button:not([data-register-card]),#dreamDex summary,#routineBag #bagGroupBack,
+#dreamDex section button:not([data-register-card]),#dreamDex [data-register-card]:disabled,#dreamDex summary,#routineBag #bagGroupBack,
 #living:is(.model-card,[data-panel="switchLink"]) #lifeActions button:not(.primary){
   min-height:44px;border:1px solid #dbd2e0;border-radius:22px;background:#fff;color:#57465e;box-shadow:none;
 }

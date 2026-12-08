@@ -8,6 +8,11 @@ function supportsFamily(unit,family){
   return matchesProduct(unit,family)||(family==='조명스위치'&&unit.registeredLight);
 }
 
+export function missingCardFamilies(plan, units){
+  return plan.steps.filter(step=>step.required&&!units.some(unit=>supportsFamily(unit,step.family)))
+    .map(step=>step.family);
+}
+
 export function compileCard(plan, units, {prior, copy, picks={}, values={}, condition, place}={}){
   const templateId=copy?'dex-import-'+copy.id:'dex-'+plan.id;
   const bindings={},exclusions={},actions=[],ambiguous=[];
@@ -226,9 +231,9 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     };mode.onchange();
     const submit=form.querySelector('[type=submit]');
     submit.textContent=equip?'저장하고 장착':'내 루틴에 저장';
-    const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>supportsFamily(unit,step.family)))||[];
+    const missing=plan?missingCardFamilies(plan,units):[];
     submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length)||!!copy?.steps?.some(s=>s.required&&!units.some(d=>model.customOptions(d).some(a=>a.actionId===s.operation))):missing.length>0;
-    if(missing.length)status.textContent=missing.map(step=>step.family).join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';
+    if(missing.length)status.textContent=missing.join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
       try{
