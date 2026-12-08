@@ -24,8 +24,33 @@
 .social dialog{background:white;width:min(368px,calc(100vw - 24px));max-height:80dvh;overflow:auto}
 .social #friendBook,.social #recipeDetail{position:fixed;inset:auto 0 max(0px,calc((100dvh - 844px)/2));margin:0 auto;border-radius:20px 20px 0 0}
 .social dialog header{display:flex;justify-content:space-between}.social dialog p{margin:10px 0;font-size:13px}
-.social #recipeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.social dialog .orb{background:none;border:0;padding:2px;word-break:keep-all}
+.social #recipeGrid:has(>.orb){
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+}
+.social #recipeGrid .orb{
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:6px;
+  min-width:0;
+  padding:2px;
+  border:0;
+  background:none;
+  text-align:center;
+  line-height:1.25;
+}
+.social #recipeGrid .orb .routine-symbol{
+  max-width:100%;
+  margin:0;
+}
+.social #recipeGrid .orb-name{
+  min-width:0;
+  min-height:2lh;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
 .social .orb .routine-symbol,.social #detailSymbol .routine-symbol{width:clamp(43px,15vw,60px);aspect-ratio:1;display:grid;place-items:center;margin:0 auto 6px;border:1.5px solid #282436;border-radius:50%;background:#e2dde2;font-size:22px}
 .social .orb[data-ready=true] .routine-symbol{background:#ffadd0}
 .social #detailActions{display:flex;gap:8px}.social #detailActions button{flex:1}
@@ -48,7 +73,6 @@
 .social .visit-room>.hint{margin:0;position:absolute;top:8px;left:8px;max-width:90%;padding:3px 6px;border-radius:8px;background:white;color:#42394b}
 .social #visit nav:not(.segments){display:flex;gap:6px}.social #visit nav:not(.segments)>*{flex:1;text-align:center}
 .social #visit #openBook{background:#ff85b4}
-.social #recipeGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .social #friendBook,.social #recipeDetail{box-sizing:border-box;width:min(100%,390px);max-height:85dvh;padding:10px 18px max(18px,env(safe-area-inset-bottom));border:1.5px solid #302735}
 .social :is(#friendBook,#recipeDetail)::before{content:'';display:block;width:44px;height:5px;background:#dfd8de;border-radius:6px;margin:0 auto 12px}
 .social :is(#friendBook,#recipeDetail) header{display:flex;align-items:center;gap:10px}
@@ -60,8 +84,6 @@
 .social #recipeDetail #steps li[data-available=no]>.routine-symbol{filter:grayscale(1);background:#e6e0e5}
 .social #recipeDetail #steps li>span:last-child{flex:none}
 .social #recipeDetail footer{position:sticky;bottom:0;background:white;padding:5px 0}
-.social #recipeGrid .orb{overflow-wrap:anywhere}
-.social dialog .orb{min-width:0;display:block;text-align:center}
 /* Guestbook entries follow the old mini-homepage layout: number · name · home · time on top, the writer's character beside the message. */
 .social #notes{gap:0}
 .social #notes li.note{display:block;padding:10px 0 12px;border:0;border-bottom:1px dashed #cdbdc7;border-radius:0}
