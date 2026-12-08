@@ -1,7 +1,7 @@
 """Identify images bound to a single product on a public product detail page."""
 import json
 import re
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 from public_sources import product_url
@@ -10,6 +10,89 @@ from public_sources import product_url
 def official(page):
     host = urlsplit(page).hostname or ""
     return any(host == root or host.endswith("." + root) for root in ("lge.co.kr", "lge.com", "lg.com"))
+
+
+# Match model-like identifiers, while allowing LG's asset IDs alongside an
+# explicit requested SKU in a filename (e.g. S9BWNDNTDW1_A9X-AUTO2).
+PART_ONLY = re.compile(
+    r"accessor(?:y|ies)|nozzle|replacement[\s_-]*filter|remote[\s_-]*control|"
+    r"brush[\s_-]*head|packaging|box[\s_-]*only|bundle|노즐|부속품|액세서리|교체용|리모컨|패키지", re.I
+)
+MODEL_TOKEN = re.compile(r"(?<![a-z0-9])[a-z0-9]+(?:[-.][a-z0-9]+)*(?![a-z0-9])", re.I)
+
+
+def conflicts_with_model(text, code, *, filename=False):
+    text = re.sub(r"(?<![a-z0-9])LG-", "", text, flags=re.I)
+    text = re.sub(r"[-_]?\d{2,5}x\d{2,5}", " ", text, flags=re.I)
+    tokens = [t.upper() for t in MODEL_TOKEN.findall(text) if len(t) >= 5
+              and re.search(r"[a-z]", t, re.I) and re.search(r"\d", t)]
+    # The filenames of regional photos may contain both internal and retail
+    # codes. Explicit sibling model codes still take precedence over a match.
+    family = re.match(r"^[A-Z]*\d+[A-Z]*", code)
+    for token in tokens:
+        if token == code:
+            continue
+        if not filename or code not in tokens or (family and token.startswith(family[0])):
+            return True
+    return False
+
+
+def asset_key(url):
+    parsed = urlsplit(url)
+    return parsed.hostname, unquote(parsed.path).split("/jcr:content/", 1)[0]
+
+
+def rendition_order(url):
+    parsed = urlsplit(url)
+    width = parse_qs(parsed.query).get("w", [""])[0]
+    return ("/jcr:content/" in parsed.path or bool(width), -int(width) if width.isdecimal() and len(width) < 7 else 0)
+
+
+def asset_metadata(key):
+    path = key[1]
+    owner = re.search(r"/([^/]+)/gallery/", path, re.I)
+    filename = re.sub(r"\.(?:jpe?g|png|webp|avif)$", "", path.rsplit("/", 1)[-1], flags=re.I)
+    return owner[1].upper().removeprefix("LG-") if owner else "", filename
+
+
+def conflicting_asset(owner, filename, code):
+    return (conflicts_with_model(owner, code) or conflicts_with_model(filename, code, filename=True)
+            or PART_ONLY.search(filename))
+
+
+def regional_views(soup, page, code, exact):
+    views, rejected = {}, set()
+    for image in soup.select("img[src], img[data-src]"):
+        label = image.get("alt", "")
+        for attr in ("data-src", "src"):
+            if not image.get(attr):
+                continue
+            url = urljoin(page, image[attr])
+            if not product_url(url):
+                continue
+            key = asset_key(url)
+            owner, filename = asset_metadata(key)
+            if conflicting_asset(owner, filename, code) or conflicts_with_model(label, code) or PART_ONLY.search(label):
+                rejected.add(key)
+                continue
+            gallery = owner == code and official(url)
+            if not gallery and not exact.search(label):
+                continue
+            if key not in views:
+                clean = re.search(r"vac+u+m|front|three.quarter|perspective", filename, re.I)
+                views[key] = {"page": page, "name": code, "model": code, "sourceType": "official",
+                              "match": "lg_exact_gallery_view" if gallery else "lg_page_and_image_label",
+                              "preferredView": bool(gallery and clean and not re.search(r"open|rear|back|feature", filename, re.I)),
+                              "renditions": []}
+            urls = views[key]["renditions"]
+            if url not in urls:
+                urls.append(url)
+    for key in rejected:
+        views.pop(key, None)
+    for candidate in views.values():
+        candidate["renditions"].sort(key=rendition_order)
+        candidate["image"] = candidate["renditions"][0]
+    return views, rejected
 
 
 def product_records(tree):
@@ -28,6 +111,9 @@ def page_photos(html, page, code):
     soup = BeautifulSoup(html, "html.parser")
     exact = re.compile(r"(?<![A-Z0-9.-])" + re.escape(code) + r"(?![A-Z0-9.-])", re.I)
     single_model = re.compile(r"(?=[A-Z0-9.-]*[A-Z])(?=[A-Z0-9.-]*\d)[A-Z0-9][A-Z0-9.-]{4,}", re.I)
+    page_model = urlsplit(page).path.rstrip("/").split("/")[-1].upper()
+    regional = official(page) and page_model in (code, "LG-" + code)
+    views, rejected = regional_views(soup, page, code, exact) if regional else ({}, set())
     detail_title = soup.select_one("h1")
     heading = detail_title.get_text(" ", strip=True) if detail_title else ""
     for script in soup.select('script[type="application/ld+json"]'):
@@ -61,6 +147,17 @@ def page_photos(html, page, code):
                     continue
                 url = urljoin(page, raw)
                 if product_url(url):
+                    key = asset_key(url)
+                    if regional and (key in rejected or conflicting_asset(*asset_metadata(key), code)):
+                        continue
+                    if key in views:
+                        candidate = views[key]
+                        urls = candidate["renditions"]
+                        if url not in urls:
+                            urls.append(url)
+                            urls.sort(key=rendition_order)
+                            candidate["image"] = urls[0]
+                        continue
                     candidate = {"page":page,"image":url,"name":name or code,"model":code,
                                  "sourceType":"official" if official(page) else "external",
                                  "match":"manufacturer_id" if ident else "product_and_page_title"}
@@ -75,42 +172,4 @@ def page_photos(html, page, code):
                             if view != urlsplit(url).path:
                                 yield dict(candidate,image=urljoin(url,view))
 
-
-    # Regional LG views can have generic alt text. The gallery's exact model
-    # directory is a stronger binding than the alt text or the nearby heading.
-    page_model = urlsplit(page).path.rstrip("/").split("/")[-1].upper()
-    if not official(page) or page_model not in (code, "LG-" + code):
-        return
-    seen_views = set()
-    for image in soup.select("img[src], img[data-src]"):
-        raw = image.get("data-src") or image.get("src")
-        if not raw:
-            continue
-        url = urljoin(page, raw)
-        if not product_url(url):
-            continue
-        path = unquote(urlsplit(url).path)
-        segments = path.upper().split("/")
-        gallery_view = official(url) and any(
-            part in (code, "LG-" + code) and segments[i + 1:i + 2] == ["GALLERY"]
-            for i, part in enumerate(segments)
-        )
-        label = image.get("alt", "")
-        if gallery_view:
-            # A small thumbnail and its AEM rendition can describe the same view.
-            view = path.split("/jcr:content/", 1)[0].lower()
-            if view in seen_views:
-                continue
-            seen_views.add(view)
-            filename = view.rsplit("/", 1)[-1]
-            is_clean_view = bool(re.search(r"vac+u+m|front|three.quarter|perspective", filename)) and not re.search(
-                r"open|rear|back|accessor|nozzle|head|feature", filename
-            )
-            match = "lg_exact_gallery_view"
-        elif exact.search(label) and not any(token.upper() != code for token in single_model.findall(label)):
-            is_clean_view = False
-            match = "lg_page_and_image_label"
-        else:
-            continue
-        yield {"page": page, "image": url, "name": code, "model": code, "sourceType": "official",
-               "match": match, "preferredView": is_clean_view}
+    yield from views.values()

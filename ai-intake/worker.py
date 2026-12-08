@@ -130,13 +130,20 @@ def select_photo(options, category, client):
     from PIL import Image, ImageOps
     available, seen = [], set()
     for candidate in options:
+        for url in candidate.get("renditions") or [candidate["image"]]:
+            try:
+                raw, final_image = download(url, 5_000_000)
+                with Image.open(io.BytesIO(raw)) as im:
+                    if min(im.size) < 160 or im.width * im.height > 20_000_000:
+                        continue
+                    image = ImageOps.exif_transpose(im).convert("RGB")
+                candidate = dict(candidate, image=url, downloadedImage=final_image)
+                break
+            except (OSError, ValueError, HTTPError):
+                continue
+        else:
+            continue
         try:
-            raw, final_image = download(candidate["image"], 5_000_000)
-            candidate = dict(candidate, downloadedImage=final_image)
-            with Image.open(io.BytesIO(raw)) as im:
-                if min(im.size) < 160 or im.width * im.height > 20_000_000:
-                    continue
-                image = ImageOps.exif_transpose(im).convert("RGB")
             image, candidate = prepare_photo(image, raw, candidate, category)
             image.thumbnail((1200, 1200))
             data = io.BytesIO()
@@ -203,6 +210,12 @@ def find_photo(request, client):
     raise ValueError(failure)
 
 
+def worker_event(event):
+    prefix = os.environ.get("MINIROOM_WORKER_EVENT_PREFIX")
+    if prefix:
+        print("\n" + prefix + event, file=sys.stderr, flush=True)
+
+
 def main():
     from openai import OpenAI
     global _TRACE_CODE
@@ -216,6 +229,7 @@ def main():
         photo = base64.b64decode(reference, validate=True)
     else:
         options, verification, chosen, photo = find_photo(request, client)
+    worker_event("generation")
     trace("image_start", model=os.getenv("MINIROOM_IMAGE_MODEL","gpt-image-2.5-flare"))
     result = client.images.edit(model=os.getenv("MINIROOM_IMAGE_MODEL", "gpt-image-2.5-flare"),
                                 image=("product.jpg", photo, "image/jpeg"), background="transparent",
@@ -242,5 +256,7 @@ if __name__ == "__main__":
         print(json.dumps(result))
     except Exception as exc:
         trace('worker_error', kind=type(exc).__name__, http_status=getattr(exc,'status_code',None), provider_code=getattr(exc,'code',None))
-        print(str(exc) if isinstance(exc, ValueError) and re.fullmatch("[a-z_]+", str(exc)) else type(exc).__name__, file=sys.stderr)
+        reason = str(exc) if isinstance(exc, ValueError) and re.fullmatch("[a-z_]+", str(exc)) else type(exc).__name__
+        worker_event("error:" + reason)
+        print(reason, file=sys.stderr)
         sys.exit(1)

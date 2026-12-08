@@ -28,13 +28,19 @@ function imageKey(){
 export const configured=()=>Boolean(imageKey());
 export function runAI(row) {
   return new Promise((resolve,reject)=>{
-    const env={...process.env,PYTHONUTF8:'1',MINIROOM_OPENAI_IMAGE_KEY:imageKey()};
+    const eventPrefix='miniroom-worker-'+randomUUID()+':';
+    const env={...process.env,PYTHONUTF8:'1',MINIROOM_OPENAI_IMAGE_KEY:imageKey(),MINIROOM_WORKER_EVENT_PREFIX:eventPrefix};
     for(const key of ['AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','AWS_SESSION_TOKEN'])delete env[key];
     const proc=execFile(process.env.MINIROOM_AI_PYTHON || (localPython&&existsSync(localPython)?localPython:'python'),[worker],
       {encoding:'utf8',timeout:360000,maxBuffer:16_000_000,windowsHide:true,env},
       (err,out,stderr)=>{
-        if(err){const last=stderr.trim().split(/\r?\n/).at(-1);
-          return reject(Error(/^[a-zA-Z_]{1,60}$/.test(last)?last:'worker_failed'))}
+        if(err){
+          const events=(stderr||'').split(/\r?\n/).filter(line=>line.startsWith(eventPrefix)).map(line=>line.slice(eventPrefix.length));
+          const reported=events.findLast(event=>/^error:[a-zA-Z_]{1,60}$/.test(event));
+          if(reported)return reject(Error(reported.slice('error:'.length)));
+          const inGeneration=Boolean(row.referencePhoto)||events.includes('generation');
+          return reject(Error(inGeneration?'worker_failed':'photo_worker_failed'));
+        }
         try{resolve(JSON.parse(out))}catch{reject(Error('invalid_worker_result'))}
       });
     proc.stdin.on('error',()=>{});
