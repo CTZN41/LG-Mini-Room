@@ -1,12 +1,11 @@
-import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,dexTotal,evaluateSpan,localDexAwards,localDexKey,matchesProduct} from './dream-dex.mjs';
+
+import {missingCardFamilies} from './dex-personal.mjs';
 
 export function createDexView(model,member,register,onRead,preview,onEquipmentChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
-  const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
-  const localKey='miniroom.demo.dream-dex.v1';
-  let cache=member?null:JSON.parse(localStorage.getItem(localKey)||'null');
-  let earned=new Set((cache?.earned||[]).filter(activeCard)),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
-  if(!member&&!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>model.discovery(id)));
+  let cache=member?null:JSON.parse(localStorage.getItem(localDexKey)||'null');
+  let earned=member?new Set():localDexAwards(cache,model.discovery),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
   function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}
@@ -32,7 +31,24 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
   }
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
-  let pendingRead=null,equipmentList=false;
+  let pendingRead=null,equipmentList=false,myRoomInventory;
+  dialog.addEventListener('close',()=>{myRoomInventory=null});
+  function registration(id){
+    const b=button('마이룸에 이대로 등록',()=>register(id));
+    b.dataset.registerCard=id;
+    b.disabled=true;
+    b.setAttribute('aria-busy','true');
+    myRoomInventory??=model.inventoryHome();
+    myRoomInventory.then(({registered,placed})=>{
+      const placedIds=new Set((placed||[]).map(item=>item.deviceId));
+      const missing=missingCardFamilies(lookupPlan(id),registered.filter(unit=>placedIds.has(unit.id)));
+      b.disabled=missing.length>0;
+      if(b.disabled)b.title=missing.map(f=>familyName(f)+' 놓기').join(' / ');
+    }).catch(()=>{
+      b.title='마이룸 배치를 확인하지 못했어요.';
+    }).finally(()=>b.removeAttribute('aria-busy'));
+    return b;
+  }
   const equippedButton=document.getElementById('dreamEquippedOpen');
   function openEquipped(){
     equipmentList=true;selected=null;filterItem=null;render();
@@ -132,9 +148,6 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     content.append(button(filterItem?'제품 조합 목록':'전체 도감',()=>show(null)),node('p','기본 제품 · '+p.products.map(familyName).join(' + ')));
     if(filterItem)appendProductHint(p);
     if(!unlocked){const missing=p.products.filter(k=>!products.includes(k));content.append(node('p',missing.length?missing.map(f=>familyName(f)+' 놓기').join(' / '):'배치 완료 후 발견 여부를 확인해 주세요.'));return}
-    function registration(id){
-      const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
-    }
     content.append(equipButton(p.id,p.products.filter(f=>!products.includes(f))),registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;
@@ -177,13 +190,13 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
     }
   }
-  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:dexTotal,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
     firstRoutine:item=>catalog.find(p=>usesItem(p,item)),
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
-      earned=new Set(status.earned);products=status.products;ready=true;
+      earned=new Set(status.earned.filter(activeCard));products=status.products;ready=true;
       if(dialog.open&&changed)render();
     },
     local(items,env){
@@ -198,7 +211,7 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       evaluateSpan(next,Math.max(start,same?cache.checked-90*60000:start),now,samples,earned);
       const changed=!cache||cache.earned.length!==earned.size||!same;
       products=next;cache={products:next,start,checked:now,place,earned:[...earned]};
-      localStorage.setItem(localKey,JSON.stringify(cache));
+      localStorage.setItem(localDexKey,JSON.stringify(cache));
       if(dialog.open&&changed)render();
     }};
 }
