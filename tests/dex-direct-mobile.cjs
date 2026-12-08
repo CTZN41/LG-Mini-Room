@@ -1,3 +1,4 @@
+const chooseTime=require('./support/routine-time.cjs');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
@@ -17,21 +18,29 @@ withServer(async base=>{
       await p.evaluate(()=>roomStorage.whenSynced());return {p,id};
     }
     const {p,id}=await prepare(owner,'direct-owner'),{p:v,id:visitorId}=await prepare(visitor,'direct-guest');
+    const home={latitude:35.176,longitude:129.080,label:'부산 연제구 테스트 주소'};
+    assert.ok((await post(owner,'home-location',{owner:id,home})).ok());
     const errors=[];for(const page of [p,v])page.on('pageerror',e=>errors.push(e.message));
     const button=(p,name)=>p.getByRole('button',{name,exact:true});
     await p.locator('#roomListAll').tap();await button(p,'＋ 추가').tap();await button(p,'직접 만들기').tap();
     const form=p.locator('#dexPersonal:modal');
+    assert.equal(await form.getByRole('radio').count(),6);
     await form.getByLabel('루틴 이름').fill('우리 집 평일 냉방');
     await form.getByLabel('시작 방식').selectOption('context');
     for(const day of '일화목금토')await form.getByLabel(day+'요일',{exact:true}).uncheck();
     await form.getByText('월·수요일마다').waitFor();
-    await form.getByLabel('정확한 한국 시각').fill('07:13');await form.getByLabel('실외 습도 이상').fill('67');await form.getByLabel('날씨를 확인할 지역').selectOption('seoul-jongno');
+    await chooseTime(form,7,13);await form.getByLabel('실외 습도 이상').fill('67');await form.getByText(home.label,{exact:true}).waitFor();
+    const contextUrl=base+'/api/routine-context?place=home';
+    const otherHome=await (await visitor.request.get(contextUrl)).json();
+    assert.equal(otherHome.weather,null);assert.equal(otherHome.placeId,null);
+    const ownWeather=await (await owner.request.get(contextUrl)).json();
+    assert.equal(ownWeather.placeId,'home');assert.equal(ownWeather.latitude,undefined);
     await form.getByLabel('가전',{exact:true}).selectOption(ac);
     await form.getByLabel('동작',{exact:true}).selectOption('air-cool');await form.getByLabel('냉방 목표 온도').fill('23');
     await button(form,'동작 추가').tap();await form.getByLabel('가전',{exact:true}).last().selectOption(tv);
     await button(form,'내 루틴에 저장').tap();await form.waitFor({state:'hidden'});await p.evaluate(()=>roomStorage.whenSynced());
     const saved=()=>p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
-    let [r]=await saved();assert(r.personal);assert.equal(r.actions[0].value,23);
+    let [r]=await saved();assert(r.personal);assert.equal(r.place,'home');assert.equal(r.actions[0].value,23);
     assert.deepEqual(r.condition,{time:'07:13',days:[1,3],minHumidity:67});
     await p.reload();await p.locator('#roomListAll').tap();await button(p,'내 설정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
@@ -44,14 +53,37 @@ withServer(async base=>{
     const result=await post(visitor,'import',{owner:visitorId,source:id,share:recipe.share});assert(result.ok(),await result.text());
     const copy=await result.json();await v.goto(base+'/editor?space=my&friendImport='+copy.id);
     const vf=v.locator('#dexPersonal:modal');await vf.waitFor();assert.equal(await vf.getByLabel('시작 방식').inputValue(),'');
-    assert.equal(await vf.getByLabel('정확한 한국 시각').inputValue(),'');
+    assert.equal(await vf.getByLabel(/정확한 한국 시각/).textContent(),'시간 선택');
     for(const select of await vf.getByLabel('가전',{exact:true}).all())assert.equal(await select.inputValue(),'');
-    await vf.getByLabel('시작 방식').selectOption('context');await vf.getByLabel('정확한 한국 시각').fill('08:00');await vf.getByLabel('가전',{exact:true}).first().selectOption(ac);
+    await vf.getByLabel('시작 방식').selectOption('context');await chooseTime(vf,8,0);await vf.getByLabel('가전',{exact:true}).first().selectOption(ac);
     await vf.getByLabel('냉방 목표 온도').fill('25');await vf.getByLabel('가전',{exact:true}).last().selectOption(tv);
     await button(vf,'내 루틴에 저장').tap();await vf.waitFor({state:'hidden'});await v.evaluate(()=>roomStorage.whenSynced());
     const mine=await v.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines[0]);
     assert.equal(mine.actions[0].value,25);assert.deepEqual(Object.values(mine.bindings),[ac,tv]);assert.deepEqual(mine.condition,{time:'08:00',days:'daily'});
     assert.deepEqual((await (await visitor.request.get(base+'/api/members/dream-discoveries')).json()).dex.earned,[]);
+    // Seed the isolated member with two routines, then enough routines to scroll.
+    for(const count of [2,7]){
+      const key='lg-miniroom.state',before=JSON.parse((await (await owner.request.get(base+'/editor?space=my')).text()).match(/<script type="application\/json" id="account-data">([^<]+)<\/script>/)[1]).entries[key];
+      const state=JSON.parse(before);
+      state.savedRoutines=Array.from({length:count},(_,i)=>({...r,templateId:'custom-layout-'+i,name:'루틴 '+(i+1)}));
+      const response=await post(owner,'save',{owner:id,key,before,value:JSON.stringify(state)});assert.ok(response.ok(),await response.text());
+      await p.goto(base+'/editor?space=my');
+      const row=p.locator('#roomListItems'),buttons=row.getByRole('button');
+      await buttons.filter({hasText:'루틴 1'}).waitFor();
+      for(const [width,height] of [[320,568],[390,844]]){
+        await p.setViewportSize({width,height});
+        const strip=await row.boundingBox(),head=await p.locator('#roomList header').boundingBox();
+        assert.ok(Math.abs(strip.x-head.x)<2&&Math.abs(strip.width-head.width)<2);
+        const first=await buttons.first().boundingBox(),last=buttons.last();
+        if(count===2){
+          const end=await last.boundingBox();
+          assert.ok(Math.abs(end.x+end.width-strip.x-strip.width)<2);
+          assert.ok(Math.abs(first.width-end.width)<2);
+        }else{
+          await last.scrollIntoViewIfNeeded();assert.ok(await row.evaluate(el=>el.scrollLeft>0));
+        }
+      }
+    }
     assert.deepEqual(errors,[]);console.log('PASS 390x844 direct creation, AC mode and temperature, two devices, weekdays, reload and private friend import');
   }finally{await browser.close()}
 }).catch(error=>{console.error(error);process.exitCode=1});

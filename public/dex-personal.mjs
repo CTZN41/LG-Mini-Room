@@ -1,7 +1,7 @@
 import {routineIcons,validRoutineIcon,friendSettings} from './routine-templates.mjs';
 import {lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
-import {confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
+import {accountHome,confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
 function supportsFamily(unit,family){
@@ -53,7 +53,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     let key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
     prior??=model.state.savedRoutines.find(r=>r.templateId===key||(direct&&copy&&r.templateId==='friend-import-'+copy.id));
     if(direct&&prior)key=prior.templateId;
-    const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'';
+    const units=model.placedRoutineAppliances(),region=member?'home':prior?.place||model.state.weatherPlace||'';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
     let icon=validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
     const save=async record=>{
@@ -63,7 +63,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       if(dialog.open)dialog.close();afterSave(record,equip);
     };
     if(quick&&!direct&&prior&&!initial.ambiguous.length){afterSave(prior);return}
-    if(quick&&!direct&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
+    if(quick&&!direct&&!copy&&!initial.ambiguous.length&&!(member&&initial.record.condition&&needsWeather(initial.record.condition))){await save(initial.record);return}
     fields.replaceChildren();status.textContent='';
     dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
     if(plan&&!copy)fields.append(node('p',plan.guidance));
@@ -159,7 +159,39 @@ export function createPersonalEditor({model,afterSave,notice,member}){
         days.length?days.map(d=>names[d]).join('·')+'요일마다':'요일을 선택하세요';
     }
     updateSummary();
-    const time=input('정확한 한국 시각','time',rule.time);
+    const timeBox=node('div','');timeBox.className='routine-time';fields.append(timeBox);
+    const timeLabel=node('span','정확한 한국 시각'),trigger=node('button',''),panel=node('div','');
+    trigger.type='button';trigger.setAttribute('aria-controls','routineTimePanel');
+    panel.id='routineTimePanel';panel.hidden=true;timeBox.append(timeLabel,trigger,panel);
+    let selectedTime=rule.time||'';
+    function pickPart(name,values){
+      const select=document.createElement('select');select.setAttribute('aria-label',name);
+      for(const [value,text] of values)select.add(new Option(text,value));
+      panel.append(select);return select;
+    }
+    const period=pickPart('오전·오후',[['am','오전'],['pm','오후']]);
+    const hours=pickPart('시',Array.from({length:12},(_,i)=>[i+1,(i+1)+'시']));
+    const minutes=pickPart('분',Array.from({length:60},(_,i)=>[i,String(i).padStart(2,'0')+'분']));
+    function displayTime(){
+      const [h,m]=selectedTime.split(':');
+      const text=selectedTime?(+h<12?'오전 ':'오후 ')+(+h%12||12)+':'+m:'시간 선택';
+      trigger.textContent=text;trigger.setAttribute('aria-label','정확한 한국 시각 · '+text);
+      trigger.setAttribute('aria-expanded',String(!panel.hidden));
+    }
+    function setTime(){
+      const hour=Number(hours.value)%12+(period.value==='pm'?12:0);
+      selectedTime=[hour,minutes.value].map(v=>String(v).padStart(2,'0')).join(':');displayTime();
+    }
+    for(const part of [period,hours,minutes])part.onchange=setTime;
+    function closeTime(){panel.hidden=true;displayTime();trigger.focus()}
+    for(const [text,apply] of [['시간 해제',false],['확인',true]]){
+      const button=node('button',text);button.type='button';button.onclick=()=>{if(apply)setTime();else selectedTime='';closeTime()};panel.append(button);
+    }
+    trigger.onclick=()=>{
+      panel.hidden=!panel.hidden;
+      const [h,m]=(selectedTime||'09:00').split(':').map(Number);
+      period.value=h<12?'am':'pm';hours.value=h%12||12;minutes.value=m;displayTime();
+    };displayTime();
     let previousBand=prior?.condition?.band;
     if(previousBand){
       const clear=node('button','기존 '+previousBand+' 조건 해제');clear.type='button';
@@ -169,9 +201,17 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     for(const [key,label,min,max] of [['minTemp','실외 기온 이상 (℃)',-50,60],['maxTemp','실외 기온 이하 (℃)',-50,60],['minHumidity','실외 습도 이상 (%)',0,100],['maxHumidity','실외 습도 이하 (%)',0,100]])
       range[key]=input(label,'number',rule[key],min,max);
     const rain=select('강수',[['','제한 없음'],['rain','비'],['snow','눈·진눈깨비']],rule.rain?'rain':rule.precipitation?'snow':'');
-    const place=select('날씨를 확인할 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],region);
+    const place=member?node('span','등록한 우리 집'):select('날씨를 확인할 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],region);
+    let homeRequest;
+    if(member){
+      const box=node('div','날씨 기준 · '),link=node('a','집 위치 설정');
+      link.href='/members#profile';box.className='routine-weather-home';box.append(place,' ',link);fields.append(box);
+    }
     function showWeatherRegion(){
       place.parentNode.hidden=rain.value===''&&Object.values(range).every(control=>control.value==='');
+      if(member&&!place.parentNode.hidden&&!homeRequest){
+        homeRequest=accountHome(member.user.id).then(home=>{place.textContent=home.label||'등록한 우리 집'}).catch(error=>{place.textContent=error.message;homeRequest=null});
+      }
     }
     Object.values(range).forEach(control=>control.addEventListener('input',showWeatherRegion));
     rain.addEventListener('change',showWeatherRegion);showWeatherRegion();
@@ -202,14 +242,17 @@ export function createPersonalEditor({model,afterSave,notice,member}){
         if(mode.value==='context'){
           const days=chosenDays();
           if(!days.length)throw Error('반복할 요일을 하나 이상 선택하세요.');
-          if(time.value)condition.time=time.value;
+          if(selectedTime)condition.time=selectedTime;
           else if(previousBand)condition.band=previousBand;
-          if(time.value||days.length!==7)condition.days=days.length===7?'daily':days;
+          if(selectedTime||days.length!==7)condition.days=days.length===7?'daily':days;
           for(const [k,input] of Object.entries(range))if(input.value!=='')condition[k]=input.valueAsNumber;
           if(rain.value==='rain')condition.rain=true;
           if(rain.value==='snow')condition.precipitation=['snow','mixed'];
           validateRule(condition);
-          if(needsWeather(condition)&&!place.value)throw Error('내 날씨 지역을 선택하세요.');
+          if(needsWeather(condition)){
+            if(member){await accountHome(member.user.id);if(!dialog.open)return}
+            else if(!place.value)throw Error('내 날씨 지역을 선택하세요.');
+          }
         }
         if(direct){
           const active=drafts.filter(d=>d.box.isConnected);
@@ -222,11 +265,11 @@ export function createPersonalEditor({model,afterSave,notice,member}){
             step.value=n;
           });
           key=next.templateId; // A retry after a failed sync must update the same routine.
-          await save({...next,personal:true,condition:Object.keys(condition).length?condition:null,place:place.value||null,...(copy?{importId:copy.id}:{})});return;
+          await save({...next,personal:true,condition:Object.keys(condition).length?condition:null,place:needsWeather(condition)?(member?'home':place.value):null,...(copy?{importId:copy.id}:{})});return;
         }
         const numbers={};
         for(const [key,input] of Object.entries(values))if(picks[key].value)numbers[key]=input.valueAsNumber;
-        const next=compileCard(plan,model.placedRoutineAppliances(),{prior,copy,condition,place:place.value||null,
+        const next=compileCard(plan,model.placedRoutineAppliances(),{prior,copy,condition,place:needsWeather(condition)?(member?'home':place.value):null,
           picks:Object.fromEntries(Object.entries(picks).map(([key,input])=>[key,input.value])),values:numbers});
         if(next.ambiguous.length)throw Error('실행할 '+next.ambiguous.join(', ')+' 기기를 선택하세요.');
         await save(next.record);

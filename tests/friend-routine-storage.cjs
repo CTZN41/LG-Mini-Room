@@ -1,3 +1,4 @@
+const chooseTime=require('./support/routine-time.cjs');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
@@ -88,10 +89,10 @@ withServer(async base=>{
     assert.doesNotMatch(await form.innerText(),/07:23|친구의 힌트/);
     assert.ok(await form.getByRole('radio',{name:'조명',exact:true}).isChecked());
     assert.equal(await form.getByLabel('시작 방식').inputValue(),'');
-    assert.equal(await form.getByLabel('정확한 한국 시각').inputValue(),'');
+    assert.equal(await form.getByLabel(/정확한 한국 시각/).textContent(),'시간 선택');
     await form.getByLabel('가전',{exact:true}).selectOption(unit);
     await form.getByLabel('시작 방식').selectOption('context');
-    await form.getByLabel('정확한 한국 시각').fill('18:45');
+    await chooseTime(form,18,45);
     await form.getByRole('button',{name:'저장하고 장착'}).tap();
     await form.waitFor({state:'hidden'});await guest.goto(bag);await guest.reload();
     assert.equal(await pending.count(),0);

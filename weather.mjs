@@ -48,26 +48,40 @@ async function kma(place,key,now,request){
   throw Error('no observation');
 }
 
+// KMA village forecast, 5 km Lambert conformal conic grid.
+export function homeWeatherGrid(home){
+  if(!home)return null;
+  const {latitude:lat,longitude:lon}=home;
+  const rad=Math.PI/180, tangent=deg=>Math.tan(Math.PI/4+deg*rad/2);
+  const n=Math.log(Math.cos(30*rad)/Math.cos(60*rad))/Math.log(tangent(60)/tangent(30));
+  const scale=6371.00877/5*Math.cos(30*rad)*tangent(30)**n/n;
+  const radius=scale/tangent(lat)**n,angle=(lon-126)*rad*n;
+  const nx=Math.round(43+radius*Math.sin(angle)),ny=Math.round(136+scale/tangent(38)**n-radius*Math.cos(angle));
+  return {id:'home',lat,lon,nx,ny};
+}
+
 export function weatherService({key=process.env.MINIROOM_KMA_KEY,provider=process.env.MINIROOM_WEATHER_PROVIDER,request=fetch,clock=Date.now}={}){
   const cache=new Map(),pending=new Map();
   const source=provider==='open-meteo'?'open-meteo':key?'kma':'unconfigured';
   return async function context(placeId){
-    const place=places.find(p=>p.id===placeId);
+    const place=placeId?.id==='home'?placeId:places.find(p=>p.id===placeId);
     if(placeId&&!place)throw Error('지원 지역을 선택해 주세요.');
     const now=clock();
     let weather=null;
     if(place && source!=='unconfigured'){
-      const cached=cache.get(place.id);
+      const cacheKey=source==='kma'?[place.nx,place.ny].join(','):[place.lat,place.lon].join(',');
+      const cached=cache.get(cacheKey);
       if(cached&&now<cached.expires)weather=cached.weather;
       else{
-        if(!pending.has(place.id)){
+        if(!pending.has(cacheKey)){
+          if(!cached)for(const [key,entry] of cache)if(entry.expires<=now)cache.delete(key);
           const lookup=source==='kma'?kma(place,key,now,request):openMeteo(place,request);
-          pending.set(place.id,lookup.catch(()=>null).then(value=>{
+          pending.set(cacheKey,lookup.catch(()=>null).then(value=>{
             // Start the success window at request time so a slow response doesn't skip the next poll.
-            cache.set(place.id,{weather:value,expires:value?now+minute:clock()+30_000});return value;
-          }).finally(()=>pending.delete(place.id)));
+            cache.set(cacheKey,{weather:value,expires:value?now+minute:clock()+30_000});return value;
+          }).finally(()=>pending.delete(cacheKey)));
         }
-        weather=await pending.get(place.id);
+        weather=await pending.get(cacheKey);
       }
     }
     return {now:new Date(clock()).toISOString(),placeId:place?.id??null,source,weather};

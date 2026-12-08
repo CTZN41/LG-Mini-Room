@@ -13,9 +13,9 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
-import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
+import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, memberHomePoint, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
-import {weatherService} from './weather.mjs';
+import {weatherService,homeWeatherGrid} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
 let weatherKey=process.env.MINIROOM_KMA_KEY;
 if(!weatherKey && process.platform==='win32' && process.env.LOCALAPPDATA && process.env.MINIROOM_WEATHER_PROVIDER!=='open-meteo'){
@@ -232,8 +232,10 @@ const server = createServer(async (request, response) => {
     try{
       const rule=params.has('rule')?JSON.parse(params.get('rule')):undefined;
       if(rule!==undefined)validateRule(rule);
-      const result=await routineContext(rule&&!needsWeather(rule)?null:params.get('place'));
-      if(!visitorOnly)archiveWeather(result);
+      const place=rule&&!needsWeather(rule)?null:params.get('place');
+      const location=place==='home'?homeWeatherGrid(memberHomePoint(request)):place;
+      const result=await routineContext(location);
+      if(!visitorOnly&&place!=='home')archiveWeather(result);
       if(rule)result.check=evaluateRule(rule,result);
       response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result));
     }catch{
