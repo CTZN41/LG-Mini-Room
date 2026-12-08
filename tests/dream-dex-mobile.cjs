@@ -15,6 +15,9 @@ withServer(async base=>{
     await page.getByRole('button',{name:'인벤토리에 보관',exact:true}).tap();await page.locator('#storedBook').tap();
     await page.locator('[data-item="'+item.id+'"] .bag-unit').tap();await page.locator('#bagPlaceConfirm').tap();
     await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
+    await page.locator('#firstRoutineOpen').tap();
+    await page.locator('#dreamDex').getByRole('heading',{name:'영화 보기',exact:true}).waitFor();
+    await page.locator('#dreamDex .close').tap();
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('miniroom.demo.dream-dex.v1')).earned),[]);
     await require('./support/place-movie-lighting.cjs')(page,base);
     const tv=await page.evaluate(k=>{
@@ -65,6 +68,16 @@ withServer(async base=>{
     await m.locator('[data-item="'+item.id+'"] .bag-unit').tap();await m.locator('#bagPlaceConfirm').tap();
     await m.getByRole('button',{name:'배치 완료',exact:true}).tap();
     await m.evaluate(()=>roomStorage.whenSynced());
+    await m.locator('#firstRoutineOpen').waitFor();
+    if(process.env.FIRST_ROUTINE_SHOT){
+      await m.waitForTimeout(3500);
+      await m.evaluate(()=>document.querySelector('.fx-level .fx-close')?.click());
+      await m.locator('.fx-level').waitFor({state:'hidden'});
+      await m.screenshot({path:process.env.FIRST_ROUTINE_SHOT});
+    }
+    await m.locator('#firstRoutineOpen').tap();
+    assert.match(await m.locator('#dreamDex').innerText(),/조명 스위치 놓기/);
+    await m.locator('#dreamDex .close').tap();
     assert.deepEqual((await status()).earned,[]);
     await require('./support/place-movie-lighting.cjs')(m,base);
     assert((await status()).earned.includes('B03'));

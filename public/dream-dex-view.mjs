@@ -102,6 +102,7 @@ export function createDexView(model,member,register,onRead){
     }
   }
   return {snapshot:()=>ready?new Set(earned):null,openNew,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+    firstRoutine:item=>catalog.find(p=>usesItem(p,item)),
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;

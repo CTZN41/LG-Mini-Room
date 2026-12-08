@@ -2972,6 +2972,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     render();refresh();
     if(!editMode&&!keepOverview)leaveEditOverview();
     if(!document.body.classList.contains('room-overview'))home();
+    if(editMode)$('firstRoutineHint').hidden=true;
+    else queueMicrotask(showFirstRoutine);
     // Leaving the full view settles on its own a moment later; the linking prompt comes after it.
     if(!editMode)setTimeout(startQueuedLinks,400);
   }
@@ -4026,6 +4028,29 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     tv:'TV 켜기',light:'조명 30%',curtain:'커튼 닫기'
   };
   let discoveryCheck=null,recheck=false,dexView=null,placementBaseline=null;
+  let pendingFirstRoutine=null;
+  function offerFirstRoutine(){
+    const item=list().find(o=>!o.exhibit&&o.bundleId==null&&model.collected(o.k)&&dexView?.canSuggest(o));
+    if(!item)return;
+    pendingFirstRoutine={item,routine:dexView.firstRoutine(item)};
+    showFirstRoutine();
+  }
+  function showFirstRoutine(){
+    if(!pendingFirstRoutine||editMode)return;
+    const {item,routine}=pendingFirstRoutine;pendingFirstRoutine=null;
+    if(!list().some(o=>o.id===item.id&&o.k===item.k))return;
+    const hint=$('firstRoutineHint');
+    const text=(isTV(item)?'이 TV로':'이 가전으로')+' ‘'+routine.name+'’ 루틴을 해볼까요?';
+    const open=()=>{hint.hidden=true;dexView.open(routine.id)};
+    if(panel==='scanPlaced'){
+      $('placedDetail').textContent=text;$('placedNext').textContent='루틴 보기';
+      $('placedNext').onclick=()=>{setPanel('idle');open()};
+    }else{
+      $('firstRoutineText').textContent=text;
+      $('firstRoutineOpen').onclick=open;$('firstRoutineClose').onclick=()=>{hint.hidden=true};
+      hint.hidden=false;
+    }
+  }
   function checkDiscoveries(placedProduct=false){
     if(space!=='dream'||readOnly||params.has('homePreview')||compareWashers)return;
     if(placedProduct&&dexView)placementBaseline??=dexView.snapshot();
@@ -4036,6 +4061,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(placed==null)placed=[];
     if(!Array.isArray(placed))return;
     if(!dexView)return;
+    if(placedProduct&&!accountSnapshot&&!localStorage.getItem('miniroom.demo.firstRoutineSeen')&&placed.some(o=>!o.exhibit&&model.collected(o.k)&&dexView.canSuggest(o))){
+      localStorage.setItem('miniroom.demo.firstRoutineSeen','1');offerFirstRoutine();
+    }
     discoveryCheck=(async()=>{
       const beforeDex=dexView?.count();
       if(accountSnapshot){
@@ -5402,7 +5430,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(user){
         window.addEventListener('miniroom-collection-saved',refreshWallet);
         window.addEventListener('miniroom-wallet-changed',refreshWallet);
-        window.addEventListener('miniroom-first-placement',()=>notice('첫 가전 배치 +3 EXP · 300코인'));
+        window.addEventListener('miniroom-first-placement',()=>{
+          notice('첫 가전 배치 +3 EXP · 300코인');
+          if(space==='dream'&&dexView)offerFirstRoutine();
+        });
         refreshWallet();
       }
     }
