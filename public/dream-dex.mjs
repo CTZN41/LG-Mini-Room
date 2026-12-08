@@ -26,6 +26,27 @@ export function migrateFurnitureLinks(layout){
   }
   return changed;
 }
+export function equippedRefs(state,space){
+  const value=state?.equippedRoutines?.[space];
+  return Array.isArray(value)?value:value?[value]:[];
+}
+export function sameRoutine(a,b){
+  return !!a&&!!b&&a.templateId===b.templateId&&a.anchorId===b.anchorId;
+}
+export function writeEquipment(state,space,refs){
+  state.equippedRoutines??={};
+  if(!refs.length)delete state.equippedRoutines[space];
+  else state.equippedRoutines[space]=refs.length===1?refs[0]:refs;
+}
+function migrateEquipment(state,record,replacement){
+  for(const space of Object.keys(state.equippedRoutines||{})){
+    const refs=equippedRefs(state,space);
+    if(!refs.some(ref=>sameRoutine(ref,record)))continue;
+    const rest=refs.filter(ref=>!sameRoutine(ref,record));
+    if(replacement&&!rest.some(ref=>sameRoutine(ref,replacement)))rest.push(replacement);
+    writeEquipment(state,space,rest);
+  }
+}
 function replacePresets(state,onReplace){
   if(!state.savedRoutines.some(isPrototypeRecipe))return false;
   const existing=new Set(state.savedRoutines.filter(r=>r?.dexId).map(r=>r.templateId));
@@ -33,11 +54,7 @@ function replacePresets(state,onReplace){
     if(!isPrototypeRecipe(record))return [record];
     const id=prototypeCards.get(record.templateId);
     const templateId='dex-'+id;
-    for(const [space,ref] of Object.entries(state.equippedRoutines||{})){
-      if(ref?.templateId!==record.templateId||ref.anchorId!==record.anchorId)continue;
-      if(id)state.equippedRoutines[space]={templateId,anchorId:'my-room'};
-      else delete state.equippedRoutines[space];
-    }
+    migrateEquipment(state,record,id?{templateId,anchorId:'my-room'}:null);
     if(!id)return [];
     onReplace?.(id);
     if(existing.has(templateId))return [];
@@ -66,9 +83,7 @@ export function reconcileSavedCards(state,onReplace){
     let steps=plan?.steps;
     if(!record.dexId)steps=record.actions.filter(step=>step.operation!=='guide');
     if(!steps?.length){
-      for(const [space,ref] of Object.entries(state.equippedRoutines||{})){
-        if(ref?.templateId===record.templateId&&ref.anchorId===record.anchorId)delete state.equippedRoutines[space];
-      }
+      migrateEquipment(state,record,null);
       changed=true;
       return false;
     }

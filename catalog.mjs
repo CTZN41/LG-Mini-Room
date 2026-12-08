@@ -1,3 +1,4 @@
+import {sendSharedText} from './shared-text.mjs';
 import { catalogBodies } from './catalog-bodies.mjs';
 import { getCardPhoto } from './catalog-preview.mjs';
 import { readCatalogPhoto } from './catalog-photo.mjs';
@@ -134,7 +135,12 @@ export function scanModel(code){
 export async function serveCatalog(url, response, request) {
   function json(status, body) {
     const reusable=status===200&&['/api/catalog/models','/api/catalog/bodies','/api/catalog/retired-sales'].includes(url.pathname);
-    response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':reusable?'private, max-age=60':'no-store'}).end(JSON.stringify(body));
+    if(reusable){
+      const labels=url.pathname==='/api/catalog/models'&&url.searchParams.get('labels')==='1';
+      const version=labels?[response.getHeader('X-Catalog-Sprites'),response.getHeader('X-Catalog-Art-Version')].join(':'):'';
+      return sendSharedText(request,response,url.pathname+(labels?'?labels=1':''),body,'application/json; charset=utf-8','private, max-age=60',version);
+    }
+    response.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(body));
   }
   const q=url.searchParams;
   const requested=q.get('category')||'';
