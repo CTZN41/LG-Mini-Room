@@ -44,6 +44,7 @@ async def inventory():
         devices[identifier] = {"id": "thinq-" + identifier,
                                "category": KNOWN_IOT.get(matched) or CATEGORIES.get(info["deviceType"]),
                                "modelCode": matched or model,
+                               "room": info.get("roomName") or row.get("roomName"),
                                "name": info.get("alias") or info["deviceType"]}
     return list(devices.values())
 

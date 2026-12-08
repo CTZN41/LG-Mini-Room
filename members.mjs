@@ -137,6 +137,13 @@ function markIntroSeen(conn,id){
 function entries(id){
   return Object.fromEntries(database().prepare('SELECT key,value FROM saves WHERE owner=?').all(id).map(r=>[r.key,r.value]));
 }
+export function myDeviceRegistration(owner,mode){
+  const suffix=mode==='thinq'?'.thinq':'';
+  const read=database().prepare('SELECT value FROM saves WHERE owner=? AND key=?');
+  const saved=key=>JSON.parse(read.get(owner,key+suffix)?.value||'null');
+  return {records:saved('lg-miniroom.state')?.cameraAppliances||[],
+    layouts:saved('lg-miniroom.dot.my')?.layouts||{}};
+}
 export function saveThinQLights(owner,devices){
   if(!devices){
     database().prepare('DELETE FROM thinq_light_grants WHERE owner=?').run(owner);

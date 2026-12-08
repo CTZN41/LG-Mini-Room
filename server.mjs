@@ -12,7 +12,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud,phoneStatus} from './notebook-hud.mjs';
-import {bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
+import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
+import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -49,9 +50,28 @@ const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inven
 
 const runFile=promisify(execFile);
 const pendingInventories=new Map();
-async function sendInventory(request,response){
+async function sendInventory(request,response,forDeviceTab=false){
   const json=(status,body)=>response.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(body));
   const user=memberFor(request);
+  if(forDeviceTab&&!user)return json(401,{error:'login_required'});
+  async function sendHome(mode,devices=[]){
+    if(!forDeviceTab)return json(200,mode==='demo'?{mode}:{mode,devices});
+    const {records,layouts}=myDeviceRegistration(user.id,mode);
+    const {deviceModel}=await import('./catalog.mjs');
+    const placed=new Set((layouts.A||[]).filter(o=>o?.deviceId&&o.bundleId==null&&!o.exhibit).map(o=>o.deviceId));
+    function card(id,name,category,modelCode,room,model){
+      return {id,name:name||modelCode||category,category:model?.category||category||'가전',modelCode,
+        room:typeof room==='string'?room.trim():'',placed:placed.has(id),photoId:model?.id||null};
+    }
+    const live=devices.flatMap(d=>{
+      const model=d.category?deviceModel(d.modelCode,d.category):null;
+      if(!model&&d.category!=='조명'&&d.k!=='floor_lamp')return [];
+      return [card(d.id,d.name,d.category,d.modelCode,d.room,model)];
+    });
+    const saved=records.filter(r=>r?.modelCode).map(r=>card(cameraUnitId(r.modelCode),r.displayName,r.category,
+      r.modelCode,r.room,deviceModel(r.modelCode,r.category)||deviceModel(r.modelCode)));
+    return json(200,{devices:uniqueDevices([...live,...saved])});
+  }
   try{
     let token;
     if(user){
@@ -68,7 +88,7 @@ async function sendInventory(request,response){
     }
     if(!token){
       if(user)saveThinQLights(user.id,null);
-      return json(200,{mode:"demo"});
+      return await sendHome('demo');
     }
     const key=user?.id||'local';
     if(!pendingInventories.has(key)){
@@ -79,7 +99,7 @@ async function sendInventory(request,response){
     }
     const devices=await pendingInventories.get(key);
     if(user)saveThinQLights(user.id,devices);
-    return json(200,{mode:"thinq",devices});
+    return await sendHome('thinq',devices);
   }catch{return json(503,{mode:"unavailable"})}
 }
 
@@ -95,7 +115,7 @@ const guestPages = new Map([
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
 const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.png","/apple-touch-icon.png","/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/scene-discovery.mjs","/routine-conditions.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
-for(const asset of ['/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json'])guestAssets.add(asset);
+for(const asset of ['/registered-units.mjs','/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json'])guestAssets.add(asset);
 const pages = new Map([
   ['/dream-dex.json',['dream-dex.json','application/json']],
   ...['dream-dex','dream-dex-view','dex-personal'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
@@ -152,6 +172,8 @@ const pages = new Map([
   ["/device-status.js",["device-status.js","text/javascript; charset=utf-8"]],
   ["/account-storage.js", ["account-storage.js", "text/javascript; charset=utf-8"]],
   ["/thinq/shell.css", ["thinq/shell.css", "text/css; charset=utf-8"]],
+  ["/registered-units.mjs", ["registered-units.mjs","text/javascript; charset=utf-8"]],
+  ["/thinq/devices.js", ["thinq/devices.js","text/javascript; charset=utf-8"]],
   ["/thinq/shell.js", ["thinq/shell.js", "text/javascript; charset=utf-8"]],
   ...["home","support","devices","care","energy","usage","coupon"].map(name => {
     const file = "thinq/" + name + ".webp";
@@ -218,6 +240,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
+  if(path==='/api/thinq/devices')return sendInventory(request,response,true);
   if(path==="/api/my-appliances")return sendInventory(request,response);
   if(path==='/furniture-atlas.png'){
     const etag='"'+furniture.version+'"';
@@ -256,7 +279,7 @@ const server = createServer(async (request, response) => {
     if(file==='shop-catalog.js')
       body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);
     if(file==='index.html'){
-      body=Buffer.from(body.toString().replace('<!-- phone-status -->',()=>phoneStatus('status','data-thinq-clock')));
+      body=Buffer.from(body.toString().replace('<!-- phone-status -->',()=>phoneStatus('status','data-thinq-clock')).replace('data-member="false"', 'data-member="'+Boolean(isMember)+'"'));
     }
     if(file==='index.html' && isMember?.intro_seen){
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
