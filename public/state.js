@@ -1,5 +1,5 @@
 export {validRoutineIcon} from './routine-templates.mjs';
-import {reconcileSavedCards} from './dream-dex.mjs';
+import {isPrototypeRecipe,reconcileSavedCards} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
@@ -277,6 +277,7 @@ export function equipRoutine(space,record){
 export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
   const placedIds=new Set(placedRoutineAppliances().map(device=>device.id));
   if(records.some(record=>!hasPlacedBindings(record,placedIds)))throw Error('루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.');
+  if(records.some(isPrototypeRecipe))throw Error('루틴 도감에서 사용할 루틴을 선택해 주세요.');
   update(s=>{
     for(const record of records){
       const previous=s.savedRoutines.find(r=>r.templateId===record.templateId&&r.anchorId===record.anchorId);

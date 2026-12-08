@@ -156,11 +156,6 @@
       const bought=new Set(life?life.ownedBedding():JSON.parse(account.textContent).decor||[]);
       for(const items of Object.values(layouts))for(const o of Array.isArray(items)?items:[])if(o.bedding&&!bought.has(o.bedding))delete o.bedding;
     }
-    if(space==='my')for(const items of Object.values(layouts)){
-      // Existing movie routines were reachable through the sofa before individual links existed.
-      const first=items.find(o=>o.k==='sofa');
-      for(const o of items)if(o.k==='sofa')o.routineIds??=o===first?['movie-night']:[];
-    }
     // Older starter arrangements only had a mirror bit. Preserve custom placements.
     for(const [r,items] of Object.entries(layouts)){
       if(!Array.isArray(items))continue;
@@ -3114,14 +3109,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     },true);
     action('내 루틴으로',()=>{pendingFurnitureLink=null;setPanel('manageRoutines')});
   }
-  function storeRoutine(){
-    if(!playback)return;
-    const verified=model.routine(playback.bindings);
-    if(saved()&&!confirm('내 루틴의 영화 보기 연결을 바꿀까요?'))return;
-    persistRoutine(verified);
-    const item=previousPanel==='connect'?movieFurniture:null;
-    log('routine_saved');
-    finishRoutineSave(verified,item);
+  function openCatalogAfterPreview(){
+    closeMovie('idle');
+    showDex();
   }
   function tap(o){
     if(playback||menu)return;
@@ -4452,15 +4442,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     show(recipe.name+' 실행 중',recipeSummary());
     if(!still())action('연출 건너뛰기',()=>{skipped=true;walking=false;render();draw()});
     action('재생 종료',()=>closeMovie());
-    if(my&&previousPanel==='applianceConfig'){
-      action('실행 설정',()=>openRoutineReview(playback));
-    }
-    if(my&&previousPanel==='applianceConfig')action('내 루틴에 저장',()=>{
-      const record=model.routine(playback.bindings,recipe,applianceOptions);
-      if(savedRecipe(recipe)&&!confirm(recipe.name+' 연결을 바꿀까요?'))return;
-      persistRoutine(record);model.logObservation('routine_saved',space,source,recipe.id);
-      closeMovie('idle');notice(recipe.name+' 루틴을 저장했어요.');
-    },true);
+    if(my&&previousPanel==='applianceConfig')action('루틴 도감 열기',openCatalogAfterPreview,true);
     if(!my)action('내 방에 맞추기',()=>location.assign(route('my',true)),true);
     return true;
   }
@@ -5290,8 +5272,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       show('영화 보기 재생 중',(my?nameOf(playback.bindings['tv-on']):'TV')+' 재생 · '+(light?'조명 30%':'조명 제외')+(my?' · 커튼 제외':' · 커튼 닫힘'));
       if(!still())action('연출 건너뛰기',()=>{skipped=true;walking=false;render();draw()});
       action('재생 종료',()=>closeMovie());
-      if(my){if(previousPanel==='connect')action('실행 설정',()=>openRoutineReview(playback,movieFurniture));
-        action(saveLabel(previousPanel==='connect'?movieFurniture:null),storeRoutine,true);action('연결 설정',()=>closeMovie('connect'))}
+      if(my)action('루틴 도감 열기',openCatalogAfterPreview,true);
       else action('내 방에 맞추기',()=>location.assign(route('my',true)),true);
       return;
     }

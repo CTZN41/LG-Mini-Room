@@ -8,7 +8,7 @@ export function compileCard(plan, units, {prior, copy, picks={}, values={}, cond
   const templateId=copy?'dex-import-'+copy.id:'dex-'+plan.id;
   const bindings={},exclusions={},actions=[],ambiguous=[];
   for(const step of plan.steps){
-    const options=units.filter(unit=>matchesProduct(unit,step.family));
+    const options=units.filter(unit=>matchesProduct(unit,step.family)||(step.family==='조명스위치'&&unit.registeredLight));
     let selected=picks[step.actionId]??prior?.bindings[step.actionId];
     if(selected===undefined&&!copy&&!prior&&options.length===1)selected=options[0].id;
     if(!options.some(unit=>unit.id===selected))selected='';

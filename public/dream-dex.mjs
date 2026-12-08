@@ -3,15 +3,62 @@ import {stockKey,ownedCount} from './dream-stock.mjs';
 import {lifeScenes} from './routine-templates.mjs';
 export {catalog};
 export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fresh-morning':'B01-01','hot-humid-comfort':'B01-02'};
-const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기'};
+const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기',light:'조명'};
 const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
 const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.id,[p,v]])]));
 export const activeCard=id=>cards.has(id);
 export function lookupPlan(id){const card=cards.get(id);return card?cardPlan(...card):null}
-// Reconcile catalog recipes without touching personal device choices, schedules or rewards.
-export function reconcileSavedCards(state){
-  if(!Array.isArray(state?.savedRoutines))return false;
+// These four identifiers belonged to the original preset editor.
+const prototypeCards=new Map([
+  ['movie-night','B03'],['room-comfort','B01'],['cleaning-time','B15'],['clothes-care',null]
+]);
+export function isPrototypeRecipe(record){
+  return record&&!record.dexId&&!record.personal&&!record.importId&&prototypeCards.has(record.templateId);
+}
+export function migrateFurnitureLinks(layout){
   let changed=false;
+  for(const items of Object.values(layout?.layouts||{})){
+    for(const item of Array.isArray(items)?items:[]){
+      if(!item?.routineIds?.some(id=>prototypeCards.has(id)))continue;
+      item.routineIds=[...new Set(item.routineIds.filter(id=>prototypeCards.get(id)!==null).map(id=>prototypeCards.has(id)?'dex-'+prototypeCards.get(id):id))];
+      changed=true;
+    }
+  }
+  return changed;
+}
+function replacePresets(state,onReplace){
+  if(!state.savedRoutines.some(isPrototypeRecipe))return false;
+  const existing=new Set(state.savedRoutines.filter(r=>r?.dexId).map(r=>r.templateId));
+  state.savedRoutines=state.savedRoutines.flatMap(record=>{
+    if(!isPrototypeRecipe(record))return [record];
+    const id=prototypeCards.get(record.templateId);
+    const templateId='dex-'+id;
+    for(const [space,ref] of Object.entries(state.equippedRoutines||{})){
+      if(ref?.templateId!==record.templateId||ref.anchorId!==record.anchorId)continue;
+      if(id)state.equippedRoutines[space]={templateId,anchorId:'my-room'};
+      else delete state.equippedRoutines[space];
+    }
+    if(!id)return [];
+    onReplace?.(id);
+    if(existing.has(templateId))return [];
+    existing.add(templateId);
+    const plan=lookupPlan(id),bindings={},exclusions={};
+    const actions=plan.steps.map(step=>{
+      const prior=record.actions?.find(a=>(a.operation||a.actionId)===step.operation);
+      const key=prior?.actionId||step.operation;
+      if(record.bindings?.[key])bindings[step.actionId]=record.bindings[key];
+      else exclusions[step.actionId]=record.exclusions?.[key]||'no_device';
+      return Number.isFinite(step.value)&&Number.isFinite(prior?.value)?{...step,value:prior.value}:step;
+    });
+    return [{...record,templateId,anchorId:'my-room',templateVersion:1,custom:true,dexId:id,
+      name:plan.name,icon:record.icon||({B03:'📺',B01:'❄️',B15:'🧹'})[id],guidance:plan.guidance,actions,bindings,exclusions}];
+  });
+  return true;
+}
+// Reconcile catalog recipes without touching personal device choices, schedules or rewards.
+export function reconcileSavedCards(state,onReplace){
+  if(!Array.isArray(state?.savedRoutines))return false;
+  let changed=replacePresets(state,onReplace);
   state.savedRoutines=state.savedRoutines.filter(record=>{
     const hasManual=record?.actions?.some(step=>step.operation==='guide');
     if(!record?.dexId&&!hasManual)return true;
@@ -47,7 +94,7 @@ export function reconcileSavedCards(state){
   return changed;
 }
 export function matchesProduct(unit,family){
-  if(unit.kind==='light'&&family==='조명스위치')return true;
+  if(unit.kind==='light'&&!String(unit.k).startsWith('catalog:')&&family==='조명스위치')return true;
   if(unit.kind==='tv'&&family==='TV')return true;
   if(unit.kind==='curtain')return family==='커튼';
   const [,kind,code]=String(stockKey(unit.k)).split(':');
@@ -58,7 +105,7 @@ export function matchesProduct(unit,family){
   return family===(kind==='sensor'?sensors[code]:families[kind]);
 }
 const devices={
-  TV:['tv','tv-on','TV 켜기'],조명스위치:['light','light-on','조명 켜기'],
+  조명:['light','light-on','조명 켜기'],TV:['tv','tv-on','TV 켜기'],조명스위치:['light','light-on','조명 켜기'],
   에어컨:['air','air-cool','냉방'],공기청정기:['purifier','air-clean','자동 청정'],
   로봇청소기:['robot_vacuum','robot-clean','바닥 청소'],커튼:['curtain','curtain-close','커튼 닫기']
 };
