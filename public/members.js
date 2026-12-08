@@ -628,19 +628,19 @@ function setupHomeLocation(){
       }
       const {latitude,longitude,accuracy}=best;
       const range='예상 오차 약 '+Math.ceil(accuracy)+'m';
-      if(accuracy>preferAddressAbove){
-        openSearch(range+'예요. 우리 집 주소를 검색하거나 현재 위치로 저장해 주세요.');
-        mode='coarse';
-        candidate={latitude,longitude};
-        controls();
+      status.textContent='현재 위치의 주소를 찾고 있어요.\n'+range;
+      let label='';
+      try{({label}=await api('home-address',{latitude,longitude}))}catch{/* Offer manual search below. */}
+      if(!currentAttempt())return;
+      if(!label){
+        openSearch('현재 위치의 주소를 확인하지 못했어요. 도로명이나 지번으로 찾아주세요.');
         return;
       }
-      let label='';
-      try{({label}=await api('home-address',{latitude,longitude}))}catch{/* GPS can still be confirmed. */}
-      if(!currentAttempt())return;
-      mode='gps';
+      const coarse=accuracy>preferAddressAbove;
+      mode=coarse?'coarse':'gps';
       candidate={latitude,longitude,label};
-      status.textContent='이 근처가 우리 집인가요?\n'+(label||'동네 이름을 확인하지 못했어요.')+' · '+range;
+      status.textContent='이 주소를 우리 집으로 저장할까요?\n'+label+'\n'+range+
+        (coarse?' · 실제 집과 다를 수 있어요. 아래에서 주소를 검색할 수 있어요.':'');
       controls();
     }
     function sample({coords}){

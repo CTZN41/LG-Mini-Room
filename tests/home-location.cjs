@@ -9,9 +9,11 @@ const original=globalThis.fetch;
 globalThis.fetch=(url,options)=>{
   if(!(url instanceof URL)||url.hostname!=='dapi.kakao.com')return original(url,options);
   if(options.headers.Authorization!=='KakaoAK fixture')return new Response(null,{status:401});
-  if(url.pathname.endsWith('/coord2regioncode.json')){
+  if(url.pathname.endsWith('/coord2address.json')){
+    if(url.searchParams.get('x')==='126.98')return Response.json({documents:[{address:{address_name:'서울 종로구 세종로 1'}}]});
+    if(url.searchParams.get('x')==='126.97')return Response.json({documents:[]});
     if(url.searchParams.get('x')!=='126.979123'||url.searchParams.get('y')!=='37.573456')return new Response(null,{status:400});
-    return Response.json({documents:[{region_type:'B',address_name:'서울 종로구 세종로'}]});
+    return Response.json({documents:[{road_address:{address_name:'서울 중구 세종대로 110'},address:{address_name:'서울 중구 태평로1가 31'}}]});
   }
   const query=url.searchParams.get('query');
   if(query==='서버오류')return new Response(null,{status:503});
@@ -50,7 +52,7 @@ async function checkChangingAccuracy(page){
   await emit(22);
   await page.locator('#saveHome').waitFor();
   assert.match(await status.innerText(),/22m/,'the final preview must use the refined location');
-  assert.match(await status.innerText(),/서울 종로구 세종로/);
+  assert.match(await status.innerText(),/서울 중구 세종대로 110/);
   assert.equal(lookups,1);
   assert.equal(await active(),false);
   await page.locator('#cancelHome').tap();
@@ -69,7 +71,18 @@ async function checkChangingAccuracy(page){
   await page.locator('#homeAddressQuery').waitFor();
   assert.match(await status.innerText(),/185m/);
   assert.equal(await active(),false);
-  assert.equal(lookups,2);
+  assert.equal(lookups,3);
+  assert.match(await status.innerText(),/서울 중구 세종대로 110/);
+  await page.locator('#cancelHome').tap();
+  await start();
+  await emit(18,37.573456,126.98);
+  await page.locator('#saveHome').waitFor();
+  assert.match(await status.innerText(),/서울 종로구 세종로 1/);
+  await page.locator('#cancelHome').tap();
+  await start();
+  await emit(18,37.573456,126.97);
+  await page.locator('#homeAddressQuery').waitFor();
+  assert.equal(await page.locator('#saveHome').isHidden(),true);
   await page.locator('#cancelHome').tap();
   await start();
   await emit(160);
@@ -98,7 +111,7 @@ withServer(async base=>{
       await page.getByText('집 위치 설정',{exact:true}).tap();
       await page.waitForFunction(()=>!document.getElementById('locateHome').disabled);
     };
-    const registered={latitude:37.57346,longitude:126.97912,label:'서울 종로구 세종로'};
+    const registered={latitude:37.57346,longitude:126.97912,label:'서울 중구 세종대로 110'};
     await settings();
     await checkChangingAccuracy(page);
     await settings();
@@ -108,7 +121,7 @@ withServer(async base=>{
     await page.locator('#cancelHome').tap();
     assert.equal(await page.locator('#saveHome').isHidden(),true);
     await page.locator('#locateHome').tap();
-    await page.getByText(/서울 종로구 세종로 · 예상 오차/).waitFor();
+    await page.getByText(/서울 중구 세종대로 110/).waitFor();
     await page.getByRole('button',{name:'아니요, 주소로 찾기'}).tap();
     await page.locator('#cancelHome').tap();
     await page.locator('#locateHome').tap();
