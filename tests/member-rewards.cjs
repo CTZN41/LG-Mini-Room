@@ -158,8 +158,8 @@ withServer(async (base,filename)=>{
       assert.equal(routineExperience(clockDb,fresh,{...run,product:'floor_lamp'},midnight-1).xp,0);
       for(const [offset,xp] of [[-2,2],[-1,0],[0,2],[1,0]])assert.equal(routineExperience(clockDb,fresh,run,midnight+offset).xp,xp);
       const beforeTime=(await wallet(newcomer)).xp;
-      for(let i=0;i<=180;i++)dreamUsage(clockDb,fresh,{session:'usage-clock-check',weight:1},midnight+i*20000);
-      assert.equal((await wallet(newcomer)).xp,beforeTime+0.5);
+      for(let i=0;i<2;i++)assert.equal(dreamUsage(clockDb,fresh,{session:'usage-clock-check',weight:1}).active,false);
+      assert.equal((await wallet(newcomer)).xp,beforeTime);
     }finally{clockDb.close()}
     await newcomer.close();
     const {levelFor,setupCollectionBackfill,settleOldCollection}=await import('../rewards.mjs');

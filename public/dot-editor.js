@@ -2163,7 +2163,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   };
   let recipe=null,recipeBindings={},recipeEffects={};
   async function earnRoutineExperience(action,templateId,{details,product}={}){
-    if(!accountSnapshot||readOnly||params.has('homePreview'))return;
+    if(space!=='dream'||!accountSnapshot||readOnly||params.has('homePreview'))return;
     try{
       await roomStorage.whenSynced();
       const res=await fetch('/api/members/routine-experience',{method:'POST',
@@ -5173,27 +5173,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(my&&!entries.length&&hasHome())host.textContent='제품 DB와 일치하는 등록 모델이 없어요.';
     if(my&&!sample)action('목록 새로고침',()=>location.reload(),false,host);
   }
-  let usageTimer=null,usageWeight=0,usageQueue=Promise.resolve();
   const transactionId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
-  const usageSession=accountSnapshot&&space==='dream'&&!visitSpace&&!params.has('homePreview')?transactionId():null;
-  function pulseUsage(weight){
-    usageQueue=usageQueue.then(()=>fetch('/api/members/dream-usage',{method:'POST',keepalive:true,
-      headers:{'Content-Type':'application/json','X-Miniroom':'1'},body:JSON.stringify({owner:accountSnapshot.user.id,session:usageSession,weight})})).catch(()=>{});
-  }
-  function syncUsage(){
-    if(!usageSession)return;
-    const devices=playback&&!playback.dreamPreview?(playback.custom?Object.keys(recipeEffects).length:
-      Object.entries(playback.bindings).reduce((ids,[action,device])=>device?ids.add(device===true?action:device):ids,new Set()).size):0;
-    const weight=document.hidden?0:Math.min(8,Math.max(0,devices-1));
-    if(weight===usageWeight)return;
-    clearInterval(usageTimer);usageWeight=weight;pulseUsage(weight);
-    if(weight)usageTimer=setInterval(()=>pulseUsage(usageWeight),20000);
-  }
-  if(usageSession){
-    document.addEventListener('visibilitychange',syncUsage);
-    addEventListener('pagehide',()=>{clearInterval(usageTimer);if(usageWeight){usageWeight=0;pulseUsage(0)}});
-    addEventListener('pageshow',syncUsage);
-  }
   function renderRoomChrome(){
     if(readOnly||params.get('homePreview')==='1')return;
     const browse=!editMode||!!(document.documentElement.dataset.inventoryEntry&&$('routineBag').open);
@@ -5239,7 +5219,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(!placementComplete){placedFromScan=null;$('placedMarker').hidden=true}
     if(panel!=='furniture'||furniture?.k!=='sofa'||editMode)leaveSofaSheet();
     $('roomList').hidden=true;
-    renderRoomChrome();syncUsage();
+    renderRoomChrome();
     $('living').dataset.panel=panel;
     document.body.classList.toggle('friend-matching',panel==='friendMatch');
     renderPreviewChanges();

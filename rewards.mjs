@@ -235,8 +235,10 @@ export function wallet(db,id){
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? ORDER BY created,family').all(id);
   const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
+  const usage=db.prepare('SELECT session,weight,weighted_ms FROM dream_usage WHERE owner=?').get(id);
   return {...summary,counts,coupons:coupons.map(couponCard),history,
-    daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((db.prepare('SELECT weighted_ms FROM dream_usage WHERE owner=?').get(id)?.weighted_ms||0)/60000)};
+    daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((usage?.weighted_ms||0)/60000),
+    dreamHourlyXp:usage?.session===equipSession?usage.weight/2:0};
 }
 
 const problem=(status,message,code,extra)=>{throw Object.assign(new Error(message),{status,code,...extra})};
@@ -252,6 +254,8 @@ const dayAt=now=>new Date(now+9*3600000).toISOString().slice(0,10);
 // A discovery is persisted by the existing placement/preview flow. Custom routines must be saved.
 export function routineExperience(db,id,{action,templateId,space,product},now=Date.now()){
   if(typeof templateId!=='string'||!templateId||templateId.length>120)problem(400,'루틴을 확인해 주세요.');
+  if(action!=='read'&&action!=='run')problem(400,'루틴 동작을 확인해 주세요.');
+  if(space!=='dream')return {xp:0};
   const template=[movieTemplate,...applianceTemplates].find(t=>t.id===templateId);
   const discovery=template&&db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,'lg-miniroom.discovered.'+templateId);
   const known=[discoverySource,'collection','my_room','example_room'].includes(discovery?.value);
@@ -262,9 +266,7 @@ export function routineExperience(db,id,{action,templateId,space,product},now=Da
     const event=Object.keys(legacyCards).find(scene=>legacyCards[scene]===templateId)??templateId;
     return {xp:grant(db,id,'routine-read',event,0,6)?3:0};
   }
-  if(action!=='run')problem(400,'루틴 동작을 확인해 주세요.');
-  const layoutKeys=space==='dream'?['dotroom']:space==='my'?['lg-miniroom.dot.my','lg-miniroom.dot.my.thinq']:[];
-  if(typeof product!=='string'||!layoutKeys.some(key=>readSave(db,id,key)?.layouts?.A?.some(o=>o?.k===product&&!o.exhibit)))return {xp:0};
+  if(typeof product!=='string'||!readSave(db,id,'dotroom')?.layouts?.A?.some(o=>o?.k===product&&!o.exhibit))return {xp:0};
   if(!known&&!states(db,id).some(s=>s.savedRoutines?.some(r=>r.templateId===templateId&&Object.values(r.bindings||{}).some(Boolean))))return {xp:0};
   return {xp:grant(db,id,'routine-run',dayAt(now),0,4)?2:0};
 }
@@ -645,18 +647,9 @@ export function setDreamEquipmentWeight(db,id,weight,now=Date.now()){
   if(earned)grant(db,id,'dream-time',String(hours),0,earned);
   db.prepare('INSERT OR REPLACE INTO dream_usage(owner,session,last_ms,weight,weighted_ms) VALUES(?,?,?,?,?)').run(id,equipSession,stamp,next,total);
 }
-export function dreamUsage(db,id,{session,weight},now=Date.now()){
+// Older tabs still send foreground pulses. The saved equipment is the only source of timed EXP.
+export function dreamUsage(db,id,{session,weight}){
   if(typeof session!=='string'||!/^[-a-z0-9]{16,80}$/i.test(session)||!Number.isInteger(weight)||weight<0||weight>8)problem(400,'드림룸 실행 정보를 확인해 주세요.');
-  return atomic(db,()=>{
-    const last=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
-    if(last?.session===equipSession)return {active:last.weight>0};
-    const elapsed=now-(last?.last_ms??now);
-    if(last?.weight&&last.session!==session&&elapsed<45000)return {active:false};
-    const delta=last?.session===session&&elapsed>=0&&elapsed<=45000?last.weight*elapsed:0;
-    const total=(last?.weighted_ms||0)+delta;
-    const hours=Math.floor(total/3600000),previous=Math.floor((last?.weighted_ms||0)/3600000);
-    if(hours>previous)grant(db,id,'dream-time',String(hours),0,hours-previous);
-    db.prepare('INSERT INTO dream_usage VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET session=excluded.session,last_ms=excluded.last_ms,weight=excluded.weight,weighted_ms=excluded.weighted_ms').run(id,session,now,weight,total);
-    return {active:weight>0};
-  });
+  const usage=db.prepare('SELECT session,weight FROM dream_usage WHERE owner=?').get(id);
+  return {active:usage?.session===equipSession&&usage.weight>0};
 }

@@ -34,9 +34,9 @@ withServer(async(base,filename)=>{
       throw Error('TV 터치 지점을 찾지 못했어요.');
     },tv);
     await page.touchscreen.tap(...point);
-    const pulse=w=>page.waitForResponse(r=>r.url().endsWith('/dream-usage')&&r.request().postDataJSON().weight===w&&r.ok());
-    await Promise.all([pulse(1),page.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).tap()]);
-    await Promise.all([pulse(0),page.goBack()]);
+    await page.locator('#lifeActions').getByRole('button',{name:'영화 보기',exact:true}).tap();
+    await page.locator('#living[data-panel="playing"]').waitFor();
+    await page.goBack();
     await open();await row('retro-set').tap();await page.locator('#shopSubmit').tap();
     await page.locator('#shopNotice').filter({hasText:'포인트가 부족'}).waitFor();
     await row('decor_coffee').tap();await page.locator('#shopCancel').tap();
@@ -69,13 +69,6 @@ withServer(async(base,filename)=>{
     const trade={owner:second,kind:'buy',item:'retro-set',ticket:'test-bundle-duplicate'};
     const orders=await Promise.all([1,2].map(()=>fresh.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:trade})));
     assert.ok(orders.every(r=>r.ok()));assert.equal(api.wallet(db,second).decor.length,4);assert.equal(api.wallet(db,second).points,0);
-    const used=(session,weight,time)=>api.dreamUsage(db,owner,{session,weight},time);
-    const initialXp=api.wallet(db,owner).xp;
-    const session='dream-test-owner-1';used(session,1,day);
-    assert.equal(used('dream-test-owner-2',1,day+100).active,false);
-    for(let i=1;i<=180;i++)used(session,1,day+i*20000);
-    used(session,0,day+3600000);used(session,1,day+7200000);
-    assert.equal(api.wallet(db,owner).dreamMinutes,60);assert.equal(api.wallet(db,owner).xp,initialXp+0.5);
-    assert.deepEqual(errors,[]);console.log('PASS 360x780: shop, placement, sale recovery, isolation, bundle, daily rollover and foreground-time accounting');
+    assert.deepEqual(errors,[]);console.log('PASS 360x780: shop, placement, sale recovery, isolation, bundle and daily rollover');
   }finally{db.close();await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
