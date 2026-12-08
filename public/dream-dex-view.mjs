@@ -1,14 +1,11 @@
-import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,dexTotal,evaluateSpan,localDexAwards,localDexKey,matchesProduct} from './dream-dex.mjs';
 
 import {missingCardFamilies} from './dex-personal.mjs';
 
 export function createDexView(model,member,register,onRead,preview,onEquipmentChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
-  const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
-  const localKey='miniroom.demo.dream-dex.v1';
-  let cache=member?null:JSON.parse(localStorage.getItem(localKey)||'null');
-  let earned=new Set((cache?.earned||[]).filter(activeCard)),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
-  if(!member&&!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>model.discovery(id)));
+  let cache=member?null:JSON.parse(localStorage.getItem(localDexKey)||'null');
+  let earned=member?new Set():localDexAwards(cache,model.discovery),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
   function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}
@@ -193,13 +190,13 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
     }
   }
-  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:dexTotal,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
     firstRoutine:item=>catalog.find(p=>usesItem(p,item)),
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
-      earned=new Set(status.earned);products=status.products;ready=true;
+      earned=new Set(status.earned.filter(activeCard));products=status.products;ready=true;
       if(dialog.open&&changed)render();
     },
     local(items,env){
@@ -214,7 +211,7 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       evaluateSpan(next,Math.max(start,same?cache.checked-90*60000:start),now,samples,earned);
       const changed=!cache||cache.earned.length!==earned.size||!same;
       products=next;cache={products:next,start,checked:now,place,earned:[...earned]};
-      localStorage.setItem(localKey,JSON.stringify(cache));
+      localStorage.setItem(localDexKey,JSON.stringify(cache));
       if(dialog.open&&changed)render();
     }};
 }

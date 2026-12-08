@@ -4069,7 +4069,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const movieActions={
     tv:'TV 켜기',light:'조명 30%',curtain:'커튼 닫기'
   };
-  let discoveryCheck=null,recheck=false,dexView=null,placementBaseline=null;
+  let discoveryCheck=null,recheck=false,dexView=null,placementBaseline=null,dexRevision=0;
   let pendingFirstRoutine=null;
   function offerFirstRoutine(){
     const item=list().find(o=>!o.exhibit&&o.bundleId==null&&model.collected(o.k)&&dexView?.canSuggest(o));
@@ -4116,10 +4116,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         const status=await response.json();dexView.apply(status.dex);
       }else dexView.local(placed,$('view').dataset);
       const gained=beforeDex==null?0:Math.max(0,(dexView?.count()||0)-beforeDex);
-      if(gained){
-        notice('루틴 도감 '+gained+'장 발견');
-        if($('routineBag').open&&routineMode==='book')refreshBagRoutines();
-      }
+      dexRevision++;
+      if(gained)notice('루틴 도감 '+gained+'장 발견');
+      if(dexTabOpen())showDexProgress();
     })().catch(()=>notice('도감 확인을 잠시 미뤘어요. 잠시 후 다시 확인해요.')).finally(()=>{
       discoveryCheck=null;
       if(recheck){recheck=false;checkDiscoveries();return}
@@ -4249,6 +4248,40 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     progress.max=Math.max(1,total||0);progress.value=count||0;
     progress.hidden=count===null;
   }
+  let dexProgressRequest,dexProgress=null,dexProgressFailed=false;
+  function dexTabOpen(){
+    return $('routineBag').open&&bagFilter==='routine'&&routineMode==='book';
+  }
+  function showDexProgress(){
+    const count=dexView?.count()??dexProgress?.count??null;
+    bookProgress(count,dexView?.total??dexProgress?.total??0,
+      count===null&&dexProgressFailed?'도감 기록을 확인하지 못했어요':'드림룸 도감');
+    $('retryDexProgress').hidden=count!==null||!dexProgressFailed;
+  }
+  function refreshDexProgress(){
+    if(dexProgressRequest)return dexProgressRequest;
+    dexProgressFailed=false;
+    if(dexTabOpen())showDexProgress();
+    const revision=dexRevision;
+    dexProgressRequest=(async()=>{
+      const {activeCard,dexTotal,localDexAwards,localDexKey}=await import('./dream-dex.mjs');
+      if(accountSnapshot){
+        const res=await fetch('/api/members/dream-discoveries',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+        if(!res.ok)throw Error('도감 기록 조회 실패');
+        const {dex}=await res.json();
+        if(!Array.isArray(dex?.earned)||!Array.isArray(dex.products))throw Error('도감 기록 응답 오류');
+        if(revision===dexRevision)dexView?.apply(dex);
+        dexProgress={count:new Set(dex.earned.filter(activeCard)).size,total:dexTotal};
+      }else{
+        const cache=JSON.parse(localStorage.getItem(localDexKey)||'null');
+        dexProgress={count:localDexAwards(cache,model.discovery).size,total:dexTotal};
+      }
+    })().catch(()=>{dexProgressFailed=true}).finally(()=>{
+      dexProgressRequest=null;
+      if(dexTabOpen())showDexProgress();
+    });
+    return dexProgressRequest;
+  }
   function showBagItems(filter,group='',focusKey){
     const host=$('bagItems'),routines=filter==='routine';
     bagFilter=filter;bagGroup=group;
@@ -4264,7 +4297,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     host.replaceChildren();
     if(routines){
       if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+$('savedRoutineList').querySelectorAll('[data-routine-id],[data-import-id]').length+'개');
-      else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
+      else{showDexProgress();void refreshDexProgress()}
       return;
     }
     const basicFurniture=filter==='furniture';
@@ -4427,7 +4460,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       panel.getAnimations().forEach(animation=>animation.cancel());
       panel.animate([{opacity:0.65,transform:'translateX('+(mode==='book'?6:-6)+'px)'},{opacity:1,transform:'none'}],{duration:140,easing:'ease-out'});
     }
-    if(mode==='book')refreshBagRoutines();
   }
   function openPlacementInventory(){openBag('appliance')}
   function openBag(filter='routine',group='',focusKey){
@@ -4448,12 +4480,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const request=Symbol();bagRequest=request;
     async function drawRows(){
       let records,registered=[],placed=[],unknown=false;
-      if(accountSnapshot&&dexView&&bagFilter==='routine'&&routineMode==='book'){
-        try{
-          const res=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
-          if(res.ok){const snapshot=await res.json();if(request===bagRequest)dexView.apply(snapshot.dex)}
-        }catch{/* Offline: keep the discoveries already displayed. */}
-      }
       try{
         if(my){
           records=model.homeSource==='unavailable'?[]:model.state.savedRoutines;
@@ -4478,13 +4504,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         else{dialog.close();setPanel('manageRoutines')}
       },placed);
       if(!my&&bagFilter==='appliance'&&applianceScope!=='dream')showBagItems(bagFilter,bagGroup);
-      if(bagFilter==='routine'){
-        if(routineMode==='mine')bookProgress(null,0,'저장한 루틴 '+(records.length+unconfiguredCopies(records).length)+'개');
-        else bookProgress(dexView?.count()??null,dexView?.total??0,'드림룸 도감');
+      if(bagFilter==='routine'&&routineMode==='mine'){
+        bookProgress(null,0,'저장한 루틴 '+(records.length+unconfiguredCopies(records).length)+'개');
       }
     }
     drawRows().catch(()=>{
-      if(request===bagRequest&&dialog.open&&bagFilter==='routine')bookProgress(null,0,'루틴 확인 필요');
+      if(request===bagRequest&&dialog.open&&bagFilter==='routine'&&routineMode==='mine')bookProgress(null,0,'루틴 확인 필요');
     });
   }
   let bagRequest=null;
@@ -5461,12 +5486,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         renderRoomChrome();
       }
       // A placement deep link can be confirmed before the first weather check finishes.
-      if(accountSnapshot&&dexView){
-        try{
-          const res=await fetch('/api/members/dream-discoveries',{cache:'no-store'});
-          if(res.ok)dexView.apply((await res.json()).dex);
-        }catch{/* The normal discovery check retries when connectivity returns. */}
-      }
+      if(accountSnapshot&&dexView)await refreshDexProgress();
       if(params.has('dex'))dexView?.open(params.get('dex'));
       const retry=()=>{if(!document.hidden)checkDiscoveries()};
       $('view').addEventListener('room-environment',retry);
@@ -5762,6 +5782,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       furnitureScope=b.dataset.kind;showBagItems('furniture');$('bagItems').scrollTop=0;
     };
     $('inventoryDexOpen').onclick=showDex;
+    $('retryDexProgress').onclick=refreshDexProgress;
     for(const b of $('routineScope').children)b.onclick=()=>chooseRoutineMode(b.dataset.mode);
     for(const b of $('bagFilters').querySelectorAll('button'))b.onclick=()=>navigateBag(b.dataset.bag,bagGroups.get(b.dataset.bag)||'');
     $('editMode').onclick=()=>{if($('menu').open)$('menu').close();editMode?saveEditing():toggleEdit()};
