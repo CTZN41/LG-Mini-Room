@@ -1,4 +1,5 @@
 import {evaluateRule,seoulClock,needsWeather} from './public/routine-conditions.mjs';
+import {homeWeatherGrid} from './weather.mjs';
 import {operations} from './community.mjs';
 import {atomic} from './rewards.mjs';
 import {checkDemoStep,applyDemoStep} from './demo-run.mjs';
@@ -21,11 +22,11 @@ function due(record,now){
 }
 
 export async function tickDexSchedules(db,now,lookup){
-  const homes=db.prepare("SELECT value FROM saves WHERE key='lg-miniroom.state' AND instr(value,'demoSchedule')>0").all();
+  const homes=db.prepare("SELECT s.owner,s.value,h.latitude,h.longitude FROM saves s LEFT JOIN member_home_locations h ON h.owner=s.owner WHERE s.key='lg-miniroom.state' AND instr(s.value,'demoSchedule')>0").all();
   const contexts=new Map();
-  for(const {value} of homes)for(const r of JSON.parse(value).savedRoutines||[]){
-    if(!(r.dexId||r.personal)||!r.demoSchedule||!r.condition||!needsWeather(r.condition)||!r.place||contexts.has(r.place))continue;
-    contexts.set(r.place,Promise.resolve().then(()=>lookup(r.place)).then(c=>c?.weather).catch(()=>null));
+  for(const home of homes){
+    if(home.latitude==null||!(JSON.parse(home.value).savedRoutines||[]).some(r=>(r.dexId||r.personal)&&r.demoSchedule&&r.condition&&needsWeather(r.condition)))continue;
+    contexts.set(home.owner,Promise.resolve().then(()=>lookup(homeWeatherGrid(home))).then(c=>c?.weather).catch(()=>null));
   }
   await Promise.all([...contexts].map(async ([place,result])=>contexts.set(place,await result)));
   tickSchedules(db,now,contexts);
@@ -41,7 +42,7 @@ export function tickSchedules(db,now,contexts=null){
     for(const record of state.savedRoutines){
       if(contexts){
         if(!(record.dexId||record.personal)||!record.demoSchedule||!record.condition)continue;
-        try{if(evaluateRule(record.condition,{now:new Date(now).toISOString(),weather:contexts.get(record.place)}).status!=='match')continue}catch{continue}
+        try{if(evaluateRule(record.condition,{now:new Date(now).toISOString(),weather:contexts.get(owner)}).status!=='match')continue}catch{continue}
       }else if(!due(record,now))continue;
       // Early morning belongs to the preceding night's continuous interval.
       const night=record.condition.band==='밤'&&clock.time<'06:00';

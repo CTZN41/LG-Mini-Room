@@ -9,6 +9,10 @@ import {setupSchedules,tickDexSchedules,lastScheduledRun} from '../demo-schedule
 
 const ids=catalog.flatMap(p=>[p.id,...p.variants.map(v=>v.id)]);
 assert.equal(catalog.length,35);
+const {validRoutineIcon,routineIcons}=await import('../public/routine-templates.mjs');
+for(const legacy of ['📺','✨']){
+  assert.equal(validRoutineIcon(legacy),legacy);assert.ok(!routineIcons.some(([icon])=>icon===legacy));
+}
 assert.equal(new Set(ids).size,840);
 for(const id of ids){
   const plan=lookupPlan(id);
@@ -94,6 +98,7 @@ try{
     INSERT INTO members VALUES('member');
     CREATE TABLE saves(owner TEXT,key TEXT,value TEXT);
     CREATE TABLE demo_power(owner TEXT,device_id TEXT,power TEXT,PRIMARY KEY(owner,device_id));`);
+  db.exec("CREATE TABLE member_home_locations(owner TEXT PRIMARY KEY,latitude REAL,longitude REAL);INSERT INTO member_home_locations VALUES('member',37.573,126.979)");
   setupSchedules(db);
   const units=[...appliances,{id:'sample-tower_ac',k:'catalog:ac:FQ16ET4HSN'}];
   for(const id of Object.keys(added)){
@@ -113,7 +118,7 @@ try{
   db.prepare("INSERT INTO saves VALUES('member','lg-miniroom.state',?)").run(JSON.stringify({
     myFixtureId:'sample-home-v1',savedRoutines:[record]}));
   const at=Date.parse('2026-12-07T07:13:00+09:00');
-  const tick=(t,w)=>tickDexSchedules(db,new Date(t),async()=>({weather:w}));
+  const tick=(t,w)=>tickDexSchedules(db,new Date(t),async place=>{assert.deepEqual([place.nx,place.ny],[60,127]);return {weather:w}});
   const last=()=>lastScheduledRun(db,'member',record.templateId);
   const w={observedAt:new Date(at).toISOString(),humidity:67,temperature:29};
   await tick(at+60000,w); await tick(at,null); await tick(at,{...w,temperature:30});

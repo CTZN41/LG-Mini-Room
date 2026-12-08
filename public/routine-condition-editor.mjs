@@ -1,5 +1,5 @@
 import {describeRule,needsWeather,validateRule,seoulClock} from './routine-conditions.mjs';
-import {confirmLocation,locationHelp} from './routine-location.mjs';
+import {accountHome,confirmLocation,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
 export {describeRule,confirmLocation,locationHelp};
@@ -11,6 +11,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   for(const place of places)area.add(new Option(place.label,place.id));
   const signedDemo=()=>!!el('account-data')&&model.homeSource==='demo';
   const account=el('account-data')&&JSON.parse(el('account-data').textContent).user;
+  if(account){area.replaceChildren(new Option('등록한 우리 집','home'));area.disabled=true}
   el('conditionStartField').hidden=!account;
   const settings=document.createElement('a');settings.href='/members#profile';settings.textContent='집 위치 설정';
   settings.className='room-primary-action';
@@ -38,10 +39,11 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
     if(el('useTemperature').checked)rule.minTemp=el('conditionTemp').valueAsNumber;
     if(el('useRain').checked)rule.rain=true;
     validateRule(rule);
-    if(needsWeather(rule)&&!places.some(p=>p.id===area.value))throw Error('우리 집의 날씨 지역을 선택해 주세요.');
+    if(needsWeather(rule)&&!account&&!places.some(p=>p.id===area.value))throw Error('우리 집의 날씨 지역을 선택해 주세요.');
     return rule;
   }
   async function store(rule){
+    if(account&&rule&&needsWeather(rule)){await accountHome(account.id);if(!dialog.open)return}
     if(rule?.event){await confirmLocation(account.id);if(!dialog.open)return}
     model.update(home=>{
       const record=home.savedRoutines.find(r=>r.templateId===recordId);
@@ -50,7 +52,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
       else delete record.demoSchedule;
       if(rule){
         record.condition=rule;
-        if(needsWeather(rule))home.weatherPlace=area.value;
+        if(needsWeather(rule)){if(account)record.place='home';else home.weatherPlace=area.value}
       }else delete record.condition;
     });
     await globalThis.miniroomStorage?.whenSynced?.();
@@ -64,7 +66,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
     try{
       const record=saved(),rule=draft();
       if(!record?.condition || describeRule(rule)!==describeRule(record.condition) ||
-          (needsWeather(rule)&&model.state.weatherPlace!==area.value)){
+          (needsWeather(rule)&&!account&&model.state.weatherPlace!==area.value)){
         status.textContent='변경한 조건을 먼저 저장해 주세요.';return;
       }
       const params=new URLSearchParams({rule:JSON.stringify(rule)});
@@ -134,7 +136,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
     el('conditionTitle').textContent=name+' · 실행 조건';
     el('useTime').checked=!!r.time;el('conditionTime').value=r.time||'18:00';el('conditionDays').value=r.days||'weekday';
     el('useTemperature').checked=r.minTemp!=null;el('conditionTemp').value=r.minTemp??28;
-    el('useRain').checked=r.rain===true;area.value=model.state.weatherPlace||'';
+    el('useRain').checked=r.rain===true;area.value=account?'home':model.state.weatherPlace||'';
     el('conditionCheck').hidden=!record.condition;el('conditionClear').hidden=!record.condition;
     el('scheduleEnabled').checked=record.demoSchedule===true;
     fields();dialog.showModal();void showHistory(recordId);

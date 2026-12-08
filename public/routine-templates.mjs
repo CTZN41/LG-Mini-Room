@@ -1,9 +1,9 @@
 export const routineIcons = [
-  ['✨','반짝임'], ['📺','TV'], ['❄️','냉방'], ['🧺','세탁'],
+  ['❄️','냉방'], ['🧺','세탁'],
   ['🧹','청소'], ['💡','조명'], ['🌙','취침'], ['🌀','공기 청정']
 ];
 export function validRoutineIcon(value){
-  return routineIcons.some(([symbol])=>symbol===value) ? value : undefined;
+  return value==='✨'||value==='📺'||routineIcons.some(([symbol])=>symbol===value) ? value : undefined;
 }
 
 export const actions = [

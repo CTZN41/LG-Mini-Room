@@ -22,6 +22,10 @@ import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './p
 import {lookupPlan,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
+export function memberHomePoint(request){
+  const owner=memberFor(request)?.id;
+  return owner&&database().prepare('SELECT latitude, longitude FROM member_home_locations WHERE owner=?').get(owner);
+}
 export function archiveWeather(sample){if(sample?.weather)recordObservation(database(),sample,Date.now())}
 export function startDemoScheduler(weatherContext){
   lookupSceneWeather=weatherContext;

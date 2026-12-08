@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {weatherService} from '../weather.mjs';
+import {weatherService,homeWeatherGrid} from '../weather.mjs';
 const clock=()=>Date.parse('2026-11-27T15:07:00Z');
 const none=weatherService({clock,key:'',provider:'kma',request:()=>{throw Error('unexpected request')}});
 assert.equal((await none('seoul-jongno')).source,'unconfigured');
@@ -48,4 +48,13 @@ for(const [code,rain] of [[61,true],[73,false],[null,null]]){
  const service=weatherService({clock,provider:'open-meteo',request:async()=>Response.json({current:{time:clock()/1000,temperature_2m:0,weather_code:code}})});
  const result=await service('jeju-si');assert.equal(result.weather.raining,rain);assert.equal(result.weather.precipitation,code===61?'rain':code===73?'snow':null);assert.equal(result.weather.temperature,0);assert.equal(result.weather.humidity,null);
 }
+const grids=[[37.573,126.979,60,127],[35.176,129.080,98,76]].map(([latitude,longitude,nx,ny])=>{
+ const place=homeWeatherGrid({latitude,longitude});assert.deepEqual([place.nx,place.ny],[nx,ny]);return place;
+});
+const requests=[];
+const homes=weatherService({clock,provider:'open-meteo',request:async url=>{
+ requests.push(url.searchParams.get('latitude'));return Response.json({current:{time:clock()/1000,temperature_2m:requests.length}});
+}});
+await Promise.all(grids.map(homes));assert.equal(requests.length,2);
+assert.notEqual((await homes(grids[0])).weather.temperature,(await homes(grids[1])).weather.temperature);
 console.log('PASS API key absence, concurrent requests, cache, previous day fallback, rain/snow, missing data and provider failure');
