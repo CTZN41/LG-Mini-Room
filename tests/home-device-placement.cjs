@@ -46,31 +46,27 @@ withServer(async base=>{
       assert.deepEqual(await placements(),[['A','tv/0']]);
 
       await openFromHome('침실 TV');assert.equal(await detail.locator('#registeredPlacement').innerText(),'미배치');
-      await detail.getByLabel('배치할 방').selectOption('B');await button('방에 놓기').tap();
+      assert.ok(await detail.locator('#registeredRoomChoice').isHidden());
+      assert.deepEqual(await detail.locator('#registeredRoom option').allTextContents(),['A 롱 스튜디오']);
+      await button('방에 놓기').tap();
       await draft.waitFor();assert.equal(await page.locator('#bagPlacementName').innerText(),'침실 TV');
       await button('취소').tap();await draft.waitFor({state:'hidden'});
       assert.deepEqual(await placements(),[['A','tv/0']]);
       await openFromHome('침실 TV');await button('방에 놓기').tap();await draft.waitFor();
       await button('여기에 놓기').tap();await draft.waitFor({state:'hidden'});
-      const expected=[['A','tv/0'],['B','tv/1']];
+      const expected=[['A','tv/0'],['A','tv/1']];
       assert.deepEqual(await placements(),expected);
       await page.reload();await page.locator('body.personal-browse').waitFor();
-      for(const [r,device] of [['A',devices[0]],['B',devices[1]]]){
+      for(const device of devices){
         await openFromHome(device.name);
-        assert.equal(await detail.locator('#registeredPlacement').innerText(),r+'룸에 배치됨');
+        assert.equal(await detail.locator('#registeredPlacement').innerText(),'마이룸에 배치됨');
         await button('방에서 보기').tap();
-        await page.locator('#rooms [data-room='+r+'][aria-pressed=true]').waitFor();
+        await page.locator('body.room-overview.personal-edit').waitFor();
+        assert.equal(await page.locator('#overviewLocation').innerText(),'A 롱 스튜디오 · 전체 보기');
         assert.equal((await page.locator('#name').innerText()).split(' · ')[0],device.name);
         assert.deepEqual(await placements(),expected);
-        const view=page.locator('#view'), zoom=await view.getAttribute('data-zoom');
-        await page.locator('#overview').tap();
-        assert.equal(await page.locator('#overviewRoom [aria-pressed=true]').getAttribute('data-room'),r);
-        await page.locator('#in').tap();
-        const overviewZoom=await view.getAttribute('data-zoom');
-        assert.ok(Number(overviewZoom)>1);
-        await page.locator('body.room-overview.personal-edit').waitFor();
-        assert.equal(await page.locator('#overviewEdit').innerText(),'배치 완료');
-        assert.equal((await page.locator('#name').innerText()).split(' · ')[0],device.name);
+        const view=page.locator('#view');
+        assert.ok(Number(await view.getAttribute('data-zoom'))>1);
         const beforeMove=await savedUnits();
         const unit=list=>list.find(o=>o.deviceId===device.id);
         await view.press('ArrowRight');
@@ -83,10 +79,11 @@ withServer(async base=>{
         assert.deepEqual(await placements(),expected.filter(([,id])=>id!==device.id));
         await page.locator('#undo').tap();
         assert.deepEqual(await placements(),expected);
-        await page.locator('#overviewEdit').tap();await page.locator('body.room-overview.personal-edit #overviewAdd').waitFor();
-        assert.equal(await view.getAttribute('data-zoom'),overviewZoom);
+        await page.locator('#overviewEdit').tap();
+        await page.locator('body.room-overview.personal-browse').waitFor();
+        assert.equal(await page.locator('#overviewEdit').innerText(),'배치 편집');
         await page.locator('#overview').tap();
-        assert.equal(await view.getAttribute('data-zoom'),zoom);
+        await page.locator('body.personal-browse:not(.room-overview)').waitFor();
         await page.reload();await page.locator('body.personal-browse').waitFor();
         assert.deepEqual(await savedUnits(),rotated);
       }

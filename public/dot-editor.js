@@ -1814,7 +1814,7 @@
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
       }
       const conditions=space==='my'?await import('./routine-condition-editor.mjs'):null;
-      life=createLivingRoom({model,applyFinish,currentFinish:group=>finishes[room]?.[group],getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,id,room:()=>room,tone:()=>tone,notice,
+      life=createLivingRoom({model,applyFinish,currentFinish:group=>finishes[room]?.[group],getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,activeRooms,id,room:()=>room,tone:()=>tone,notice,
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
@@ -1986,7 +1986,7 @@ function pageNavigation(page,select){
   }
   nav.append(button('이전',page.index-1),status,button('다음',page.index+1));return nav;
 }
-function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
+function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,activeRooms,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
@@ -4682,12 +4682,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const pic=$('registeredPicture');pic.hidden=!item;
     if(item)M.thumbnail(pic,d.k,tone());
     showProductPhoto('registeredPhoto',pic,d.k);
-    $('registeredPlacement').textContent=destination?destination+'룸에 배치됨':'미배치';
+    // Members have one room (A), so the old B and C rooms are not offered and the room name is not repeated.
+    $('registeredPlacement').textContent=destination?(activeRooms.length>1?destination+'룸에 배치됨':'마이룸에 배치됨'):'미배치';
     const button=$('registeredPlace');
     button.textContent=placementLabel(d);button.disabled=!item||(!destination&&!canAdd(d.k,d.id));
     const select=$('registeredRoom');
-    select.replaceChildren(...Object.entries(M.names).map(([key,name])=>new Option(key+' '+name,key)));
-    select.value=room();$('registeredRoomChoice').hidden=!!destination||button.disabled;
+    select.replaceChildren(...activeRooms.map(key=>new Option(key+' '+M.names[key],key)));
+    select.value=activeRooms.includes(room())?room():activeRooms[0];
+    $('registeredRoomChoice').hidden=!!destination||button.disabled||activeRooms.length<2;
     button.onclick=()=>placeRegistered(d,select.value);
     const compose=$('registeredCompose');compose.hidden=!model.customOptions(d).length;
     compose.disabled=!model.placedRoutineAppliances().some(unit=>unit.id===d.id);
