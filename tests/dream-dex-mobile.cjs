@@ -35,8 +35,9 @@ withServer(async base=>{
     await dex.getByRole('heading',{name:/제품을 더 놓으면 발견 가능/}).waitFor();
     await dex.locator('[data-card="B03-01"] summary').tap();
     assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/17시부터 20시 \/ 비 오는 날/);
-    await dex.locator('[data-card="B03-20"] summary').tap();
-    assert.match(await dex.locator('[data-card="B03-20"]').innerText(),/AI 홈 허브 놓기.*비 오는 날/);
+    assert.equal(await dex.locator('[data-card="B03-20"]').count(),0);
+    await dex.locator('[data-card="B03-71"] summary').tap();
+    assert.match(await dex.locator('[data-card="B03-71"]').innerText(),/로봇청소기 놓기.*비 오는 날/);
     assert.equal(await dex.getByRole('button',{name:/힌트 장착/}).count(),0);
     now+=120000;await page.clock.setFixedTime(now);
     await page.goto(base+'/editor?space=dream');

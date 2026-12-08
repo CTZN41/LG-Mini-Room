@@ -1,4 +1,5 @@
 export {validRoutineIcon} from './routine-templates.mjs';
+import {reconcileSavedCards} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
@@ -61,6 +62,7 @@ function readState(){
       if(s?.schemaVersion!==1 || !Number.isInteger(s.revision) || !Array.isArray(s.collection) ||
         !s.dreamLayout || !s.myLayout || !Array.isArray(s.savedRoutines) ||
         s.savedRoutines.some(r=>!r || !r.bindings || !r.exclusions)) throw Error();
+      reconcileSavedCards(s);
       state=s;
     }
   } catch {blocked=true; storageMessage='저장 데이터를 열 수 없어요. 예시 방을 둘러볼 수 있어요.';}
@@ -222,6 +224,7 @@ export async function inventoryHome(){
   for(const [room,items] of Object.entries(layout?.layouts||{})){
     if(Array.isArray(items))for(const item of items)if(item.deviceId&&item.bundleId==null)locations[item.deviceId]=room;
   }
+  reconcileSavedCards(stored);
   return {mode:home.mode,preferences:stored?.scenePreferences||{},place:stored?.weatherPlace,records:stored?.savedRoutines||[],placed,registered,locations};
 }
 function catalogKey(k){

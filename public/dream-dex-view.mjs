@@ -1,11 +1,11 @@
-import {catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
 export function createDexView(model,member,register,onRead){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
   let cache=member?null:JSON.parse(localStorage.getItem(localKey)||'null');
-  let earned=new Set(cache?.earned),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
+  let earned=new Set((cache?.earned||[]).filter(activeCard)),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
   if(!member&&!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>model.discovery(id)));
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');

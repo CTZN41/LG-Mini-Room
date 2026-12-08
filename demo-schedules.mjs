@@ -57,9 +57,9 @@ export function tickSchedules(db,now,contexts=null){
         for(const action of actions){
           if(typeof action?.actionId!=='string')continue;
           const actionId=action.actionId,deviceId=record.bindings?.[actionId],operation=action.operation||actionId;
-          const check=deviceId&&operation==='guide'?{actionId,deviceId,operation,status:'manual'}:deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation}):
+          const check=deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation}):
             {actionId,operation,status:action.required?'failed':'excluded'};
-          if(action.required&&!['ready','manual'].includes(check.status))missingRequired=true;
+          if(action.required&&check.status!=='ready')missingRequired=true;
           if(Object.hasOwn(operations,operation))check.label=operations[operation][1];
           checks.push(check);
         }

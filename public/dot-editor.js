@@ -3405,11 +3405,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     for(const step of run.actions){
       const id=run.bindings[step.actionId],unit=units.find(d=>d.id===id);
       const label=step.label||movieActions[step.kind]||step.actionId;
-      const actionLabel=label==='수납 후 냉장고 문 닫힘 확인'?'수납 후 문 닫힘 확인':
-        label==='허브에서 연결 기기 상태 확인'?'연결 기기 상태 확인':label;
-      const guide=step.operation==='guide';
-      const status=row(actionLabel,id?(guide?'':'응답 대기'):'제외',resultFamily(unit,step));
-      if(!id||guide)continue;
+      const status=row(label,id?'응답 대기':'제외',resultFamily(unit,step));
+      if(!id)continue;
       if(!accountSnapshot||model.homeSource!=='demo'){status.textContent='기기 응답 미연동';continue}
       void dispatch(step,id,status);
     }

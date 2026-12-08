@@ -19,7 +19,7 @@ import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStoc
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
-import {lookupPlan} from './public/dream-dex.mjs';
+import {lookupPlan,reconcileSavedCards} from './public/dream-dex.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function archiveWeather(sample){if(sample?.weather)recordObservation(database(),sample,Date.now())}
@@ -66,6 +66,11 @@ function database(){
       conn.exec("ALTER TABLE thinq_light_grants ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
     if(!conn.prepare('PRAGMA table_info(member_home_locations)').all().some(col=>col.name==='label'))
       conn.exec("ALTER TABLE member_home_locations ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+    const saveRoutineState=conn.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?');
+    for(const row of conn.prepare(`SELECT owner,key,value FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq') AND (instr(value,'"dexId"')>0 OR instr(value,'"guide"')>0)`).all()){
+      const state=JSON.parse(row.value);
+      if(reconcileSavedCards(state))saveRoutineState.run(JSON.stringify(state),row.owner,row.key);
+    }
     setupFriendRequests(conn);
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
@@ -624,6 +629,7 @@ export async function serveMembers(request,response,url){
           }
           if(collectionState&&data.value){
             const next=JSON.parse(data.value);
+            if(next.savedRoutines?.some(r=>r?.actions?.some(s=>s.operation==='guide')))fail(409,'루틴 목록이 변경됐어요. 새로고침해 주세요.');
             verifyRoutineEdits(conn,user.id,data.key,JSON.parse(prior),next);
             const cards=next.savedRoutines.filter(r=>r?.dexId);
             if(cards.length){
