@@ -171,10 +171,29 @@ withServer(async base=>{
     await page.getByText('등록된 우리 집 · 서울 중구 세종대로 120').waitFor();
     assert.deepEqual((await read(context)).home,{latitude:37.5664,longitude:126.9779,label:'서울 중구 세종대로 120'});
     assert.equal((await read(other)).home,null);
-    page.once('dialog',dialog=>dialog.accept());
+    const confirmation=page.getByRole('dialog',{name:'등록한 우리 집 위치를 지울까요?'});
+    let removals=0;
+    page.on('request',request=>{
+      if(request.url()===endpoint+'home-location'&&request.method()==='POST'&&request.postDataJSON().home===null)removals++;
+    });
+    for(const [width,height] of [[320,568],[390,844],[1000,900]]){
+      await page.setViewportSize({width,height});
+      await page.locator('#removeHome').tap();
+      const card=await confirmation.boundingBox(),phone=await page.locator('body').boundingBox();
+      assert.ok(card&&card.x>=phone.x&&card.y>=phone.y&&card.x+card.width<=phone.x+phone.width&&card.y+card.height<=phone.y+phone.height);
+      await confirmation.getByRole('button',{name:'취소'}).tap();
+      assert.equal((await read(context)).home.label,'서울 중구 세종대로 120');
+    }
+    await page.setViewportSize({width:360,height:780});
+    await page.locator('#removeHome').tap();await page.keyboard.press('Escape');
+    await confirmation.waitFor({state:'hidden'});assert.equal(removals,0);
     await page.locator('#removeHome').tap();
+    await confirmation.getByRole('button',{name:'등록 해제'}).tap();
     await page.getByText('집에서 현재 위치를 확인하거나 주소로 찾아보세요.').waitFor();
     assert.equal((await read(context)).home,null);
+    assert.equal(removals,1);
+    await settings();
+    assert.equal(await page.locator('#removeHome').isHidden(),true);
     console.log('PASS home location: preview, cancel, save, relogin, isolation, invalid coordinates, denied, replace, delete (360x780)');
   }finally{await browser.close()}
 }, {nodeArgs:['--import','data:text/javascript,'+encodeURIComponent(providerFixture)]}).catch(error=>{console.error(error);process.exitCode=1});

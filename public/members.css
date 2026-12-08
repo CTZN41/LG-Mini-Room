@@ -316,13 +316,16 @@
 .social #sheet .quest-page .quest-actions a{border:1px solid #b3c5dd;border-radius:6px;box-shadow:none;font-weight:700;color:#1a1c2c}
 .social #sheet .quest-page .quest-actions a.shop{background:#ffc96b;border-color:#f0b84f}
 #dailyTasks b{flex:none;white-space:nowrap}
-#removeFriendDialog{position:fixed;inset:0;margin:auto;width:min(86%,300px);height:fit-content;padding:20px 18px 16px;background:white;text-align:center;border:2px solid #292436;border-radius:18px;box-shadow:0 4px #292436}
-#removeFriendDialog::backdrop{background:#24223666}
-#removeFriendDialog h2{margin:0 0 8px;font-size:17px}
-#removeFriendDialog p{margin:0 0 14px;color:#5f5566;font-size:13px}
-#removeFriendDialog div{display:flex;gap:8px}
-html body #removeFriendDialog button{flex:1;min-height:40px;border:1.5px solid #292436;border-radius:12px;background:white;box-shadow:0 2px #292436;font-weight:700}
-html body #removeFriendDialog button.danger{background:#ff85b4}
+.member-confirm{position:fixed;inset:0;margin:auto;width:min(86%,300px);height:fit-content;padding:20px 18px 16px;background:white;text-align:center;border:2px solid #292436;border-radius:18px;box-shadow:0 4px #292436}
+.member-confirm::backdrop{background:#24223666}
+.member-confirm h2{margin:0 0 8px;font-size:17px}
+.member-confirm p{margin:0 0 14px;color:#5f5566;font-size:13px}
+.member-confirm :is(div,form){display:flex;gap:8px}
+#removeHomeDialog form{margin-top:16px}
+#removeHomeDialog::backdrop{margin:auto;width:min(100vw,440px);height:100dvh;border-radius:28px}
+@media(min-width:501px){#removeHomeDialog::backdrop{width:390px;height:min(100dvh,844px)}}
+.social #sheet .member-confirm button{flex:1;min-height:40px;border:1.5px solid #292436;border-radius:12px;background:white;box-shadow:0 2px #292436;font-weight:700}
+.social #sheet .member-confirm button.danger{background:#ff85b4}
 
 .visit-routine-dialogs :is(#friendBook,#recipeDetail){max-width:100vw}
 @media (prefers-reduced-motion:no-preference){

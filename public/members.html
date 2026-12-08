@@ -19,7 +19,7 @@
 </section>
 <dialog id="deleteNote" aria-labelledby="deleteNoteTitle" aria-describedby="deleteNoteCount"><h2 id="deleteNoteTitle"></h2><p id="deleteNoteCount"></p><form method="dialog"><button value="cancel" autofocus>취소</button><button value="delete">삭제</button></form></dialog>
 <dialog id="friendDetail" aria-labelledby="friendDetailTitle"><header><h2 id="friendDetailTitle">친구 정보</h2><button type="button" aria-label="친구 정보 닫기" class="icon-cross">×</button></header><div id="friendActions"></div></dialog>
-<dialog id="removeFriendDialog" aria-labelledby="removeFriendTitle"><h2 id="removeFriendTitle">친구를 삭제할까요?</h2><p id="removeFriendMessage"></p><div><button type="button" value="cancel">취소</button><button type="button" value="remove" class="danger">삭제</button></div></dialog>
+<dialog class="member-confirm" id="removeFriendDialog" aria-labelledby="removeFriendTitle"><h2 id="removeFriendTitle">친구를 삭제할까요?</h2><p id="removeFriendMessage"></p><div><button type="button" value="cancel">취소</button><button type="button" value="remove" class="danger">삭제</button></div></dialog>
 <section data-view="profile" class="notebook" hidden>
 <header class="settings-heading"><a href="/miniroom/home" aria-label="홈으로">‹</a><h1>설정</h1></header>
 <h2>미니홈피 꾸미기 <small>SKIN</small></h2>
@@ -40,8 +40,12 @@
 <button type="button" id="saveHome" class="primary" hidden>우리 집으로 저장</button>
 <button type="button" id="findHome">주소로 찾기</button>
 <button type="button" id="cancelHome" hidden>취소</button>
-<button type="button" id="removeHome" hidden>등록 해제</button>
+<button type="button" id="removeHome" aria-haspopup="dialog" hidden>등록 해제</button>
 </div></div></details>
+<dialog class="member-confirm" id="removeHomeDialog" aria-labelledby="removeHomeTitle">
+<h2 id="removeHomeTitle">등록한 우리 집 위치를 지울까요?</h2>
+<form method="dialog"><button value="cancel" autofocus>취소</button><button value="remove" class="danger">등록 해제</button></form>
+</dialog>
 <h2>공개·계정 <small>PRIVACY</small></h2>
 <details id="accountDetails" class="pref-details"><summary><b>공개·계정 설정</b></summary>
 <div class="account-forms"><form id="profileForm">
