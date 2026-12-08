@@ -41,6 +41,9 @@ async function verify(base) {
       await page.goto(base+'/?tab=devices');
       await page.locator('.registered-device').filter({hasText:name}).tap();
       await page.locator('#registeredDetail[open]').waitFor();
+      // A member has one room: no 배치할 방 choice with the old B and C rooms.
+      assert.ok(await page.locator('#registeredRoomChoice').isHidden(),'배치할 방 선택 없음');
+      assert.deepEqual(await page.locator('#registeredRoom option').allTextContents(),['A 롱 스튜디오']);
       if (count===1) await shot(page,'demo_2_detail');
       await page.getByRole('button',{name:'방에 놓기'}).tap();
       await page.getByRole('button',{name:'여기에 놓기'}).tap();
@@ -50,6 +53,11 @@ async function verify(base) {
     }
     await shot(page,'demo_3_room');
     assert.deepEqual((await units()).filter(d=>d.placed).map(d=>d.name),['거실 TV','거실 에어컨']);
+    await page.goto(base+'/?tab=devices');
+    await page.locator('.registered-device').filter({hasText:'거실 TV'}).tap();
+    await page.locator('#registeredDetail[open]').waitFor();
+    assert.equal(await page.locator('#registeredPlacement').innerText(),'마이룸에 배치됨');
+    await shot(page,'demo_4_detail_placed');
 
     // An account that is not in the file has no ThinQ appliances.
     const other = await browser.newContext();
