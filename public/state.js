@@ -1,3 +1,4 @@
+import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
@@ -145,18 +146,13 @@ export function placedRoutineAppliances(){
 export function inventoryAppliances(units=registeredAppliances()){
   return units.filter(d=>d.k!=='floor_lamp'||d.registeredLight);
 }
-function uniqueDevices(devices){
-  const byId=new Map();
-  for(const device of devices)if(device.id)byId.set(device.id,device);
-  return [...byId.values()];
-}
 function cameraDevices(home){
   const rows=home?.cameraAppliances;
   if(!Array.isArray(rows)||!rows.length)return [];
   if(cameraDeviceCache.has(rows))return cameraDeviceCache.get(rows);
   const result=rows.map(record=>{
     const item=ProductCatalog.cameraProduct(DotScene.products,record);
-    return {id:'camera-unit:'+record.modelCode,k:item.k,name:record.displayName,modelCode:record.modelCode,camera:true,
+    return {id:cameraUnitId(record.modelCode),k:item.k,name:record.displayName,modelCode:record.modelCode,camera:true,
       ...(item.catalogFamily==='TV'||['tvset','standbyme'].includes(item.behaviorKey)?{kind:'tv',capability:'power.set'}:{})};
   });
   cameraDeviceCache.set(rows,result);return result;

@@ -40,6 +40,7 @@
     window.addEventListener('pageshow', tick);
     for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== active;
     for (const slot of document.querySelectorAll('[data-icon]')) slot.innerHTML = icon(slot.dataset.icon);
+    if (active === 'devices') void import('/thinq/devices.js');
     if (active === 'menu') {
       const portrait = document.getElementById('menuPortrait');
       const refreshPortrait = async () => {

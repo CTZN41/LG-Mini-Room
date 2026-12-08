@@ -119,6 +119,13 @@ function openCatalog(){
     blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
   }
 }
+// Exact catalog match for a registered device; never substitute a similar model.
+export function deviceModel(code,category){
+  if(typeof code!=='string'||!code.trim())return null;
+  openCatalog();
+  const rows=db.prepare('SELECT min(product_id) AS id,category FROM products WHERE model_name=? COLLATE NOCASE GROUP BY category').all(code.trim());
+  return category?rows.find(row=>row.category===category):rows.length===1?rows[0]:null;
+}
 export function scanModel(code){
   openCatalog();
   return scanLookup(db,code);
