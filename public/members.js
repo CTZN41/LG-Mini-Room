@@ -62,6 +62,7 @@ function showWallet(data){
   $('dailyBonus').hidden=false;
   $('claimDaily').disabled=$('claimDaily').hidden=!claimable;
   $('tutorialClaim').hidden=!!data.counts.tutorial;
+  $('dreamHourlyXp').textContent='시간당 '+data.dreamHourlyXp+' EXP';
   $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
   $('coupons').replaceChildren(...data.coupons.map(c=>{
     const row=element('li','');

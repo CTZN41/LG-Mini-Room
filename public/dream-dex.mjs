@@ -42,11 +42,9 @@ export function dreamCategory(ref){
   return cards.get(ref.templateId.slice(4))?.[0]||null;
 }
 export function dreamEquipWeight(state){
-  return Math.min(8,equippedRefs(state,'dream').reduce((sum,ref)=>{
-    if(!dreamCategory(ref))return sum;
-    const {products}=lookupPlan(ref.templateId.slice(4)).discover;
-    return sum+Math.max(0,new Set(products).size-1);
-  },0));
+  const categories=new Set(equippedRefs(state,'dream').map(dreamCategory).filter(Boolean));
+  // One weight unit earns half an EXP per hour. The first equipped category counts twice.
+  return categories.size?categories.size+1:0;
 }
 export function sameRoutine(a,b){
   return !!a&&!!b&&a.templateId===b.templateId&&a.anchorId===b.anchorId;

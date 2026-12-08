@@ -304,7 +304,6 @@
 .way strong{font-size:14px}
 .way small{color:#6c7888;font-size:11px;line-height:1.4}
 .way b{flex:none;padding:3px 9px;border-radius:10px;background:#ffd36e;color:#3a2c12;font-size:11px}
-.way b.soon{background:#eef0f4;color:#6c7888}
 .social #sheet .level-page .primary{min-height:48px;margin-top:4px;border:0;border-radius:6px;box-shadow:none;background:#ff77a8;justify-content:center;font:16px Jua,sans-serif;color:#1a1c2c}
 .social .level-page h1,.social #sheet .level-page .settings-heading a{color:#6f45d6}
 /* F03 quests page: same notebook card as the level page, checkbox quest rows, two bottom actions. */

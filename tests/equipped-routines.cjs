@@ -63,23 +63,43 @@ withServer(async (base,file)=>{
         await page.goto(base+'/editor?space=dream&app=thinq&dex='+id);
         return page.locator('#dreamDex:modal [data-equip="'+id+'"]');
       }
-      for(const id of ['B01','B05']){const b=await dex(id);await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'true')}
+      const wallet=async()=> (await (await page.request.get(base+'/api/members/wallet')).json());
+      const myRun=await post('routine-experience',{space:'my',action:'run',templateId:'custom-tv-0',product:'catalog:tv:55LX1QKNA'});
+      assert.equal((await myRun.json()).xp,0,'마이룸 루틴 실행에도 경험치를 주지 않아요.');
+      assert.equal((await wallet()).dreamHourlyXp,0,'마이룸 루틴 장착에도 경험치를 주지 않아요.');
+      for(const [id,rate] of [['B01',1],['B05',1.5]]){
+        const b=await dex(id);await b.tap();await sync();
+        assert.equal(await b.getAttribute('aria-pressed'),'true');
+        assert.equal((await wallet()).dreamHourlyXp,rate);
+      }
+      const {dreamEquipWeight,catalog}=await import('../public/dream-dex.mjs');
+      const ref=card=>({anchorId:'dream-room',templateId:'dex-'+card.id});
+      assert.equal(dreamEquipWeight({equippedRoutines:{dream:catalog.slice(0,3).map(ref)}}),4);
+      assert.equal(dreamEquipWeight({equippedRoutines:{dream:[ref(catalog[0]),ref(catalog[0].variants[0])]}}),2);
+      assert.equal(dreamEquipWeight({equippedRoutines:{dream:catalog.map(ref)}}),catalog.length+1);
       const db=new (require('node:sqlite').DatabaseSync)(file);
       db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(user.id,'B01-01');
       const {setDreamEquipmentWeight,dreamUsage}=await import('../rewards.mjs');
-      // Advance two equipment intervals deterministically in this isolated account.
-      const t=db.prepare('SELECT last_ms FROM dream_usage WHERE owner=?').get(user.id).last_ms;
-      setDreamEquipmentWeight(db,user.id,1,t);
+      // Settle the old half-EXP rate at the changeover, then advance the one- and two-routine rates.
+      const usage=()=>db.prepare('SELECT last_ms,weight,weighted_ms FROM dream_usage WHERE owner=?').get(user.id);
       const xp=()=>db.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(user.id).n;
-      const initialXp=xp();
-      setDreamEquipmentWeight(db,user.id,2,t+30*60000);
-      assert.equal(xp(),initialXp);
-      dreamUsage(db,user.id,{session:'foreground-test-session',weight:8},t+35*60000);
-      setDreamEquipmentWeight(db,user.id,null,t+45*60000);
-      assert.equal(xp(),initialXp+1);
-      setDreamEquipmentWeight(db,user.id,0,t+45*60000);
-      setDreamEquipmentWeight(db,user.id,null,t+105*60000);
-      assert.equal(xp(),initialXp+1);
+      const {last_ms:t,weighted_ms:baseline}=usage(),initialXp=xp(),minute=60000;
+      setDreamEquipmentWeight(db,user.id,1,t);
+      setDreamEquipmentWeight(db,user.id,2,t+30*minute);
+      assert.equal(usage().weighted_ms,baseline+30*minute);
+      const beforePulse=usage();
+      assert.equal(dreamUsage(db,user.id,{session:'foreground-test-session',weight:8}).active,true);
+      assert.deepEqual(usage(),beforePulse);
+      setDreamEquipmentWeight(db,user.id,3,t+90*minute);
+      assert.equal(usage().weighted_ms,baseline+150*minute);
+      setDreamEquipmentWeight(db,user.id,0,t+150*minute);
+      const settled=usage().weighted_ms;
+      assert.equal(settled,baseline+330*minute);
+      assert.equal(xp()-initialXp,Math.floor(settled/(60*minute))-Math.floor(baseline/(60*minute)));
+      const settledXp=xp();
+      setDreamEquipmentWeight(db,user.id,null,t+210*minute);
+      assert.equal(usage().weighted_ms,settled);
+      assert.equal(xp(),settledXp);
       db.close();
       await dex('B01');
       const variant=page.locator('#dreamDex [data-card="B01-01"]');
@@ -114,6 +134,10 @@ withServer(async (base,file)=>{
       const stored=JSON.parse((await entries())[key]);
       assert.equal(stored.savedRoutines.length,2);assert.equal(stored.equippedRoutines.my.templateId,'custom-tv-1');
       assert.equal(stored.equippedRoutines.dream.templateId,'dex-B05');
+      await page.goto(base+'/members#balance');
+      await page.getByRole('heading',{name:'내 레벨',exact:true}).waitFor();
+      assert.ok(await page.locator('#dreamHourlyXp').getByText('시간당 1 EXP',{exact:true}).isVisible());
+      assert.equal(await page.locator('.way').getByText('마이룸',{exact:true}).count(),0);
       await page.close();
       console.log('PASS',width,height,'기존 장착 복원, 두 방 복수 장착·개별 해제, 홈 미리보기 선택, 서버 재조회');
     }
