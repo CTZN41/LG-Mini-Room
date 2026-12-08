@@ -1684,9 +1684,10 @@ const curledCat=catRaster(23,27,c=>{
       return;
     }
     if(kind==='monitor'){
-      // Back to the room, head bobbing as the paws mash the buttons.
+      // Face the screen from its viewing side while tapping the controls.
       const bob=Math.round(ease*(Math.floor(progress*16)%2));
-      ctx.drawImage(roomPoses?.back||actor.back,-11,-24+bob,23,27-bob);
+      const watching=direction.facingAway?(roomPoses?.back||actor.back):direction.facingSide?actor.side:actor.front;
+      ctx.drawImage(watching,-11,-24+bob,23,27-bob);
       return;
     }
     let lean=0,lift=0,sprite=actor.side;
