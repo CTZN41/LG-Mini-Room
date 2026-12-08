@@ -5702,10 +5702,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           button.textContent=owned&&finish?'구매 완료':partial?'보유 상품 포함':'구매';
         }
         button.disabled=partial||inUse||!accountSnapshot||(finish&&owned);
+        row.className='shop-card';
         row.dataset.sku=key;
         button.setAttribute('aria-controls','shopConfirm');button.setAttribute('aria-expanded','false');
         button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
-        row.append(pic,document.createTextNode(name));
+        const title=document.createElement('span');title.textContent=name;
+        row.append(pic,title);
         if(!sale){
           const amount=document.createElement('small');amount.textContent=price+'P';row.append(amount);
         }
