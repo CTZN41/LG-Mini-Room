@@ -6,6 +6,7 @@ After=network.target
 DynamicUser=yes
 StateDirectory=lg-miniroom-staging
 WorkingDirectory=/opt/lg-miniroom
+EnvironmentFile=-/etc/miniroom-kakao.env
 Environment=MINIROOM_HTTPS=1
 Environment=LG_MINI_ROOM_HOST=127.0.0.1
 Environment=LG_MINI_ROOM_PORT=4173

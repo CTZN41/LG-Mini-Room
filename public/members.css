@@ -334,3 +334,15 @@ html body #removeFriendDialog button.danger{background:#ff85b4}
 .home-location-body p {margin:4px 0 10px;line-height:1.5;word-break:keep-all;}
 .home-location-actions {display:flex;gap:8px;flex-wrap:wrap;}
 .social #sheet .home-location-actions button[hidden] {display:none;}
+
+#homeLocationStatus {white-space:pre-line;}
+#homeLocation .home-location-actions button,#homeAddressForm button {min-height:38px;border-radius:10px;}
+#homeAddressForm {margin:0 0 10px;}
+#homeAddressForm label {display:block;margin-bottom:5px;}
+.home-address-input {display:flex;gap:6px;}
+.home-address-input input {min-width:0;flex:1;font:inherit;padding:8px;border:1px solid #b5a8bf;border-radius:9px;}
+#homeAddressResults {display:grid;gap:5px;max-height:180px;overflow-y:auto;}
+.social #sheet #homeAddressResults button {text-align:left;min-height:40px;padding:7px 10px;border-radius:10px;border:1px solid #cfc3d8;box-shadow:none;overflow-wrap:anywhere;}
+.social #sheet #homeAddressResults button[aria-pressed="true"] {background:#f5e9f6;border-color:#845598;}
+#homeAddressResults:not(:empty) {margin-bottom:10px;}
+#homeLocation [hidden] {display:none!important;}
