@@ -108,6 +108,7 @@ const port = Number(process.env.LG_MINI_ROOM_PORT ?? "4173");
 const visitorOnly = process.env.MINIROOM_VISITOR_ONLY === "1";
 const guestPages = new Map([
   ["/typography.css", ["typography.css", "text/css; charset=utf-8"]],
+  ["/icon-cross.css", ["icon-cross.css", "text/css; charset=utf-8"]],
   ["/experience", ["experience.html", "text/html; charset=utf-8"]],
   ["/experience/qr", ["experience-qr.html", "text/html; charset=utf-8"]],
   ["/experience.js", ["experience.js", "text/javascript; charset=utf-8"]],

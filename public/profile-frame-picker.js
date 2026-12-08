@@ -3,7 +3,7 @@ async function openProfileFrames(onApply){
   let dialog=document.getElementById('frameDialog');
   if(!dialog){
     document.body.insertAdjacentHTML('beforeend',`<dialog id="frameDialog" aria-labelledby="frameTitle">
-<header><h2 id="frameTitle">프로필 꾸미기 · 테두리</h2><button type="button" id="closeFrames" aria-label="닫기">×</button></header>
+<header><h2 id="frameTitle">프로필 꾸미기 · 테두리</h2><button type="button" id="closeFrames" aria-label="닫기" class="icon-cross">×</button></header>
 <div class="frame-summary"><span id="framePreview"></span><div><small id="frameAccountLevel"></small><strong id="frameName"></strong></div></div>
 <nav class="portrait-sections" aria-label="꾸미기 항목"><button type="button" data-pane="frameChoices">테두리</button><button type="button" data-pane="avatarChoices">아바타</button></nav>
 <nav id="avatarGroups" class="portrait-sections" aria-label="아바타 분류" hidden><button type="button" data-group="people" aria-controls="avatarChoices">사람</button><button type="button" data-group="characters" aria-controls="characterChoices">캐릭터</button></nav>
