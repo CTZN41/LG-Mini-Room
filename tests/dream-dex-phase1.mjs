@@ -28,11 +28,32 @@ assert.equal(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-minir
 put('lg-miniroom.discovered.fresh-morning','dream_context');await checkDreamScenes(db,owner,weather,()=>now);
 assert(earned().includes('B01-01')&&earned().includes('B01'));
 const washer='washer_w20egz';assert.deepEqual(dexProducts([{k:washer}],{collection:[washer]},()=> '워시타워'),['세탁기','워시타워']);
-const all=catalog.flatMap(p=>p.variants.map(v=>[p,v]));assert.equal(catalog.length,21);assert.equal(all.length,763);
+const all=catalog.flatMap(p=>p.variants.map(v=>[p,v]));assert.equal(catalog.length,35);assert.equal(all.length,805);
 assert.equal(new Set(catalog.map(p=>p.products.slice().sort().join('|'))).size,catalog.length);
 for(const [p,v] of all){
   const kinds=[...p.products,...v.extra];
   assert(!(kinds.includes('가습기')&&kinds.includes('공기청정기')),v.id);
+}
+// The catalog uses both model-specific sprites and generic catalog keys.
+const shelf=[
+  ['tv:55LX1QKNA','TV'],['washer:FG19WNR','세탁기'],
+  ['dryer:RD20WNR','독립형건조기'],['purifier:AS235DWSA','공기청정기'],['humid:AW141YBW','가습기'],
+  ['dehumid:DQ203PCCA','제습기'],['robot:R560BL1','로봇청소기'],
+  ['ac:FQ16ET4HSN','에어컨'],['sensor:TMSA2A4W','공기질센서'],
+  ['sensor:TMSMAA4W','모션·조도센서'],['sensor:TMSTAA4W','온습도센서'],
+  ['light:LKW-LB032-W','조명'],['switch:TMCS2W4W','조명스위치'],['hub:HMAK4W','AI홈허브']
+];
+for(const [suffix,family] of shelf){
+  const k='catalog:'+suffix;
+  assert(dexProducts([{k}],{collection:[k]},()=> '세탁기').includes(family),k);
+  assert(catalog.some(p=>p.products.includes(family)),family);
+}
+for(const parent of catalog.filter(p=>p.products.length>=4)){
+  const result=new Set();evaluateSpan(parent.products,now,now,[],result);assert(result.has(parent.id));
+  for(const missing of parent.products){
+    const partial=new Set();evaluateSpan(parent.products.filter(f=>f!==missing),now,now,[],partial);
+    assert(!partial.has(parent.id),parent.id+' '+missing);
+  }
 }
 const rainyEvening=Date.parse('2026-12-04T18:10:00+09:00');
 const rain={observedAt:new Date(rainyEvening).toISOString(),precipitation:'rain'};
@@ -62,4 +83,4 @@ for(const [p,v] of all){
   if(!cache.has(key)){const set=new Set();evaluateSpan(products,at,at,[w],set);cache.set(key,set)}
   assert(cache.get(key).has(v.id),v.id);
 }
-db.close();console.log('PASS 21 parents / 763 reachable details; saved TV unchanged, weather outage, archived room exclusion, deduplication, legacy mapping');
+db.close();console.log('PASS 35 parents / 805 reachable details; saved TV unchanged, weather outage, archived room exclusion, deduplication, legacy mapping');

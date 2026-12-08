@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {catalog,lookupPlan,reconcileSavedCards} from '../public/dream-dex.mjs';
+import {catalog,lookupPlan,reconcileSavedCards,migrateFurnitureLinks} from '../public/dream-dex.mjs';
 import {compileCard} from '../public/dex-personal.mjs';
 import {validateRule} from '../public/routine-conditions.mjs';
 import {operations} from '../community.mjs';
@@ -8,11 +8,13 @@ import {checkDemoStep,runDemoStep} from '../demo-run.mjs';
 import {setupSchedules,tickDexSchedules,lastScheduledRun} from '../demo-schedules.mjs';
 
 const ids=catalog.flatMap(p=>[p.id,...p.variants.map(v=>v.id)]);
-assert.equal(catalog.length,21);
-assert.equal(new Set(ids).size,784);
+assert.equal(catalog.length,35);
+assert.equal(new Set(ids).size,840);
 for(const id of ids){
   const plan=lookupPlan(id);
   const {record}=compileCard(plan,[]);
+  assert(!plan.discover.products.some(family=>['냉장고','모니터','무선청소기','청소기'].includes(family)),id);
+  assert(!plan.steps.some(step=>['washer','dryer','styler'].includes(step.kind)),id);
   assert.ok(plan.name&&plan.guidance&&record.actions.some(step=>step.required),id);
   for(const step of record.actions)assert.ok(step.operation!=='guide'&&Object.hasOwn(operations,step.operation),id);
   if(record.condition)validateRule(record.condition);
@@ -40,6 +42,34 @@ assert.deepEqual(cooling.bindings,{'에어컨':'my-air'});
 assert.equal(cooling.actions.length,1);assert.equal(cooling.actions[0].value,22);
 assert.deepEqual(old.equippedRoutines,{});
 assert.equal(reconcileSavedCards(old),false);
+const presets={
+  savedRoutines:[
+    {templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'bedroom-tv','light-dim':'lamp'},actions:[{actionId:'light-dim',value:47}],condition:{time:'20:30'}},
+    {templateId:'room-comfort',anchorId:'air',bindings:{'air-clean':'filter','air-cool':'ac'}},
+    {templateId:'cleaning-time',anchorId:'robot',bindings:{'robot-clean':'robot'}},
+    {templateId:'clothes-care',anchorId:'washer'},
+    {templateId:'custom-user',personal:true,name:'의류 관리'}
+  ],
+  equippedRoutines:{my:{templateId:'movie-night',anchorId:'sofa'},dream:{templateId:'clothes-care',anchorId:'washer'}}
+};
+const earned=[];
+assert(reconcileSavedCards(presets,id=>earned.push(id)));
+assert.deepEqual(earned,['B03','B01','B15']);
+const [movie,comfort,cleaning,personal]=presets.savedRoutines;
+assert.equal(movie.bindings.TV,'bedroom-tv');
+assert.equal(movie.actions.find(s=>s.operation==='light-dim').value,47);
+assert.equal(movie.condition.time,'20:30');
+assert.deepEqual(comfort.bindings,{'공기청정기':'filter','에어컨':'ac'});
+assert.equal(cleaning.exclusions['공기청정기'],'no_device');
+assert.equal(personal.name,'의류 관리');
+assert.deepEqual(presets.equippedRoutines,{my:{templateId:'dex-B03',anchorId:'my-room'}});
+assert.equal(reconcileSavedCards(presets),false);
+presets.savedRoutines.unshift({templateId:'movie-night',anchorId:'sofa',bindings:{}});
+assert(reconcileSavedCards(presets));
+assert.equal(presets.savedRoutines.length,4);assert.equal(presets.savedRoutines[0],movie);
+const links={layouts:{A:[{routineIds:['movie-night','dex-B03','clothes-care','custom-user']}]}};
+assert(migrateFurnitureLinks(links));assert.deepEqual(links.layouts.A[0].routineIds,['dex-B03','custom-user']);
+assert.equal(migrateFurnitureLinks(links),false);
 const appliances=[
   {id:'my-tv-1',kind:'tv'}, {id:'my-light-1',kind:'light'},
   {id:'sample-puri_p',k:'catalog:purifier:AS235DWSA'}, {id:'sample-robot_vacuum',k:'catalog:robot:R560BL1'}
@@ -93,5 +123,5 @@ try{
   assert.equal(last().slot,'2026-12-07 07:13');
   assert.equal(last().steps[0].status,'confirmed');assert.equal(last().steps[0].value,23);
   assert.equal(db.prepare('SELECT count(*) n FROM demo_scheduled_runs').get().n,1);
-  console.log('PASS 784 automated card plans, private selections, missing and duplicate models, stale weather, bounds, weekday and exactly-once simulated cooling at 23°C');
+  console.log('PASS 840 automated card plans, private selections, missing and duplicate models, stale weather, bounds, weekday and exactly-once simulated cooling at 23°C');
 }finally{db.close()}
