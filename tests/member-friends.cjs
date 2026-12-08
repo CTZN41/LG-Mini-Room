@@ -62,7 +62,7 @@ withServer(async base=>{
     assert.ok(await bp.getByRole('button',{name:'저장 · 퀘스트 확인'}).isDisabled());
     await page.locator('#noteBack').tap();await page.getByRole('button',{name:/^설정한 루틴 [1-9]\d*개$/}).tap();
     await page.getByRole('heading',{name:'주인의 설정한 루틴',exact:true}).waitFor();
-    assert.ok(await page.locator('#bookLegend').isVisible());
+    assert.equal(await page.locator('#bookLegend').count(),0);
     const orb=page.getByRole('button',{name:/사용자 루틴 ·/});
     await orb.waitFor();assert.equal(await orb.locator('.routine-symbol').textContent(),'📺');
     assert.equal(await page.locator('#bookCount').textContent(),'1개');
@@ -163,7 +163,6 @@ withServer(async base=>{
     await page.goto(base+'/members?visit='+source+'&space=dream#visit');
     await page.getByRole('button',{name:'루틴 도감 0개',exact:true}).tap();await page.getByText('아직 발견한 루틴이 없어요.').waitFor();
     await page.getByRole('heading',{name:'주인의 루틴 도감',exact:true}).waitFor();
-    assert.ok(await page.locator('#bookLegend').isHidden());
     await page.getByRole('button',{name:'루틴 도감 닫기'}).tap();
     // A client cannot award itself a card. Acquire and place a real catalogue model.
     assert.ok(!(await post(host,'save',{owner:source,key:'lg-miniroom.discovered.movie-night',before:null,value:'collection'})).ok());

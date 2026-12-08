@@ -1,3 +1,4 @@
+export {validRoutineIcon} from './routine-templates.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
@@ -276,6 +277,7 @@ export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
       const previous=s.savedRoutines.find(r=>r.templateId===record.templateId&&r.anchorId===record.anchorId);
       s.savedRoutines=s.savedRoutines.filter(r=>r.templateId!==record.templateId||r.anchorId!==record.anchorId);
       const next={...record};
+      if(previous?.icon&&!next.icon)next.icon=previous.icon;
       if(!replaceCondition&&previous?.condition)next.condition=previous.condition;
       if(!replaceCondition&&previous?.demoSchedule)next.demoSchedule=true;
       if(!next.condition||!next.demoSchedule||(!next.dexId&&!next.personal&&(!next.condition.time||next.condition.rain||next.condition.minTemp!=null)))delete next.demoSchedule;

@@ -1,3 +1,4 @@
+import {routineIcons,validRoutineIcon} from './routine-templates.mjs';
 import {lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
 import {places} from './routine-places.mjs';
@@ -49,7 +50,9 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     if(direct&&prior)key=prior.templateId;
     const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
+    let icon=validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
     const save=async record=>{
+      if(icon)record.icon=icon;
       if(member&&model.homeSource==='demo'&&record.condition)record.demoSchedule=true;
       model.saveRoutines([record],{replaceCondition:true,equipSpace:equip?'my':undefined});await globalThis.miniroomStorage?.whenSynced?.();
       if(dialog.open)dialog.close();afterSave(record,equip);
@@ -66,6 +69,18 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     function input(title,type,value,min,max){const el=document.createElement('input');el.type=type;el.value=value??'';if(min!=null){el.min=min;el.max=max}return field(title,el)}
     const title=direct?input('루틴 이름','text',prior?.name||copy?.name||''):null;
     if(title){title.maxLength=32;title.required=true}
+    const picker=node('fieldset','');picker.className='routine-icon-picker';
+    picker.append(node('legend','루틴 아이콘'));
+    const choices=node('div','');picker.append(choices);
+    icon??=routineIcons[0][0];
+    for(const [symbol,name] of routineIcons){
+      const label=node('label',''),radio=document.createElement('input'),face=node('span',symbol);
+      radio.type='radio';radio.name='routineIcon';radio.value=symbol;radio.checked=icon===symbol;
+      radio.setAttribute('aria-label',name);face.setAttribute('aria-hidden','true');label.title=name;
+      radio.onchange=()=>{icon=radio.value};
+      label.append(radio,face);choices.append(label);
+    }
+    fields.append(picker);
     const actionHeading=node('h3','무엇을 할까요?');fields.append(actionHeading);
     const drafts=[];
     if(direct){
