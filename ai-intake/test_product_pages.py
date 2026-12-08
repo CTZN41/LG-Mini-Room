@@ -1,7 +1,9 @@
+import io
 import json
 import unittest
-from unittest.mock import patch
-from worker import find_photo
+from unittest.mock import Mock, patch
+from worker import find_photo, prepare_photo, select_photo
+from PIL import Image
 from product_pages import page_photos
 from public_sources import product_url, public_ips
 
@@ -42,6 +44,104 @@ class SourceTests(unittest.TestCase):
         with patch("worker.candidates", return_value=[]), patch("worker.select_photo", side_effect=ValueError("insufficient_candidates")):
             with self.assertRaisesRegex(ValueError, "insufficient_candidates"):
                 find_photo(req, None)
+
+    def test_regional_gallery_accepts_generic_caption_for_exact_model_only(self):
+        page = "https://www.lg.com/au/vacuum-cleaners/handstick-vacuum-cleaners/a9x-auto2/"
+        complete = "/content/a9x-auto2/gallery/2010x1334/06_RightSide_Vaccum.jpg"
+        opened = "/content/a9x-auto2/gallery/2010x1334/02_Front_Open.jpg"
+        html = (
+            f'<img src="{complete}/jcr:content/renditions/thumb.jpeg?w=800" alt="right side view">'
+            f'<img src="{complete}" alt="other caption">'
+            f'<img src="{opened}" alt="open front">'
+            '<img src="/content/a9x-auto3/gallery/06_RightSide_Vaccum.jpg" alt="right side view">'
+            '<img src="/content/a9x-auto2/features/banner.jpg" alt="features">'
+        )
+        photos = list(page_photos(html, page, "A9X-AUTO2"))
+        self.assertEqual(len(photos), 2)
+        self.assertTrue(photos[0]["preferredView"])
+        self.assertFalse(photos[1]["preferredView"])
+        self.assertEqual(photos[0]["match"], "lg_exact_gallery_view")
+
+    def test_gallery_conflicting_models_and_accessories(self):
+        page = "https://www.lg.com/au/vacuum-cleaners/a9x-auto2/"
+        for directory, filename, alt in [
+            ("a9x-auto3", "front.jpg", "A9X-AUTO2"),
+            ("a9x-auto2", "front.jpg", "LG A9X-AUTO3 front view"),
+            ("a9x-auto2", "A9X-AUTO2_A9X-AUTO3_Front.jpg", "front view"),
+            ("a9x-auto2", "A9X-AUTO2R_Front.jpg", "front view"),
+            ("a9x-auto2", "front.jpg", "Nozzle accessory only"),
+            ("a9x-auto2", "nozzle-front.jpg", "front view"),
+        ]:
+            with self.subTest(directory=directory, filename=filename, alt=alt):
+                path = f"/content/{directory}/gallery/{filename}"
+                record = self.product(name="LG A9X-AUTO2", mpn="A9X-AUTO2", image=[path])
+                html = (f'<script type="application/ld+json">{json.dumps(record)}</script>'
+                        f'<img src="{path}" alt="{alt}">')
+                self.assertEqual(list(page_photos(html, page, "A9X-AUTO2")), [])
+
+    def test_structured_product_cannot_restore_a_conflicting_image(self):
+        page = "https://www.lg.com/au/vacuum-cleaners/a9x-auto2/"
+        record = self.product(name="LG A9X-AUTO2", mpn="A9X-AUTO2", image=[
+            "/content/a9x-auto3/gallery/Front.jpg", "/content/a9x-auto2/gallery/nozzle.jpg",
+            "/content/a9x-auto2/gallery/A9X-AUTO3_Front.jpg", "/content/a9x-auto2/gallery/front.jpg",
+        ])
+        html = f'<script type="application/ld+json">{json.dumps(record)}</script>'
+        photos = list(page_photos(html, page, "A9X-AUTO2"))
+        self.assertEqual([row["image"] for row in photos], ["https://www.lg.com/content/a9x-auto2/gallery/front.jpg"])
+
+    def test_gallery_preserves_good_original_and_falls_back_to_usable_rendition(self):
+        page = "https://www.lg.com/au/handstick-vacuum-cleaners/a9x-auto2/"
+        asset = page + "gallery/S9BWNDNTDW1_A9X-AUTO2_AP_Vaccum-2010X1334.jpg"
+        small, large = [asset + "/jcr:content/renditions/thumb.jpeg?w=" + w for w in ("80", "800")]
+        html = f'<img src="{small}" data-src="{large}" alt="Right side view"><img src="{asset}">'
+        options = list(page_photos(html, page, "A9X-AUTO2"))
+        self.assertEqual(len(options), 1)
+        self.assertEqual(options[0]["renditions"], [asset, large, small])
+        self.assertTrue(options[0]["preferredView"])
+        client = Mock()
+        reply = Mock()
+        reply.message.content = '{"index":0}'
+        client.chat.completions.create.return_value.choices = [reply]
+        for original_available in (True, False):
+            def download(url, limit):
+                if url == asset and not original_available:
+                    raise OSError("unavailable")
+                buf = io.BytesIO()
+                Image.new("RGB", (80, 80) if url == small else (800, 600)).save(buf, "JPEG")
+                return buf.getvalue(), url
+            with patch("worker.download", side_effect=download), patch("worker.yolo_check", return_value={"status":"verified"}):
+                _, chosen, photo = select_photo(options, "무선청소기", client)
+            self.assertEqual(chosen["downloadedImage"], asset if original_available else large)
+            self.assertEqual(Image.open(io.BytesIO(photo)).size, (800, 600))
+
+    def test_retries_later_views_and_retains_yolo_rejection(self):
+        request = {"code": "RD21GSG", "category": "건조기", "name": "트롬"}
+        photos = [{"image": str(i)} for i in range(4)]
+        with patch("worker.candidates", side_effect=[photos, []]), patch(
+            "worker.select_photo",
+            side_effect=[ValueError("no_single_product"), ValueError("detector_rejected"), ValueError("insufficient_candidates")],
+        ) as select:
+            with self.assertRaisesRegex(ValueError, "detector_rejected"):
+                find_photo(request, None)
+            self.assertEqual([call.args[0] for call in select.call_args_list], [photos[:3], photos[3:], []])
+
+    def test_only_reviewed_photo_panel_is_prepared(self):
+        from hashlib import sha256
+
+        raw = b"reviewed bytes"
+        url = "https://www.lge.co.kr/example/gallery/a.jpg"
+        reference = {"model": "32GN650", "path": "/example/gallery/a.jpg", "panel": [[3, 3], [7, 3], [7, 7], [3, 7]]}
+        image = Image.new("RGB", (10, 10), "white")
+        candidate = {"sourceType": "official", "model": "32GN650", "downloadedImage": url}
+        with patch("worker.REVIEWED_DISPLAYS", {sha256(raw).hexdigest(): reference}):
+            prepared, proof = prepare_photo(image, raw, candidate, "모니터")
+            self.assertEqual(proof["imagePreparation"], "active_display_masked")
+            self.assertEqual(prepared.getpixel((5, 5)), (38, 39, 42))
+            self.assertEqual(prepared.getpixel((0, 0)), (255, 255, 255))
+            self.assertEqual(image.getpixel((5, 5)), (255, 255, 255))
+            for source, data in [(dict(candidate, model="27GN800"), raw), (candidate, b"changed"),
+                                 (dict(candidate, downloadedImage="https://elsewhere.example/example/gallery/a.jpg"), raw)]:
+                self.assertIs(prepare_photo(image, data, source, "모니터")[0], image)
 
     def test_network(self):
         self.assertFalse(product_url("http://example.org"))

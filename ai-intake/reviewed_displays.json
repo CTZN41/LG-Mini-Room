@@ -1,0 +1,46 @@
+{
+  "2379bd9d3e493e16a0d4c57afcde9ce1f858d198235731f77a62da7e4fdd7de2": {
+    "model": "32GN650",
+    "panel": [
+      [
+        91,
+        155
+      ],
+      [
+        911,
+        155
+      ],
+      [
+        911,
+        611
+      ],
+      [
+        91,
+        611
+      ]
+    ],
+    "path": "/kr/images/monitors/md08745556/gallery/medium02.jpg"
+  },
+  "86f100cc4c41509d9d1f22a2a1caa93458a4be8184096e42f9dca2b9254808bf": {
+    "model": "32GN650",
+    "panel": [
+      [
+        89,
+        147
+      ],
+      [
+        905,
+        102
+      ],
+      [
+        905,
+        635
+      ],
+      [
+        89,
+        606
+      ]
+    ],
+    "path": "/kr/images/monitors/md08745556/gallery/medium03.jpg"
+  }
+}
