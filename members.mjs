@@ -389,7 +389,7 @@ export async function serveMembers(request,response,url){
         fail(400,'위치를 다시 확인해 주세요.');
       const label=data.home.label??'';
       if(typeof label!=='string'||label.length>200)fail(400,'주소를 다시 선택해 주세요.');
-      const home={latitude:Number(latitude.toFixed(4)),longitude:Number(longitude.toFixed(4)),label:label.trim()};
+      const home={latitude:Number(latitude.toFixed(5)),longitude:Number(longitude.toFixed(5)),label:label.trim()};
       conn.prepare(`INSERT INTO member_home_locations(owner,latitude,longitude,label) VALUES(?,?,?,?)
         ON CONFLICT(owner) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,label=excluded.label`).run(user.id,home.latitude,home.longitude,home.label);
       return send(200,{owner:user.id,home});
