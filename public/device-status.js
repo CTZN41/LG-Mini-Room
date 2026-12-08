@@ -1,6 +1,6 @@
 'use strict';
 
-// Both screens follow the visible registered IDs. Each subscription owns its pending read.
+// The home list follows its visible registered IDs.
 function watchDevicePower(labels, source, owner) {
   const unknown = '확인할 수 없음';
   function display(readings) {

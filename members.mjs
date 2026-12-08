@@ -15,11 +15,11 @@ import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
+import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
-import {lookupPlan,equippedRefs,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
+import {lookupPlan,equippedRefs,dreamCategory,dreamEquipWeight,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function memberHomePoint(request){
@@ -75,6 +75,7 @@ function database(){
     for(const row of conn.prepare("SELECT owner,key,value FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq')").all()){
       const state=JSON.parse(row.value);
       if(reconcileSavedCards(state,id=>keepCard.run(row.owner,id)))saveRoutineState.run(JSON.stringify(state),row.owner,row.key);
+      if(row.key==='lg-miniroom.state')setDreamEquipmentWeight(conn,row.owner,dreamEquipWeight(state));
     }
     for(const row of conn.prepare("SELECT owner,key,value FROM saves WHERE key IN ('lg-miniroom.dot.my','lg-miniroom.dot.my.thinq') AND instr(value,'routineIds')>0").all()){
       const layout=JSON.parse(row.value);
@@ -175,6 +176,8 @@ export function saveThinQLights(owner,devices){
     .run(owner,shop.switchGrant(devices),JSON.stringify(lightIds),JSON.stringify(devices.map(({id,modelCode,category})=>({id,modelCode,category}))));
 }
 function verifyRoutineEdits(conn,owner,stateKey,previous,next){
+  const categories=equippedRefs(next,'dream').map(dreamCategory).filter(Boolean);
+  if(categories.length!==new Set(categories).size)fail(409,'같은 도감 카테고리에는 루틴 하나만 장착할 수 있어요.');
   const changed=next.savedRoutines.filter(record=>!previous?.savedRoutines?.some(old=>isDeepStrictEqual(record,old)));
   for(const space of ['my','dream']){
     const prior=equippedRefs(previous,space);
@@ -668,6 +671,7 @@ export async function serveMembers(request,response,url){
           }
           if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
           else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);
+          if(data.key==='lg-miniroom.state')setDreamEquipmentWeight(conn,user.id,dreamEquipWeight(JSON.parse(data.value)));
           if(data.key==='dotroom'||data.key==='lg-miniroom.state')syncPlacementWindows(conn,user.id,Date.now());
           if(data.value&&(data.key==='dotroom'||collectionState))firstPlacement=creditFirstPlacement(conn,user.id);
         }

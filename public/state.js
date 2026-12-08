@@ -1,5 +1,5 @@
 export {validRoutineIcon} from './routine-templates.mjs';
-import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,writeEquipment,lookupPlan} from './dream-dex.mjs';
+import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,dreamCategory,writeEquipment,lookupPlan} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
 export {actions,movieTemplate,applianceTemplates,lifeScenes};
@@ -278,7 +278,10 @@ function setEquipment(draft,space,record,enabled=true){
   if(!['my','dream'].includes(space)||!record?.templateId||!record.anchorId)throw Error('장착할 방과 루틴을 확인해 주세요.');
   const refs=equippedRefs(draft,space);
   if(enabled){
-    if(!refs.some(ref=>sameRoutine(ref,record)))writeEquipment(draft,space,[...refs,{templateId:record.templateId,anchorId:record.anchorId}]);
+    if(refs.some(ref=>sameRoutine(ref,record)))return;
+    const category=space==='dream'&&dreamCategory(record);
+    const others=category?refs.filter(ref=>dreamCategory(ref)!==category):refs;
+    writeEquipment(draft,space,[...others,{templateId:record.templateId,anchorId:record.anchorId}]);
   }else writeEquipment(draft,space,refs.filter(ref=>!sameRoutine(ref,record)));
 }
 export function equipRoutine(space,record,enabled=true){

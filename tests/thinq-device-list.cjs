@@ -52,7 +52,8 @@ async function verify(base) {
       await page.locator('#registeredDetail[open]').waitFor();
       assert.equal(await page.locator('#registeredTitle').innerText(),'침실 TV');
       assert.equal(await page.locator('#registeredModel').innerText(),'55LX1QKNA');
-      assert.match(await page.locator('#registeredPlacement').innerText(),/배치됨/);
+      assert.equal(await page.locator('#registeredPlacement').innerText(),'배치');
+      assert.doesNotMatch(await page.locator('#registeredDetail').innerText(),/가동 상태|확인할 수 없음|루틴 만들기/);
       assert.match(page.url(),/space=my/);
     }
     await page.route('**/api/thinq/devices',route=>route.fulfill({status:503,body:'{}'}));
@@ -64,6 +65,8 @@ async function verify(base) {
     await page.getByText('주방 냉장고',{exact:true}).click();
     await page.locator('#registeredDetail[open]').waitFor();
     assert.equal(await page.locator('#registeredModel').innerText(),'M876GBC472');
+    assert.equal(await page.locator('#registeredPlacement').innerText(),'미배치');
+    assert.doesNotMatch(await page.locator('#registeredDetail').innerText(),/가동 상태|확인할 수 없음|루틴 만들기/);
     const other=await browser.newContext();
     await join(other,'other-home');
     const p=await other.newPage();

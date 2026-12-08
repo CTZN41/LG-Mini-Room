@@ -220,6 +220,11 @@ export function claim(db,id){
 }
 export function levelFor(xp){return Math.min(99,1+Math.floor(xp/10))}
 export function walletSummary(db,id){
+  const usage=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
+  if(usage?.session===equipSession&&usage.weight){
+    const settle=()=>setDreamEquipmentWeight(db,id,null);
+    if(db.isTransaction)settle();else atomic(db,settle);
+  }
   settleOldCollection(db,id);
   const totals=db.prepare('SELECT coalesce(sum(points),0) points,coalesce(sum(half_xp),0) half FROM rewards WHERE owner=?').get(id);
   const xp=totals.half/2;
@@ -625,11 +630,26 @@ export function shrinkRoom(db,id,{ticket,room,layer,cell,from,loftFrom,before,la
   return {...result,room,floor:floors[room]||{cells:[]},loft:roomLofts(db,id)[room]||null,points:wallet(db,id).points,
     layout:db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id)?.value??null};
 }
-// Only short intervals between consecutive foreground heartbeats count. Tabs share one clock.
+// The server owns this clock. Legacy foreground pulses cannot overwrite it.
+const equipSession='@equipped';
+export function setDreamEquipmentWeight(db,id,weight,now=Date.now()){
+  const last=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
+  const equipped=last?.session===equipSession;
+  if(weight===null&&!equipped)return;
+  if(weight!==null&&(equipped?weight===last.weight:!weight))return;
+  const next=weight??last.weight;
+  const stamp=Math.max(now,last?.last_ms??now);
+  const before=last?.weighted_ms||0;
+  const total=before+(equipped?(stamp-last.last_ms)*last.weight:0);
+  const hours=Math.floor(total/3600000),earned=hours-Math.floor(before/3600000);
+  if(earned)grant(db,id,'dream-time',String(hours),0,earned);
+  db.prepare('INSERT OR REPLACE INTO dream_usage(owner,session,last_ms,weight,weighted_ms) VALUES(?,?,?,?,?)').run(id,equipSession,stamp,next,total);
+}
 export function dreamUsage(db,id,{session,weight},now=Date.now()){
   if(typeof session!=='string'||!/^[-a-z0-9]{16,80}$/i.test(session)||!Number.isInteger(weight)||weight<0||weight>8)problem(400,'드림룸 실행 정보를 확인해 주세요.');
   return atomic(db,()=>{
     const last=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
+    if(last?.session===equipSession)return {active:last.weight>0};
     const elapsed=now-(last?.last_ms??now);
     if(last?.weight&&last.session!==session&&elapsed<45000)return {active:false};
     const delta=last?.session===session&&elapsed>=0&&elapsed<=45000?last.weight*elapsed:0;

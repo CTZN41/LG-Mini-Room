@@ -5,7 +5,7 @@ const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 const placeDevices=require('./support/placed-routine-devices.cjs');
 
-withServer(async base=>{
+withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[360,780],[390,844]]){
@@ -54,14 +54,54 @@ withServer(async base=>{
       for(const i of [0,1])await role(row(i),'장착 해제').waitFor();
       await page.goto(base+'/miniroom/home?space=my');
       await role(page,'장착 중 · '+names.join(', ')).waitFor();
-      await page.locator('#homeRoutinePlay').tap();
-      await role(page.locator('#previewRoutines:modal'),names[0]).tap();
-      await page.locator('.home-routine-scene').waitFor();
+      assert.ok(await page.locator('#homeRoutinePlay').isHidden());
       async function dex(id){
         await page.goto(base+'/editor?space=dream&app=thinq&dex='+id);
         return page.locator('#dreamDex:modal [data-equip="'+id+'"]');
       }
       for(const id of ['B01','B05']){const b=await dex(id);await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'true')}
+      const db=new (require('node:sqlite').DatabaseSync)(file);
+      db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(user.id,'B01-01');
+      const {setDreamEquipmentWeight,dreamUsage}=await import('../rewards.mjs');
+      // Advance two equipment intervals deterministically in this isolated account.
+      const t=db.prepare('SELECT last_ms FROM dream_usage WHERE owner=?').get(user.id).last_ms;
+      setDreamEquipmentWeight(db,user.id,1,t);
+      const xp=()=>db.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(user.id).n;
+      const initialXp=xp();
+      setDreamEquipmentWeight(db,user.id,2,t+30*60000);
+      assert.equal(xp(),initialXp);
+      dreamUsage(db,user.id,{session:'foreground-test-session',weight:8},t+35*60000);
+      setDreamEquipmentWeight(db,user.id,null,t+45*60000);
+      assert.equal(xp(),initialXp+1);
+      setDreamEquipmentWeight(db,user.id,0,t+45*60000);
+      setDreamEquipmentWeight(db,user.id,null,t+105*60000);
+      assert.equal(xp(),initialXp+1);
+      db.close();
+      await dex('B01');
+      const variant=page.locator('#dreamDex [data-card="B01-01"]');
+      await variant.locator('summary').tap();
+      await variant.locator('[data-equip]').tap();await sync();
+      assert.equal(await page.locator('#dreamDex [data-equip="B01"]').getAttribute('aria-pressed'),'false');
+      const conflicting=JSON.parse((await entries())[key]);
+      const wrong=structuredClone(conflicting);
+      wrong.equippedRoutines.dream.push({templateId:'dex-B01',anchorId:'dream-room'});
+      const denied=await post('save',{key,before:JSON.stringify(conflicting),value:JSON.stringify(wrong)});
+      assert.equal(denied.status(),409);
+      await page.goto(base+'/miniroom/home?space=dream');
+      const play=page.locator('#homeRoutinePlay');
+      await play.tap();
+      await role(page.locator('#previewRoutines:modal'),'상쾌한 기상').tap();
+      await page.locator('.home-routine-scene').waitFor();await play.tap();
+      await dex('B01');await page.locator('#dreamDex [data-equip="B01"]').tap();await sync();
+      const closeDex=()=>page.locator('#dreamDex .close').tap();
+      await closeDex();
+      await page.locator('#dreamEquippedOpen').tap();
+      const list=page.locator('#dreamDex .equipped-dream-row');
+      assert.equal(await list.count(),2);
+      await role(list.first(),'실행').tap();
+      await page.locator('#living[data-panel="dreamPreview"]').waitFor();
+      await role(page,'미리보기 종료').tap();
+      await page.locator('#dreamEquippedOpen').waitFor();
       const b=await dex('B01');assert.equal(await b.getAttribute('aria-pressed'),'true');
       await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'false');
       assert.equal(await (await dex('B05')).getAttribute('aria-pressed'),'true');

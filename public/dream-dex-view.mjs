@@ -1,6 +1,6 @@
-import {activeCard,catalog,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
-export function createDexView(model,member,register,onRead){
+export function createDexView(model,member,register,onRead,preview,onEquipmentChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   const detailCount=catalog.reduce((sum,p)=>sum+p.variants.length,0);
   const localKey='miniroom.demo.dream-dex.v1';
@@ -32,9 +32,16 @@ export function createDexView(model,member,register,onRead){
   }
   function node(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
   function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
-  let pendingRead=null;
+  let pendingRead=null,equipmentList=false;
+  const equippedButton=document.getElementById('dreamEquippedOpen');
+  function openEquipped(){
+    equipmentList=true;selected=null;filterItem=null;render();
+    if(!dialog.open)dialog.showModal();
+    content.scrollTop=0;
+  }
+  equippedButton.onclick=openEquipped;
   function show(id){
-    pendingRead=id;
+    equipmentList=false;pendingRead=id;
     selected=byId.get(id)||null;render();
     if(!dialog.open)dialog.showModal();
     content.scrollTop=0;
@@ -48,7 +55,12 @@ export function createDexView(model,member,register,onRead){
       try{
         model.equipRoutine('dream',dreamRef(id),!active);
         await globalThis.miniroomStorage?.whenSynced?.();
-        b.replaceWith(equipButton(id,missing));
+        onEquipmentChange();
+        if(equipmentList){render();return}
+        for(const other of content.querySelectorAll('[data-equip]')){
+          const card=other.dataset.equip;
+          other.replaceWith(equipButton(card,lookupPlan(card).discover.products.filter(f=>!products.includes(f))));
+        }
       }catch(error){
         b.disabled=false;
         b.after(node('p',error.message||'장착 상태를 저장하지 못했어요.'));
@@ -60,6 +72,26 @@ export function createDexView(model,member,register,onRead){
     return b;
   }
   function render(){
+    if(equipmentList){
+      title.textContent='장착 루틴';content.replaceChildren();
+      const refs=equippedRefs(model.state,'dream');
+      if(!refs.length)content.append(node('p','아직 장착한 루틴이 없어요.'));
+      for(const ref of refs){
+        const category=dreamCategory(ref),id=ref.templateId.slice(4),plan=category&&lookupPlan(id);
+        const row=node('article','');row.className='equipped-dream-row';
+        row.append(node('strong',plan?.name||model.state.savedRoutines?.find(r=>r.templateId===ref.templateId)?.name||'이전 장착 루틴'));
+        if(plan){
+          if(category.name!==plan.name)row.append(node('small',category.name));
+          const run=button('실행',()=>{
+            if(preview(plan,category,matchesProduct)){dialog.close();return}
+            run.disabled=true;row.append(node('small','루틴에 필요한 가전을 이 방에 놓아 주세요.'));
+          });
+          row.append(run,equipButton(id,[]));
+        }
+        content.append(row);
+      }
+      content.append(button('루틴 도감 열기',()=>open()));return;
+    }
     title.textContent=selected?.name||(filterItem?'이 제품과 함께 쓰는 루틴':'드림룸 루틴 도감');content.replaceChildren();
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
     if(!selected){
@@ -88,7 +120,11 @@ export function createDexView(model,member,register,onRead){
         const unlocked=earned.has(p.id),b=button('',()=>show(p.id));
         const stamp=node('span',p.products.map(f=>symbols[f]).find(Boolean)||'✨');stamp.setAttribute('aria-hidden','true');
         b.append(stamp,node('strong',p.name),node('small',unlocked?(equipped(p.id)?'장착 중 · ':'발견 · ')+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
-        b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);grid.append(b);
+        b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);
+        if(unlocked){
+          const slot=node('div','');slot.className='dream-stamp-slot';
+          slot.append(b,equipButton(p.id,p.products.filter(f=>!products.includes(f))));grid.append(slot);
+        }else grid.append(b);
       }
       return;
     }
@@ -141,7 +177,7 @@ export function createDexView(model,member,register,onRead){
       if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
     }
   }
-  return {snapshot:()=>ready?new Set(earned):null,openNew,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:catalog.length+detailCount,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
     firstRoutine:item=>catalog.find(p=>usesItem(p,item)),
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
