@@ -20,6 +20,20 @@ class SourceTests(unittest.TestCase):
     def test_lg(self):
         self.assertEqual(self.photos(self.product(mpn="RD21GSG"),page="https://www.lge.co.kr/product/test")[0]["sourceType"],"official")
 
+    def test_korean_gallery_internal_id_belongs_to_exact_product_record(self):
+        page = "https://www.lge.co.kr/product/monitors/32gn650"
+        directory = "/kr/images/monitors/md08745556/gallery/"
+        cover = "https://www.lge.co.kr" + directory + "medium01.jpg"
+        extra = directory + "medium02.jpg"
+        record = {"@type": "Product", "model": "32GN650", "name": "LG 울트라기어 게이밍모니터", "image": cover}
+        def photos(model, caption=""):
+            html = ('<script type="application/ld+json">' + json.dumps(dict(record, model=model)) +
+                    '</script><img src="' + extra + '" alt="' + caption + '">')
+            return [item["image"] for item in page_photos(html, page, "32GN650")]
+        self.assertEqual(photos("32GN650"), [cover, "https://www.lge.co.kr" + extra])
+        self.assertEqual(photos("32GN650R"), [])
+        self.assertEqual(photos("32GN650", "32GN650R rear"), [cover])
+
     def test_retailer_number(self):
         self.assertEqual(self.photos(self.product())[0]["match"],"product_and_page_title")
 

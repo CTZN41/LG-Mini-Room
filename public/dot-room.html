@@ -210,12 +210,12 @@
   <header><h2 id="requestTitle">제품 라벨 확인</h2><button type="button" aria-label="닫기" id="requestClose" class="icon-cross">×</button></header>
   <form id="requestForm">
     <label>본체 라벨의 모델명<input name="code" required maxlength="40" autocomplete="off" autocapitalize="characters"></label>
-    <fieldset hidden disabled><legend>미등록 제품 접수</legend>
+    <fieldset hidden disabled><legend>제품 정보</legend>
       <label>제품명<input name="productName" required maxlength="120"></label>
       <label>제품군<select name="category" required><option value="">제품군 선택</option></select></label>
-      <label>직접 검수용 제품 전체 사진 (선택)<input name="photo" type="file" capture="environment" accept="image/jpeg,image/png,image/webp"></label>
-      <p>사진을 비워 두면 모델명으로 제품 사진을 찾아 AI 도트를 만들어요. 직접 검수를 요청할 때만 제품 전체 사진을 첨부해 주세요.</p>
-      <label><input type="checkbox" name="consent" required> 모델명·제품명으로 제품을 검색하고 도트를 제작해 미니룸에 공개하는 데 동의해요. 직접 제공한 사진은 관리자 검수와 선택 시 OpenAI 도트 제작에 사용해요.</label>
+      <label>제품 전체 사진 (선택)<input name="photo" type="file" capture="environment" accept="image/jpeg,image/png,image/webp"></label>
+      <p class="request-help">모델명으로 사진을 찾아 도트를 만들어요. 직접 찍은 사진을 첨부하면 관리자가 확인해요.</p>
+      <label class="request-consent"><input type="checkbox" name="consent" required><span> 모델명·제품명으로 제품을 검색하고 도트를 제작해 미니룸에 공개하는 데 동의해요. 직접 제공한 사진은 관리자 검수와 선택 시 OpenAI 도트 제작에 사용해요.</span></label>
     </fieldset>
     <p role="status" id="requestStatus"></p><button type="submit" class="primary">모델명 확인</button>
     <button type="submit" name="manual" hidden>사진 없이 검수 요청</button>

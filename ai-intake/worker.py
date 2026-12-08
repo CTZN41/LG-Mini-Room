@@ -64,6 +64,12 @@ def candidates(code, name, category, source):
             url = citation.get("url") or citation.get("url_citation", {}).get("url")
             if url and product_url(url) and url not in pages:
                 pages.append(url)
+    # The Korean monitor storefront has a stable model URL. Its Product record
+    # must still bind the exact code to a photo before selection and YOLO.
+    if source == "lg" and category == "모니터" and re.fullmatch(r"[A-Z0-9-]{3,40}", code):
+        canonical = "https://www.lge.co.kr/product/monitors/" + code.lower()
+        pages = [canonical] + [page for page in pages if page != canonical]
+
     def allowed(page):
         host = urlsplit(page).hostname or ""
         return official(page) if source == "lg" else host == "danawa.com" or host.endswith(".danawa.com")
