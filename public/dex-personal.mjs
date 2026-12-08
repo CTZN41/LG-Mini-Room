@@ -1,6 +1,7 @@
 import {routineIcons,validRoutineIcon} from './routine-templates.mjs';
 import {lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
+import {confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
 export function compileCard(plan, units, {prior, copy, picks={}, values={}, condition, place}={}){
@@ -53,7 +54,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     let icon=validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
     const save=async record=>{
       if(icon)record.icon=icon;
-      if(member&&model.homeSource==='demo'&&record.condition)record.demoSchedule=true;
+      if(member&&model.homeSource==='demo'&&record.condition&&!record.condition.event)record.demoSchedule=true;
       model.saveRoutines([record],{replaceCondition:true,equipSpace:equip?'my':undefined});await globalThis.miniroomStorage?.whenSynced?.();
       if(dialog.open)dialog.close();afterSave(record,equip);
     };
@@ -62,7 +63,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     fields.replaceChildren();status.textContent='';
     dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
     if(plan)fields.append(node('p',plan.guidance));
-    fields.append(node('p','시간·날씨 조건을 저장하면 조건이 맞는 날에 한 번 실행해요.'));
+
     if(copy)fields.append(node('p','친구의 힌트 · '+[copy.timeBand,copy.weatherHint].filter(Boolean).join(' · ')));
     function field(title,el){el.setAttribute('aria-label',title);const label=node('label',title);label.append(el);fields.append(label);return el}
     function select(title,options,value){const el=document.createElement('select');for(const [key,label] of options)el.add(new Option(label,key));el.value=value??'';return field(title,el)}
@@ -133,7 +134,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     const rule=initial.record.condition||{};
     const when=node('h3','언제 할까요?');
-    const mode=select('시작 방식',[['','선택하세요'],['manual','직접 시작'],['context','시간·날씨 조건']],copy&&!prior?'':Object.keys(rule).length?'context':'manual');
+    const mode=select('시작 방식',[['','선택하세요'],['manual','직접 시작'],['context','시간·날씨 조건'],...(member?Object.entries(locationNames):[])],copy&&!prior?'':rule.event||(Object.keys(rule).length?'context':'manual'));
     const group=document.createElement('fieldset');fields.append(group);
     const days=select('반복 요일',[['daily','매일'],['weekday','평일'],['weekend','주말'],['pick','요일 직접 선택']],Array.isArray(rule.days)?'pick':rule.days||'daily');
     const dow=node('div','');fields.append(dow);
@@ -151,7 +152,12 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     const place=select('실외 날씨 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],copy&&!prior?'':initial.record.place);
     while(group.nextSibling)group.append(group.nextSibling);
     actionHeading.before(when,mode.parentNode,group);
-    mode.onchange=()=>{group.hidden=mode.value!=='context';group.disabled=group.hidden};mode.onchange();
+    const hint=node('p',locationHelp+' '),settings=node('a','집 위치 설정');
+    settings.href='/members#profile';hint.append(settings);group.before(hint);
+    mode.onchange=()=>{
+      group.hidden=mode.value!=='context';group.disabled=group.hidden;
+      hint.hidden=!Object.hasOwn(locationNames,mode.value);
+    };mode.onchange();
     const submit=form.querySelector('[type=submit]');
     submit.textContent=equip?'저장하고 장착':'내 루틴에 저장';
     const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>matchesProduct(unit,step.family)))||[];
@@ -162,6 +168,11 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       try{
         if(!mode.value)throw Error('내 시작 방식을 선택하세요.');
         const condition={};
+        if(Object.hasOwn(locationNames,mode.value)){
+          await confirmLocation(member.user.id);
+          if(!dialog.open)return;
+          condition.event=mode.value;
+        }
         if(mode.value==='context'){
           if(time.value&&band.value)throw Error('시각과 시간대 중 하나를 선택하세요.');
           if(time.value)condition.time=time.value;

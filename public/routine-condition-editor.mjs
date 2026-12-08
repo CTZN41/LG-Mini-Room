@@ -1,7 +1,8 @@
 import {describeRule,needsWeather,validateRule,seoulClock} from './routine-conditions.mjs';
+import {confirmLocation,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
-export {describeRule};
+export {describeRule,confirmLocation,locationHelp};
 export function conditionEditor({model,render,notice,resultFamily,run}){
   const el=id=>document.getElementById(id);
   const dialog=el('conditionDialog'),form=el('conditionForm'),area=el('conditionArea'),status=el('conditionStatus');
@@ -9,13 +10,20 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   const saved=()=>model.state.savedRoutines.find(r=>r.templateId===recordId);
   for(const place of places)area.add(new Option(place.label,place.id));
   const signedDemo=()=>!!el('account-data')&&model.homeSource==='demo';
+  const account=el('account-data')&&JSON.parse(el('account-data').textContent).user;
+  el('conditionStartField').hidden=!account;
+  const settings=document.createElement('a');settings.href='/members#profile';settings.textContent='집 위치 설정';
+  el('conditionLocationHint').append(locationHelp+' ',settings);
   function fields(){
-    const eligible=signedDemo()&&el('useTime').checked&&!el('useTemperature').checked&&!el('useRain').checked;
+    const geo=el('conditionStart').value!=='context';
+    el('conditionContext').hidden=el('conditionContext').disabled=geo;el('conditionLocationHint').hidden=!geo;
+    el('conditionCheck').hidden=geo||!saved()?.condition;
+    const eligible=!geo&&signedDemo()&&el('useTime').checked&&!el('useTemperature').checked&&!el('useRain').checked;
     el('scheduleChoice').hidden=!eligible;
     if(!eligible)el('scheduleEnabled').checked=false;
     el('conditionSchedule').hidden=!el('useTime').checked;
     el('temperatureValue').hidden=!el('useTemperature').checked;
-    el('weatherLocation').hidden=!el('useTemperature').checked&&!el('useRain').checked;
+    el('weatherLocation').hidden=geo||!el('useTemperature').checked&&!el('useRain').checked;
   }
   function resetCheck(){
     ++requestVersion;status.textContent='';el('conditionRun').hidden=true;el('conditionSource').hidden=true;
@@ -23,6 +31,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   form.oninput=()=>{resetCheck();fields()};
   dialog.addEventListener('close',resetCheck);
   function draft(){
+    if(el('conditionStart').value!=='context')return {event:el('conditionStart').value};
     const rule={};
     if(el('useTime').checked)Object.assign(rule,{time:el('conditionTime').value,days:el('conditionDays').value});
     if(el('useTemperature').checked)rule.minTemp=el('conditionTemp').valueAsNumber;
@@ -32,6 +41,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
     return rule;
   }
   async function store(rule){
+    if(rule?.event){await confirmLocation(account.id);if(!dialog.open)return}
     model.update(home=>{
       const record=home.savedRoutines.find(r=>r.templateId===recordId);
       if(!record)throw Error('저장된 루틴을 찾을 수 없어요.');
@@ -119,6 +129,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   return function open(record,name){
     recordId=record.templateId;resetCheck();
     const r=record.condition||{};
+    el('conditionStart').value=r.event||'context';
     el('conditionTitle').textContent=name+' · 실행 조건';
     el('useTime').checked=!!r.time;el('conditionTime').value=r.time||'18:00';el('conditionDays').value=r.days||'weekday';
     el('useTemperature').checked=r.minTemp!=null;el('conditionTemp').value=r.minTemp??28;

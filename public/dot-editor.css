@@ -1203,3 +1203,19 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 }
 #dreamDex [data-dex-id] small{display:block;font-weight:500}
 #dreamDex header .close{width:44px;padding:0}
+
+/* Saved and imported routines share the notebook's card and pill controls. */
+.personal-browse #lifeActions :is(.shelf-row,.pending-copy),#savedRoutineList>.pending-copy{
+  margin:4px 0;padding:7px 9px;border:1px solid #ded4df;border-radius:10px;background:#fff;
+}
+#lifeActions .pending-copy,#savedRoutineList>.pending-copy{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
+}
+.pending-copy strong{min-width:0;overflow-wrap:anywhere}
+.personal-browse #lifeActions .pending-copy button,#savedRoutineList>.pending-copy button,
+.personal-browse #lifeActions .shelf-row button:not(.routine-card),.personal-browse #routineTools button:not(.room-primary-action){
+  border:1px solid #cbbccf;border-radius:999px;padding:5px 10px;min-height:34px;background:white;color:#49384f;box-shadow:none;
+}
+.pending-copy button:disabled{opacity:.55}
+.personal-browse #routineTools{display:flex;gap:5px;align-items:center}
+.personal-browse #routineTools .room-primary-action{min-height:34px;padding:5px 12px}
