@@ -2223,15 +2223,16 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return {x,y,depth:gx+gy,gx,gy,gz};
   }
   // Where the cat stands to use something on the loft: an open spot on the deck in front of it.
-  function loftStandingPoint(item){
+  function loftStandingPoint(item,screenSpot){
     const L=M.loftOf(room()),{w:bw,d:bd}=M.blockSize(room()),{w,d}=M.dims(item),[nx,ny]=M.frontStep(M.heading(item));
     const fx=item.x+w/2+nx*(w/2+5),fy=item.y+d/2+ny*(d/2+5);
     const others=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>({x:o.x,y:o.y,...M.dims(o)}));
     let best=null,score=Infinity;
     for(const [cx,cy] of L.list)for(let x=cx*bw+3;x<=(cx+1)*bw-3;x+=2)for(let y=cy*bd+3;y<=(cy+1)*bd-3;y+=2){
       if(others.some(o=>x>o.x-2&&x<o.x+o.w+2&&y>o.y-2&&y<o.y+o.d+2))continue;
-      const gap=(x-fx)**2+(y-fy)**2;if(gap<score){score=gap;best=[x,y]}
+      const gap=screenSpot?screenSpot(x,y,floorPoint(x,y,L.z)):(x-fx)**2+(y-fy)**2;if(gap<score){score=gap;best=[x,y]}
     }
+    if(!best&&screenSpot)return null;
     return floorPoint(...(best||[L.list[0][0]*bw+bw/2,L.list[0][1]*bd+bd/2]),L.z);
   }
   function spawn(){
@@ -2516,8 +2517,25 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     return true;
   }
+  // The viewport projects both the screen height and depth onto Y. Only the
+  // floor normal tells us which side of a rotated display the viewer can use.
+  function screenViewingSpot(item){
+    const {w,d}=M.dims(item),cx=item.x+w/2,cy=item.y+d/2;
+    const [nx,ny]=M.frontStep(M.heading(item)),loc=M.place(room(),tone(),item);
+    const sign=Math.sign(nx-ny),edge=loc.x+(sign>0?loc.s.w:0);
+    return (x,y,foot)=>{
+      const forward=(x-cx)*nx+(y-cy)*ny-(nx?w:d)/2;
+      if(forward<catMargin||forward>30)return Infinity;
+      const separation=sign*(foot.x-edge);
+      if(separation<9)return Infinity;
+      const lateral=(x-cx)*ny-(y-cy)*nx;
+      if(Math.abs(lateral)>(nx?d:w)/2+12)return Infinity;
+      return (forward-9)**2+lateral**2+(separation-13)**2;
+    };
+  }
   function standingPoint(item,kind,patrol=null,clearForCat=null){
-    if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item);
+    const screenSpot=(kind==='monitor'||kind==='tv')?screenViewingSpot(item):null;
+    if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item,screenSpot);
     const {w,d}=M.dims(item),{W,D}=M.roomData(room());
     // Let the cat observe the cleaner from beside its forward lane.
     const side=kind==='robot_vacuum'||kind==='cleaning';
@@ -2547,7 +2565,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(x>=item.x-1&&x<=item.x+w+1&&y>=item.y-1&&y<=item.y+d+1)continue;
       const floor=floorPoint(x,y);
       let score;
-      if(watchFromSide){
+      if(screenSpot){
+        score=screenSpot(x,y,floor);
+      }else if(watchFromSide){
         // Score both sides of the whole patrol in screen space, so the silhouettes read side by side.
         if(x>=item.x+Math.min(0,travelX)-2&&x<=item.x+w+Math.max(0,travelX)+2&&
            y>=item.y+Math.min(0,travelY)-2&&y<=item.y+d+Math.max(0,travelY)+2)continue;
@@ -2582,7 +2602,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       seatApproaches.sort((a,b)=>a.score-b.score);
       return seatApproaches.find(p=>!planRoute(start,p.floor)?.stop)?.floor||null;
     }
-    return point||spawn();
+    return point||(screenSpot?null:spawn());
   }
   function watch(tv){
     if(M.isHuman()){target=tv;return}
@@ -2603,7 +2623,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     start=position(now);target=item;
     const patrol=kind==='robot_vacuum'?robotPath(item,null):null;
     const clearance=patrol&&cleanerClearance([{item,path:patrol}]);
-    standing=standingPoint(focus,kind,patrol,clearance);started=Math.max(now,perchDescent?.until||0);
+    standing=standingPoint(focus,kind,patrol,clearance);
+    if(!standing){standing=start;start=null;walking=false;reaction=null;return}
+    started=Math.max(now,perchDescent?.until||0);
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
     reaction={itemId:item.id,kind,directTap,focus,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
     if(kind==='purifier' && M.canClimbCatTower()){
@@ -2828,10 +2850,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const rest=resting&&!walking&&list().includes(resting.item)?{
       itemId:resting.item.id,kind:resting.kind,point:M.restPoint(room(),resting.item),heading:M.heading(resting.item)
     }:null;
+    const screenGaze=(pose?.kind==='monitor'||pose?.kind==='tv')&&target?M.frontStep(M.heading(target)):null;
     return {cat,rest,actorTap:!!reaction?.directTap||!!resting||(walking&&!target),reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
-      time:still()?0:now,walking:!perchDescent&&walking,facingAway:dy<0,facingLeft,
+      time:still()?0:now,walking:!perchDescent&&walking,
+      facingAway:screenGaze?screenGaze[0]+screenGaze[1]>0:dy<0,facingLeft,
       facingSide:walking?Math.abs(dx)>Math.abs(dy)*.65:Math.abs(dx)>12,tv:tv?.id,
       appliances:recipeEffects,playing:!!movie||!!customTV||!!poweredTV,
       dim:!!playback?.bindings['light-dim']||(playback?.custom&&Object.values(recipeEffects).some(op=>op==='light-off'||op==='light-dim')),
