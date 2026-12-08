@@ -5454,9 +5454,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }});
     }
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
-      if(!compareWashers)dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
-        id=>location.assign(inventoryUrl('my',{dexCard:id})),
-        (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,renderRoomChrome);
+      if(!compareWashers){
+        dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
+          id=>location.assign(inventoryUrl('my',{dexCard:id})),
+          (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,renderRoomChrome);
+        renderRoomChrome();
+      }
       // A placement deep link can be confirmed before the first weather check finishes.
       if(accountSnapshot&&dexView){
         try{
