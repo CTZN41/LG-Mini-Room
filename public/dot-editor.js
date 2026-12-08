@@ -4633,7 +4633,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     dialog.className='camera-frame';dialog.setAttribute('aria-label','LG 카메라');
     frame.src=origin+'/scan?embed=1';frame.title='LG 카메라';frame.allow='camera';
     // 카메라 화면이 무엇을 보여 주든 미니룸으로 돌아올 수 있게 닫기 버튼을 미니룸 쪽에 둔다
-    const close=Object.assign(document.createElement('button'),{type:'button',className:'camera-frame-close',textContent:'✕'});
+    const close=Object.assign(document.createElement('button'),{type:'button',className:'camera-frame-close icon-cross',textContent:'×'});
     close.setAttribute('aria-label','카메라 닫기');
     close.onclick=()=>{finish();void receiveCamera(null)};
     dialog.append(frame,close);document.body.append(dialog);dialog.showModal();

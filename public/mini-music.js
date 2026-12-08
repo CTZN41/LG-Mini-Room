@@ -4,7 +4,7 @@
   const PLAY='<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M4 1.5l11 6.5-11 6.5z" fill="currentColor"/></svg>';
   const PAUSE='<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><rect x="3.5" y="1.5" width="4" height="13" rx="1.2" fill="currentColor"/><rect x="10.5" y="1.5" width="4" height="13" rx="1.2" fill="currentColor"/></svg>';
   slot.insertAdjacentHTML('afterend',`<div id="bgm" class="bgm"><button type="button" class="pick"><b class="music-meter" aria-hidden="true"><i></i><i></i><i></i><i></i></b><span><small>BGM · 미니룸</small><strong>탭해서 곡 고르기</strong></span></button><button type="button" class="skip" aria-label="다음 곡" hidden><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 1l8 6-8 6zM10 1l7 6-7 6z" fill="currentColor"/></svg></button><button class="transport" aria-label="배경음악 재생">${PLAY}</button></div>
-<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 내 BGM 플레이리스트</h2><small class="free count" hidden></small><button class="close" aria-label="BGM 닫기">×</button></header>
+<dialog id="music" aria-labelledby="musicTitle"><div class="handle"></div><header><h2 id="musicTitle">♫ 내 BGM 플레이리스트</h2><small class="free count" hidden></small><button class="icon-cross close" aria-label="BGM 닫기">×</button></header>
 <p role="status"></p>
 <div class="modes"><button type="button" role="switch" aria-checked="true" data-mode="repeat">반복 재생</button><button type="button" role="switch" aria-checked="false" data-mode="shuffle">랜덤 재생</button></div>
 <div class="cats" role="group" aria-label="분류"></div><div class="tracks"></div><div class="queue"></div><div class="actions"><button type="button" class="queue-toggle" aria-expanded="false"></button><button class="apply" disabled>저장</button></div></dialog>`);
@@ -246,7 +246,7 @@ for(const button of music.querySelectorAll('.modes button'))button.onclick=()=>{
   function renderQueue(){
     const rows=chosen.map((id,index)=>{
       const t=known.get(id),row=document.createElement('div');row.className='queue-row';row.dataset.id=id;
-      row.innerHTML='<button type="button" class="grip"><svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></g></svg></button><b></b><div><strong></strong><small></small></div><button type="button" class="remove">✕</button>';
+      row.innerHTML='<button type="button" class="grip"><svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="3" r="1.6"/><circle cx="10" cy="3" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="10" cy="15" r="1.6"/></g></svg></button><b></b><div><strong></strong><small></small></div><button type="button" class="icon-cross remove">×</button>';
       row.querySelector('b').textContent=String(index+1);
       row.querySelector('strong').textContent=t.title;
       row.querySelector('small').textContent=t.artist+' · '+mmss(t.durationSec);

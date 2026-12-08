@@ -1,0 +1,26 @@
+/* An icon-only cross stays unframed even inside panels that style every button. */
+button.icon-cross {
+  appearance: none;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+dialog header button.icon-cross {
+  min-inline-size: 44px !important;
+  min-block-size: 44px !important;
+  flex-shrink: 0;
+}
+
+button.icon-cross:focus:not(:focus-visible) {
+  outline: none !important;
+}
+
+button.icon-cross:focus-visible {
+  outline: none !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
