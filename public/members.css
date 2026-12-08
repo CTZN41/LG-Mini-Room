@@ -329,3 +329,8 @@ html body #removeFriendDialog button.danger{background:#ff85b4}
   .visit-routine-dialogs :is(#friendBook,#recipeDetail)[open]{animation:visit-sheet-in .2s ease-out}
   @keyframes visit-sheet-in{from{transform:translateY(100%)}to{transform:translateY(0)}}
 }
+
+.home-location-body {padding:0 12px 12px;}
+.home-location-body p {margin:4px 0 10px;line-height:1.5;word-break:keep-all;}
+.home-location-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.social #sheet .home-location-actions button[hidden] {display:none;}

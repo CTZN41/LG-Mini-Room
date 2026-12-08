@@ -348,6 +348,7 @@ function requestedView(){
   return params.get('edit')==='profile'?'profile':'quests';
 }
 async function route(){
+  $('homeLocation').open=false;
   if(!current||location.hash==='#bgm')return;
   const request=++version;visiting=null;$('status').textContent='';
   let view=requestedView();
@@ -548,6 +549,78 @@ function profile(me){
   fields.message.value=current.statusMessage||'';
   $('setCredentials').hidden=!me.needsCredentials;
 }
+// A location fix stays in memory until the owner explicitly saves it.
+function setupHomeLocation(){
+  const panel=$('homeLocation'), status=$('homeLocationStatus');
+  const locate=$('locateHome'), save=$('saveHome'), cancel=$('cancelHome'), remove=$('removeHome');
+  let home=null, candidate=null, sequence=0;
+  function controls(busy=false){
+    locate.hidden=Boolean(candidate);
+    save.hidden=cancel.hidden=!candidate;
+    remove.hidden=!home||Boolean(candidate);
+    for(const button of [locate,save,cancel,remove])button.disabled=busy;
+  }
+  const coords=point=>`위도 ${point.latitude.toFixed(4)} · 경도 ${point.longitude.toFixed(4)}`;
+  function showSaved(){
+    candidate=null;
+    status.textContent=home?'등록된 우리 집 · '+coords(home):'집에서 현재 위치를 확인한 뒤 저장해 주세요.';
+    controls();
+  }
+  panel.ontoggle=async()=>{
+    const turn=++sequence;
+    candidate=home=null;
+    controls(true);
+    if(!panel.open)return;
+    status.textContent='등록한 위치를 확인하고 있어요.';
+    try{
+      const result=await api('home-location');
+      if(turn!==sequence||!panel.open)return;
+      if(result.owner!==current.id)throw Error('계정이 바뀌었어요. 새로고침해 주세요.');
+      home=result.home;
+      showSaved();
+    }catch(error){
+      if(turn===sequence)status.textContent=error.message+' 집 위치 설정을 다시 열어 주세요.';
+    }
+  };
+  locate.onclick=async()=>{
+    const turn=sequence;
+    if(!window.isSecureContext||!navigator.geolocation){
+      status.textContent='위치를 확인할 수 없어요. HTTPS 주소를 휴대폰 브라우저에서 열어 주세요.';
+      return;
+    }
+    controls(true);
+    status.textContent='휴대폰의 현재 위치를 확인하고 있어요.';
+    try{
+      const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
+        enableHighAccuracy:true,maximumAge:0,timeout:15000
+      }));
+      if(turn!==sequence||!panel.open)return;
+      const {latitude,longitude,accuracy}=position.coords;
+      candidate={latitude,longitude};
+      status.textContent=`${coords(candidate)} · 예상 오차 약 ${Math.ceil(accuracy)}m. 이곳을 우리 집으로 저장할까요?`;
+    }catch(error){
+      if(turn!==sequence||!panel.open)return;
+      status.textContent=error.code===1?'위치 권한이 꺼져 있어요. 브라우저의 사이트 설정에서 위치를 허용한 뒤 다시 눌러 주세요.':
+        '현재 위치를 확인하지 못했어요. 위치 신호가 잘 잡히는 곳에서 다시 눌러 주세요.';
+    }finally{if(turn===sequence&&panel.open)controls()}
+  };
+  async function update(point){
+    const turn=sequence;
+    controls(true);
+    try{
+      const result=await api('home-location',{home:point});
+      if(turn!==sequence||!panel.open)return;
+      home=result.home;
+      showSaved();
+      toast(home?'우리 집 위치를 저장했어요.':'우리 집 위치 등록을 해제했어요.');
+    }catch(error){if(turn===sequence)status.textContent=error.message}
+    finally{if(turn===sequence&&panel.open)controls()}
+  }
+  cancel.onclick=showSaved;
+  save.onclick=()=>{if(candidate)void update(candidate)};
+  remove.onclick=()=>{if(confirm('등록한 우리 집 위치를 지울까요?'))void update(null)};
+}
+setupHomeLocation();
 $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   Object.assign(current,user);
   toast('프로필을 적용했어요.');
