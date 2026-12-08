@@ -36,6 +36,10 @@ withServer(async base=>{
       const tap=name=>page.getByRole('button',{name,exact:true}).tap();
       const results=page.locator('#runResults:visible');
       const line=(name,value)=>results.locator('li').filter({hasText:name}).getByText(value,{exact:true}).waitFor();
+      const blank=async name=>{
+        const status=results.locator('li').filter({hasText:name}).locator('strong');
+        await status.waitFor({state:'attached'});assert.equal(await status.textContent(),'');
+      };
       const readings=async()=>(await (await page.request.get(base+'/api/members/device-status')).json()).readings;
       const before=await readings();
       assert.ok(!before.some(d=>d.deviceId===air));
@@ -51,24 +55,25 @@ withServer(async base=>{
       const gate=new Promise(resolve=>{release=resolve});
       await page.route(endpoint,async route=>{
         const data=route.request().postDataJSON();
-        if(data.deviceId!==purifier)return route.continue();
-        if(lightMode==='hold'){await gate;return route.continue()}
+        if(data.deviceId!==purifier)return route.fulfill({json:{...data,source:'arduino',status:'confirmed',value:24}});
+        if(lightMode==='hold'){await gate;return route.fulfill({json:{...data,source:'arduino',status:'confirmed'}})}
         if(lightMode==='offline')return route.abort('internetdisconnected');
-        return route.fulfill({json:{...data,status:'failed',reason:'시험 기기 응답 실패'}});
+        return route.fulfill({json:{...data,source:'arduino',status:'failed',reason:'시험 기기 응답 실패'}});
       });
       await manage();await tap('거실 공기 정리');
-      await line('에어컨','동작 확인 · 24℃');await line('공기청정기','응답 대기');await line('조명스위치','제외');
-      assert.deepEqual(await results.locator('.result-family').allTextContents(),['에어컨','공기청정기','조명스위치']);
-      release();await line('공기청정기','동작 확인');
+      await line('에어컨','성공');await blank('공기청정기');assert.equal(await results.getByText('조명스위치').count(),0);
+      assert.deepEqual(await results.locator('.result-family').allTextContents(),['에어컨','공기청정기']);
+      release();await line('공기청정기','성공');
       assert.deepEqual(calls.map(d=>d.deviceId).sort(),[air,purifier].sort());
-      assert.equal((await readings()).find(d=>d.deviceId===air).power,'on');
+      assert.deepEqual(await readings(),before);
       await tap('나가기');
       assert.equal(await results.count(),0);
       // The room's routine list uses the same saved record as the manager.
       lightMode='failed';await page.locator('#roomListItems').getByRole('button',{name:'거실 공기 정리'}).tap();
-      await line('에어컨','동작 확인 · 24℃');await line('공기청정기','실패 · 시험 기기 응답 실패');
+      await line('에어컨','성공');await line('공기청정기','실패');
       assert.equal(calls.length,4);await tap('나가기');
-      lightMode='offline';await manage();await tap('거실 공기 정리');await line('공기청정기','응답 확인 불가');
+      const offline=page.waitForEvent('requestfailed',req=>req.url()===endpoint);
+      lightMode='offline';await manage();await tap('거실 공기 정리');await offline;await blank('공기청정기');
       assert.equal(calls.length,6);assert.ok(calls.every(c=>[purifier,air].includes(c.deviceId)));
       // A late response must not reopen a finished run.
       await tap('나가기');
@@ -78,9 +83,9 @@ withServer(async base=>{
         const data=route.request().postDataJSON();
         if(data.deviceId!==purifier)return route.fallback();
         await oldReply;
-        return route.fulfill({json:{...data,status:'confirmed'}});
+        return route.fulfill({json:{...data,source:'arduino',status:'confirmed'}});
       });
-      await manage();await tap('거실 공기 정리');await line('에어컨','동작 확인 · 24℃');await line('공기청정기','응답 대기');
+      await manage();await tap('거실 공기 정리');await line('에어컨','성공');await blank('공기청정기');
       await tap('나가기');
       const delayed=page.waitForResponse(r=>r.url()===endpoint&&r.request().postDataJSON().deviceId===purifier);
       finishOld();await delayed;
@@ -88,13 +93,15 @@ withServer(async base=>{
       assert.equal(await results.count(),0);
       const mismatch=await post('demo-routine-step',{owner,templateId:'auto-air',actionId:'cool',operation:'air-cool',deviceId:'my-tv-1'});
       assert.equal((await mismatch.json()).status,'failed');
+      const simulated=page.waitForResponse(r=>r.url()===endpoint);
       await page.locator('#roomListItems').getByRole('button',{name:'책상 공기 정리'}).tap();
       assert.deepEqual(await results.locator('.result-family').allTextContents(),['공기청정기']);
-      await line('공기청정기','동작 확인');
+      const simulatedResult=await (await simulated).json();assert.equal(simulatedResult.source,'simulation');
+      await blank('공기청정기');
       assert.doesNotMatch(await results.innerText(),/직접 확인|문 닫힘|연결 기기 상태/);
       await tap('나가기');assert.equal(await results.count(),0);
       assert.deepEqual(errors,[]);await page.context().close();
-      console.log('PASS',width,height,'configuration sends zero, saved AC temperature, partial/delayed/failed/unknown responses, exclusions, room list/manager and automatic purifier action, demo state readback');
+      console.log('PASS',width,height,'matched hardware acknowledgements only, pending/offline/simulated results blank, exclusions and stale replies');
     }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

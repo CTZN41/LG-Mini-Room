@@ -14,11 +14,19 @@ withServer(async(base,file)=>{
     assert.equal(joined.status(),201);
     const {id}=await joined.json();
     const page=await ctx.newPage(),tap=name=>page.getByRole('button',{name,exact:true}).tap();
-    await page.goto(base+'/editor?space=my');
-    await tap('조명만 불러오기');await tap('＋ 추가');await tap('직접 만들기');
-    await page.getByLabel('루틴 이름').fill('예약 소등');
-    await page.getByRole('combobox',{name:'침실 조명',exact:true}).selectOption('light-off');
-    await tap('미리보기');await tap('내 루틴에 저장');await tap('조건 설정');
+    const deviceId='camera-unit:FQ16ET4HSN';
+    const saved={anchorId:'my-room',templateId:'custom-schedule-test',name:'예약 냉방',custom:true,
+      actions:[{actionId:'step-0',operation:'air-cool',kind:'air',label:'냉방',required:true}],
+      bindings:{'step-0':deviceId},exclusions:{}};
+    const home={schemaVersion:1,revision:1,dreamLayout:{},myLayout:{},myFixtureId:'sample-home-v1',collection:[],
+      sampleDeviceIds:{tower_ac:deviceId},cameraAppliances:[{id:'ac',modelCode:'FQ16ET4HSN',category:'에어컨',displayName:'거실 에어컨'}],
+      savedRoutines:[saved]};
+    const placement={id:2,k:'catalog:ac:FQ16ET4HSN',x:10,y:12,deviceId,f:0,e:0};
+    for(const [key,value] of Object.entries({'lg-miniroom.dot.my':{layoutVersion:1,room:'A',layouts:{A:[placement]}},'lg-miniroom.state':home})){
+      const response=await ctx.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{owner:id,key,value:JSON.stringify(value),before:null}});
+      assert.equal(response.status(),200,await response.text());
+    }
+    await page.goto(base+'/editor?space=my&app=thinq');await page.locator('#roomListAll').tap();await tap('조건 설정');
     await page.getByLabel('요일과 시각').check();
     await page.getByLabel('반복 요일').selectOption('daily');
     const {seoulClock}=await import('../public/routine-conditions.mjs');
@@ -36,11 +44,12 @@ withServer(async(base,file)=>{
     while(!scheduled.get(id,record.templateId)&&Date.now()<until)await delay(500);
     assert.equal(scheduled.get(id,record.templateId)?.slot,target.date+' '+target.time);
     const readings=await (await ctx.request.get(base+'/api/members/device-status')).json();
-    assert.equal(readings.readings.find(d=>d.deviceId==='my-light-1').power,'off');
-    const again=await ctx.newPage();await again.goto(base+'/editor?space=my');
+    assert.equal(readings.readings.find(d=>d.deviceId===deviceId).power,'on');
+    const again=await ctx.newPage();await again.goto(base+'/editor?space=my&app=thinq');await again.locator('#roomListAll').tap();
     await again.getByRole('button',{name:'조건 설정',exact:true}).tap();
-    await again.locator('#scheduleHistory').getByText(/동작 확인 1 · 실패 0/).waitFor();
-    assert.match(await again.locator('#scheduleHistory li').innerText(),/침실 조명.*조명 끄기.*동작 확인/);
+    await again.locator('#scheduleHistory').getByText(/최근 예약 실행/).waitFor();
+    assert.match(await again.locator('#scheduleHistory li').innerText(),/에어컨.*냉방/);
+    assert.doesNotMatch(await again.locator('#scheduleHistory').innerText(),/성공|실패|동작 확인/);
     assert.ok(await again.locator('#scheduleEnabled').isChecked());
     await again.getByRole('button',{name:'조건 해제',exact:true}).tap();
     await again.locator('#conditionDialog').waitFor({state:'hidden'});

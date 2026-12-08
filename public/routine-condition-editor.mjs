@@ -3,6 +3,14 @@ import {accountHome,confirmLocation,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
 export {describeRule,confirmLocation,locationHelp};
+
+// Only the server-side hardware adapter can attest to the outcome of a command.
+export function deviceOutcome(step){
+  if(step.source!=='arduino')return '';
+  if(step.status==='confirmed')return '성공';
+  if(step.status==='failed')return '실패';
+  return '';
+}
 export function conditionEditor({model,render,notice,resultFamily,run}){
   const el=id=>document.getElementById(id);
   const dialog=el('conditionDialog'),form=el('conditionForm'),area=el('conditionArea'),status=el('conditionStatus');
@@ -111,17 +119,15 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
       if(!res.ok)throw Error();
       const {run}=await res.json();
       if(request!==historyRequest||!run)return;
-      const count=status=>run.steps.filter(step=>step.status===status).length;
       const summary=document.createElement('p'),list=document.createElement('ul');
-      summary.textContent='최근 예약 실행 · '+run.slot+' (한국) · 동작 확인 '+count('confirmed')+' · 실패 '+count('failed')+' · 제외 '+count('excluded')+(count('skipped')?' · 보류 '+count('skipped'):'');
+      summary.textContent='최근 예약 실행 · '+run.slot+' (한국)';
       const units=model.registeredAppliances(),record=saved();
       for(const step of run.steps){
+        if(step.status==='excluded'||step.status==='skipped')continue;
         const li=document.createElement('li'),unit=units.find(d=>d.id===step.deviceId);
         const action=record?.actions?.find(a=>a.actionId===step.actionId);
         const label=action?.label||step.label||step.operation;
-        const outcome={confirmed:'동작 확인',failed:'실패',skipped:'필수 기기 재연결까지 보류',excluded:'제외'}[step.status];
-        const reason=step.reason==='체험 응답을 지원하지 않는 기기예요'?'이 기기의 동작을 확인할 수 없어요':step.reason;
-        li.textContent=[unit&&resultFamily(unit,action),unit?.name,label,outcome,reason].filter(Boolean).join(' · ');
+        li.textContent=[unit&&resultFamily(unit,action),unit?.name,label,deviceOutcome(step)].filter(Boolean).join(' · ');
         list.append(li);
       }
       box.replaceChildren(summary,list);box.hidden=false;

@@ -33,7 +33,7 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation}){
   const routine=state.savedRoutines?.find(r=>r?.templateId===templateId);
   const action=Array.isArray(routine?.actions)&&routine.actions.find(a=>a?.actionId===actionId);
   const storedOperation=action?.operation||action?.actionId||(!routine?.custom&&!routine?.actions? actionId:null);
-  const result={deviceId,actionId,operation,status:'failed'};
+  const result={deviceId,actionId,operation,source:'simulation',status:'failed'};
   if(!routine||!Object.hasOwn(routine.bindings||{},actionId)||routine.bindings[actionId]!==deviceId||storedOperation!==operation)
     return {...result,reason:'저장된 연결이 변경됐어요'};
   if(!Object.hasOwn(operations,operation)||devices(state).get(deviceId)!==operations[operation][0])
