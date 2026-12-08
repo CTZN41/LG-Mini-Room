@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
-import {myDeviceRegistration,memberLogin,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
+import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -50,6 +50,7 @@ const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inven
 
 const runFile=promisify(execFile);
 const pendingInventories=new Map();
+const demoHomeUids=new Set((process.env.MINIROOM_THINQ_DEMO_UIDS||'').split(',').map(uid=>uid.trim()).filter(uid=>/^\d{8}$/.test(uid)));
 async function sendInventory(request,response,forDeviceTab=false){
   const json=(status,body)=>response.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(body));
   const user=memberFor(request);
@@ -78,24 +79,21 @@ async function sendInventory(request,response,forDeviceTab=false){
     if(user){
       if(process.env.MINIROOM_THINQ_TOKENS_FILE){
         const tokens=JSON.parse(await readFile(process.env.MINIROOM_THINQ_TOKENS_FILE,'utf8'));
-        // Keys are member UIDs or login IDs; the value "demo" is the saved demo home (thinq_inventory.py).
-        token=tokens[user.id]??tokens[memberLogin(user.id)];
+        token=tokens[user.id];
       }
       if(!token&&user.id===process.env.MINIROOM_THINQ_OWNER_UID)token=process.env.THINQ_PAT;
-    }else if(!process.env.MINIROOM_THINQ_OWNER_UID){
-      token=process.env.THINQ_PAT;
-      if(token&&(!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress)||
-        !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(request.headers.host||"")))
-        return json(403,{mode:"unavailable"});
     }
-    if(!token){
+    const demoHome=user&&!token&&demoHomeUids.has(user.id);
+    if(!token&&!demoHome){
       if(user)saveThinQLights(user.id,null);
       return await sendHome('demo');
     }
-    const key=user?.id||'local';
+    const key=user.id;
     if(!pendingInventories.has(key)){
-      const task=runFile(process.env.MINIROOM_PYTHON||"python",[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))],
-        {timeout:20000,windowsHide:true,env:{...process.env,THINQ_PAT:token}})
+      const args=[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))];
+      if(demoHome)args.push('--demo-home');
+      const task=runFile(process.env.MINIROOM_PYTHON||(process.platform==='win32'?'python':'python3'),args,
+        {timeout:20000,windowsHide:true,env:{...process.env,THINQ_PAT:token||''}})
         .then(({stdout})=>JSON.parse(stdout)).finally(()=>pendingInventories.delete(key));
       pendingInventories.set(key,task);
     }

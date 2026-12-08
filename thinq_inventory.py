@@ -7,9 +7,6 @@ import sys
 import uuid
 from pathlib import Path
 
-# The token "demo" reads this saved home instead of an LG account. It has the same shape as the ThinQ API's device
-# list, so the demo goes through the same conversion as a real account.
-DEMO_TOKEN = "demo"
 DEMO_HOME = Path(__file__).resolve().parent / "data" / "thinq-demo-home.json"
 
 
@@ -31,8 +28,6 @@ KNOWN_IOT = {"TMCS2W4W": "조명 스위치", "TMCS3W4W": "조명 스위치",
 
 
 async def device_rows(token):
-    if token == DEMO_TOKEN:
-        return json.loads(DEMO_HOME.read_text("utf-8"))
     # The LG SDK is needed only for a real account.
     from aiohttp import ClientSession
     from thinqconnect.thinq_api import ThinQApi
@@ -44,7 +39,10 @@ async def device_rows(token):
 
 
 async def inventory():
-    rows = await device_rows(os.environ["THINQ_PAT"])
+    if sys.argv[1:] == ["--demo-home"]:
+        rows = json.loads(DEMO_HOME.read_text("utf-8"))
+    else:
+        rows = await device_rows(os.environ["THINQ_PAT"])
     if not isinstance(rows, list):
         raise ValueError("Invalid device list")
     devices = {}

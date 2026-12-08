@@ -178,14 +178,15 @@ npm.cmd run test:phone -- http://127.0.0.1:4174
 python -m venv "$env:LOCALAPPDATA\MiniRoomSDK"
 $env:MINIROOM_PYTHON = "$env:LOCALAPPDATA\MiniRoomSDK\Scripts\python.exe"
 & $env:MINIROOM_PYTHON -m pip install thinqconnect==1.0.14
+$env:MINIROOM_THINQ_OWNER_UID = Read-Host '연결할 회원의 8자리 UID'
 $env:THINQ_COUNTRY = 'KR'
 $env:THINQ_PAT = [System.Net.NetworkCredential]::new('', (Read-Host 'ThinQ 개인 액세스 토큰' -AsSecureString)).Password
 npm.cmd start
 ```
 
-로컬 비회원 조회는 localhost에서 사용할 수 있다. 로그인한 회원 한 명에게 연결할 때는 같은 서버 환경에 `MINIROOM_THINQ_OWNER_UID`를 8자리 회원 UID로 지정한다. 여러 회원을 연결하려면 `MINIROOM_THINQ_TOKENS_FILE`에 서버 계정만 읽을 수 있는 JSON 파일 경로를 지정한다. 이 파일의 키는 회원 UID 또는 로그인 아이디, 값은 각 회원의 ThinQ 목록 조회 토큰이다. 저장소 밖에서 관리한다.
+실제 ThinQ 가전은 로그인한 회원의 8자리 UID로 연결한다. 한 계정은 `MINIROOM_THINQ_OWNER_UID`와 `THINQ_PAT`를 함께 지정한다. 여러 계정은 `MINIROOM_THINQ_TOKENS_FILE`에 서버 계정만 읽을 수 있는 JSON 파일 경로를 지정한다. 파일의 키는 8자리 UID, 값은 해당 회원의 ThinQ 조회 토큰이다.
 
-시연용 ThinQ 계정: 토큰 대신 `"demo"`를 적으면 그 계정은 LG 계정 대신 [data/thinq-demo-home.json](./data/thinq-demo-home.json)의 가전 8대(냉장고·세탁기·건조기·TV·에어컨·공기청정기·로봇청소기·가습기)를 받는다. 이 파일은 ThinQ API의 기기 목록과 같은 모양이라 실제 계정과 같은 변환을 거쳐 디바이스 탭과 마이룸 등록 가전에 나오며, LG SDK가 없는 서버에서도 동작한다. 예: `{"thinq-demo":"demo","12345678":"thinqpat_…"}`. 확인은 `node tests/thinq-demo-home.cjs`로 한다.
+시연 계정은 별도 환경변수 `MINIROOM_THINQ_DEMO_UIDS`에 이미 가입한 회원의 UID를 쉼표로 구분해 넣고 서버를 재시작한다. 지정한 회원에게 [시연 가전 8대](./data/thinq-demo-home.json)가 디바이스 탭과 마이룸에 표시된다. 실제 토큰도 설정된 회원은 실제 목록이 우선한다. 시연은 Python 3만 있으면 된다. 확인은 `node tests/thinq-demo-home.cjs`로 한다.
 
 드림룸은 가입 시점과 관계없이 조명 스위치 2구와 3구 각 1개, 벽 조명과 스탠드 조명 각 5개를 쓸 수 있다. 마이룸에서는 ThinQ가 반환한 서로 다른 스위치의 구 수를 합산해 그만큼 각 조명을 제공한다. 조회가 성공할 때 수량을 갱신하고, 같은 목록을 다시 불러와도 중복 지급하지 않는다. 상점에서 추가 구매한 조명은 두 공간에서 수량을 공유한다. 방 안 루틴은 가상 미리보기로 실행된다. 조회 오류가 나면 마이룸의 **다시 불러오기**로 재시도한다.
 
