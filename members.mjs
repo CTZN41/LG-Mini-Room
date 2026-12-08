@@ -135,6 +135,10 @@ export function memberFor(request){
   if(!value)return null;
   return database().prepare('SELECT m.* FROM sessions s JOIN members m ON m.id=s.owner WHERE token_hash=? AND expires>?').get(digest(value),Date.now());
 }
+// The login ID of a member, so a server setting can name an account by the ID people know instead of the UID.
+export function memberLogin(owner){
+  return database().prepare('SELECT username FROM member_credentials WHERE owner=?').get(owner)?.username||null;
+}
 function markIntroSeen(conn,id){
   conn.prepare('UPDATE members SET intro_seen=1 WHERE id=? AND intro_seen=0').run(id);
 }

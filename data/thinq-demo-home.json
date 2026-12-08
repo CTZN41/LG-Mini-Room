@@ -1,0 +1,10 @@
+[
+  {"deviceId": "demo-fridge", "deviceInfo": {"deviceType": "DEVICE_REFRIGERATOR", "modelName": "M876GBC472", "alias": "주방 냉장고", "roomName": "주방", "reportable": true}},
+  {"deviceId": "demo-washer", "deviceInfo": {"deviceType": "DEVICE_WASHER", "modelName": "FG19WNR", "alias": "세탁기", "roomName": "다용도실", "reportable": true}},
+  {"deviceId": "demo-dryer", "deviceInfo": {"deviceType": "DEVICE_DRYER", "modelName": "RD20WNR", "alias": "건조기", "roomName": "다용도실", "reportable": true}},
+  {"deviceId": "demo-tv", "deviceInfo": {"deviceType": "DEVICE_TV", "modelName": "55LX1QKNA", "alias": "거실 TV", "roomName": "거실", "reportable": true}},
+  {"deviceId": "demo-ac", "deviceInfo": {"deviceType": "DEVICE_AIR_CONDITIONER", "modelName": "FQ16ET4HSN", "alias": "거실 에어컨", "roomName": "거실", "reportable": true}},
+  {"deviceId": "demo-purifier", "deviceInfo": {"deviceType": "DEVICE_AIR_PURIFIER", "modelName": "AS235DWSA", "alias": "거실 공기청정기", "roomName": "거실", "reportable": true}},
+  {"deviceId": "demo-robot", "deviceInfo": {"deviceType": "DEVICE_ROBOT_CLEANER", "modelName": "R560BL1", "alias": "로봇청소기", "roomName": "거실", "reportable": true}},
+  {"deviceId": "demo-humidifier", "deviceInfo": {"deviceType": "DEVICE_HUMIDIFIER", "modelName": "AW141YBW", "alias": "안방 가습기", "roomName": "안방", "reportable": true}}
+]

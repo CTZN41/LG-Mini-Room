@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
-import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
+import {myDeviceRegistration,memberLogin,bootstrap, saveThinQLights, notebookBalance, memberFor, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {weatherService} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
@@ -78,7 +78,8 @@ async function sendInventory(request,response,forDeviceTab=false){
     if(user){
       if(process.env.MINIROOM_THINQ_TOKENS_FILE){
         const tokens=JSON.parse(await readFile(process.env.MINIROOM_THINQ_TOKENS_FILE,'utf8'));
-        token=tokens[user.id];
+        // Keys are member UIDs or login IDs; the value "demo" is the saved demo home (thinq_inventory.py).
+        token=tokens[user.id]??tokens[memberLogin(user.id)];
       }
       if(!token&&user.id===process.env.MINIROOM_THINQ_OWNER_UID)token=process.env.THINQ_PAT;
     }else if(!process.env.MINIROOM_THINQ_OWNER_UID){
