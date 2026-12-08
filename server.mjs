@@ -45,7 +45,7 @@ const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inven
     const texture=`<image href="/furniture-atlas.png" width="${furniture.atlas.readUInt32BE(16)}" height="${furniture.atlas.readUInt32BE(20)}"/>`;
     image=`<svg aria-hidden="true" width="48" height="42" viewBox="0 0 ${frame.width} ${frame.height}"><svg width="${frame.width}" height="${frame.height}" viewBox="${viewBox}">${texture}</svg></svg>`;
   }
-  return `<li>${image}${name}<small>${item.price}P</small><button class="shop-purchase" disabled>구매</button></li>`;
+  return `<li class="shop-card">${image}<span>${name}</span><small>${item.price}P</small><button class="shop-purchase" disabled>구매</button></li>`;
 }).join('')+'</ul>';
 
 const runFile=promisify(execFile);

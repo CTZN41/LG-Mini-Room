@@ -747,7 +747,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #finishPicker footer button{flex:1}
 #finishReset{min-height:44px;border:1px solid #cfbfd7;border-radius:10px;background:white;color:#57465e;box-shadow:none}
 #shopGallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:6px;list-style:none}
-#shopGallery li[data-sku]{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
+#shopGallery .shop-card{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}
 
 #shopGallery[data-tab=sale]{grid-template-columns:1fr}
@@ -833,7 +833,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 
 #shopGallery button,#shopConfirm button{min-height:38px;padding:4px 8px}
-#shopGallery li[data-sku]{gap:4px;padding:6px}
+#shopGallery .shop-card{gap:4px;padding:6px}
 #shopGallery[data-tab=sale] li[data-sku] button{margin-left:auto;flex-shrink:0}
 #shopGallery .shop-offer{grid-column:1/-1;list-style:none;min-width:0}
 #shopGallery [data-sku]:has([aria-expanded=true]){border-color:#8d689e;background:#f4e9fa}

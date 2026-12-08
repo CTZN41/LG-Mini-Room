@@ -3,6 +3,25 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 
+async function checkCard(shop){
+  const card=shop.locator('#shopGallery li').first();
+  const parts=await card.evaluate(el=>({
+    display:getComputedStyle(el).display,
+    border:getComputedStyle(el).borderTopStyle,
+    rects:[...el.children].map(node=>{
+      const {top,bottom,left,width}=node.getBoundingClientRect();
+      return {top,bottom,center:left+width/2};
+    })
+  }));
+  assert.equal(parts.display,'grid');
+  assert.equal(parts.border,'solid');
+  assert.equal(parts.rects.length,4);
+  for(const [index,rect] of parts.rects.entries()){
+    assert.ok(Math.abs(rect.center-parts.rects[0].center)<1);
+    if(index)assert.ok(rect.top>=parts.rects[index-1].bottom);
+  }
+}
+
 async function check(page,base,id){
   const wallet=await (await page.request.get(base+'/api/members/wallet')).json();
   const shopName='상점 열기 · 보유 '+wallet.points+'코인';
@@ -31,6 +50,7 @@ async function check(page,base,id){
           if(earlyCoin){
             assert.equal(await coin.getAttribute('data-open-shop'),'pending');
             assert.equal(await page.locator('#decorShop').isVisible(),true);
+            await checkCard(page.locator('#decorShop'));
           }else if(!inRoom){
             await page.waitForURL(url=>url.pathname==='/shop');
             assert.equal(await page.locator('#view').isVisible(),false);
@@ -44,6 +64,7 @@ async function check(page,base,id){
         if(earlyCoin)await page.unroute(route);
         assert.equal(await page.locator('#shopTitle').innerText(),title);
         if(inRoom)await page.locator('html:not([data-room-entry]) #shopGallery [data-sku]').first().waitFor();
+        if(inRoom)await checkCard(page.locator('#decorShop'));
         const layout=inRoom?await page.evaluate(()=>roomStorage.getItem('dotroom')):null;
         await page.getByRole('button',{name:'상점 닫기'}).tap();
         if(inRoom){
@@ -69,6 +90,7 @@ async function check(page,base,id){
     const shop=page.locator('#decorShop[open]');
     await shop.waitFor();
     assert.equal(await shop.getAttribute('aria-busy'),'true');
+    await checkCard(shop);
     const first=shop.locator('#shopGallery li').first();
     await first.locator('small').filter({hasText:/^\d+P$/}).waitFor();
     assert.equal(await first.getByRole('button',{name:'구매',exact:true}).isDisabled(),true);
