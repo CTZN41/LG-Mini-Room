@@ -7,7 +7,7 @@ import {openIntake, configured,runAI,spritePng} from './catalog.mjs';
 import {fail,decodePhoto} from '../catalog-submissions.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const photoFailures=new Set(['insufficient_candidates','no_single_product','detector_rejected']);
+const photoFailures=new Set(['insufficient_candidates','no_single_product','detector_rejected','detector_unavailable']);
 function publicState(row){
   if(!row)return {status:'unknown'};
   const result={code:row.code,status:row.status,version:row.version};

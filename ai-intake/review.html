@@ -15,7 +15,7 @@ el('photo').onchange=el('art').onchange=clearDraft;
 function paint(){
  clearDraft();
  current=state.jobs.find(j=>j.code===el('jobs').value);el('panel').hidden=!current;if(!current)return;
- const j=current;el('title').textContent=j.name+' · '+j.code;el('info').textContent=[j.category,labels[j.status],'v'+j.version,j.product_id?(JSON.parse(j.evidence||'{}')?.verification?.status==='verified'?'YOLO 검증':'YOLO 미검증'):'',j.reason].filter(Boolean).join(' · ');
+ const j=current;el('title').textContent=j.name+' · '+j.code;el('info').textContent=[j.category,labels[j.status],'v'+j.version,j.product_id?(JSON.parse(j.evidence||'{}')?.verification?.status==='verified'?'YOLO 검증':'YOLO 미검증'):'',j.reason==='detector_unavailable'?'YOLO 준비 실패 · 제품 사진 확인 필요':j.reason].filter(Boolean).join(' · ');
  el('comment').value='';el('photo').value='';el('art').value='';
  el('assets').replaceChildren();for(const type of j.product_id?['photo','art']:j.manualPhoto?['photo']:[]){const img=new Image();img.src='/ai/asset?'+new URLSearchParams({code:j.code,type,v:j.version});img.alt=type==='photo'?'제품 사진':'도트';el('assets').append(img)}
  const evidence=JSON.parse(j.evidence||'{}'),sources=el('sources');sources.replaceChildren();

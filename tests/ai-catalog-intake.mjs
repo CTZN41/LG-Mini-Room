@@ -36,8 +36,11 @@ const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,genera
     redraws++;assert.ok(Buffer.from(r.referencePhoto,'base64').length>0);
     return {art:replacement.toString('base64')};
   }
-  calls++;await wait(300);if(r.code==='QAFAIL444')throw Error('worker_failed');if(r.code!==code)throw Error('no_single_product');
-  return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,score:.91,candidates:[]};
+  calls++;await wait(300);
+  if(r.code==='QAFAIL444')throw Error('worker_failed');
+  if(r.code==='QAYOLO444')throw Error('detector_unavailable');
+  if(r.code!=='QAYOLO445'&&r.code!==code)throw Error('no_single_product');
+  return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:r.code===code?'verified':'deferred',score:.91},candidates:[]};
 }});
 const bridge=http.createServer(async(req,res)=>{try{
   let s='';for await(const chunk of req)s+=chunk;const u=new URL(req.url,'http://localhost');
@@ -52,6 +55,22 @@ const server=spawn(process.execPath,['server.mjs'],{windowsHide:true,stdio:'igno
 let browser;
 try{
   for(let i=0;i<80;i++){if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await wait(150)}
+  for (const code of ['QAYOLO444','QAYOLO445']) {
+    const queued=await call('/ai/enqueue',{owner:'qa-yolo',code,category:'무선청소기',name:'테스트 제품',consent:true});
+    assert.equal(queued.ok,true,await queued.text());
+    let status;
+    for(let i=0;i<40;i++){
+      status=await call('/ai/status',{code}).then(r=>r.json());
+      if(status.status==='needs_review')break;
+      await wait(100);
+    }
+    assert.equal(status?.status,'needs_review');
+    assert.equal(status.reviewStep,'photo');
+    assert.equal((await fetch(base+'/api/catalog/scan?code='+code).then(r=>r.json())).status,'not_found');
+    assert.equal((await fetch(addr+'/ai/asset?type=art&code='+code)).status,404);
+  }
+  assert.equal(calls,2);
+  calls=0;
   const scanKnown=()=>fetch(base+'/api/catalog/scan?code=27U411A').then(r=>r.json());
   const known=await scanKnown();
   assert.equal(known.status,'collectible');

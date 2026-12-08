@@ -1,20 +1,53 @@
 """Read one catalog request on stdin. Never send a camera image or label to search."""
 import base64
+from functools import lru_cache
+from importlib import import_module
 import io
 import json
 import os
 import re
 import sys
-from urllib.parse import urljoin, urlsplit
-
-
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from product_pages import page_photos, official
 from public_sources import product_url, download
 from urllib3.exceptions import HTTPError
 
 
+_TRACE_CODE = None
+PHOTO_BATCH_SIZE = 3
+MAX_CANDIDATES = 9
+REVIEWED_DISPLAYS = json.loads(Path(__file__).with_name("reviewed_displays.json").read_text(encoding="utf-8"))
+
+
+def prepare_photo(image, raw, candidate, category):
+    """Clear the active panel of individually reviewed official monitor photos."""
+    if category != "모니터" or candidate.get("sourceType") != "official":
+        return image, candidate
+    display = REVIEWED_DISPLAYS.get(sha256(raw).hexdigest())
+    actual_url = urlsplit(candidate["downloadedImage"])
+    if (not display or display["model"] != candidate["model"] or display["path"] != actual_url.path
+            or actual_url.hostname not in {"www.lge.co.kr", "static.lge.co.kr"}):
+        return image, candidate
+    from PIL import ImageDraw
+
+    prepared = image.copy()
+    ImageDraw.Draw(prepared).polygon([tuple(point) for point in display["panel"]], fill=(38, 39, 42))
+    return prepared, dict(candidate, imagePreparation="active_display_masked")
+
+
+
+def trace(stage, **fields):
+    target=os.getenv("MINIROOM_LOCAL_TRACE")
+    if target:
+        with open(target, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"stage":stage,"request_code":_TRACE_CODE,**fields}, ensure_ascii=False)+"\n")
+
+
 def candidates(code, name, category, source):
+    trace("luna_search_start", model=os.getenv("MINIROOM_SEARCH_MODEL","gpt-6-luna"), source=source, code=code)
     from langchain_openai import ChatOpenAI
     llm = ChatOpenAI(model=os.getenv("MINIROOM_SEARCH_MODEL", "gpt-6-luna"),
                      api_key=os.environ["MINIROOM_OPENAI_IMAGE_KEY"], use_responses_api=True,
@@ -35,10 +68,15 @@ def candidates(code, name, category, source):
         host = urlsplit(page).hostname or ""
         return official(page) if source == "lg" else host == "danawa.com" or host.endswith(".danawa.com")
 
+    trace("luna_search_response", source=source, citations=len(pages), hosts=sorted({urlsplit(url).hostname or "" for url in pages}))
     results = []
     for url in [page for page in pages if allowed(page)][:8]:
         try:
-            html, page = download(url, 6_000_000)
+            try:
+                html, page = download(url, 6_000_000)
+            except (ValueError, OSError, HTTPError) as error:
+                trace("product_page_unavailable", source=source, host=urlsplit(url).hostname, reason=str(error) if type(error) is ValueError else type(error).__name__)
+                continue
             if not allowed(page):
                 continue
             for item in page_photos(html, page, code):
@@ -46,25 +84,50 @@ def candidates(code, name, category, source):
                     results.append(item)
         except (ValueError, OSError, HTTPError):
             continue
-    return results[:3]
+    results.sort(key=lambda candidate: not candidate.get("preferredView", False))
+    selected = results[:MAX_CANDIDATES]
+    trace("verified_candidates", source=source, found=len(results), count=len(selected))
+    return selected
+
+
+@lru_cache(maxsize=1)
+def load_yolo(module_name):
+    adapter = import_module(module_name)
+    adapter.load()
+    if not callable(adapter.verify):
+        raise TypeError("missing_detector")
+    return adapter.verify
+
+
+def require_yolo():
+    module_name = os.getenv("MINIROOM_YOLO_ADAPTER", "").strip()
+    if not module_name:
+        trace("yolo_unavailable", step="configuration")
+        raise ValueError("detector_unavailable")
+    try:
+        return load_yolo(module_name)
+    except Exception as error:
+        trace("yolo_unavailable", step="load", kind=type(error).__name__)
+        raise ValueError("detector_unavailable") from error
 
 
 def yolo_check(image, category):
-    # A trusted, operator-installed adapter can later implement verify(image, category).
-    # No weights, inference, or training are required for the initial rollout.
-    import importlib
-    module = os.getenv("MINIROOM_YOLO_ADAPTER")
-    if not module:
-        return {"status": "deferred"}
-    result = importlib.import_module(module).verify(image, category)
-    if not isinstance(result, dict) or result.get("accepted") is not True:
+    verify = require_yolo()
+    try:
+        result = verify(image, category)
+        if not isinstance(result, dict) or type(result.get("accepted")) is not bool:
+            raise TypeError("invalid_detector_result")
+    except Exception as error:
+        trace("yolo_unavailable", step="inference", kind=type(error).__name__)
+        raise ValueError("detector_unavailable") from error
+    trace("yolo_result", category=category, result=result)
+    if not result["accepted"]:
         raise ValueError("detector_rejected")
     return {"status": "verified", "score": result.get("score")}
 
 
 def select_photo(options, category, client):
     from PIL import Image, ImageOps
-    from hashlib import sha256
     available, seen = [], set()
     for candidate in options:
         try:
@@ -74,6 +137,7 @@ def select_photo(options, category, client):
                 if min(im.size) < 160 or im.width * im.height > 20_000_000:
                     continue
                 image = ImageOps.exif_transpose(im).convert("RGB")
+            image, candidate = prepare_photo(image, raw, candidate, category)
             image.thumbnail((1200, 1200))
             data = io.BytesIO()
             image.save(data, format="JPEG", quality=88)
@@ -87,50 +151,78 @@ def select_photo(options, category, client):
             continue
     if not available:
         raise ValueError("insufficient_candidates")
-    prompt = [{"type": "text", "text": "Choose one single standalone appliance of category " + category +
+    instruction = [{"type": "text", "text": "Choose one single standalone appliance of category " + category +
                ". Look for monitor stand, refrigerator door splits and handles, or both WashTower doors as applicable. Prefer complete unobstructed front or three-quarter view. No boxes, accessory, set, room scene, "
                "text overlay, or multiple units. Return JSON object with integer index (zero-based; -1 if none)."}]
+    thumbnails = []
     for _, _, image in available:
         thumb = image.copy()
         thumb.thumbnail((480, 480))
         buf = io.BytesIO()
         thumb.save(buf, format="JPEG")
-        prompt.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," +
+        thumbnails.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," +
                        base64.b64encode(buf.getvalue()).decode(), "detail": "low"}})
-    reply = client.chat.completions.create(model=os.getenv("MINIROOM_PHOTO_MODEL", "gpt-6-luna"),
-            messages=[{"role":"user","content":prompt}],response_format={"type":"json_object"})
-    index = json.loads(reply.choices[0].message.content).get("index")
-    if type(index) is not int or not 0 <= index < len(available):
-        raise ValueError("no_single_product")
-    candidate, photo, image = available[index]
-    return yolo_check(image, category), candidate, photo
+    remaining = list(zip(available, thumbnails))
+    detector_rejected = False
+    while remaining:
+        prompt = instruction + [thumbnail for _, thumbnail in remaining]
+        trace("luna_selection_start", candidates=len(remaining), model=os.getenv("MINIROOM_PHOTO_MODEL","gpt-6-luna"))
+        reply = client.chat.completions.create(model=os.getenv("MINIROOM_PHOTO_MODEL", "gpt-6-luna"),
+                messages=[{"role":"user","content":prompt}],response_format={"type":"json_object"})
+        index = json.loads(reply.choices[0].message.content).get("index")
+        trace("luna_selection_response", index=index)
+        if type(index) is not int or not 0 <= index < len(remaining):
+            break
+        (candidate, photo, image), _ = remaining.pop(index)
+        trace("photo_candidate_selected", image=candidate["downloadedImage"], preparation=candidate.get("imagePreparation"))
+        try:
+            return yolo_check(image, category), candidate, photo
+        except ValueError as error:
+            if str(error) != "detector_rejected":
+                raise
+            detector_rejected = True
+            trace("photo_candidate_rejected", remaining=len(remaining))
+    raise ValueError("detector_rejected" if detector_rejected else "no_single_product")
 
 
 def find_photo(request, client):
+    reasons = {"insufficient_candidates": 0, "no_single_product": 1, "detector_rejected": 2}
+    failure = "insufficient_candidates"
     for source in ("lg", "danawa"):
         options = candidates(request["code"], request["name"], request["category"], source)
-        try:
-            verification, chosen, photo = select_photo(options, request["category"], client)
-            return options, verification, chosen, photo
-        except ValueError as error:
-            if str(error) not in {"insufficient_candidates", "no_single_product", "detector_rejected"} or source == "danawa":
-                raise
+        for offset in range(0, max(1, len(options)), PHOTO_BATCH_SIZE):
+            try:
+                verification, chosen, photo = select_photo(options[offset:offset + PHOTO_BATCH_SIZE], request["category"], client)
+                return options, verification, chosen, photo
+            except ValueError as error:
+                reason = str(error)
+                if reason not in reasons:
+                    raise
+                if reasons[reason] > reasons[failure]:
+                    failure = reason
+    raise ValueError(failure)
 
 
 def main():
     from openai import OpenAI
+    global _TRACE_CODE
     request = json.load(sys.stdin)
-    client = OpenAI(api_key=os.environ["MINIROOM_OPENAI_IMAGE_KEY"], max_retries=0, timeout=180)
+    _TRACE_CODE = request.get("code")
     reference = request.get("referencePhoto")
+    if not reference:
+        require_yolo()
+    client = OpenAI(api_key=os.environ["MINIROOM_OPENAI_IMAGE_KEY"], max_retries=0, timeout=180)
     if reference:
         photo = base64.b64decode(reference, validate=True)
     else:
         options, verification, chosen, photo = find_photo(request, client)
+    trace("image_start", model=os.getenv("MINIROOM_IMAGE_MODEL","gpt-image-2.5-flare"))
     result = client.images.edit(model=os.getenv("MINIROOM_IMAGE_MODEL", "gpt-image-2.5-flare"),
                                 image=("product.jpg", photo, "image/jpeg"), background="transparent",
                                 size="1024x1024", quality="medium",
                                 prompt="One transparent pixel-art appliance sprite, 2:1 isometric, front and right side. "
                                        "Preserve silhouette, doors, handles and colors. Crisp outlined pixel clusters, pure transparent empty space outside the product. No floor, gray backdrop, text or shadow." + (" Reviewer correction: " + request["feedback"] if request.get("feedback") else ""))
+    trace("image_response", has_png=bool(result.data and result.data[0].b64_json))
     if reference:
         return {"art": result.data[0].b64_json}
     return {"photo": base64.b64encode(photo).decode(), "art": result.data[0].b64_json,
@@ -142,8 +234,13 @@ if __name__ == "__main__":
     import contextlib
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            result = main()
+            if sys.argv[1:] == ["--check-yolo"]:
+                require_yolo()
+                result = {"status": "ready"}
+            else:
+                result = main()
         print(json.dumps(result))
     except Exception as exc:
+        trace('worker_error', kind=type(exc).__name__, http_status=getattr(exc,'status_code',None), provider_code=getattr(exc,'code',None))
         print(str(exc) if isinstance(exc, ValueError) and re.fullmatch("[a-z_]+", str(exc)) else type(exc).__name__, file=sys.stderr)
         sys.exit(1)

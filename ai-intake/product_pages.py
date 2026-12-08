@@ -1,7 +1,7 @@
 """Identify images bound to a single product on a public product detail page."""
 import json
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 from public_sources import product_url
@@ -76,13 +76,41 @@ def page_photos(html, page, code):
                                 yield dict(candidate,image=urljoin(url,view))
 
 
-    # LG regional storefronts also describe the model directly in gallery alt text.
-    if official(page) and urlsplit(page).path.rstrip("/").split("/")[-1].upper() in (code,"LG-"+code):
-        for image in soup.select("img[alt]"):
-            label = image.get("alt","")
-            if not exact.search(label) or any(token.upper() != code for token in single_model.findall(label)):
+    # Regional LG views can have generic alt text. The gallery's exact model
+    # directory is a stronger binding than the alt text or the nearby heading.
+    page_model = urlsplit(page).path.rstrip("/").split("/")[-1].upper()
+    if not official(page) or page_model not in (code, "LG-" + code):
+        return
+    seen_views = set()
+    for image in soup.select("img[src], img[data-src]"):
+        raw = image.get("data-src") or image.get("src")
+        if not raw:
+            continue
+        url = urljoin(page, raw)
+        if not product_url(url):
+            continue
+        path = unquote(urlsplit(url).path)
+        segments = path.upper().split("/")
+        gallery_view = official(url) and any(
+            part in (code, "LG-" + code) and segments[i + 1:i + 2] == ["GALLERY"]
+            for i, part in enumerate(segments)
+        )
+        label = image.get("alt", "")
+        if gallery_view:
+            # A small thumbnail and its AEM rendition can describe the same view.
+            view = path.split("/jcr:content/", 1)[0].lower()
+            if view in seen_views:
                 continue
-            raw = image.get("data-src") or image.get("src")
-            if raw and product_url(urljoin(page,raw)):
-                yield {"page":page,"image":urljoin(page,raw),"name":code,"model":code,"sourceType":"official",
-                       "match":"lg_page_and_image_label"}
+            seen_views.add(view)
+            filename = view.rsplit("/", 1)[-1]
+            is_clean_view = bool(re.search(r"vac+u+m|front|three.quarter|perspective", filename)) and not re.search(
+                r"open|rear|back|accessor|nozzle|head|feature", filename
+            )
+            match = "lg_exact_gallery_view"
+        elif exact.search(label) and not any(token.upper() != code for token in single_model.findall(label)):
+            is_clean_view = False
+            match = "lg_page_and_image_label"
+        else:
+            continue
+        yield {"page": page, "image": url, "name": code, "model": code, "sourceType": "official",
+               "match": match, "preferredView": is_clean_view}

@@ -160,8 +160,9 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     if(!row)return null;
     try{
       const out=await generate(row);
+      if(out.verification?.status!=='verified')throw Error('detector_unavailable');
       const assets=await storeAssets(out.photo,out.art);
-      return publish(row,assets,'pending_review',out.source,'',JSON.stringify({model:row.code,selected:out.selected,searchProvider:out.searchProvider,searchModel:out.searchModel,photoModel:out.photoModel,candidates:out.candidates,verification:out.verification||{status:'deferred'}}),out.name||row.name);
+      return publish(row,assets,'pending_review',out.source,'',JSON.stringify({model:row.code,selected:out.selected,searchProvider:out.searchProvider,searchModel:out.searchModel,photoModel:out.photoModel,candidates:out.candidates,verification:out.verification}),out.name||row.name);
     }catch(e){
       tx(()=>{if(get(row.code).lease!==row.lease)return;
         q("UPDATE ai_intake SET status='needs_review',version=version+1,lease=NULL,reason=? WHERE code=?").run(/^[\w]{1,60}$/.test(e.message)?e.message:'generation_failed',row.code);
