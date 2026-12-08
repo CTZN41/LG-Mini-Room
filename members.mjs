@@ -45,6 +45,10 @@ function database(){
   conn.exec(`PRAGMA busy_timeout=2000;
     PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,my_public INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS member_home_locations(
+      owner TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+      latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90),
+      longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180));
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES members(id),expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS demo_power(owner TEXT NOT NULL REFERENCES members(id),device_id TEXT NOT NULL,power TEXT NOT NULL,PRIMARY KEY(owner,device_id));
     CREATE TABLE IF NOT EXISTS saves(owner TEXT NOT NULL REFERENCES members(id),key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(owner,key));`);
@@ -277,6 +281,10 @@ export async function serveMembers(request,response,url){
     if(method==='GET'){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
+      if(path==='home-location'){
+        const home=conn.prepare('SELECT latitude,longitude FROM member_home_locations WHERE owner=?').get(user.id);
+        return send(200,{owner:user.id,home:home??null});
+      }
       if(path==='dream-discoveries')return send(200,{ids:earnedDreamScenes(conn,user.id),dex:dexStatus(conn,user.id)});
       if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,people:[...people].map(([id,name])=>({id,name})),characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
@@ -367,6 +375,19 @@ export async function serveMembers(request,response,url){
     }
     if(!user)fail(401,'다시 로그인하세요.');
     if(data.owner!==user.id && !(path==='note-delete' && data.owner===undefined))fail(409,'로그인한 계정이 변경됐어요.');
+    if(path==='home-location'){
+      if(data.home===null){
+        conn.prepare('DELETE FROM member_home_locations WHERE owner=?').run(user.id);
+        return send(200,{owner:user.id,home:null});
+      }
+      const {latitude,longitude}=data.home??{};
+      if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180)
+        fail(400,'위치를 다시 확인해 주세요.');
+      const home={latitude:Number(latitude.toFixed(4)),longitude:Number(longitude.toFixed(4))};
+      conn.prepare(`INSERT INTO member_home_locations(owner,latitude,longitude) VALUES(?,?,?)
+        ON CONFLICT(owner) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude`).run(user.id,home.latitude,home.longitude);
+      return send(200,{owner:user.id,home});
+    }
     if(path==='intro-complete'){markIntroSeen(conn,user.id);return send(200,{ok:true})}
     if(path==='demo-routine-step'){
       const result=atomic(conn,()=>runDemoStep(conn,user.id,data));

@@ -26,6 +26,17 @@
 <div class="pref-card"><strong>배경 스킨</strong><div class="skin-swatches"><button type="button" data-pref="skin" data-value="sky" aria-label="도트 하늘" aria-pressed="false" style="--swatch:#bfe3ff"><i></i>도트 하늘</button><button type="button" data-pref="skin" data-value="sunset" aria-label="노을" aria-pressed="false" style="--swatch:#ffc5ae"><i></i>노을</button><button type="button" data-pref="skin" data-value="night" aria-label="밤하늘" aria-pressed="false" style="--swatch:#3c407a"><i></i>밤하늘</button><button type="button" data-pref="skin" data-value="blossom" aria-label="벚꽃" aria-pressed="false" style="--swatch:#ffd7e8"><i></i>벚꽃</button></div><small id="skinName"></small>
 <strong>테마 색</strong><div class="tone-swatches"><button type="button" data-pref="tone" data-value="pink" aria-label="핑크" aria-pressed="false" style="--swatch:#ff79ab"><i></i></button><button type="button" data-pref="tone" data-value="blue" aria-label="블루" aria-pressed="false" style="--swatch:#71a9e4"><i></i></button><button type="button" data-pref="tone" data-value="purple" aria-label="퍼플" aria-pressed="false" style="--swatch:#ae8ce2"><i></i></button><button type="button" data-pref="tone" data-value="gold" aria-label="옐로" aria-pressed="false" style="--swatch:#ffcf78"><i></i></button><button type="button" data-pref="tone" data-value="green" aria-label="민트" aria-pressed="false" style="--swatch:#77cba5"><i></i></button></div><small id="toneName"></small>
 <button type="button" class="primary" id="chooseFrame" aria-haspopup="dialog">프로필 꾸미기</button></div>
+<h2>우리 집 주변</h2>
+<details id="homeLocation" class="pref-details"><summary><b>집 위치 설정</b></summary>
+<div class="home-location-body">
+<small>저장한 위치는 나만 볼 수 있어요.</small>
+<p id="homeLocationStatus" role="status"></p>
+<div class="home-location-actions">
+<button type="button" id="locateHome" class="primary">현재 위치 확인</button>
+<button type="button" id="saveHome" class="primary" hidden>우리 집으로 저장</button>
+<button type="button" id="cancelHome" hidden>취소</button>
+<button type="button" id="removeHome" hidden>등록 해제</button>
+</div></div></details>
 <h2>공개·계정 <small>PRIVACY</small></h2>
 <details id="accountDetails" class="pref-details"><summary><b>공개·계정 설정</b></summary>
 <div class="account-forms"><form id="profileForm">
