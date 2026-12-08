@@ -66,26 +66,30 @@ def candidates(code, name, category, source):
                 pages.append(url)
     # The Korean monitor storefront has a stable model URL. Its Product record
     # must still bind the exact code to a photo before selection and YOLO.
+    citation_count = len(pages)
     if source == "lg" and category == "모니터" and re.fullmatch(r"[A-Z0-9-]{3,40}", code):
         canonical = "https://www.lge.co.kr/product/monitors/" + code.lower()
-        pages = [canonical] + [page for page in pages if page != canonical]
+        business = "https://www.lge.co.kr/kr/business/product/display/lg-" + code
+        pages = list(dict.fromkeys([canonical, business, *pages]))
 
     def allowed(page):
         host = urlsplit(page).hostname or ""
         return official(page) if source == "lg" else host == "danawa.com" or host.endswith(".danawa.com")
 
-    trace("luna_search_response", source=source, citations=len(pages), hosts=sorted({urlsplit(url).hostname or "" for url in pages}))
+    trace("luna_search_response", source=source, citations=citation_count, hosts=sorted({urlsplit(url).hostname or "" for url in pages}))
     results = []
     for url in [page for page in pages if allowed(page)][:8]:
         try:
             try:
                 html, page = download(url, 6_000_000)
             except (ValueError, OSError, HTTPError) as error:
-                trace("product_page_unavailable", source=source, host=urlsplit(url).hostname, reason=str(error) if type(error) is ValueError else type(error).__name__)
+                trace("product_page_unavailable", source=source, page=url.split("?")[0], reason=str(error) if type(error) is ValueError else type(error).__name__)
                 continue
             if not allowed(page):
                 continue
-            for item in page_photos(html, page, code):
+            page_candidates = list(page_photos(html, page, code))
+            trace("product_page_checked", source=source, page=page.split("?")[0], count=len(page_candidates))
+            for item in page_candidates:
                 if all(item["image"] != r["image"] for r in results):
                     results.append(item)
         except (ValueError, OSError, HTTPError):
@@ -164,8 +168,12 @@ def select_photo(options, category, client):
             continue
     if not available:
         raise ValueError("insufficient_candidates")
-    instruction = [{"type": "text", "text": "Choose one single standalone appliance of category " + category +
-               ". Look for monitor stand, refrigerator door splits and handles, or both WashTower doors as applicable. Prefer complete unobstructed front or three-quarter view. No boxes, accessory, set, room scene, "
+    display_guidance = "Look for monitor stand, refrigerator door splits and handles, or both WashTower doors as applicable."
+    if any(candidate.get("match") == "lg_b2b_model_and_caption" for candidate, _, _ in available):
+        display_guidance = ("A wall-mounted signage display may have no stand. A complete black screen with a "
+                            "visible frame on a plain background is valid. Exclude rear-only and edge-only views.")
+    instruction = [{"type": "text", "text": "Choose one single standalone appliance of category " + category + ". " + display_guidance +
+               " Prefer complete unobstructed front or three-quarter view. No boxes, accessory, set, room scene, "
                "text overlay, or multiple units. Return JSON object with integer index (zero-based; -1 if none)."}]
     thumbnails = []
     for _, _, image in available:

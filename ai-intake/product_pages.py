@@ -119,6 +119,29 @@ def product_records(tree):
 
 def page_photos(html, page, code):
     soup = BeautifulSoup(html, "html.parser")
+    parsed = urlsplit(page)
+    if (parsed.hostname == "www.lge.co.kr" and parsed.path.startswith("/kr/business/product/display/")
+            and soup.select_one("section.ovv section.slide .uspTit")):
+        if parsed.path.rstrip("/").split("/")[-1].upper() != "LG-" + code:
+            return
+        # This template has no structured Product record. Bind the caption and
+        # model heading within the same product gallery, excluding feature art.
+        for section in soup.select("section.ovv section.slide"):
+            models = {el.get_text(strip=True).upper() for el in section.select(".btn-model strong span")}
+            if models != {code}:
+                continue
+            for img in section.select(".uspTit img[src]"):
+                caption = img.get("alt", "").strip()
+                if not re.fullmatch(re.escape(code) + r"\s+[0-9]+번째\s+이미지", caption, re.I):
+                    continue
+                url = urljoin(page, img["src"])
+                asset = urlsplit(url)
+                if (asset.hostname != parsed.hostname or not product_url(url) or
+                        not re.fullmatch(r"/kr/business/images/display/md[0-9]+/gallery/medium[0-9]+\.jpg", asset.path, re.I)):
+                    continue
+                yield {"page": page, "image": url, "name": code, "model": code,
+                       "sourceType": "official", "match": "lg_b2b_model_and_caption"}
+        return
     exact = re.compile(r"(?<![A-Z0-9.-])" + re.escape(code) + r"(?![A-Z0-9.-])", re.I)
     single_model = re.compile(r"(?=[A-Z0-9.-]*[A-Z])(?=[A-Z0-9.-]*\d)[A-Z0-9][A-Z0-9.-]{4,}", re.I)
     page_model = urlsplit(page).path.rstrip("/").split("/")[-1].upper()

@@ -2,7 +2,7 @@ import io
 import json
 import unittest
 from unittest.mock import Mock, patch
-from worker import find_photo, prepare_photo, select_photo
+from worker import candidates, find_photo, prepare_photo, select_photo
 from PIL import Image
 from product_pages import page_photos
 from public_sources import product_url, public_ips
@@ -36,6 +36,38 @@ class SourceTests(unittest.TestCase):
 
     def test_retailer_number(self):
         self.assertEqual(self.photos(self.product())[0]["match"],"product_and_page_title")
+
+    def test_b2b_signage_uses_the_exact_models_gallery(self):
+        page = "https://www.lge.co.kr/kr/business/product/display/lg-49UH5C"
+        directory = "/kr/business/images/display/md00025896/gallery/"
+        html = f"""
+        <section class="ovv"><section class="slide">
+          <div class="btn-model"><strong>모델명 : <span>49UH5C</span></strong></div>
+          <ul class="uspTit">
+            <li><img src="{directory}medium01.jpg" alt="49UH5C 1번째 이미지"></li>
+            <li><img src="{directory}medium02.jpg" alt="49UH5CR 2번째 이미지"></li>
+            <li><img src="{directory}medium03.jpg" alt="49UH5C 리모컨"></li>
+            <li><img src="https://example.org{directory}medium04.jpg" alt="49UH5C 4번째 이미지"></li>
+          </ul>
+        </section></section>
+        <img src="{directory}medium05.jpg" alt="49UH5C 5번째 이미지">"""
+        photos = list(page_photos(html, page, "49UH5C"))
+        self.assertEqual([p["image"] for p in photos], ["https://www.lge.co.kr" + directory + "medium01.jpg"])
+        self.assertEqual(list(page_photos(html, page, "55UH5C")), [])
+        wrong_heading = html.replace("<span>49UH5C", "<span>55UH5C")
+        self.assertEqual(list(page_photos(wrong_heading, page, "49UH5C")), [])
+
+    def test_monitor_lookup_tries_b2b_when_search_returns_no_links(self):
+        page = "https://www.lge.co.kr/kr/business/product/display/lg-55UH5C"
+        match = {"page": page, "image": page + "/image"}
+        with patch.dict("os.environ", MINIROOM_OPENAI_IMAGE_KEY="test"), patch(
+            "langchain_openai.ChatOpenAI"
+        ) as llm, patch("worker.download", side_effect=[ValueError("source_unavailable"), (b"page", page)]) as fetch, patch(
+            "worker.page_photos", return_value=[match]
+        ):
+            llm.return_value.bind_tools.return_value.invoke.return_value.content = []
+            self.assertEqual(candidates("55UH5C", "LG", "모니터", "lg"), [match])
+            self.assertEqual(fetch.call_args.args[0], page)
 
     def test_other_model_and_bundle(self):
         for record in (self.product(name="LG RD21GSGR"),self.product(mpn="RD21GSGR"),
