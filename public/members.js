@@ -552,24 +552,35 @@ function profile(me){
 // A location fix stays in memory until the owner explicitly saves it.
 function setupHomeLocation(){
   const panel=$('homeLocation'), status=$('homeLocationStatus');
-  const locate=$('locateHome'), save=$('saveHome'), cancel=$('cancelHome'), remove=$('removeHome');
-  let home=null, candidate=null, sequence=0;
-  function controls(busy=false){
-    locate.hidden=Boolean(candidate);
-    save.hidden=cancel.hidden=!candidate;
-    remove.hidden=!home||Boolean(candidate);
-    for(const button of [locate,save,cancel,remove])button.disabled=busy;
+  const locate=$('locateHome'), save=$('saveHome'), find=$('findHome'), cancel=$('cancelHome'), remove=$('removeHome');
+  const form=$('homeAddressForm'), input=$('homeAddressQuery'), results=$('homeAddressResults');
+  let home=null, candidate=null, mode='saved', sequence=0, writing=false;
+  function controls(){
+    locate.hidden=mode!=='saved';
+    remove.hidden=!home||mode!=='saved';
+    find.hidden=!['saved','gps','locating'].includes(mode);
+    find.textContent=mode==='gps'?'아니요, 주소로 찾기':'주소로 찾기';
+    save.hidden=!candidate;
+    save.textContent=mode==='address'?'이 주소로 저장':'우리 집으로 저장';
+    cancel.hidden=!['gps','address','locating'].includes(mode);
+    form.hidden=mode!=='address';
+    for(const button of panel.querySelectorAll('button,input'))button.disabled=writing;
   }
-  const coords=point=>`위도 ${point.latitude.toFixed(4)} · 경도 ${point.longitude.toFixed(4)}`;
-  function showSaved(){
+  function reset(next){
+    sequence++;
+    mode=next;
     candidate=null;
-    status.textContent=home?'등록된 우리 집 · '+coords(home):'집에서 현재 위치를 확인한 뒤 저장해 주세요.';
+    input.value='';
+    results.replaceChildren();
     controls();
   }
+  function showSaved(){
+    reset('saved');
+    status.textContent=home?'등록된 우리 집 · '+(home.label||'현재 위치로 등록됨'):'집에서 현재 위치를 확인하거나 주소로 찾아보세요.';
+  }
   panel.ontoggle=async()=>{
-    const turn=++sequence;
-    candidate=home=null;
-    controls(true);
+    reset('loading');
+    const turn=sequence;
     if(!panel.open)return;
     status.textContent='등록한 위치를 확인하고 있어요.';
     try{
@@ -578,35 +589,79 @@ function setupHomeLocation(){
       if(result.owner!==current.id)throw Error('계정이 바뀌었어요. 새로고침해 주세요.');
       home=result.home;
       showSaved();
-    }catch(error){
-      if(turn===sequence)status.textContent=error.message+' 집 위치 설정을 다시 열어 주세요.';
-    }
+    }catch(error){if(turn===sequence)status.textContent=error.message+' 집 위치 설정을 다시 열어 주세요.'}
   };
+  function openSearch(message='우리 집 도로명이나 지번을 입력해 주세요.'){
+    reset('address');
+    status.textContent=message;
+    input.focus();
+  }
+  find.onclick=()=>openSearch();
   locate.onclick=async()=>{
+    reset('locating');
     const turn=sequence;
+    status.textContent='휴대폰의 현재 위치를 확인하고 있어요.';
     if(!window.isSecureContext||!navigator.geolocation){
-      status.textContent='위치를 확인할 수 없어요. HTTPS 주소를 휴대폰 브라우저에서 열어 주세요.';
+      openSearch('현재 위치를 사용할 수 없어요. 주소로 찾아주세요.');
       return;
     }
-    controls(true);
-    status.textContent='휴대폰의 현재 위치를 확인하고 있어요.';
     try{
       const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
         enableHighAccuracy:true,maximumAge:0,timeout:15000
       }));
       if(turn!==sequence||!panel.open)return;
       const {latitude,longitude,accuracy}=position.coords;
-      candidate={latitude,longitude};
-      status.textContent=`${coords(candidate)} · 예상 오차 약 ${Math.ceil(accuracy)}m. 이곳을 우리 집으로 저장할까요?`;
-    }catch(error){
+      let label='';
+      try{({label}=await api('home-address',{latitude,longitude}))}catch{/* GPS can still be confirmed. */}
       if(turn!==sequence||!panel.open)return;
-      status.textContent=error.code===1?'위치 권한이 꺼져 있어요. 브라우저의 사이트 설정에서 위치를 허용한 뒤 다시 눌러 주세요.':
-        '현재 위치를 확인하지 못했어요. 위치 신호가 잘 잡히는 곳에서 다시 눌러 주세요.';
-    }finally{if(turn===sequence&&panel.open)controls()}
+      mode='gps';
+      candidate={latitude,longitude,label};
+      const place=label||'동네 이름을 확인하지 못했어요.';
+      status.textContent='이 근처가 우리 집인가요?\n'+place+' · 예상 오차 약 '+Math.ceil(accuracy)+'m';
+      controls();
+    }catch(error){
+      if(turn===sequence&&panel.open)openSearch(error.code===1?'위치 권한이 꺼져 있어요. 주소로 찾아주세요.':'현재 위치를 확인하지 못했어요. 주소로 찾아주세요.');
+    }
+  };
+  input.oninput=()=>{
+    sequence++;
+    candidate=null;
+    results.replaceChildren();
+    status.textContent='도로명이나 지번을 입력한 뒤 검색해 주세요.';
+    controls();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(writing)return;
+    const turn=++sequence;
+    results.replaceChildren();
+    candidate=null;
+    controls();
+    status.textContent='주소를 찾고 있어요.';
+    try{
+      const {results:matches}=await api('home-address',{query:input.value.trim()});
+      if(turn!==sequence||!panel.open)return;
+      status.textContent=matches.length?'검색 결과에서 우리 집 주소를 골라주세요.':'검색 결과가 없어요. 도로명과 건물번호 또는 지번을 확인해 주세요.';
+      for(const point of matches){
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=point.label;
+        button.setAttribute('aria-pressed','false');
+        button.onclick=()=>{
+          for(const option of results.children)option.setAttribute('aria-pressed',String(option===button));
+          candidate=point;
+          status.textContent='선택한 주소 · '+point.label;
+          controls();
+        };
+        results.append(button);
+      }
+    }catch(error){if(turn===sequence)status.textContent=error.message}
   };
   async function update(point){
+    if(writing)return;
     const turn=sequence;
-    controls(true);
+    writing=true;
+    controls();
     try{
       const result=await api('home-location',{home:point});
       if(turn!==sequence||!panel.open)return;
@@ -614,7 +669,7 @@ function setupHomeLocation(){
       showSaved();
       toast(home?'우리 집 위치를 저장했어요.':'우리 집 위치 등록을 해제했어요.');
     }catch(error){if(turn===sequence)status.textContent=error.message}
-    finally{if(turn===sequence&&panel.open)controls()}
+    finally{writing=false;controls()}
   }
   cancel.onclick=showSaved;
   save.onclick=()=>{if(candidate)void update(candidate)};

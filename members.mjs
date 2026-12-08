@@ -1,4 +1,5 @@
 import {characters,people,sceneCharacter} from './room-characters.mjs';
+import {lookupHomeAddress,validPoint} from './home-address.mjs';
 import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
@@ -63,6 +64,8 @@ function database(){
   try{
     if(!conn.prepare('PRAGMA table_info(thinq_light_grants)').all().some(col=>col.name==='devices'))
       conn.exec("ALTER TABLE thinq_light_grants ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
+    if(!conn.prepare('PRAGMA table_info(member_home_locations)').all().some(col=>col.name==='label'))
+      conn.exec("ALTER TABLE member_home_locations ADD COLUMN label TEXT NOT NULL DEFAULT ''");
     setupFriendRequests(conn);
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
@@ -286,7 +289,7 @@ export async function serveMembers(request,response,url){
       if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
       if(path==='home-location'){
-        const home=conn.prepare('SELECT latitude,longitude FROM member_home_locations WHERE owner=?').get(user.id);
+        const home=conn.prepare('SELECT latitude,longitude,label FROM member_home_locations WHERE owner=?').get(user.id);
         return send(200,{owner:user.id,home:home??null});
       }
       if(path==='dream-discoveries')return send(200,{ids:earnedDreamScenes(conn,user.id),dex:dexStatus(conn,user.id)});
@@ -379,17 +382,20 @@ export async function serveMembers(request,response,url){
     }
     if(!user)fail(401,'다시 로그인하세요.');
     if(data.owner!==user.id && !(path==='note-delete' && data.owner===undefined))fail(409,'로그인한 계정이 변경됐어요.');
+    if(path==='home-address')return send(200,await lookupHomeAddress(data));
     if(path==='home-location'){
       if(data.home===null){
         conn.prepare('DELETE FROM member_home_locations WHERE owner=?').run(user.id);
         return send(200,{owner:user.id,home:null});
       }
       const {latitude,longitude}=data.home??{};
-      if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180)
+      if(!validPoint(data.home))
         fail(400,'위치를 다시 확인해 주세요.');
-      const home={latitude:Number(latitude.toFixed(4)),longitude:Number(longitude.toFixed(4))};
-      conn.prepare(`INSERT INTO member_home_locations(owner,latitude,longitude) VALUES(?,?,?)
-        ON CONFLICT(owner) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude`).run(user.id,home.latitude,home.longitude);
+      const label=data.home.label??'';
+      if(typeof label!=='string'||label.length>200)fail(400,'주소를 다시 선택해 주세요.');
+      const home={latitude:Number(latitude.toFixed(4)),longitude:Number(longitude.toFixed(4)),label:label.trim()};
+      conn.prepare(`INSERT INTO member_home_locations(owner,latitude,longitude,label) VALUES(?,?,?,?)
+        ON CONFLICT(owner) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,label=excluded.label`).run(user.id,home.latitude,home.longitude,home.label);
       return send(200,{owner:user.id,home});
     }
     if(path==='intro-complete'){markIntroSeen(conn,user.id);return send(200,{ok:true})}
