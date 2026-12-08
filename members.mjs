@@ -19,7 +19,7 @@ import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStoc
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
-import {lookupPlan,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
+import {lookupPlan,equippedRefs,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
 import {dexStatus} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function memberHomePoint(request){
@@ -176,11 +176,23 @@ export function saveThinQLights(owner,devices){
 }
 function verifyRoutineEdits(conn,owner,stateKey,previous,next){
   const changed=next.savedRoutines.filter(record=>!previous?.savedRoutines?.some(old=>isDeepStrictEqual(record,old)));
-  const equipped=next.equippedRoutines?.my;
-  if(equipped&&!isDeepStrictEqual(equipped,previous?.equippedRoutines?.my)){
-    const target=next.savedRoutines.find(r=>r.templateId===equipped.templateId&&r.anchorId===equipped.anchorId);
-    if(!target)fail(409,'내 기기와 조건을 먼저 설정해 주세요.');
-    if(!changed.includes(target))changed.push(target);
+  for(const space of ['my','dream']){
+    const prior=equippedRefs(previous,space);
+    const added=equippedRefs(next,space).filter(ref=>!prior.some(old=>sameRoutine(old,ref)));
+    if(!added.length)continue;
+    if(space==='dream'){
+      const status=dexStatus(conn,owner);
+      for(const ref of added){
+        const id=typeof ref?.templateId==='string'?ref.templateId.slice(4):'',plan=lookupPlan(id);
+        if(ref?.anchorId!=='dream-room'||ref.templateId!=='dex-'+id||!status.earned.includes(id)||!plan)
+          fail(409,'발견한 드림룸 루틴을 선택해 주세요.');
+        if(!plan.discover.products.every(product=>status.products.includes(product)))fail(409,'루틴에 필요한 가전을 먼저 배치해 주세요.');
+      }
+    }else for(const ref of added){
+      const target=next.savedRoutines.find(r=>sameRoutine(r,ref));
+      if(!target)fail(409,'내 기기와 조건을 먼저 설정해 주세요.');
+      if(!changed.includes(target))changed.push(target);
+    }
   }
   if(!changed.length)return;
   const thinq=stateKey.endsWith('.thinq');

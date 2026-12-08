@@ -1,4 +1,4 @@
-import {activeCard,catalog,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,equippedRefs,dexProducts,evaluateSpan,inheritLegacy,legacyCards,matchesProduct} from './dream-dex.mjs';
 
 export function createDexView(model,member,register,onRead){
   const byId=new Map(catalog.map(p=>[p.id,p]));
@@ -39,6 +39,26 @@ export function createDexView(model,member,register,onRead){
     if(!dialog.open)dialog.showModal();
     content.scrollTop=0;
   }
+  const dreamRef=id=>({templateId:'dex-'+id,anchorId:'dream-room'});
+  const equipped=id=>model.isEquipped('dream',dreamRef(id));
+  function equipButton(id,missing){
+    const active=equipped(id);
+    const b=button(active?'드림룸 장착 해제':'드림룸에 장착',async()=>{
+      b.disabled=true;
+      try{
+        model.equipRoutine('dream',dreamRef(id),!active);
+        await globalThis.miniroomStorage?.whenSynced?.();
+        b.replaceWith(equipButton(id,missing));
+      }catch(error){
+        b.disabled=false;
+        b.after(node('p',error.message||'장착 상태를 저장하지 못했어요.'));
+      }
+    });
+    b.dataset.equip=id;b.setAttribute('aria-pressed',String(active));
+    b.disabled=!active&&missing.length>0;
+    if(b.disabled)b.title=missing.map(f=>familyName(f)+' 놓기').join(' / ');
+    return b;
+  }
   function render(){
     title.textContent=selected?.name||(filterItem?'이 제품과 함께 쓰는 루틴':'드림룸 루틴 도감');content.replaceChildren();
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
@@ -46,12 +66,28 @@ export function createDexView(model,member,register,onRead){
       const missing=p=>p.products.filter(family=>!products.includes(family)).length;
       const choices=filterItem?catalog.filter(p=>usesItem(p,filterItem)):catalog;
       if(filterItem)content.append(button('전체 도감',()=>open()));
+      if(!filterItem){
+        for(const ref of equippedRefs(model.state,'dream').filter(ref=>ref.anchorId!=='dream-room')){
+          const record=model.state.savedRoutines?.find(r=>r.templateId===ref.templateId&&r.anchorId===ref.anchorId);
+          const remove=button((record?.name||'이전 장착 루틴')+' · 장착 해제',async()=>{
+            remove.disabled=true;
+            try{
+              model.equipRoutine('dream',ref,false);
+              await globalThis.miniroomStorage?.whenSynced?.();
+              render();
+            }catch(error){
+              remove.disabled=false;remove.after(node('p',error.message||'장착 상태를 저장하지 못했어요.'));
+            }
+          });
+          content.append(remove);
+        }
+      }
       const grid=node('div','');grid.className='dex-stamps';content.append(grid);
       const symbols={TV:'📺',에어컨:'❄️',공기청정기:'🌀',조명:'💡',조명스위치:'💡',로봇청소기:'🧹',가습기:'💧',제습기:'💧',독립형건조기:'🧺',세탁기:'🧺'};
-      for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
+      for(const p of [...choices].sort((a,b)=>Number(equipped(b.id))-Number(equipped(a.id))||Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
         const unlocked=earned.has(p.id),b=button('',()=>show(p.id));
         const stamp=node('span',p.products.map(f=>symbols[f]).find(Boolean)||'✨');stamp.setAttribute('aria-hidden','true');
-        b.append(stamp,node('strong',p.name),node('small',unlocked?'발견 · '+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
+        b.append(stamp,node('strong',p.name),node('small',unlocked?(equipped(p.id)?'장착 중 · ':'발견 · ')+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
         b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);grid.append(b);
       }
       return;
@@ -63,7 +99,7 @@ export function createDexView(model,member,register,onRead){
     function registration(id){
       const b=button('마이룸에 이대로 등록',()=>register(id));b.dataset.registerCard=id;return b;
     }
-    content.append(registration(p.id));
+    content.append(equipButton(p.id,p.products.filter(f=>!products.includes(f))),registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;
       const feedback=node('div','');content.append(feedback);onRead(p.id,feedback);
@@ -83,7 +119,7 @@ export function createDexView(model,member,register,onRead){
         const hint=discoveryHint(v,i===2?v.extra:missing);
         if(hint)row.append(node('p',hint));
         if(i===2){
-          row.append(registration(v.id));
+          row.append(equipButton(v.id,missing),registration(v.id));
           row.addEventListener('toggle',()=>{if(row.open)onRead(v.id,row)});
         }
         content.append(row);

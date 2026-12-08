@@ -6,7 +6,7 @@ import {serveSubmission} from './catalog-submissions.mjs';
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { createHash } from "node:crypto";
+import {sendSharedText} from './shared-text.mjs';
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -292,13 +292,9 @@ const server = createServer(async (request, response) => {
     }
     // Revalidate shared code on navigation so a deployment takes effect immediately.
     // HTML embeds the member's current snapshot and must always be served fresh.
-    if (/\.(?:m?js|css)$/.test(file) && file !== 'dot-assets.js') {
-      const etag='"'+createHash('sha256').update(body).digest('base64url')+'"';
-      response.setHeader('ETag',etag);
-      response.setHeader('Cache-Control','private, no-cache');
-      if(request.headers['if-none-match']===etag){
-        response.writeHead(304).end();return;
-      }
+    if(/\.(?:m?js|css|svg)$/.test(file)||file==='dream-dex.json'){
+      const policy=file==='dot-assets.js'?'private, max-age=60':file.endsWith('.svg')?'private, max-age=300':'private, no-cache';
+      return await sendSharedText(request,response,file,body,contentType,policy);
     }
     if(path==='/editor' && ['my','dream'].includes(params.get('space')) && !params.has('camera')){
       const hints=[

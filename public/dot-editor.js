@@ -1871,14 +1871,15 @@
         parent.postMessage({type:'miniroom-home-preview',space:visitSpace,room,equipped:null,weatherPlace:'',image,views:floorShots(image),count:units.length,rows,owner:visitId,homeSource:'demo',unavailable:false},location.origin);
         return;
       }
-      let equipped, equippedRecord;
-      if(model.state.equippedRoutines?.[space]){
-        // The preview can still display the room if the registry is temporarily offline.
-        const records=space==='my'?model.state.savedRoutines:await model.inventoryHome().then(home=>home.records,()=>[]);
-        const record=model.equippedRoutine(space,records);
-        equippedRecord=record;
-        if(record)equipped={id:record.templateId,name:record.name||[model.movieTemplate,...model.applianceTemplates].find(t=>t.id===record.templateId)?.name};
+      let records=model.state.savedRoutines;
+      const stored=model.state.equippedRoutines?.[space];
+      if(space==='dream'&&stored&&[stored].flat().some(ref=>ref.anchorId!=='dream-room')){
+        records=await model.inventoryHome().then(home=>home.records,()=>records);
       }
+      const equippedList=model.equippedRecords(space,records);
+      const options=equippedList.map(r=>({id:r.templateId,anchor:r.anchorId,name:r.name||r.templateId}));
+      const equipped=options.at(-1);
+      const equippedRecord=params.has('routineId')?equippedList.find(r=>r.templateId===params.get('routineId')&&r.anchorId===params.get('anchor')):equippedList.at(-1);
       if(params.get('playEquipped')==='1'){
         const started=space==='my'&&await life.previewEquipped(equippedRecord);
         if(started){
@@ -1913,7 +1914,7 @@
       });
       const image=roomSnapshot();
       rememberScene(image);
-      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,weatherPlace:model.state.weatherPlace||'',image,views:floorShots(image),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
+      parent.postMessage({type:'miniroom-home-preview',space,room,equipped,equippedOptions:options,weatherPlace:model.state.weatherPlace||'',image,views:floorShots(image),count:units.length,rows,owner:JSON.parse($('account-data').textContent).user.id,homeSource:model.homeSource,unavailable:space==='my'&&model.homeSource==='unavailable'},location.origin);
       return;
     }
     if(personalRoom&&(params.has('room')||params.get('display')==='retro')){
@@ -1984,7 +1985,7 @@ function pageNavigation(page,select){
 function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,activeRooms,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
-  let inventoryRedirect=['products','equipped'].includes(params.get('homeAction'))||params.get('inventory')==='1'||params.has('inventoryImport');
+  let inventoryRedirect=params.get('homeAction')==='products'||params.get('inventory')==='1'||params.has('inventoryImport');
   const accountSnapshot=$('account-data')?JSON.parse($('account-data').textContent):null;
   const ownedDecor=accountSnapshot?.decor??[];
   // 대표 방: the room the mini home shows for each space, chosen here on the room page.
@@ -3613,9 +3614,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }
       if(record.dexId||record.personal){
         action('내 설정',()=>editDex(record),false,row);
-        const equipped=model.equippedRoutine('my')===record;
+        const equipped=model.isEquipped('my',record);
         const equipButton=action(equipped?'장착 해제':'설정 후 장착',()=>{
-          if(equipped){model.equipRoutine('my',null);render()}else editDex(record,true);
+          if(equipped){model.equipRoutine('my',record,false);render()}else editDex(record,true);
         },false,row);
         equipButton.disabled=!equipped&&record.actions.some(s=>s.required&&!model.placedRoutineAppliances().some(d=>supportsSavedStep(d,s)));
         continue;
@@ -5191,8 +5192,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     const context=$('roomContext');
     if(panel!=='scanPlaced'){
-      const equipped=my&&model.equippedRoutine(space);
-      context.textContent=equipped?'장착 루틴 · '+routineName(equipped):'';
+      const equipped=model.equippedRecords(space);
+      context.textContent=equipped.length>1?'장착 루틴 '+equipped.length+'개':equipped.length?'장착 루틴 · '+routineName(equipped[0]):'';
     }
     context.hidden=!browse||(panel!=='scanPlaced'&&!context.textContent);
   }
@@ -5799,7 +5800,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         const message=sessionStorage.getItem(pendingKey+'.notice');
         if(message){status.textContent=message;sessionStorage.removeItem(pendingKey+'.notice')}
       }
-      if(action==='equipped')openBag('routine','',model.state.equippedRoutines?.[space]?.templateId);
+      if(action==='equipped'){if(my)setPanel('manageRoutines');else dexView?.open()}
       if(action==='registered'&&my)openLibrary();
       if(action==='device'&&my)showRegistered(params.get('deviceId'));
       if(action==='products'&&!inventoryLanding)openProductInventory(key);

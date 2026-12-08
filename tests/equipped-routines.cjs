@@ -1,116 +1,77 @@
 const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
+const join=require('./support/join.cjs');
+const placeDevices=require('./support/placed-routine-devices.cjs');
 
 withServer(async base=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[360,780],[390,844]]){
-      const ctx=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true});
-      const page=await ctx.newPage();
-      page.setDefaultTimeout(15000);
-      const errors=[];
-      page.on('pageerror',error=>errors.push(error.message));
-      const api=(path,data)=>ctx.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data});
-      try{
-        const {id:owner}=await (await api('join',{name:'시험',username:'equip-'+width,password:'123456',nickname:'테스트'})).json();
-        const movie={templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'my-tv-2'},exclusions:{'curtain-close':'no_device'}};
-        const lights={templateId:'custom-light',anchorId:'my-room',name:'침실 취침',custom:true,
-          actions:[{actionId:'step-0',kind:'light',operation:'light-off',required:true,label:'조명 끄기',value:0}],
-          bindings:{'step-0':'my-light-1'},exclusions:{}};
-        const state={schemaVersion:1,revision:0,collection:[],myLayout:{'light-slot':'my-light-1'},dreamLayout:{},
-          myFixtureId:'sample-home-v1',registeredTvIds:['my-tv-1','my-tv-2'],savedRoutines:[movie,lights]};
-        const save=(before,value)=>api('save',{owner,key:'lg-miniroom.state',before,value:JSON.stringify(value)});
-        assert.equal((await save(null,state)).status(),200);
-        const tap=name=>page.getByRole('button',{name,exact:true}).tap();
-        const detail=name=>tap(name+' 상세');
-        const book=async space=>{
-          await page.goto(base+'/editor?space='+space+'&inventory=1');
-          await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();
-          await page.locator('#bagRows [data-card-id="movie-night"]').waitFor();
-        };
-        const stored=()=>page.evaluate(async()=>{
-          await roomStorage.whenSynced();
-          return JSON.parse(roomStorage.getItem('lg-miniroom.state'));
-        });
-        async function confirm(label){await page.locator('#equipDialog:modal').getByRole('button',{name:label,exact:true}).tap()}
-        const sheet=page.locator('.book-sheet:modal');
-        async function home(space,label){
-          await page.goto(base+'/miniroom/home?space='+space);
-          await page.locator('#roomImage:not([hidden])').waitFor();
-          assert.equal(await page.locator('.room [data-equipped]').count(),0);
-          await page.getByRole('button',{name:'장착 중 · '+label,exact:true}).tap();
-        }
-        await book('my');await detail('영화 보기');await tap('루틴 장착');await confirm('취소');
-        assert.equal((await stored()).equippedRoutines,undefined);
-        await sheet.waitFor();await tap('루틴 장착');await confirm('장착하기');
-        await sheet.waitFor();await tap('닫기');assert.equal(await page.locator('#bagRows article').count(),1);await page.locator('[data-mode=mine]').tap();await page.locator('#savedRoutineList [data-routine-id="custom-light"]').getByRole('button',{name:'상세',exact:true}).tap();await tap('루틴 교체');await confirm('취소');
-        assert.equal((await stored()).equippedRoutines.my.templateId,'movie-night');
-        await sheet.waitFor();await tap('루틴 교체');await confirm('교체하기');
-        assert.equal((await stored()).equippedRoutines.my.templateId,'custom-light');
-        await book('dream');await detail('영화 보기');await tap('루틴 장착');await confirm('장착하기');
-        const equipped=await stored();
-        assert.deepEqual(equipped.savedRoutines,state.savedRoutines);
-        assert.equal(equipped.equippedRoutines.dream.templateId,'movie-night');
-        await home('my','침실 취침');await sheet.waitFor();assert.match(await sheet.innerText(),/이 방에 장착됨/);
-        await home('dream','영화 보기');await sheet.waitFor();assert.match(await sheet.innerText(),/장착 해제/);
-        const raw=await page.evaluate(()=>roomStorage.getItem('lg-miniroom.state'));
-        const missing=JSON.parse(raw);missing.registeredTvIds=['my-tv-1'];missing.revision++;
-        assert.equal((await save(raw,missing)).status(),200);
-        await page.reload();await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();await page.locator('[data-mode=book]').tap();await detail('영화 보기');
-        assert.match(await sheet.innerText(),/재연결 필요/);
-        await tap('장착 해제');await confirm('해제하기');
-        const final=await stored();assert.equal(final.equippedRoutines.dream,undefined);
-        assert.equal(final.equippedRoutines.my.templateId,'custom-light');assert.deepEqual(final.savedRoutines,state.savedRoutines);
-        await page.goto(base+'/editor?space=my&homeAction=device&deviceId=my-tv-1');
-        await page.locator('#registeredCompose').tap();
-        const selects=page.locator('#customDevices select');
-        assert.deepEqual(await selects.evaluateAll(nodes=>nodes.filter(n=>n.value).map(n=>n.value)),['tv-on']);
-        assert.deepEqual(errors,[]);
-        console.log('PASS',width,height,'저장과 장착 분리, 교체 취소, 두 홈 재진입, 기기 소실, 해제, 기기 지정');
-      }finally{await ctx.close()}
-    }
-    const page=await browser.newPage({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
-    try{
-      const now='2026-11-29T13:00:00Z';
-      let temperature=10,raining=false,observedAt=now;
-      await page.clock.setFixedTime(new Date(now));
-      await page.route('**/api/routine-context?**',route=>route.fulfill({json:{
-        placeId:new URL(route.request().url()).searchParams.get('place'),
-        weather:{temperature,raining,observedAt}
-      }}));
-      await page.addInitScript(()=>{
-        if(!localStorage.getItem('lg-miniroom.state'))localStorage.setItem('lg-miniroom.state',JSON.stringify({
-          schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{'light-slot':'my-light-1'},
-          myFixtureId:'sample-light-v1',registeredTvIds:[],savedRoutines:[]
-        }));
-      });
-      for(const [space,temp,rain] of [['my',10,false],['my',29,true],['dream',29,true]]){
-        temperature=temp;raining=rain;
-        await page.goto(base+'/editor?space='+space);
-        await page.locator('#view[data-period=night][data-weather='+(rain?'rain':'dry')+']').waitFor();
-        assert.equal(await page.locator('#contextHint').count(),0);
-        await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();
-        for(const mode of ['mine','book']){
-          await page.locator('[data-mode='+mode+']').tap();
-          assert.equal(await page.locator('#routineBag').getByRole('button',{name:/추천/}).count(),0);
-        }
-        await page.locator('#bagRows [data-card-id="movie-night"]').waitFor();
-        assert.equal(await page.locator('#bagRows article').count(),1);
+      const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
+      page.setDefaultTimeout(9000);
+      await join(page,base,'equip-'+width);
+      const {user}=await (await page.request.get(base+'/api/members/me')).json();
+      const post=(path,body)=>page.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data:{owner:user.id,...body}});
+      const key='lg-miniroom.state';
+      async function entries(){
+        const html=await (await page.request.get(base+'/editor?space=my')).text();
+        return JSON.parse(html.match(/id="account-data">([^<]+)</)[1]).entries;
       }
-      await page.goto(base+'/editor?space=my');await page.locator('#roomListAll').tap();
-      await page.getByRole('button',{name:'＋ 추가',exact:true}).tap();
-      const add=page.locator('#shelfAdd:modal');
-      assert.equal(await add.locator('h2').innerText(),'루틴 추가');
-      assert.equal(await add.getByRole('button',{name:/추천/}).count(),0);
-      await add.getByRole('button',{name:'직접 만들기'}).tap();
-      await page.locator('#customName').fill('내가 만든 취침');
-      await page.locator('#customDevices select').first().selectOption('light-off');
-      await page.locator('#customNext').tap();await page.locator('#reviewSave').tap();
-      await page.locator('#savedRoutineList').getByText('내가 만든 취침',{exact:true}).waitFor();
-      await page.reload();await page.locator('#sideInventory').tap();await page.locator('[data-bag=routine]').tap();
-      await page.locator('#savedRoutineList').getByText('내가 만든 취침',{exact:true}).waitFor();
-      console.log('PASS no room or inventory recommendations, movie catalog and manual routine creation after reload');
-    }finally{await page.close()}
+      async function save(key,value){
+        const before=(await entries())[key]??null;
+        const res=await post('save',{key,before,value:JSON.stringify(value)});
+        assert.ok(res.ok(),await res.text());
+      }
+      const my=await placeDevices(base,page.context(),user.id,[['tv','TV','55LX1QKNA']]);
+      const names=['아침 TV','저녁 TV'];
+      my.savedRoutines=names.map((name,i)=>({templateId:'custom-tv-'+i,anchorId:'my-room',personal:true,custom:true,name,
+        condition:{time:i?'20:00':'08:00',days:'daily'},bindings:{'step-0':'camera-unit:55LX1QKNA'},exclusions:{},
+        actions:[{actionId:'step-0',operation:'tv-on',label:'TV 켜기',required:true}]}));
+      // Existing accounts may have a single equipped object on disk.
+      my.equippedRoutines={my:{templateId:'custom-tv-0',anchorId:'my-room'}};
+      await save(key,my);
+      const products=['catalog:ac:FQ16ET4HSN','catalog:hub:HMAK4W','catalog:purifier:AS206NGHA'];
+      for(const k of products){
+        const res=await post('dream-photo',{ticket:randomUUID(),code:k.split(':')[2],key:k});
+        assert.ok(res.ok(),await res.text());
+      }
+      await save('dotroom',{room:'A',theme:'pink',layouts:{A:products.map((k,i)=>({k,id:i+1,x:10+i*9,y:10,f:0,e:0}))}});
+      const shelf=async()=>{
+        await page.goto(base+'/editor?space=my&app=thinq&homeAction=equipped');
+        await page.locator('.shelf-row').first().waitFor();
+      };
+      const row=i=>page.locator('.shelf-row[data-routine-id="custom-tv-'+i+'"]');
+      const role=(where,name)=>where.getByRole('button',{name,exact:true});
+      const sync=()=>page.evaluate(()=>roomStorage.whenSynced());
+      await shelf();
+      await role(row(0),'장착 해제').waitFor();
+      await role(row(1),'설정 후 장착').tap();
+      const form=page.locator('#dexPersonal:modal');
+      await role(form,'저장하고 장착').tap();
+      await form.waitFor({state:'hidden'});await sync();await shelf();
+      for(const i of [0,1])await role(row(i),'장착 해제').waitFor();
+      await page.goto(base+'/miniroom/home?space=my');
+      await role(page,'장착 중 · '+names.join(', ')).waitFor();
+      await page.locator('#homeRoutinePlay').tap();
+      await role(page.locator('#previewRoutines:modal'),names[0]).tap();
+      await page.locator('.home-routine-scene').waitFor();
+      async function dex(id){
+        await page.goto(base+'/editor?space=dream&app=thinq&dex='+id);
+        return page.locator('#dreamDex:modal [data-equip="'+id+'"]');
+      }
+      for(const id of ['B01','B05']){const b=await dex(id);await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'true')}
+      const b=await dex('B01');assert.equal(await b.getAttribute('aria-pressed'),'true');
+      await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'false');
+      assert.equal(await (await dex('B05')).getAttribute('aria-pressed'),'true');
+      await shelf();await role(row(0),'장착 해제').tap();await sync();await shelf();
+      await role(row(0),'설정 후 장착').waitFor();await role(row(1),'장착 해제').waitFor();
+      const stored=JSON.parse((await entries())[key]);
+      assert.equal(stored.savedRoutines.length,2);assert.equal(stored.equippedRoutines.my.templateId,'custom-tv-1');
+      assert.equal(stored.equippedRoutines.dream.templateId,'dex-B05');
+      await page.close();
+      console.log('PASS',width,height,'기존 장착 복원, 두 방 복수 장착·개별 해제, 홈 미리보기 선택, 서버 재조회');
+    }
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

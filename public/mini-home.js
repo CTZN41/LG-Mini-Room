@@ -128,10 +128,21 @@ function stopHomePlayback(){
 playButton.onclick=()=>{
   if(homePlayback){stopHomePlayback();return}
   if(visitId||requestedSpace!=='my')return;
+  const options=previews.get('my')?.data.equippedOptions||[];
+  if(options.length>1){
+    const dialog=byId('previewRoutines'),list=dialog.querySelector('section');
+    list.replaceChildren(...options.map(record=>{
+      const button=document.createElement('button');button.textContent=record.name;
+      button.onclick=()=>{dialog.close();playRoutine(record)};return button;
+    }));
+    dialog.showModal();
+  }else playRoutine(options[0]);
+};
+function playRoutine(record){
   showFloor('all');
   const frame=document.createElement('iframe'),canvas=document.createElement('canvas');
   frame.className='reader';frame.inert=true;frame.setAttribute('aria-hidden','true');
-  frame.src=editor('my',{homePreview:'1',playEquipped:'1'});
+  frame.src=editor('my',{homePreview:'1',playEquipped:'1',...(record?{routineId:record.id,anchor:record.anchor}:{})});
   canvas.className='home-routine-scene';canvas.setAttribute('aria-hidden','true');
   byId('roomStatus').textContent='';
   const timer=setTimeout(()=>playbackError(),20000);
@@ -187,14 +198,14 @@ function renderPreview(data){
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
   playButton.hidden=!my||!data.equipped||requestedSpace!==space;
   if(!playButton.hidden){
-    playButton.dataset.name=data.equipped.name||'장착 루틴';
+    playButton.dataset.name=data.equippedOptions?.length>1?'장착 루틴 선택':data.equipped.name||'장착 루틴';
     playButton.textContent='▶ '+playButton.dataset.name;
     playButton.setAttribute('aria-label',playButton.dataset.name+' 미리보기 시작 또는 종료');
     playButton.setAttribute('aria-pressed','false');
   }
   if(data.equipped){
-    byId('badgeLabel').textContent='장착 중';
-    byId('badgeLabel').parentElement.setAttribute('aria-label','장착 중 · '+data.equipped.name);
+    byId('badgeLabel').textContent=data.equippedOptions?.length>1?'장착 '+data.equippedOptions.length+'개':'장착 중';
+    byId('badgeLabel').parentElement.setAttribute('aria-label','장착 중 · '+(data.equippedOptions||[data.equipped]).map(r=>r.name).join(', '));
   }
   byId('all').textContent=data.unavailable?'전체 ›':'전체 '+data.count+' ›';
   const powerLabels=new Map();
