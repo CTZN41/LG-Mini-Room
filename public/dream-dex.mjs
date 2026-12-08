@@ -6,7 +6,46 @@ export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fr
 const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기'};
 const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
 const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.id,[p,v]])]));
+export const activeCard=id=>cards.has(id);
 export function lookupPlan(id){const card=cards.get(id);return card?cardPlan(...card):null}
+// Reconcile catalog recipes without touching personal device choices, schedules or rewards.
+export function reconcileSavedCards(state){
+  if(!Array.isArray(state?.savedRoutines))return false;
+  let changed=false;
+  state.savedRoutines=state.savedRoutines.filter(record=>{
+    const hasManual=record?.actions?.some(step=>step.operation==='guide');
+    if(!record?.dexId&&!hasManual)return true;
+    const plan=lookupPlan(record.dexId);
+    let steps=plan?.steps;
+    if(!record.dexId)steps=record.actions.filter(step=>step.operation!=='guide');
+    if(!steps?.length){
+      for(const [space,ref] of Object.entries(state.equippedRoutines||{})){
+        if(ref?.templateId===record.templateId&&ref.anchorId===record.anchorId)delete state.equippedRoutines[space];
+      }
+      changed=true;
+      return false;
+    }
+    const before=JSON.stringify(record);
+    if(plan){
+      record.name=plan.name;
+      record.guidance=plan.guidance;
+    }else{
+      delete record.guidance;
+      delete record.omitted;
+    }
+    const ids=new Set(steps.map(s=>s.actionId));
+    for(const map of [record.bindings,record.exclusions]){
+      for(const id of Object.keys(map||{}))if(!ids.has(id))delete map[id];
+    }
+    record.actions=steps.map(step=>{
+      const saved=record.actions?.find(a=>a.actionId===step.actionId&&a.operation===step.operation);
+      return Number.isFinite(step.value)&&Number.isFinite(saved?.value)?{...step,value:saved.value}:step;
+    });
+    if(before!==JSON.stringify(record))changed=true;
+    return true;
+  });
+  return changed;
+}
 export function matchesProduct(unit,family){
   if(unit.kind==='light'&&family==='조명스위치')return true;
   if(unit.kind==='tv'&&family==='TV')return true;
@@ -18,13 +57,6 @@ export function matchesProduct(unit,family){
   }
   return family===(kind==='sensor'?sensors[code]:families[kind]);
 }
-const manualSteps={
-  '모션·조도센서':'동선의 움직임과 밝기 확인','온습도센서':'실내 온도와 습도 읽기','공기질센서':'실내 공기질 읽기',
-  AI홈허브:'연결 기기 상태 확인',냉장고:'수납 후 문 닫힘 확인',모니터:'작업 화면과 입력 확인',
-  가습기:'물통과 실내 습도 확인 후 가습 준비',제습기:'배수통 확인 후 제습 준비',무선청소기:'틈새를 직접 청소',
-  워시콤보:'세탁·건조 연속 코스 확인',워시타워:'세탁물을 건조통으로 옮기고 코스 확인',
-  독립형건조기:'필터와 건조 코스 확인',독립형세탁기:'세탁물과 코스 확인',세탁기:'세탁물과 코스 확인'
-};
 const devices={
   TV:['tv','tv-on','TV 켜기'],조명스위치:['light','light-on','조명 켜기'],
   에어컨:['air','air-cool','냉방'],공기청정기:['purifier','air-clean','자동 청정'],
@@ -32,11 +64,11 @@ const devices={
 };
 function planSteps(parent,detail){
   const id=detail?.id||parent.id;
-  let families=[...parent.products,...(detail?.extra||[])];
+  let families=[...(parent.actionProducts??parent.products),...(detail?.extra||[])];
   if(id==='B03')families.push('조명스위치','커튼');
   return [...new Set(families)].map(family=>{
     const when=detail?.when||[];
-    let [kind,operation,label]=devices[family]||['guide','guide',manualSteps[family]||family+' 확인'];
+    let [kind,operation,label]=devices[family];
     let value;
     if(kind==='air')value=when.includes('night')?27:when.includes('hot')?24:when.includes('morning')?26:25;
     if(kind==='air'&&when.includes('cold')){operation='air-off';label='냉방 끄기'}
@@ -49,7 +81,12 @@ function planSteps(parent,detail){
     if(family==='조명스위치'&&id==='B19-01'){operation='light-off';label='조명 끄기'}
     if(family==='조명스위치'&&parent.id==='B03'){operation='light-dim';label='조명 밝기 조절';value=when.includes('night')?15:when.includes('evening')?20:when.includes('morning')?65:30}
     if(family==='로봇청소기'&&(['B35','B37'].includes(parent.id)||['B01-71','B03-71'].includes(id))){operation='robot-pause';label='청소 일시 정지'}
-    if(family==='로봇청소기'&&id==='B13-02'){operation='guide';label='청소 완료 확인'}
+    const override=parent.commands?.[family];
+    if(override){
+      operation=override;
+      label={'tv-off':'TV 끄기','light-off':'조명 끄기','air-off':'냉방 종료','air-quiet':'저소음 청정','light-dim':'조명 밝기 조절'}[operation];
+      if(operation==='light-dim')value=45;
+    }
     return {family,kind,operation,actionId:family,label,required:parent.products.includes(family)&&!(parent.id==='B03'&&kind==='light'),
       ...(['air-cool','light-dim'].includes(operation)?{value}:{})};
   });
@@ -129,7 +166,7 @@ export function cardPlan(parent,detail=null){
   const steps=planSteps(parent,detail);
   return {id,name:detail?.name||parent.name,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
     defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps,
-    guidance:[detail?.routine,...steps.filter(s=>s.family!=='커튼').map(describeStep)].filter(Boolean).join(' · ')};
+    guidance:steps.map(describeStep).join(' · ')};
 }
 
 export function describeStep(step){

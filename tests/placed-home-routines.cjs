@@ -80,13 +80,13 @@ withServer(async (base,file)=>{
     assert.ok((await write(key,{...state,revision:state.revision+1})).ok());
     await denied(record);
     // The discovery is seeded so this also covers editing a known card in a room missing its devices.
-    await page.route('**/api/members/dream-discoveries',route=>route.fulfill({json:{dex:{earned:['B25']}}}));
-    await page.goto(base+'/editor?space=my&app=thinq&dexCard=B25');
-    await form.getByRole('heading',{name:'냉장고 문 확인'}).waitFor();
+    await page.route('**/api/members/dream-discoveries',route=>route.fulfill({json:{dex:{earned:['B08']}}}));
+    await page.goto(base+'/editor?space=my&app=thinq&dexCard=B08');
+    await form.getByRole('heading',{name:'침실 냉방 시작'}).waitFor();
     assert.equal(await form.getByRole('radio').count(),8);
     assert.ok(await form.getByRole('button',{name:'내 루틴에 저장'}).isDisabled());
-    assert.match(await form.locator('output').innerText(),/냉장고.*AI홈허브/);
-    if(process.env.FRIDGE_SCREENSHOT)await page.screenshot({path:process.env.FRIDGE_SCREENSHOT});
+    assert.match(await form.locator('output').innerText(),/에어컨/);
+    if(process.env.COOLING_SCREENSHOT)await page.screenshot({path:process.env.COOLING_SCREENSHOT});
     await form.getByRole('button',{name:'설정 닫기'}).tap();
     for(const source of ['home','editor']){
       await page.goto(base+'/members?space=my&from='+source+'#guestbook');

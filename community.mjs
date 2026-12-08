@@ -103,6 +103,7 @@ export function publicRecipes(saves){
   for(const r of homes.flatMap(home=>home.savedRoutines||[])){
     if(!r||typeof r.templateId!=='string'||!Array.isArray(r.actions)||!r.bindings)continue;
     const card=lookupPlan(r.dexId||legacyCards[r.sceneId||r.templateId]);
+    if(r.dexId&&!card)continue;
     if(card){
       const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
       if(recipes.some(recipe=>recipe.share===share))continue;
@@ -136,6 +137,7 @@ export function publicRecipes(saves){
 function readImport(row){
   const copy=JSON.parse(row.recipe);
   const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
+  if(copy.dexId&&!card)return null;
   if(card)return {id:row.id,share:row.share,...sharedIcon(copy),dexId:card.id,name:card.name,timeBand:periods.includes(copy.timeBand)?copy.timeBand:'시간 제한 없음',
     weatherHint:importWeather(copy),
     steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))};
@@ -184,5 +186,5 @@ export function readComments(db,viewer,owner,last){
 }
 export function listImports(db,owner){
   return db.prepare('SELECT id,share,recipe FROM imports WHERE owner=? ORDER BY id DESC').all(owner)
-    .map(readImport);
+    .map(readImport).filter(Boolean);
 }

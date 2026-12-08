@@ -1,5 +1,5 @@
 import shop from './public/shop-catalog.js';
-import {dexProducts,evaluateSpan,inheritLegacy} from './public/dream-dex.mjs';
+import {activeCard,dexProducts,evaluateSpan,inheritLegacy} from './public/dream-dex.mjs';
 import {scanModel} from './catalog.mjs';
 const types=new Map();
 function washerType(key,code){
@@ -17,7 +17,7 @@ export function setupDex(db){
 }
 export function dexStatus(db,owner){
   const row=db.prepare('SELECT products FROM dex_span WHERE owner=? AND end IS NULL').get(owner);
-  return {earned:db.prepare('SELECT card FROM dex_award WHERE owner=? ORDER BY card').all(owner).map(r=>r.card),products:JSON.parse(row?.products||'[]')};
+  return {earned:db.prepare('SELECT card FROM dex_award WHERE owner=? ORDER BY card').all(owner).map(r=>r.card).filter(activeCard),products:JSON.parse(row?.products||'[]')};
 }
 export function syncDex(db,owner,now,items,state,place){
   const products=dexProducts(items,state,washerType,shop.switches), serialized=JSON.stringify(products);

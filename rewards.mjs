@@ -1,6 +1,6 @@
 import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
 import {discoverySource} from './public/scene-discovery.mjs';
-import {legacyCards} from './public/dream-dex.mjs';
+import {activeCard,legacyCards} from './public/dream-dex.mjs';
 import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {scanModel} from './catalog.mjs';
 import {DatabaseSync} from 'node:sqlite';
@@ -251,7 +251,7 @@ export function routineExperience(db,id,{action,templateId,space,product},now=Da
   const discovery=template&&db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,'lg-miniroom.discovered.'+templateId);
   const known=[discoverySource,'collection','my_room','example_room'].includes(discovery?.value);
   if(action==='read'){
-    const card=db.prepare('SELECT card FROM dex_award WHERE owner=? AND card=?').get(id,templateId);
+    const card=activeCard(templateId)&&db.prepare('SELECT card FROM dex_award WHERE owner=? AND card=?').get(id,templateId);
     if(!known&&!card)return {xp:0};
     // An older client may already have claimed the same card under its scene name.
     const event=Object.keys(legacyCards).find(scene=>legacyCards[scene]===templateId)??templateId;
