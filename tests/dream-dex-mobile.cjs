@@ -75,6 +75,23 @@ withServer(async base=>{
     await next.getByRole('button',{name:'루틴 도감',exact:true}).tap();
     await next.locator('[data-dex-id=B03]').tap();
     await next.locator('#dreamDex:modal').getByRole('heading',{name:'영화 보기',exact:true}).waitFor();
+    await next.locator('#dreamDex .close').tap();
+    for(const [width,height] of [[320,568],[390,844],[526,791],[1280,960]]){
+      await next.setViewportSize({width,height});
+      await next.locator('#dreamDexOpen').tap();
+      const book=next.locator('#dreamDex:modal'),list=book.locator('section'),close=book.locator('.close');
+      const frame=await next.locator('body').boundingBox(),box=await book.boundingBox();
+      assert.ok(box.x>=frame.x+10 && box.x+box.width<=frame.x+frame.width-10,'dialog fits phone width at '+width);
+      assert.ok(box.y>=frame.y && box.y+box.height<=frame.y+frame.height,'dialog fits phone height at '+height);
+      const top=(await close.boundingBox()).y;
+      await list.locator('[data-dex-id]').last().scrollIntoViewIfNeeded();
+      assert.ok(await list.evaluate(el=>el.scrollTop>0 && el.scrollWidth<=el.clientWidth));
+      assert.equal((await close.boundingBox()).y,top);
+      await list.locator('[data-dex-id]').last().tap();
+      await close.tap();
+      assert.ok(await book.count()===0);
+    }
+    console.log('PASS dex dialog frame, list scroll, detail and close at four viewport sizes');
     const foreign=await browser.newContext();
     await foreign.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{username:'dex-visitor',name:'방문',password:'012345',nickname:'방문'}});
     const other=await (await foreign.request.get(base+'/api/members/dream-discoveries')).json();assert.deepEqual(other.dex.earned,[]);
