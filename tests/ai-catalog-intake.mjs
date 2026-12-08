@@ -37,6 +37,7 @@ const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,genera
     return {art:replacement.toString('base64')};
   }
   calls++;await wait(300);
+  if(r.code==='QAFAIL123')throw Error('insufficient_candidates');
   if(r.code==='QAFAIL444')throw Error('worker_failed');
   if(r.code==='QAYOLO444')throw Error('detector_unavailable');
   if(r.code==='QAYOLO446')throw Error('photo_worker_failed');
@@ -88,6 +89,8 @@ try{
   assert.equal(await form.locator('[name=productName]').inputValue(),item.displayName);
   assert.equal(await form.locator('[name=category]').inputValue(),item.category);
   await form.locator('[name=consent]').check();await form.getByText('제품 신청',{exact:true}).tap();
+  await page.locator('#productRequest[data-phase=processing]').waitFor();
+  assert.equal(await form.locator('button:visible').count(),0);
   await page.locator('#placeCollected').tap();await page.getByRole('button',{name:'여기에 놓기',exact:true}).tap();
   assert.equal(calls,1);
   const scan=async()=>(await fetch(base+'/api/catalog/scan?code='+code)).json();
@@ -138,7 +141,28 @@ try{
   await fallback.locator('[name=productName]').fill('검수용 TV');await fallback.locator('[name=category]').selectOption('TV');
   await fallback.locator('[name=consent]').check();
   await fallback.getByText('제품 신청',{exact:true}).tap();
-  await second.getByText(/제품 사진을 찾지 못해 검수 대기/).waitFor();
+  await second.getByText(/모델과 일치하는 제품 사진을 확보하지 못했어요/).waitFor();
+  assert.equal(await fallback.getByText('제품 신청',{exact:true}).isVisible(),false);
+  assert.equal(await fallback.getByRole('button',{name:'사진 없이 검수 요청'}).isVisible(),true);
+  for(const [width,height] of [[320,568],[360,780],[390,844],[1100,900]]){
+    await second.setViewportSize({width,height});
+    const box=await second.locator('#productRequest').boundingBox();
+    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1);
+    assert.ok(await fallback.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const frame=await second.locator('body').boundingBox();
+    assert.ok(box.x>=frame.x&&box.x+box.width<=frame.x+frame.width+1);
+    const scroll=await fallback.evaluate(el=>{
+      el.scrollTop=el.scrollHeight;
+      const action=el.elements.manual.getBoundingClientRect();
+      return {visible:action.bottom<=el.getBoundingClientRect().bottom+1,header:el.closest('dialog').querySelector('header').getBoundingClientRect().top};
+    });
+    assert.ok(scroll.visible&&scroll.header>=box.y);
+    if(width===390 && process.env.MINIROOM_INTAKE_SCREENSHOT){
+      await second.screenshot({path:process.env.MINIROOM_INTAKE_SCREENSHOT});
+    }
+
+  }
+  await second.setViewportSize({width:390,height:844});
   await fallback.locator('[name=photo]').setInputFiles({name:'tv.jpg',mimeType:'image/jpeg',buffer:jpeg});
   await fallback.getByText('사진 첨부해 검수 요청',{exact:true}).tap();
   await second.getByText(/QAFAIL123 접수 완료/).waitFor();

@@ -1176,12 +1176,30 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .room-overview #overviewTools #loftStairMove{min-height:34px;font-size:12px;background:#f3eff3}
 #shrinkDetail #shrinkStairMove{min-height:34px;padding:0 14px;margin-top:2px;border:1.5px solid #302735;border-radius:8px;background:#efe7ff;box-shadow:0 2px #302735;font-size:12px;font-weight:700}
 
-#productRequest{width:min(94vw,420px);max-height:88dvh;overflow:auto}
-#requestForm{display:grid;gap:12px;padding:12px}
-#requestForm fieldset:not([hidden]),#requestForm label{display:grid;gap:6px}
-#requestForm fieldset{margin:0;padding:10px;min-width:0}
-#requestForm input:not([type=checkbox]),#requestForm select{width:100%;min-height:42px;font:inherit}
-#requestForm label:has(input[type=checkbox]){display:block}
+#productRequest[open]{
+  box-sizing:border-box;display:flex;flex-direction:column;width:min(368px,calc(var(--phone-w) - 20px));
+  max-height:min(90dvh,calc(var(--phone-h) - 24px));padding:0;overflow:hidden;
+  background:#fff;color:#302735;border:1.5px solid #493a49;border-radius:18px;box-shadow:0 4px #3d3042;
+}
+#productRequest header{flex:none;margin:0;padding:10px 12px 8px 16px;border-bottom:1px solid #ece5ee}
+#productRequest h2{margin:0;font-size:17px}
+#productRequest #requestClose{width:44px;height:44px;border:0;background:transparent;box-shadow:none;color:inherit;font-size:20px}
+#requestForm{display:grid;gap:12px;padding:14px 16px 18px;overflow-y:auto;overscroll-behavior:contain;min-height:0;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
+#requestForm label{display:grid;gap:5px}
+#requestForm fieldset:not([hidden]){display:grid;gap:10px;margin:0;min-width:0;padding:10px 12px 12px;border:1px solid #e3dbe7;border-radius:12px;background:#faf7fb}
+#requestForm legend{padding:0 5px;font-size:13px;color:#644b6a}
+#requestForm input:not([type=checkbox]),#requestForm select{box-sizing:border-box;width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #cbbfd2;border-radius:9px;background:#fff;color:#302735;font:inherit}
+#requestForm input[type=file]{font-size:12px}
+#requestForm input::file-selector-button{border:1px solid #d3c7d8;border-radius:7px;background:#f4edf7;color:#302735;padding:5px 8px}
+#requestForm .request-help,#requestForm .request-consent{margin:0;font-size:12px;line-height:1.5;color:#625767}
+#requestForm .request-consent{grid-template-columns:auto 1fr;align-items:start}
+#requestForm .request-consent input{margin:3px 2px 0 0;accent-color:#913d69}
+#requestStatus{margin:0;padding:10px 12px;border-radius:10px;background:#f4edf7;font-size:13px;line-height:1.5}
+#productRequest[data-phase=photo] #requestStatus{background:#fff1e6}
+#productRequest[data-phase=photo] .request-help,#requestStatus:empty{display:none}
+#requestForm button[type=submit]{min-height:42px;border:1.5px solid #493a49;border-radius:10px;background:#fff;box-shadow:0 2px #493a49;color:#302735}
+#requestForm button.primary,#productRequest[data-phase=photo] button[name=manual]{background:#ff96bf}
+#requestForm [hidden]{display:none}
 
 /* Primary actions follow the room sharing button. Choices use the inventory pill. */
 .personal-browse #routineTools .room-primary-action,

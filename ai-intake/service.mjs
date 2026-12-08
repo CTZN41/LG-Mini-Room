@@ -12,6 +12,11 @@ function publicState(row){
   if(!row)return {status:'unknown'};
   const result={code:row.code,status:row.status,version:row.version};
   if(row.status==='needs_review' && row.reason)result.reviewStep=photoFailures.has(row.reason)?'photo':'generation';
+  if(result.reviewStep==='photo'){
+    if(row.reason==='insufficient_candidates')result.photoIssue='no_candidates';
+    else if(['detector_unavailable','photo_worker_failed'].includes(row.reason))result.photoIssue='verification_unavailable';
+    else result.photoIssue='not_suitable';
+  }
   return result;
 }
 export function aiService({csrf,base,enabled=configured,generate}){

@@ -4553,30 +4553,45 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const fields=requestForm.elements;
   for(const family of ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'])fields.category.add(new Option(family,family));
   let requestSession=0,requestRecord=null;
+  function requestPhase(phase){
+    requestDialog.dataset.phase=phase;
+    fields.code.readOnly=phase==='processing';
+    const showDetails=['details','photo'].includes(phase);
+    requestFields.hidden=!showDetails;
+    requestFields.disabled=!showDetails;
+    const attached=Boolean(fields.photo.files.length);
+    requestButton.hidden=['processing','done'].includes(phase)||(phase==='photo'&&!attached);
+    fields.manual.hidden=!showDetails||attached;
+    requestButton.textContent=phase==='lookup'?'모델명 확인':attached?'사진 첨부해 검수 요청':'제품 신청';
+  }
   function requestProduct(code='',record=null){
     if(space!=='dream')return;
     fields.manual.hidden=true;requestSession++;requestRecord=record;requestForm.reset();fields.code.value=code;
     if(record){fields.productName.value=record.displayName||'';fields.category.value=ProductCatalog.cameraModel(record).family||''}
-    requestFields.hidden=requestFields.disabled=true;
-    fields.manual.disabled=false;requestButton.disabled=false;requestButton.hidden=false;requestButton.textContent='모델명 확인';requestStatus.textContent='';
+    requestPhase('lookup');fields.manual.disabled=false;requestButton.disabled=false;requestStatus.textContent='';
     if(!requestDialog.open)requestDialog.showModal();
   }
   $('requestProduct').hidden=space!=='dream';
   $('requestProduct').onclick=()=>requestProduct();
   $('requestClose').onclick=()=>requestDialog.close();
   requestDialog.onclose=()=>{requestSession++};
-  fields.code.oninput=()=>{fields.manual.hidden=true;requestRecord=null;requestSession++;requestButton.disabled=false;requestFields.hidden=requestFields.disabled=true;requestButton.textContent='모델명 확인';requestStatus.textContent=''};
-  fields.photo.onchange=()=>{requestButton.textContent=fields.photo.files.length?'사진 첨부해 검수 요청':'제품 신청';fields.manual.hidden=Boolean(fields.photo.files.length)};
+  fields.code.oninput=()=>{
+    requestSession++;requestRecord=null;fields.photo.value='';fields.productName.value='';fields.category.value='';fields.consent.checked=false;
+    requestPhase('lookup');requestButton.disabled=fields.manual.disabled=false;requestStatus.textContent='';
+  };
+  fields.photo.onchange=()=>requestPhase(requestDialog.dataset.phase);
   requestForm.onsubmit=async e=>{
     e.preventDefault();const session=requestSession,code=fields.code.value.trim().toUpperCase();
+    const phase=requestDialog.dataset.phase;
+    if(requestButton.disabled||['done','processing'].includes(phase)||(phase==='photo'&&!fields.photo.files.length&&e.submitter!==fields.manual))return;
     requestButton.disabled=fields.manual.disabled=true;
     try{
-      if(requestFields.disabled){
+      if(phase==='lookup'){
         const result=await lookupCameraCode(code);
         if(session!==requestSession)return;
         if(result.status==='collectible'){requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return}
         if(result.status!=='not_found')throw Error('단품 모델을 확인할 수 없어요. 본체 라벨을 확인해 주세요.');
-        requestFields.hidden=requestFields.disabled=false;fields.manual.hidden=false;requestButton.textContent='제품 신청';
+        requestPhase('details');
         requestStatus.textContent='아직 등록되지 않은 모델이에요. 제품 정보를 확인해 주세요.';return;
       }
       const file=fields.photo.files[0];
@@ -4590,27 +4605,35 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           const result=await api('manual');if(session!==requestSession)return;
           if(['queued','processing'].includes(result.status)){requestStatus.textContent='이 모델의 제품 사진을 찾고 있어요. 잠시 후 신청 상태를 확인해 주세요.';return}
           if(result.status!=='needs_review')throw Error('모델 조회 결과가 바뀌었어요. 같은 라벨을 다시 확인해 주세요.');
-          requestFields.hidden=requestFields.disabled=true;fields.manual.hidden=requestButton.hidden=true;
+          requestPhase('done');
           requestStatus.textContent='제품 사진 찾기를 요청했어요. 검수 후 같은 모델을 다시 촬영해 주세요.';return;
         }
+        requestPhase('processing');
+        requestStatus.textContent='제품 사진을 찾고 있어요. 창을 닫아도 작업은 계속돼요.';
         let result=await api('ai');
         for(let attempt=0;attempt<90&&session===requestSession;attempt++){
           if(['pending_review','approved'].includes(result.status)){
             requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return;
           }
           if(result.status==='needs_review'){
-            requestStatus.textContent=result.reviewStep==='photo'
-              ?'제품 사진을 찾지 못해 검수 대기 중이에요. 제품 전체 사진을 첨부하거나 사진 없이 검수를 요청해 주세요.'
-              :'도트 등록을 마치지 못해 검수 대기 중이에요. 다시 촬영하지 않아도 관리자가 확인할 수 있어요.';
+            if(result.reviewStep==='photo'){
+              requestPhase('photo');
+              const issue=result.photoIssue==='no_candidates'?'모델과 일치하는 제품 사진을 확보하지 못했어요.':
+                result.photoIssue==='verification_unavailable'?'자동 사진 검증을 마치지 못했어요.':'도트로 만들 단품 사진을 확인하지 못했어요.';
+              requestStatus.textContent=issue+' 본체 사진을 첨부하거나 사진 없이 검수를 요청해 주세요.';
+            }else{
+              requestPhase('done');
+              requestStatus.textContent=result.reviewStep==='generation'?'도트 생성을 마치지 못했어요. 관리자가 확인할 예정이에요.':'검수 요청을 접수했어요. 관리자가 확인할 예정이에요.';
+            }
             return;
           }
-          if(result.status==='rejected'){requestStatus.textContent='검수에서 제외된 제품이에요.';return}
+          if(result.status==='rejected'){requestPhase('done');requestStatus.textContent='검수에서 제외된 제품이에요.';return}
           requestStatus.textContent='제품 사진을 확인하고 도트를 준비하고 있어요. 창을 닫아도 작업은 계속돼요.';
           await new Promise(resolve=>setTimeout(resolve,5000));
           if(session!==requestSession)return;
           result=await api('ai-status');
         }
-        if(session===requestSession)requestStatus.textContent='처리 중이에요. 나중에 같은 모델을 스캔하면 결과를 확인할 수 있어요.';
+        if(session===requestSession){requestPhase('done');requestStatus.textContent='처리 중이에요. 나중에 같은 모델을 스캔하면 결과를 확인할 수 있어요.'}
         return;
       }
       if(file.size>20_000_000)throw Error('20MB 이하의 제품 사진을 선택해 주세요.');
@@ -4622,9 +4645,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const res=await fetch('/api/product-submissions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:fields.productName.value,category:fields.category.value,photo:c.toDataURL('image/jpeg',0.85).split(',')[1],consent:fields.consent.checked})});
       const result=await res.json();if(session!==requestSession)return;
       if(!res.ok)throw Error(result.error||'접수에 실패했어요.');
-      requestFields.hidden=requestFields.disabled=true;fields.manual.hidden=requestButton.hidden=true;
+      requestPhase('done');
       requestStatus.textContent=result.status==='rejected'?'검수에서 제외된 모델이에요. 본체 라벨을 다시 확인해 주세요.':code+' 접수 완료. 검수 승인 후 같은 모델을 다시 스캔하면 수집할 수 있어요.';
-    }catch(error){if(session===requestSession)requestStatus.textContent=error.message}
+    }catch(error){if(session===requestSession){requestPhase(phase);requestStatus.textContent=error.message}}
     finally{if(session===requestSession)requestButton.disabled=fields.manual.disabled=false}
   };
   function scanInFrame(file){

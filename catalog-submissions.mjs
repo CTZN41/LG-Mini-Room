@@ -68,7 +68,7 @@ export async function serveSubmission(request,response,isMember){
       const upstream=await fetch('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+'/ai/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
       const result=await upstream.json();
       if(!upstream.ok)fail(upstream.status,result.error);
-      return send(200,{code,status:result.status,reviewStep:result.reviewStep});
+      return send(200,{code,status:result.status,reviewStep:result.reviewStep,photoIssue:result.photoIssue});
     }
     if(input.mode==='manual'&&!isMember)fail(401,'로그인 후 검수를 요청해 주세요.');
     const fields=checkSubmission(input);

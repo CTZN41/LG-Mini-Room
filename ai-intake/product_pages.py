@@ -39,7 +39,8 @@ def conflicts_with_model(text, code, *, filename=False):
 
 def asset_key(url):
     parsed = urlsplit(url)
-    return parsed.hostname, unquote(parsed.path).split("/jcr:content/", 1)[0]
+    host = "www.lge.co.kr" if korean_gallery(url) else parsed.hostname
+    return host, unquote(parsed.path).split("/jcr:content/", 1)[0]
 
 
 def rendition_order(url):
@@ -60,6 +61,12 @@ def conflicting_asset(owner, filename, code):
             or PART_ONLY.search(filename))
 
 
+def korean_gallery(url):
+    parsed = urlsplit(url)
+    if parsed.hostname in {"www.lge.co.kr", "static.lge.co.kr"}:
+        return re.fullmatch(r"(/kr/images/[a-z0-9_-]+/md[0-9]+/gallery/)(?:medium|small)[0-9]+[.]jpg", parsed.path, re.I)
+
+
 def regional_views(soup, page, code, exact):
     views, rejected = {}, set()
     for image in soup.select("img[src], img[data-src]"):
@@ -72,7 +79,10 @@ def regional_views(soup, page, code, exact):
                 continue
             key = asset_key(url)
             owner, filename = asset_metadata(key)
-            if conflicting_asset(owner, filename, code) or conflicts_with_model(label, code) or PART_ONLY.search(label):
+            # Korean gallery directories use internal MD numbers rather than model codes.
+            # Only the structured product record below establishes their model.
+            wrong_asset = not korean_gallery(url) and conflicting_asset(owner, filename, code)
+            if wrong_asset or conflicts_with_model(label, code) or PART_ONLY.search(label):
                 rejected.add(key)
                 continue
             gallery = owner == code and official(url)
@@ -148,7 +158,8 @@ def page_photos(html, page, code):
                 url = urljoin(page, raw)
                 if product_url(url):
                     key = asset_key(url)
-                    if regional and (key in rejected or conflicting_asset(*asset_metadata(key), code)):
+                    gallery = korean_gallery(url) if urlsplit(page).hostname in {"lge.co.kr", "www.lge.co.kr"} and ident else None
+                    if regional and (key in rejected or (not gallery and conflicting_asset(*asset_metadata(key), code))):
                         continue
                     if key in views:
                         candidate = views[key]
@@ -164,12 +175,10 @@ def page_photos(html, page, code):
                     yield candidate
                     # The Korean LG storefront puts alternate views in the exact
                     # product-specific gallery directory named by its Product record.
-                    gallery = re.fullmatch(r"(/kr/images/[a-z0-9_-]+/md[0-9]+/gallery/)medium[0-9]+[.]jpg",
-                                           urlsplit(url).path, re.I)
-                    if gallery and urlsplit(page).hostname in {"lge.co.kr","www.lge.co.kr"} and official(url):
+                    if gallery:
                         source = str(soup)
                         for view in dict.fromkeys(re.findall(re.escape(gallery.group(1)) + r"medium[0-9]+[.]jpg",source,re.I)):
-                            if view != urlsplit(url).path:
+                            if view != urlsplit(url).path and asset_key(urljoin(url, view)) not in rejected:
                                 yield dict(candidate,image=urljoin(url,view))
 
     yield from views.values()
