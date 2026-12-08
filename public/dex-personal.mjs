@@ -1,14 +1,18 @@
-import {routineIcons,validRoutineIcon} from './routine-templates.mjs';
+import {routineIcons,validRoutineIcon,friendSettings} from './routine-templates.mjs';
 import {lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
 import {confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
 
+function supportsFamily(unit,family){
+  return matchesProduct(unit,family)||(family==='조명스위치'&&unit.registeredLight);
+}
+
 export function compileCard(plan, units, {prior, copy, picks={}, values={}, condition, place}={}){
   const templateId=copy?'dex-import-'+copy.id:'dex-'+plan.id;
   const bindings={},exclusions={},actions=[],ambiguous=[];
   for(const step of plan.steps){
-    const options=units.filter(unit=>matchesProduct(unit,step.family)||(step.family==='조명스위치'&&unit.registeredLight));
+    const options=units.filter(unit=>supportsFamily(unit,step.family));
     let selected=picks[step.actionId]??prior?.bindings[step.actionId];
     if(selected===undefined&&!copy&&!prior&&options.length===1)selected=options[0].id;
     if(!options.some(unit=>unit.id===selected))selected='';
@@ -49,7 +53,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     let key=copy?'dex-import-'+copy.id:direct?prior?.templateId:'dex-'+id;
     prior??=model.state.savedRoutines.find(r=>r.templateId===key||(direct&&copy&&r.templateId==='friend-import-'+copy.id));
     if(direct&&prior)key=prior.templateId;
-    const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'seoul-jongno';
+    const units=model.placedRoutineAppliances(),region=prior?.place||model.state.weatherPlace||'';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
     let icon=validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
     const save=async record=>{
@@ -62,9 +66,9 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     if(quick&&!direct&&!copy&&!initial.ambiguous.length){await save(initial.record);return}
     fields.replaceChildren();status.textContent='';
     dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
-    if(plan)fields.append(node('p',plan.guidance));
+    if(plan&&!copy)fields.append(node('p',plan.guidance));
 
-    if(copy)fields.append(node('p','친구의 힌트 · '+[copy.timeBand,copy.weatherHint].filter(Boolean).join(' · ')));
+    if(copy)fields.append(friendSettings(copy));
     function field(title,el){el.setAttribute('aria-label',title);const label=node('label',title);label.append(el);fields.append(label);return el}
     function select(title,options,value){const el=document.createElement('select');for(const [key,label] of options)el.add(new Option(label,key));el.value=value??'';return field(title,el)}
     function input(title,type,value,min,max){const el=document.createElement('input');el.type=type;el.value=value??'';if(min!=null){el.min=min;el.max=max}return field(title,el)}
@@ -79,7 +83,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       radio.type='radio';radio.name='routineIcon';radio.value=symbol;radio.checked=icon===symbol;
       radio.setAttribute('aria-label',name);face.setAttribute('aria-hidden','true');label.title=name;
       radio.onchange=()=>{icon=radio.value};
-      label.append(radio,face);choices.append(label);
+      label.append(radio,face,node('small',name));choices.append(label);
     }
     fields.append(picker);
     const actionHeading=node('h3','무엇을 할까요?');fields.append(actionHeading);
@@ -123,7 +127,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     const picks={},values={};
     for(const step of initial.record.actions){
-      const options=units.filter(d=>matchesProduct(d,step.family));
+      const options=units.filter(d=>supportsFamily(d,step.family));
       const label=step.label+(step.required?' · 필수':' · 선택');
       picks[step.actionId]=select(label,[['',options.length?(step.required?'기기 선택':'제외'):'연결할 기기 없음'],...options.map(d=>[d.id,d.name||d.modelCode||d.k])],initial.record.bindings[step.actionId]);
       picks[step.actionId].disabled=!options.length;
@@ -134,22 +138,43 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     const rule=initial.record.condition||{};
     const when=node('h3','언제 할까요?');
-    const mode=select('시작 방식',[['','선택하세요'],['manual','직접 시작'],['context','시간·날씨 조건'],...(member?Object.entries(locationNames):[])],copy&&!prior?'':rule.event||(Object.keys(rule).length?'context':'manual'));
+    const legacyManual=prior&&!prior.condition;
+    const mode=select('시작 방식',[['','선택하세요'],['context','시간·날씨 조건'],...(member?Object.entries(locationNames):[])],rule.event||(copy&&!prior||legacyManual?'':'context'));
     const group=document.createElement('fieldset');fields.append(group);
-    const days=select('반복 요일',[['daily','매일'],['weekday','평일'],['weekend','주말'],['pick','요일 직접 선택']],Array.isArray(rule.days)?'pick':rule.days||'daily');
-    const dow=node('div','');fields.append(dow);
-    const weekdays=[1,2,3,4,5,6,0].map(day=>{
-      const check=document.createElement('input');check.type='checkbox';check.value=day;check.checked=Array.isArray(rule.days)&&rule.days.includes(day);
-      const label=node('label','일월화수목금토'[day]+'요일');label.prepend(check);dow.append(label);return check;
+    const repeat=node('fieldset','');repeat.className='repeat-days';
+    const summary=node('span','');summary.setAttribute('aria-live','polite');
+    const legend=node('legend','반복');repeat.append(legend,summary);
+    const dayRow=node('div','');repeat.append(dayRow);fields.append(repeat);
+    const names='일월화수목금토';
+    const weekdays=Array.from(names,(name,day)=>{
+      const label=node('label',''),check=document.createElement('input');check.type='checkbox';check.value=day;
+      check.checked=Array.isArray(rule.days)?rule.days.includes(day):rule.days==='weekday'?day>0&&day<6:rule.days==='weekend'?day===0||day===6:true;
+      check.setAttribute('aria-label',name+'요일');check.onchange=updateSummary;
+      label.append(check,node('span',name));dayRow.append(label);return check;
     });
-    days.onchange=()=>dow.hidden=days.value!=='pick';days.onchange();
-    const band=select('시간대',[['','제한 없음'],...['하루','아침','활동 시간','저녁','밤'].map(x=>[x,x])],rule.band);
+    function chosenDays(){return weekdays.filter(c=>c.checked).map(c=>Number(c.value))}
+    function updateSummary(){
+      const days=chosenDays(),key=days.join('');
+      summary.textContent=key==='0123456'?'매일':key==='12345'?'평일마다':key==='06'?'주말마다':
+        days.length?days.map(d=>names[d]).join('·')+'요일마다':'요일을 선택하세요';
+    }
+    updateSummary();
     const time=input('정확한 한국 시각','time',rule.time);
+    let previousBand=prior?.condition?.band;
+    if(previousBand){
+      const clear=node('button','기존 '+previousBand+' 조건 해제');clear.type='button';
+      clear.onclick=()=>{previousBand=null;clear.remove()};fields.append(clear);
+    }
     const range={};
     for(const [key,label,min,max] of [['minTemp','실외 기온 이상 (℃)',-50,60],['maxTemp','실외 기온 이하 (℃)',-50,60],['minHumidity','실외 습도 이상 (%)',0,100],['maxHumidity','실외 습도 이하 (%)',0,100]])
       range[key]=input(label,'number',rule[key],min,max);
     const rain=select('강수',[['','제한 없음'],['rain','비'],['snow','눈·진눈깨비']],rule.rain?'rain':rule.precipitation?'snow':'');
-    const place=select('실외 날씨 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],copy&&!prior?'':initial.record.place);
+    const place=select('날씨를 확인할 지역',[['','지역 선택'],...places.map(p=>[p.id,p.label])],region);
+    function showWeatherRegion(){
+      place.parentNode.hidden=rain.value===''&&Object.values(range).every(control=>control.value==='');
+    }
+    Object.values(range).forEach(control=>control.addEventListener('input',showWeatherRegion));
+    rain.addEventListener('change',showWeatherRegion);showWeatherRegion();
     while(group.nextSibling)group.append(group.nextSibling);
     actionHeading.before(when,mode.parentNode,group);
     const hint=node('p',locationHelp),settings=node('a','집 위치 설정');
@@ -161,13 +186,13 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     };mode.onchange();
     const submit=form.querySelector('[type=submit]');
     submit.textContent=equip?'저장하고 장착':'내 루틴에 저장';
-    const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>matchesProduct(unit,step.family)))||[];
+    const missing=plan?.steps.filter(step=>step.required&&!units.some(unit=>supportsFamily(unit,step.family)))||[];
     submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length)||!!copy?.steps?.some(s=>s.required&&!units.some(d=>model.customOptions(d).some(a=>a.actionId===s.operation))):missing.length>0;
     if(missing.length)status.textContent=missing.map(step=>step.family).join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
       try{
-        if(!mode.value)throw Error('내 시작 방식을 선택하세요.');
+        if(!mode.value&&!legacyManual)throw Error('내 시작 방식을 선택하세요.');
         const condition={};
         if(Object.hasOwn(locationNames,mode.value)){
           await confirmLocation(member.user.id);
@@ -175,10 +200,11 @@ export function createPersonalEditor({model,afterSave,notice,member}){
           condition.event=mode.value;
         }
         if(mode.value==='context'){
-          if(time.value&&band.value)throw Error('시각과 시간대 중 하나를 선택하세요.');
+          const days=chosenDays();
+          if(!days.length)throw Error('반복할 요일을 하나 이상 선택하세요.');
           if(time.value)condition.time=time.value;
-          if(time.value||days.value!=='daily')condition.days=days.value==='pick'?weekdays.filter(c=>c.checked).map(c=>Number(c.value)):days.value;
-          if(band.value)condition.band=band.value;
+          else if(previousBand)condition.band=previousBand;
+          if(time.value||days.length!==7)condition.days=days.length===7?'daily':days;
           for(const [k,input] of Object.entries(range))if(input.value!=='')condition[k]=input.valueAsNumber;
           if(rain.value==='rain')condition.rain=true;
           if(rain.value==='snow')condition.precipitation=['snow','mixed'];

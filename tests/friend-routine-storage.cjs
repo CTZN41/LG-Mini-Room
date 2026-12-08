@@ -37,6 +37,14 @@ withServer(async base=>{
       condition:{time:'07:23',minTemp:28},exclusions:{}
     }]});
     assert.ok((await post(host,'profile',{owner,nickname:'루틴주인',myPublic:true})).ok());
+    const {publicRecipes}=await import('../community.mjs');
+    for(const [time,expected] of [['00:00','밤'],['05:59','밤'],['06:00','아침'],['10:59','아침'],
+      ['11:00','점심'],['16:59','점심'],['17:00','저녁'],['20:59','저녁'],['21:00','밤'],['23:59','밤']]){
+      const example={templateId:'test-public-time',custom:true,actions:[{actionId:'tv',operation:'tv-on'}],
+        bindings:{tv:unit},condition:{time}};
+      const [shared]=publicRecipes({[stateKey]:JSON.stringify({savedRoutines:[example]})});
+      assert.equal(shared.timeBand,expected,time);assert.ok(!JSON.stringify(shared).includes(time));
+    }
     const published=(await read(guest,'room?space=my&id='+owner)).recipes;
     assert.equal(published.length,1);
     assert.equal(published[0].timeBand,'아침');assert.equal(published[0].weatherHint,'더운 날');
@@ -54,10 +62,12 @@ withServer(async base=>{
     const beforeColor=await orb.locator('span').evaluate(el=>getComputedStyle(el).backgroundColor);
     await orb.tap();
     const detail=guest.locator('#recipeDetail');
+    await detail.getByRole('heading',{name:'루틴주인의 설정'}).waitFor();
+    await detail.getByText('아침 무렵',{exact:true}).waitFor();
     assert.ok(await detail.getByRole('button',{name:'설정 후 장착'}).isDisabled());
     await detail.getByRole('button',{name:'내 루틴에 가져오기'}).tap();
     await detail.waitFor({state:'hidden'});
-    const copies=(await read(guest,'imports')).imports;assert.equal(copies.length,1);assert.equal(copies[0].icon,'💡');
+    const copies=(await read(guest,'imports')).imports;assert.equal(copies.length,1);assert.equal(copies[0].icon,'💡');assert.equal(copies[0].sourceNickname,'루틴주인');
     const retry=await post(guest,'import',{owner:visitor,space:'my',source:owner,share:published[0].share});
     assert.equal((await retry.json()).id,copies[0].id);
     const bag=base+'/inventory?space=my&app=thinq&savedRoutine=mine';
@@ -73,6 +83,9 @@ withServer(async base=>{
     assert.notEqual(await orb.locator('span').evaluate(el=>getComputedStyle(el).backgroundColor),beforeColor);
     await guest.goto(bag);await pending.getByRole('button',{name:'설정 후 장착'}).tap();
     const form=guest.locator('#dexPersonal:modal');
+    await form.getByRole('heading',{name:'루틴주인의 설정'}).waitFor();
+    await form.getByText('아침 무렵',{exact:true}).waitFor();
+    assert.doesNotMatch(await form.innerText(),/07:23|친구의 힌트/);
     assert.ok(await form.getByRole('radio',{name:'조명',exact:true}).isChecked());
     assert.equal(await form.getByLabel('시작 방식').inputValue(),'');
     assert.equal(await form.getByLabel('정확한 한국 시각').inputValue(),'');

@@ -186,3 +186,7 @@ html[data-inventory-entry] #routineBag[open]{
   padding:0 12px 12px;border:var(--notebook-border);border-radius:var(--notebook-radius);background:white;box-shadow:none;overflow:auto
 }
 html[data-inventory-entry] #routineBag>header .close,html[data-inventory-entry] #bookFooter{display:none}
+
+.friend-hint{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:6px 0 12px;padding:10px 12px;border-radius:12px;background:#f7f1f8;font-size:13px}
+.friend-hint dt{color:#68596f}
+.friend-hint dd{margin:0;overflow-wrap:anywhere}

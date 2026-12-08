@@ -24,15 +24,18 @@ withServer(async (base, file) => {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const discoveries=async()=>(await (await host.request.get(base+'/api/members/room?id='+user+'&space=dream')).json()).discoveries;
     assert.deepEqual(await discoveries(),[]);
+    const products=[['ac','에어컨','FQ16ET4HSN'],['purifier','공기청정기','AS206NGHA']];
+    const place=require('./support/placed-routine-devices.cjs');
+    const seeded=await place(base,host,owner,products);await place(base,visitor,user,products);
     const makeRecord=(sceneId,condition,shareWeather)=>({
       templateId:'private-'+sceneId,sceneId,anchorId:'private-sofa',custom:true,name:'월수금 7:10 출근',
       actions:[{actionId:'a',operation:'air-on',label:'비밀 침실',required:true},{actionId:'b',operation:'purifier-on',required:false}],
-      bindings:{a:'private-device-A',b:'private-device-B'},condition,shareWeather,location:'서울-비밀',history:['secret-run']
+      bindings:{a:'camera-unit:FQ16ET4HSN',b:'camera-unit:AS206NGHA'},condition,shareWeather,location:'서울-비밀',history:['secret-run']
     });
     const wake=makeRecord('fresh-morning',{time:'07:10',days:'weekday',place:'비밀동'},false);
     const humid=makeRecord('hot-humid-comfort',{minTemp:28,minHumidity:70,humidity:91,lat:37.123},true);
-    const state={schemaVersion:1,collection:[],revision:0,dreamLayout:{},myLayout:{},savedRoutines:[wake,humid]};
-    let before=null;
+    const state={...seeded,savedRoutines:[wake,humid]};
+    let before=JSON.stringify(seeded);
     async function save(){
       const value=JSON.stringify(state);
       const res=await post(host,'save',{owner,key:'lg-miniroom.state',value,before});
@@ -54,11 +57,12 @@ withServer(async (base, file) => {
     await page.locator('#visitRoutines').tap();
     await page.locator('#friendBook').getByRole('button',{name:/후텁지근한 날/}).tap();
     const detail=page.locator('#recipeDetail:modal');
-    assert.match(await detail.innerText(),/시간 제한 없음 · 더운 날 · 습한 날/);
-    await detail.getByRole('button',{name:'내 방에 적용'}).tap();
+    assert.match(await detail.locator('.friend-hint').innerText(),/시간 제한 없음[\s\S]*더운 날 · 습한 날/);
+    await detail.getByRole('button',{name:'설정 후 장착'}).tap();
     const sheet=page.locator('#dexPersonal:modal');await page.locator('#couponDialog:modal').or(sheet).first().waitFor();
     if(await page.locator('#couponDialog:modal').count())await page.locator('#couponDialog').getByRole('button',{name:'확인',exact:true}).tap();
-    await sheet.getByText(/친구의 힌트.*더운 날 · 습한 날/).waitFor();
+    await sheet.getByRole('heading',{name:'주인의 설정'}).waitFor();
+    await sheet.locator('.friend-hint').getByText('더운 날 · 습한 날').waitFor();
     assert.equal(await sheet.getByLabel('실외 습도 이상').inputValue(),'');
     assert.equal(await sheet.getByLabel('시작 방식').inputValue(),'');
     await sheet.getByRole('button',{name:'설정 닫기'}).tap();
