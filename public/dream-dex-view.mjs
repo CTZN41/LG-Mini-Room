@@ -46,9 +46,13 @@ export function createDexView(model,member,register,onRead){
       const missing=p=>p.products.filter(family=>!products.includes(family)).length;
       const choices=filterItem?catalog.filter(p=>usesItem(p,filterItem)):catalog;
       if(filterItem)content.append(button('전체 도감',()=>open()));
+      const grid=node('div','');grid.className='dex-stamps';content.append(grid);
+      const symbols={TV:'📺',에어컨:'❄️',공기청정기:'🌀',조명:'💡',조명스위치:'💡',로봇청소기:'🧹',가습기:'💧',제습기:'💧',독립형건조기:'🧺',세탁기:'🧺'};
       for(const p of [...choices].sort((a,b)=>Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
-        const b=button(p.name+' · '+(earned.has(p.id)?p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'),()=>show(p.id));
-        b.append(node('small',p.products.map(familyName).join(' + ')));b.dataset.dexId=p.id;content.append(b);
+        const unlocked=earned.has(p.id),b=button('',()=>show(p.id));
+        const stamp=node('span',p.products.map(f=>symbols[f]).find(Boolean)||'✨');stamp.setAttribute('aria-hidden','true');
+        b.append(stamp,node('strong',p.name),node('small',unlocked?'발견 · '+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
+        b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);grid.append(b);
       }
       return;
     }

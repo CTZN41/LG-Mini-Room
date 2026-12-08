@@ -4,7 +4,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   const host=document.createElement('div');
   host.className='social visit-routine-dialogs';
   host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기" class="icon-cross">×</button></header><div id="recipeGrid"></div></dialog>
-<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기" class="icon-cross">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><p id="publicTiming"></p><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
+<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기" class="icon-cross">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><div id="publicTiming"></div><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
 <dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">할인 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
   document.body.append(host);
   function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
@@ -49,12 +49,11 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const icon=element('span',iconChoice||stepIcons[step?.operation]||'✦');
     icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
   }
-  function showDetail(room,recipe,units){
+  async function showDetail(room,recipe,units){
+    const {friendSettings}=await import('/routine-templates.mjs');
+    if(currentRoom()!==room)return;
     const matching=compatibility(recipe,units);
-    const timing=[recipe.timeBand||'시간 제한 없음'];
-    if(recipe.weatherHint)timing.push(recipe.weatherHint);
-
-    $('publicTiming').textContent='공유 조건 · '+timing.join(' · ');
+    $('publicTiming').replaceChildren(...(recipe.share?[friendSettings(recipe,room.owner.nickname)]:[]));
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
     $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0],recipe.icon));
     $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';

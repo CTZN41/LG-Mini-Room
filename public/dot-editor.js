@@ -3485,7 +3485,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     showDex();
   }
-  let personalEditor=null,matchFamily=null,syncHomeWatch=null;
+  let renderFriendSettings,personalEditor=null,matchFamily=null,syncHomeWatch=null;
   let pendingLocationRuns=[];
   function runNextLocationRoutine(){
     if(!pendingLocationRuns.length||document.hidden||editMode||playback||document.querySelector('dialog[open]')||
@@ -3814,6 +3814,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     show('내 방에 적용');
     host.querySelector('.match-heading button').onclick=()=>setPanel('idle');
     host.querySelector('.match-name').textContent='‘'+friendCopy.name+'’를 내 가전에 맞춰요';
+    host.querySelector('.match-name').after(renderFriendSettings(friendCopy));
     const familyArt={'tv-on':['TV','tvset'],'light-dim':['조명','floor_lamp'],'light-off':['조명','floor_lamp'],
       'curtain-close':['커튼','window'],'air-cool':['에어컨','tower_ac'],'air-clean':['공기청정기','puri_m'],'air-quiet':['공기청정기','puri_m'],
       'wash-normal':['세탁기','wash_s'],'style-refresh':['스타일러','styler'],'robot-clean':['로봇청소기','robot_vacuum']};
@@ -5434,6 +5435,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           }});
         document.addEventListener('close',()=>queueMicrotask(runNextLocationRoutine),true);
       }
+      ({friendSettings:renderFriendSettings}=await import('./routine-templates.mjs'));
       const {createPersonalEditor}=await import('./dex-personal.mjs');
       personalEditor=createPersonalEditor({model,member:accountSnapshot,notice,afterSave:(record,equipped)=>{
         revealSavedRoutine=record.templateId;setPanel('manageRoutines');notice(record.name+(equipped?' · 마이룸에 장착됨':' · 내 루틴에 저장됨'));
