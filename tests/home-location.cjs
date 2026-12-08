@@ -68,7 +68,9 @@ async function checkChangingAccuracy(page){
   await start();
   await emit(185);
   await page.clock.fastForward(15001);
-  await page.locator('#homeAddressQuery').waitFor();
+  await page.locator('#saveHome').waitFor();
+  assert.equal(await page.locator('#homeAddressForm').isHidden(),true);
+  assert.doesNotMatch(await status.innerText(),/실제 집과|아래에서/);
   assert.match(await status.innerText(),/185m/);
   assert.equal(await active(),false);
   assert.equal(lookups,3);
@@ -122,7 +124,17 @@ withServer(async base=>{
     assert.equal(await page.locator('#saveHome').isHidden(),true);
     await page.locator('#locateHome').tap();
     await page.getByText(/서울 중구 세종대로 110/).waitFor();
-    await page.getByRole('button',{name:'아니요, 주소로 찾기'}).tap();
+    await page.setViewportSize({width:320,height:568});
+    const buttons=page.locator('.home-location-actions button:visible');
+    async function checkActions(names,primary){
+      assert.deepEqual(await buttons.allTextContents(),names);
+      const tops=await buttons.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));
+      assert.ok(tops.every(top=>Math.abs(top-tops[0])<1));
+      assert.equal(await primary.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(185, 50, 72)');
+    }
+    await checkActions(['우리 집으로 저장','주소 검색','취소'],page.locator('#saveHome'));
+    await page.getByRole('button',{name:'주소 검색',exact:true}).tap();
+    await checkActions(['검색','취소'],page.locator('#searchHome'));
     await page.locator('#cancelHome').tap();
     await page.locator('#locateHome').tap();
     await page.locator('#saveHome').tap();
@@ -145,7 +157,7 @@ withServer(async base=>{
     await page.locator('#findHome').tap();
     const search=async query=>{
       await page.locator('#homeAddressQuery').fill(query);
-      await page.locator('#homeAddressForm button').tap();
+      await page.getByRole('button',{name:'검색',exact:true}).tap();
     };
     await search('없는주소');
     await page.getByText(/검색 결과가 없어요/).waitFor();
