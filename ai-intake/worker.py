@@ -67,10 +67,14 @@ def candidates(code, name, category, source):
     # The Korean monitor storefront has a stable model URL. Its Product record
     # must still bind the exact code to a photo before selection and YOLO.
     citation_count = len(pages)
-    if source == "lg" and category == "모니터" and re.fullmatch(r"[A-Z0-9-]{3,40}", code):
-        canonical = "https://www.lge.co.kr/product/monitors/" + code.lower()
+    if source == "lg" and category in ("모니터", "TV") and re.fullmatch(r"[A-Z0-9-]{3,40}", code):
         business = "https://www.lge.co.kr/kr/business/product/display/lg-" + code
-        pages = list(dict.fromkeys([canonical, business, *pages]))
+        if category == "모니터":
+            canonical = "https://www.lge.co.kr/product/monitors/" + code.lower()
+            pages = [canonical, business, *pages]
+        else:
+            pages = [business, *pages]
+        pages = list(dict.fromkeys(pages))
 
     def allowed(page):
         host = urlsplit(page).hostname or ""
