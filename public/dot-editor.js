@@ -3392,14 +3392,13 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     resultPlayback=run;rows.replaceChildren();box.hidden=false;
     $('routinePreviewBadge').textContent='루틴 실행';
     const units=model.registeredAppliances();
-    function row(title,state,family){
+    function row(title,family){
       const li=document.createElement('li'),name=document.createElement('span'),status=document.createElement('strong');
       if(family){
         const category=document.createElement('b');
         category.className='result-family';category.textContent=family;name.append(category);
       }
-      name.append((family?' - ':'')+title);li.append(name);
-      if(state){status.textContent=state;li.append(status)}
+      name.append((family?' - ':'')+title);li.append(name,status);
       rows.append(li);return status;
     }
     async function dispatch(step,deviceId,status){
@@ -3414,20 +3413,19 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         const result=await response.json();
         if(playback!==run)return;
         if(result.deviceId!==deviceId||result.actionId!==step.actionId||result.operation!==operation)throw Error();
-        if(result.status==='confirmed')status.textContent='동작 확인'+(result.value==null?'':' · '+result.value+(operation==='air-cool'?'℃':'%'));
-        else if(result.status==='failed')status.textContent='실패 · '+result.reason;
-        else throw Error();
-      }catch{if(playback===run)status.textContent='응답 확인 불가'}
+        status.textContent=conditions.deviceOutcome(result);
+      }catch{
+        // A transport error gives us no device acknowledgement.
+      }
     }
     for(const step of run.actions){
       const id=run.bindings[step.actionId],unit=units.find(d=>d.id===id);
       const label=step.label||movieActions[step.kind]||step.actionId;
-      const status=row(label,id?'응답 대기':'제외',resultFamily(unit,step));
       if(!id)continue;
-      if(!accountSnapshot||model.homeSource!=='demo'){status.textContent='기기 응답 미연동';continue}
+      const status=row(label,resultFamily(unit,step));
+      if(!accountSnapshot||model.homeSource!=='demo')continue;
       void dispatch(step,id,status);
     }
-    for(const label of record.omitted||[])row(label,'제외');
   }
   function useShelfRoutine(record,status){
     if(status.next==='place'){
