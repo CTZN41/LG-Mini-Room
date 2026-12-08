@@ -555,7 +555,7 @@ function setupHomeLocation(){
   const locate=$('locateHome'), save=$('saveHome'), find=$('findHome'), cancel=$('cancelHome'), remove=$('removeHome');
   const form=$('homeAddressForm'), input=$('homeAddressQuery'), results=$('homeAddressResults');
   let home=null, candidate=null, mode='saved', sequence=0, writing=false;
-  const sampleWindowMs=15000, targetAccuracy=30, preferAddressAbove=100;
+  const sampleWindowMs=15000, targetAccuracy=30;
   let watch=null, deadline=null;
   function stopSampling(){
     if(watch!==null)navigator.geolocation.clearWatch(watch);
@@ -567,12 +567,11 @@ function setupHomeLocation(){
     locate.hidden=mode!=='saved';
     remove.hidden=!home||mode!=='saved';
     find.hidden=!['saved','gps','locating'].includes(mode);
-    find.textContent=mode==='gps'?'아니요, 주소로 찾기':'주소로 찾기';
+    $('searchHome').hidden=mode!=='address';
     save.hidden=!candidate;
-    save.classList.toggle('primary',mode!=='coarse');
     save.textContent=mode==='address'?'이 주소로 저장':'우리 집으로 저장';
-    cancel.hidden=!['gps','address','locating','coarse'].includes(mode);
-    form.hidden=mode!=='address'&&mode!=='coarse';
+    cancel.hidden=!['gps','address','locating'].includes(mode);
+    form.hidden=mode!=='address';
     for(const button of panel.querySelectorAll('button,input'))button.disabled=writing;
   }
   function reset(next){
@@ -636,11 +635,9 @@ function setupHomeLocation(){
         openSearch('현재 위치의 주소를 확인하지 못했어요. 도로명이나 지번으로 찾아주세요.');
         return;
       }
-      const coarse=accuracy>preferAddressAbove;
-      mode=coarse?'coarse':'gps';
+      mode='gps';
       candidate={latitude,longitude,label};
-      status.textContent='이 주소를 우리 집으로 저장할까요?\n'+label+'\n'+range+
-        (coarse?' · 실제 집과 다를 수 있어요. 아래에서 주소를 검색할 수 있어요.':'');
+      status.textContent='이 주소를 우리 집으로 저장할까요?\n'+label+'\n'+range;
       controls();
     }
     function sample({coords}){

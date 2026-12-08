@@ -32,13 +32,14 @@
 <p id="homeLocationStatus" role="status"></p>
 <form id="homeAddressForm" hidden>
 <label for="homeAddressQuery">도로명 또는 지번</label>
-<div class="home-address-input"><input id="homeAddressQuery" type="search" placeholder="예) 세종대로 110" maxlength="100" required minlength="2" enterkeyhint="search" autocomplete="off"><button type="submit">검색</button></div>
+<div class="home-address-input"><input id="homeAddressQuery" type="search" placeholder="예) 세종대로 110" maxlength="100" required minlength="2" enterkeyhint="search" autocomplete="off"></div>
 </form>
 <div id="homeAddressResults" role="group" aria-label="검색된 주소"></div>
 <div class="home-location-actions">
 <button type="button" id="locateHome" class="primary">현재 위치 확인</button>
 <button type="button" id="saveHome" class="primary" hidden>우리 집으로 저장</button>
-<button type="button" id="findHome">주소로 찾기</button>
+<button type="button" id="findHome">주소 검색</button>
+<button type="submit" id="searchHome" form="homeAddressForm" class="primary" hidden>검색</button>
 <button type="button" id="cancelHome" hidden>취소</button>
 <button type="button" id="removeHome" aria-haspopup="dialog" hidden>등록 해제</button>
 </div></div></details>

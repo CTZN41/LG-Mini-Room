@@ -335,11 +335,12 @@
 
 .home-location-body {padding:0 12px 12px;}
 .home-location-body p {margin:4px 0 10px;line-height:1.5;word-break:keep-all;}
-.home-location-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.home-location-actions {display:flex;gap:4px;flex-wrap:wrap;}
 .social #sheet .home-location-actions button[hidden] {display:none;}
 
 #homeLocationStatus {white-space:pre-line;}
-#homeLocation .home-location-actions button,#homeAddressForm button {min-height:38px;border-radius:10px;}
+.social #sheet #homeLocation .home-location-actions button {min-height:40px;padding:6px 7px;border-radius:10px;}
+.social #sheet #homeLocation button:is(#searchHome,#saveHome) {background:#b93248;color:#fff;}
 #homeAddressForm {margin:0 0 10px;}
 #homeAddressForm label {display:block;margin-bottom:5px;}
 .home-address-input {display:flex;gap:6px;}
