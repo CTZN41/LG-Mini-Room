@@ -715,7 +715,16 @@ function setupHomeLocation(){
   }
   cancel.onclick=showSaved;
   save.onclick=()=>{if(candidate)void update(candidate)};
-  remove.onclick=()=>{if(confirm('등록한 우리 집 위치를 지울까요?'))void update(null)};
+  const dialog=$('removeHomeDialog');
+  remove.onclick=()=>{
+    if(!home||writing||dialog.open)return;
+    dialog.returnValue='cancel';
+    dialog.showModal();
+  };
+  dialog.addEventListener('close',()=>{
+    if(dialog.returnValue==='remove'&&panel.open&&mode==='saved'&&home)void update(null);
+  });
+  window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close('cancel')});
 }
 setupHomeLocation();
 $('chooseFrame').onclick=()=>openProfileFrames(user=>{
