@@ -555,18 +555,28 @@ function setupHomeLocation(){
   const locate=$('locateHome'), save=$('saveHome'), find=$('findHome'), cancel=$('cancelHome'), remove=$('removeHome');
   const form=$('homeAddressForm'), input=$('homeAddressQuery'), results=$('homeAddressResults');
   let home=null, candidate=null, mode='saved', sequence=0, writing=false;
+  const sampleWindowMs=15000, targetAccuracy=30, preferAddressAbove=100;
+  let watch=null, deadline=null;
+  function stopSampling(){
+    if(watch!==null)navigator.geolocation.clearWatch(watch);
+    clearTimeout(deadline);
+    watch=null;
+    deadline=null;
+  }
   function controls(){
     locate.hidden=mode!=='saved';
     remove.hidden=!home||mode!=='saved';
     find.hidden=!['saved','gps','locating'].includes(mode);
     find.textContent=mode==='gps'?'아니요, 주소로 찾기':'주소로 찾기';
     save.hidden=!candidate;
+    save.classList.toggle('primary',mode!=='coarse');
     save.textContent=mode==='address'?'이 주소로 저장':'우리 집으로 저장';
-    cancel.hidden=!['gps','address','locating'].includes(mode);
-    form.hidden=mode!=='address';
+    cancel.hidden=!['gps','address','locating','coarse'].includes(mode);
+    form.hidden=mode!=='address'&&mode!=='coarse';
     for(const button of panel.querySelectorAll('button,input'))button.disabled=writing;
   }
   function reset(next){
+    stopSampling();
     sequence++;
     mode=next;
     candidate=null;
@@ -597,7 +607,8 @@ function setupHomeLocation(){
     input.focus();
   }
   find.onclick=()=>openSearch();
-  locate.onclick=async()=>{
+  addEventListener('pagehide',()=>{if(mode==='locating')showSaved()});
+  locate.onclick=()=>{
     reset('locating');
     const turn=sequence;
     status.textContent='휴대폰의 현재 위치를 확인하고 있어요.';
@@ -605,25 +616,56 @@ function setupHomeLocation(){
       openSearch('현재 위치를 사용할 수 없어요. 주소로 찾아주세요.');
       return;
     }
-    try{
-      const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
-        enableHighAccuracy:true,maximumAge:0,timeout:15000
-      }));
-      if(turn!==sequence||!panel.open)return;
-      const {latitude,longitude,accuracy}=position.coords;
+    let best=null, finished=false;
+    const currentAttempt=()=>turn===sequence&&panel.open;
+    async function finish(){
+      if(finished||!currentAttempt())return;
+      finished=true;
+      stopSampling();
+      if(!best){
+        openSearch('현재 위치를 확인하지 못했어요. 주소로 찾아주세요.');
+        return;
+      }
+      const {latitude,longitude,accuracy}=best;
+      const range='예상 오차 약 '+Math.ceil(accuracy)+'m';
+      if(accuracy>preferAddressAbove){
+        openSearch(range+'예요. 우리 집 주소를 검색하거나 현재 위치로 저장해 주세요.');
+        mode='coarse';
+        candidate={latitude,longitude};
+        controls();
+        return;
+      }
       let label='';
       try{({label}=await api('home-address',{latitude,longitude}))}catch{/* GPS can still be confirmed. */}
-      if(turn!==sequence||!panel.open)return;
+      if(!currentAttempt())return;
       mode='gps';
       candidate={latitude,longitude,label};
-      const place=label||'동네 이름을 확인하지 못했어요.';
-      status.textContent='이 근처가 우리 집인가요?\n'+place+' · 예상 오차 약 '+Math.ceil(accuracy)+'m';
+      status.textContent='이 근처가 우리 집인가요?\n'+(label||'동네 이름을 확인하지 못했어요.')+' · '+range;
       controls();
-    }catch(error){
-      if(turn===sequence&&panel.open)openSearch(error.code===1?'위치 권한이 꺼져 있어요. 주소로 찾아주세요.':'현재 위치를 확인하지 못했어요. 주소로 찾아주세요.');
     }
+    function sample({coords}){
+      if(finished||!currentAttempt()||!Number.isFinite(coords.accuracy)||coords.accuracy<0||
+        !Number.isFinite(coords.latitude)||!Number.isFinite(coords.longitude))return;
+      if(best&&best.accuracy<=coords.accuracy)return;
+      best=coords;
+      if(best.accuracy<=targetAccuracy){void finish();return}
+      status.textContent='예상 오차 약 '+Math.ceil(best.accuracy)+'m · 더 정확한 위치를 찾고 있어요.';
+    }
+    function failed(error){
+      if(finished||!currentAttempt())return;
+      if(error.code===1){openSearch('위치 권한이 꺼져 있어요. 주소로 찾아주세요.');return}
+      if(error.code===3)void finish();
+      // A temporarily unavailable sensor may still supply a better fix before the deadline.
+    }
+    try{
+      watch=navigator.geolocation.watchPosition(sample,failed,{
+        enableHighAccuracy:true,maximumAge:0,timeout:sampleWindowMs
+      });
+      deadline=setTimeout(finish,sampleWindowMs);
+    }catch{openSearch('현재 위치를 사용할 수 없어요. 주소로 찾아주세요.')}
   };
   input.oninput=()=>{
+    mode='address';
     sequence++;
     candidate=null;
     results.replaceChildren();

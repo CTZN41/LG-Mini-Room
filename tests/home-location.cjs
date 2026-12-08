@@ -19,6 +19,67 @@ globalThis.fetch=(url,options)=>{
   return Response.json({documents});
 };`;
 
+async function checkChangingAccuracy(page){
+  // Simulate a phone refining its first fix, using the same stream for both APIs.
+  await page.evaluate(()=>{
+    let nextFix, watchId=0;
+    window.gpsTest={
+      emit(accuracy,latitude,longitude){nextFix?.({coords:{accuracy,latitude,longitude}})},
+      active(){return Boolean(nextFix)}
+    };
+    Object.assign(navigator.geolocation,{
+      getCurrentPosition(success){nextFix=value=>{nextFix=null;success(value)}},
+      watchPosition(success){nextFix=success;return ++watchId},
+      clearWatch(id){if(id===watchId)nextFix=null}
+    });
+  });
+  let lookups=0;
+  page.on('request',request=>{if(request.url().endsWith('/home-address'))lookups++});
+  const emit=(metres,lat=37.573456,lon=126.979123)=>page.evaluate(
+    ([accuracy,latitude,longitude])=>window.gpsTest.emit(accuracy,latitude,longitude),[metres,lat,lon]);
+  const start=async()=>{
+    await page.locator('#locateHome').tap();
+    await page.waitForFunction(()=>window.gpsTest.active());
+  };
+  const active=()=>page.evaluate(()=>window.gpsTest.active());
+  const status=page.locator('#homeLocationStatus');
+  await start();
+  await emit(185,37.572,126.978);
+  await status.filter({hasText:'185m'}).waitFor();
+  await emit(65,37.573,126.979);
+  await emit(22);
+  await page.locator('#saveHome').waitFor();
+  assert.match(await status.innerText(),/22m/,'the final preview must use the refined location');
+  assert.match(await status.innerText(),/서울 종로구 세종로/);
+  assert.equal(lookups,1);
+  assert.equal(await active(),false);
+  await page.locator('#cancelHome').tap();
+  await page.clock.install();
+  await start();
+  await emit(70);
+  await emit(135,37.572,126.978);
+  await page.clock.fastForward(15001);
+  await page.locator('#saveHome').waitFor();
+  assert.match(await status.innerText(),/70m/);
+  assert.equal(await active(),false);
+  await page.locator('#cancelHome').tap();
+  await start();
+  await emit(185);
+  await page.clock.fastForward(15001);
+  await page.locator('#homeAddressQuery').waitFor();
+  assert.match(await status.innerText(),/185m/);
+  assert.equal(await active(),false);
+  assert.equal(lookups,2);
+  await page.locator('#cancelHome').tap();
+  await start();
+  await emit(160);
+  await page.locator('#cancelHome').tap();
+  assert.equal(await active(),false);
+  assert.equal(await page.locator('#saveHome').isHidden(),true);
+  await page.reload(); // Restore the native browser APIs for the remaining tests.
+}
+
+
 withServer(async base=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
@@ -37,7 +98,9 @@ withServer(async base=>{
       await page.getByText('집 위치 설정',{exact:true}).tap();
       await page.waitForFunction(()=>!document.getElementById('locateHome').disabled);
     };
-    const registered={latitude:37.5735,longitude:126.9791,label:'서울 종로구 세종로'};
+    const registered={latitude:37.57346,longitude:126.97912,label:'서울 종로구 세종로'};
+    await settings();
+    await checkChangingAccuracy(page);
     await settings();
     await page.locator('#locateHome').tap();
     await page.getByText(/예상 오차 약 18m/).waitFor();
