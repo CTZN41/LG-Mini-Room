@@ -17,6 +17,15 @@ async function verify(base) {
     const join = await ctx.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
       data:{name:'검수',nickname:'검수',username:'ac-owner',password:'012345'}});
     assert.ok(join.ok());
+    const {id:owner}=await join.json();
+    const other=await browser.newContext();
+    const otherJoin=await other.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
+      data:{name:'분리 검수',nickname:'분리 검수',username:owner,password:'012345'}});
+    assert.equal(otherJoin.status(),201);
+    assert.notEqual((await otherJoin.json()).id,owner);
+    assert.deepEqual((await (await other.request.get(base+'/api/thinq/devices')).json()).devices,[]);
+    assert.equal((await (await other.request.get(base+'/api/my-appliances')).json()).mode,'demo');
+    await other.close();
     const units = async () => (await (await ctx.request.get(base+'/api/thinq/devices')).json()).devices;
     assert.deepEqual((await units()).map(d=>[d.name,d.category,d.modelCode,d.placed]),
       [['거실 에어컨','에어컨','CST_570004_WW',false],['안방 에어컨','에어컨','CST_570004_WW',false]]);
@@ -58,6 +67,7 @@ async function main() {
   return [{"deviceId":"ac-"+str(i),"deviceInfo":{"deviceType":"DEVICE_AIR_CONDITIONER","modelName":"CST_570004_WW","alias":r+" 에어컨","reportable":True}} for i,r in enumerate(["거실","안방"])]
 `);
     process.env.PYTHONPATH=dir;
+    process.env.MINIROOM_THINQ_DEMO_UIDS='00000001'; // The real connection wins for this UID.
     process.env.MINIROOM_THINQ_TOKENS_FILE=path.join(dir,'tokens.json');
     await fs.writeFile(process.env.MINIROOM_THINQ_TOKENS_FILE,JSON.stringify({'00000001':'test-only'}));
     await withServer(verify);

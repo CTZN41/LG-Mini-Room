@@ -50,6 +50,7 @@ const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inven
 
 const runFile=promisify(execFile);
 const pendingInventories=new Map();
+const demoHomeUids=new Set((process.env.MINIROOM_THINQ_DEMO_UIDS||'').split(',').map(uid=>uid.trim()).filter(uid=>/^\d{8}$/.test(uid)));
 async function sendInventory(request,response,forDeviceTab=false){
   const json=(status,body)=>response.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(body));
   const user=memberFor(request);
@@ -81,20 +82,18 @@ async function sendInventory(request,response,forDeviceTab=false){
         token=tokens[user.id];
       }
       if(!token&&user.id===process.env.MINIROOM_THINQ_OWNER_UID)token=process.env.THINQ_PAT;
-    }else if(!process.env.MINIROOM_THINQ_OWNER_UID){
-      token=process.env.THINQ_PAT;
-      if(token&&(!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(request.socket.remoteAddress)||
-        !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(request.headers.host||"")))
-        return json(403,{mode:"unavailable"});
     }
-    if(!token){
+    const demoHome=user&&!token&&demoHomeUids.has(user.id);
+    if(!token&&!demoHome){
       if(user)saveThinQLights(user.id,null);
       return await sendHome('demo');
     }
-    const key=user?.id||'local';
+    const key=user.id;
     if(!pendingInventories.has(key)){
-      const task=runFile(process.env.MINIROOM_PYTHON||"python",[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))],
-        {timeout:20000,windowsHide:true,env:{...process.env,THINQ_PAT:token}})
+      const args=[fileURLToPath(new URL("./thinq_inventory.py",import.meta.url))];
+      if(demoHome)args.push('--demo-home');
+      const task=runFile(process.env.MINIROOM_PYTHON||(process.platform==='win32'?'python':'python3'),args,
+        {timeout:20000,windowsHide:true,env:{...process.env,THINQ_PAT:token||''}})
         .then(({stdout})=>JSON.parse(stdout)).finally(()=>pendingInventories.delete(key));
       pendingInventories.set(key,task);
     }
