@@ -1225,3 +1225,7 @@ body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAd
 .pending-copy button:disabled{opacity:.55}
 .personal-browse #routineTools{display:flex;gap:5px;align-items:center}
 .personal-browse #routineTools .room-primary-action{min-height:34px;padding:5px 12px}
+#firstRoutineHint:not([hidden]){position:fixed;z-index:45;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:min(360px,calc(100% - 24px));padding:12px 14px;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;background:#fff8fb;color:#302638;border:2px solid #392c40;border-radius:14px;box-shadow:0 3px 0 #392c40}
+#firstRoutineHint button{min-height:44px;padding:0 9px;border-radius:9px}
+#firstRoutineOpen{background:#ff90b7}
+.room-overview #firstRoutineHint:not([hidden]){bottom:calc(var(--overview-foot,100px) + 12px + env(safe-area-inset-bottom))}
