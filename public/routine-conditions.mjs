@@ -1,4 +1,5 @@
 // All conditions use the home's Korean local time, independent of the phone's zone.
+import {locationNames,homeRadius} from './routine-location.mjs';
 const minute = 60_000;
 export function seoulClock(instant) {
   const time = new Date(instant);
@@ -14,6 +15,10 @@ export function timeBand(instant){
 }
 export const bands=['아침','활동 시간','저녁','밤','하루'];
 export function validateRule(rule) {
+  if (rule && Object.hasOwn(rule,'event')) {
+    if (Object.keys(rule).length!==1 || !Object.hasOwn(locationNames,rule.event)) throw Error('귀가 또는 외출을 선택해 주세요.');
+    return;
+  }
   if (!rule || typeof rule !== 'object' || Array.isArray(rule) ||
       !Object.keys(rule).length || (Object.keys(rule).length===1&&rule.days==='daily') || Object.keys(rule).some(k=>!['time','days','band','minTemp','maxTemp','minHumidity','maxHumidity','rain','precipitation'].includes(k)))
     throw Error('시간이나 날씨 조건을 골라 주세요.');
@@ -35,6 +40,7 @@ export function validateRule(rule) {
 const dayNames={daily:'매일',weekday:'평일',weekend:'주말'};
 const dayLabel=days=>Array.isArray(days)?days.map(d=>'일월화수목금토'[d]).join('·'):dayNames[days];
 export function describeRule(rule) {
+  if(rule.event)return locationNames[rule.event]+' · 집 반경 '+homeRadius+'m';
   return [!rule.time&&dayLabel(rule.days),rule.band&&rule.band+' 구간 중 한 번',rule.minHumidity!=null&&'실외 습도 '+rule.minHumidity+'% 이상',rule.time && dayLabel(rule.days)+' '+rule.time,
     rule.maxTemp!=null&&'바깥 '+rule.maxTemp+'°C 이하',rule.maxHumidity!=null&&'실외 습도 '+rule.maxHumidity+'% 이하',rule.precipitation&&'눈·진눈깨비',
     rule.minTemp != null && '바깥 '+rule.minTemp+'°C 이상',rule.rain && '비가 올 때'].filter(Boolean).join(' · ');
@@ -42,6 +48,7 @@ export function describeRule(rule) {
 export const needsWeather = rule => rule.minTemp != null || rule.maxTemp!=null || rule.minHumidity!=null || rule.maxHumidity!=null || !!rule.precipitation || rule.rain === true;
 export function evaluateRule(rule, {now,weather}) {
   validateRule(rule);
+  if(rule.event)return {status:'pending',detail:'집 반경 이동 대기'};
   const clock=seoulClock(now), reasons=[];
   const weekend=[0,6].includes(clock.day);
   if(rule.days==='weekday'&&weekend||rule.days==='weekend'&&!weekend||Array.isArray(rule.days)&&!rule.days.includes(clock.day))return {status:'miss',detail:'설정한 요일 대기'};

@@ -465,7 +465,9 @@
 <dialog id="conditionDialog" aria-labelledby="conditionTitle">
   <header><h2 id="conditionTitle">실행 조건</h2><button class="close" aria-label="조건 닫기">×</button></header>
   <form id="conditionForm" novalidate>
-    <fieldset><legend>언제 확인할까요?</legend>
+    <label id="conditionStartField" hidden>시작 방식<select id="conditionStart"><option value="context">시간·날씨 조건</option><option value="arrival">귀가</option><option value="departure">외출</option></select></label>
+    <p id="conditionLocationHint" hidden></p>
+    <fieldset id="conditionContext"><legend>언제 확인할까요?</legend>
       <label><input id="useTime" type="checkbox">요일과 시각</label>
       <div id="conditionSchedule"><select id="conditionDays" aria-label="반복 요일"><option value="weekday">평일</option><option value="daily">매일</option><option value="weekend">주말</option></select>
       <input type="time" id="conditionTime" aria-label="한국 시각" step="60"></div>
@@ -527,7 +529,7 @@
   <form id="reviewForm">
     <p id="reviewStep" class="routine-step">2 / 2 · 저장 전 확인</p><h3 id="reviewName"></h3>
     <ul id="reviewDevices"></ul>
-    <label>실행 방식<select id="reviewMode"><option value="manual">직접 실행</option><option value="time">시간 조건 설정</option><option value="scheduled" hidden>예약 실행</option></select></label>
+    <label>실행 방식<select id="reviewMode"><option value="manual">직접 실행</option><option value="time">시간 조건 설정</option><option value="scheduled" hidden>예약 실행</option><option value="arrival" hidden>귀가</option><option value="departure" hidden>외출</option></select></label>
     <div id="reviewSchedule" hidden><label>반복<select id="reviewDays"><option value="weekday">평일</option><option value="daily">매일</option><option value="weekend">주말</option></select></label><label>실행 시각 (한국)<input id="reviewTime" type="time"></label></div>
     <p id="reviewNote" role="status"></p>
     <footer><button type="button" id="reviewBack">이전</button><button id="reviewSave">내 루틴에 저장</button></footer>
