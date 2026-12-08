@@ -41,6 +41,10 @@ withServer(async base=>{
       const form=p.locator('#dexPersonal');
       await form.getByLabel('루틴 이름').fill(name);
       await form.getByLabel('시작 방식').selectOption(event);
+      const settings=form.getByRole('link',{name:'집 위치 설정'});
+      assert.equal(await settings.getAttribute('href'),'/members#profile');
+      assert.ok((await settings.boundingBox()).height>=44);
+      assert.equal(await settings.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 137, 181)');
       await form.getByLabel('가전',{exact:true}).selectOption(deviceId);
       if(event==='arrival'){
         await button(form,'내 루틴에 저장').tap();
