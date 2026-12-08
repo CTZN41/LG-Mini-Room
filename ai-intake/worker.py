@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from product_pages import page_photos, official
 from public_sources import product_url, download
+from display_detector import load_display_model, verify_display
 from urllib3.exceptions import HTTPError
 
 
@@ -125,10 +126,15 @@ def require_yolo():
         raise ValueError("detector_unavailable") from error
 
 
-def yolo_check(image, category):
+def yolo_check(image, category, candidate=None):
     verify = require_yolo()
+    display_weights = os.getenv("MINIROOM_DISPLAY_WEIGHTS")
+    use_display = bool(display_weights and candidate and candidate.get("sourceType") == "official"
+                       and official(candidate["downloadedImage"])
+                       and (category == "TV" or (category == "모니터" and
+                            candidate.get("match") == "lg_b2b_model_and_caption")))
     try:
-        result = verify(image, category)
+        result = verify_display(image, display_weights) if use_display else verify(image, category)
         if not isinstance(result, dict) or type(result.get("accepted")) is not bool:
             raise TypeError("invalid_detector_result")
     except Exception as error:
@@ -137,7 +143,10 @@ def yolo_check(image, category):
     trace("yolo_result", category=category, result=result)
     if not result["accepted"]:
         raise ValueError("detector_rejected")
-    return {"status": "verified", "score": result.get("score")}
+    verified = {"status": "verified", "score": result.get("score")}
+    if use_display:
+        verified["detector"] = "yolo11m-display"
+    return verified
 
 
 def select_photo(options, category, client):
@@ -201,7 +210,7 @@ def select_photo(options, category, client):
         (candidate, photo, image), _ = remaining.pop(index)
         trace("photo_candidate_selected", image=candidate["downloadedImage"], preparation=candidate.get("imagePreparation"))
         try:
-            return yolo_check(image, category), candidate, photo
+            return yolo_check(image, category, candidate), candidate, photo
         except ValueError as error:
             if str(error) != "detector_rejected":
                 raise
@@ -268,6 +277,8 @@ if __name__ == "__main__":
         with contextlib.redirect_stdout(sys.stderr):
             if sys.argv[1:] == ["--check-yolo"]:
                 require_yolo()
+                if os.getenv("MINIROOM_DISPLAY_WEIGHTS"):
+                    load_display_model(os.environ["MINIROOM_DISPLAY_WEIGHTS"])
                 result = {"status": "ready"}
             else:
                 result = main()
