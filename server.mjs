@@ -116,10 +116,10 @@ const guestPages = new Map([
   ["/experience-tv.jpg", ["experience-tv.jpg", "image/jpeg"]],
 ]);
 const guestAssets = new Set(["/manifest.webmanifest","/icon-192.png","/icon-512.png","/apple-touch-icon.png","/slide-segment.js","/slide-segment.css","/dot-assets.js","/dot-scene.js","/purifier-profiles.js","/catalog-art.js","/product-catalog.js","/state.js","/dream-stock.mjs","/routine-conditions.mjs","/routine-templates.mjs","/demo-models.mjs","/onboarding/sky.svg","/fonts/jua.woff","/fonts/silkscreen.woff"]);
-for(const asset of ['/registered-units.mjs','/routine-location.mjs','/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json'])guestAssets.add(asset);
+for(const asset of ['/registered-units.mjs','/routine-location.mjs','/dream-dex.mjs','/dream-dex-view.mjs','/dream-dex.json','/sprite-screen.mjs'])guestAssets.add(asset);
 const pages = new Map([
   ['/dream-dex.json',['dream-dex.json','application/json']],
-  ...['dream-dex','dream-dex-view','dex-personal'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
+  ...['dream-dex','dream-dex-view','dex-personal','sprite-screen'].map(n=>['/'+n+'.mjs',[n+'.mjs','text/javascript; charset=utf-8']]),
   ["/profile-frame-picker.js",["profile-frame-picker.js","text/javascript; charset=utf-8"]],
   ["/profile-portrait.js",["profile-portrait.js","text/javascript; charset=utf-8"]],
   ["/profile-frames.css",["profile-frames.css","text/css; charset=utf-8"]],

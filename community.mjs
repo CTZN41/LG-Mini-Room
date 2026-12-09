@@ -1,6 +1,6 @@
 import {validRoutineIcon} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
-import {lookupPlan,legacyCards,isPrototypeRecipe} from './public/dream-dex.mjs';
+import {equippedRefs,sameRoutine,lookupPlan,legacyCards,isPrototypeRecipe} from './public/dream-dex.mjs';
 
 export function visitCounts(conn,owner,day){
   return conn.prepare(`SELECT COUNT(CASE WHEN day=? THEN 1 END) AS today, COUNT(*) AS total
@@ -74,8 +74,8 @@ function publicStep(operation,required){
   const [kind,label]=operations[operation];
   return {operation,kind,label,required};
 }
-export function discoveredRecipes(earned,placed){
-  return earned.filter(id=>!id.includes('-')).map(lookupPlan).filter(plan=>plan&&
+export function discoveredRecipes(earned,placed,{includeVariants=false}={}){
+  return earned.filter(id=>includeVariants||!id.includes('-')).map(lookupPlan).filter(plan=>plan&&
     (!placed||plan.discover.products.every(family=>placed.has(family)))).map(plan=>{
     const steps=plan.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label,required}));
     const families=new Set([...plan.discover.products,...steps.map(step=>step.family)]);
@@ -97,10 +97,10 @@ function sharedIcon(record){
 function sharedRoutineTitle(steps){
   return [...new Set(steps.map(step=>step.label).filter(Boolean))].slice(0,2).join(' · ');
 }
-export function publicRecipes(saves){
+export function publicRecipes(saves,{equippedOnly=false}={}){
   const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
-  for(const r of homes.flatMap(home=>home.savedRoutines||[])){
+  for(const r of homes.flatMap(home=>equippedOnly?(home.savedRoutines||[]).filter(r=>equippedRefs(home,'my').some(ref=>sameRoutine(ref,r))):home.savedRoutines||[])){
     if(!r||isPrototypeRecipe(r)||typeof r.templateId!=='string'||!Array.isArray(r.actions)||!r.bindings)continue;
     const card=lookupPlan(r.dexId||legacyCards[r.sceneId||r.templateId]);
     if(r.dexId&&!card)continue;
@@ -159,7 +159,7 @@ function readImport(row){
     steps};
 }
 export function notes(db,owner,space){
-  return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,m.tone,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND space=? ORDER BY n.id DESC LIMIT 50`).all(owner,space);
 }
 // Guestbook tab: both rooms in one list, each entry tagged with its room. My Room notes are only
@@ -167,7 +167,7 @@ export function notes(db,owner,space){
 // Each note carries its comments for this viewer. Only the note's writer and the room owner may comment.
 // A private comment is visible to those two; everyone else gets a placeholder with no author or text.
 export function allNotes(db,owner,includeMy,viewer=''){
-  const rows=db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
+  const rows=db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,m.tone,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
     WHERE room_owner=? AND (space='dream' OR ?) ORDER BY n.id DESC LIMIT 50`).all(owner,includeMy?1:0);
   if(!rows.length)return rows;
   const seen=db.prepare('SELECT last_comment FROM comment_reads WHERE viewer=? AND owner=?').get(viewer,owner)?.last_comment??0;

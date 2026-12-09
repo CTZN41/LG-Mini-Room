@@ -1,4 +1,9 @@
 /* The transparent opening is shared by every frame on the 160 px sprite canvas. */
+.framed-portrait{--avatar-tone:#ffc6dc}
+.framed-portrait[data-avatar-tone="blue"]{--avatar-tone:#badcfa}
+.framed-portrait[data-avatar-tone="purple"]{--avatar-tone:#d8c8f3}
+.framed-portrait[data-avatar-tone="gold"]{--avatar-tone:#ffe2a9}
+.framed-portrait[data-avatar-tone="green"]{--avatar-tone:#b3e5cd}
 .framed-portrait{position:relative;isolation:isolate;display:inline-grid;place-items:center;flex:none;aspect-ratio:1}
 .framed-portrait::after{content:"";position:absolute;inset:0;background:var(--portrait-frame) center/100% 100% no-repeat;pointer-events:none}
 .framed-portrait .portrait-face{position:absolute;inset:13%;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:var(--avatar-tone);border-radius:5%;overflow:hidden}

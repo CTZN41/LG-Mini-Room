@@ -21,9 +21,9 @@ h1,h2,p{margin:0}button{border:0;background:none}[hidden]{display:none!important
 .badge span{margin-top:3px}
 .room{position:relative;border:var(--notebook-border);border-radius:15px;overflow:hidden;background:var(--wash);height:clamp(178px,31dvh,266px);flex:none}
 .picture{display:grid;place-items:center;width:100%;height:100%;padding:7px 8px}.picture img{width:100%;height:100%;object-fit:contain;min-height:0;image-rendering:pixelated}.picture span{position:absolute;font-size:12px}
-.switch{position:absolute;right:7px;top:6px;display:flex;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
+.switch{position:absolute;z-index:2;right:7px;top:6px;display:flex;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
 .switch button{min-height:20px;padding:2px 7px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}.switch button[aria-pressed=true]{color:var(--edge);background:var(--room-switch-accent,var(--notebook-tone))}
-.full{position:absolute;right:7px;bottom:7px;background:white;border:1.5px solid var(--edge);border-radius:8px;width:30px;height:30px;display:grid;place-items:center}
+.full{position:absolute;z-index:2;right:7px;bottom:7px;background:white;border:1.5px solid var(--edge);border-radius:8px;width:30px;height:30px;display:grid;place-items:center}
 .featured-room{position:absolute;left:7px;bottom:7px;display:flex;align-items:center;gap:4px;min-height:32px;padding:0 5px 0 8px;border:var(--notebook-border);border-radius:8px;background:white;color:var(--edge);font:12px/1 Jua,sans-serif}
 .featured-room span{color:#675770}
 .featured-room select{min-height:32px;max-width:110px;margin:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
@@ -137,7 +137,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .copy-uid.copied::after{content:'✓';font:700 14px/1 system-ui,sans-serif}
 .copy-uid[hidden]{display:none}
 .copy-uid:disabled{cursor:default}
-/* Visiting a friend: no equipped-routine badge, the room switch can dim one room, a random visit has a next button. */
+/* Visiting keeps the room and routine controls alongside friend navigation. */
 .visiting .profile{display:flex;align-items:center;gap:4px}
 .visiting .visit-back{display:grid;place-items:center;flex:0 0 44px;height:44px;color:inherit;font-size:24px}
 .visiting .visit-owner{display:flex;align-items:center;gap:clamp(4px,1.5vw,8px);flex:1;min-width:0}
@@ -145,18 +145,19 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .visiting .room-owner{min-width:0}
 .visiting .who small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .visiting .profile .next-room{min-height:44px;padding-inline:6px;white-space:nowrap}
-.visiting .badge{display:none}
+.visiting .badge[hidden]{display:none}
+@media(max-width:340px){.visiting .badge b{width:40px;height:40px}.visiting .badge svg{width:22px;height:22px}.visiting .visit-back{flex-basis:40px}}
 .switch button:disabled{opacity:.4;cursor:default}
 .next-room{flex:none;align-self:center;margin-left:auto;height:32px;padding:0 12px;border:1.5px solid var(--edge);border-radius:18px;background:white;box-shadow:0 3px var(--edge);color:var(--edge);font:12px/1 Jua,sans-serif}
 
 .visiting #visitRoutines:not([hidden]){display:block;padding:8px 10px;border:1px solid #b5c7d7;border-radius:8px;text-align:center;font-weight:bold;color:inherit;text-decoration:none}
 
 /* 전체 / 1층 / 복층 on the room card when the room has a loft, opposite the room switch. */
-.floor-views:not([hidden]){position:absolute;left:7px;top:7px;display:flex;gap:3px;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
+.floor-views:not([hidden]){position:absolute;z-index:2;left:7px;top:7px;display:flex;gap:3px;border:1.5px solid var(--edge);box-shadow:0 3px var(--edge);border-radius:18px;background:white;padding:3px}
 .floor-views button{min-height:20px;padding:2px 8px;border-radius:12px;color:#635961;font:11px/1 Jua,sans-serif}
 .floor-views button[aria-pressed=true]{color:var(--edge);background:var(--room-switch-accent,var(--notebook-tone))}
 
 .home-routine-scene{width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;pointer-events:none}
-#homeRoutinePlay{position:absolute;left:7px;bottom:7px;max-width:calc(100% - 55px);min-height:32px;padding:4px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:white;color:var(--edge);border:1px solid currentColor;border-radius:9px;font:inherit;font-size:12px}
+#homeRoutinePlay{position:absolute;z-index:2;left:7px;bottom:7px;max-width:calc(100% - 55px);min-height:32px;padding:4px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:white;color:var(--edge);border:1px solid currentColor;border-radius:9px;font:inherit;font-size:12px}
 
 #previewRoutines{width:min(320px,90vw);max-height:70dvh;border:1px solid #cdbdd5;border-radius:16px;padding:14px;color:#30263a}#previewRoutines header{display:flex;align-items:center;justify-content:space-between}#previewRoutines section{display:grid;gap:6px}#previewRoutines section button{min-height:40px;border:1px solid #d8cddd;border-radius:10px;background:white;color:inherit;font:inherit}

@@ -20,7 +20,6 @@
     pill.className = 'seg-pill';
     pill.setAttribute('aria-hidden', 'true');
     group.classList.add('seg');
-    if (getComputedStyle(group).position === 'static') group.style.position = 'relative';
     group.prepend(pill);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let current = null, placed = false, leaving = false, destination = '', timer = 0;

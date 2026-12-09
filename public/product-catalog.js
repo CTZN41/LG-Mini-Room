@@ -194,13 +194,33 @@ const ProductCatalog=(()=>{
     const rows=await response.json();
     if(!Array.isArray(rows)||!rows.length)throw Error('제품 DB에 모델이 없어요.');
     families.find(f=>f.slug==='cleaner').model=null;
-    for(const [category,code,rawName,color,material,interior,held,art,productType] of rows){
+    const legacyDisplays=rows.some(([category,,,,,,,art,,meta])=>art&&['TV','모니터'].includes(category)&&!meta?.generated);
+    const glassFromPixels=legacyDisplays?(await import('./sprite-screen.mjs')).screenGlass:null;
+    for(const [category,code,rawName,color,material,interior,held,art,productType,meta] of rows){
       const family=families.find(f=>f.name===category);
       if(!family)continue;
       if(!family.model&&!held)family.model=code;
       const key=keyFor(family,code);
       if(componentOnly(key))continue;
-      if(art && reviewedArt.get(key)?.src!=='data:image/png;base64,'+art){const img=new Image();img.artVersion=(reviewedArt.get(key)?.artVersion||0)+1;img.src='data:image/png;base64,'+art;await img.decode();reviewedArt.set(key,img)}
+      if(art){
+        const previous=reviewedArt.get(key),src='data:image/png;base64,'+art,signature=JSON.stringify(meta);
+        if(previous?.src!==src||previous.metaSignature!==signature){
+          const img=new Image();
+          img.artVersion=(previous?.artVersion||0)+1;
+          img.metaSignature=signature;
+          img.src=src;
+          await img.decode();
+          img.glass=meta?.glass;
+          if(!meta?.generated&&glassFromPixels&&['TV','모니터'].includes(category)){
+            const c=document.createElement('canvas');
+            c.width=img.width;c.height=img.height;
+            const ctx=c.getContext('2d',{willReadFrequently:true});
+            ctx.drawImage(img,0,0);
+            img.glass=glassFromPixels({pixels:ctx.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height});
+          }
+          reviewedArt.set(key,img);
+        }
+      }
       if(held)heldSales.add(key);else heldSales.delete(key);
       if(rawName){
         let title=salesName({name:rawName,model:code},category).replace(/^LG전자(?=\s)/,'LG').replace(/\bDIOS\b/g,'디오스');

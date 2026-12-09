@@ -73,11 +73,11 @@ html:not([data-thinq-tab])[data-skin="blossom"] {--status-surface:#f5accd;--note
 .thinq-status-strip .phone-status img {filter:brightness(0) invert(1)}
 /* Mobile browsers already display their own clock and signal indicators. */
 @media (hover:none) and (pointer:coarse) {
-  :root {--phone-status-row:0px;--phone-status-inset:max(4px,env(safe-area-inset-top,0px))}
+  :root {--phone-status-row:0px;--phone-status-inset:calc(12px + env(safe-area-inset-top,0px))}
   html:has(.thinq) {background-color:var(--status-surface)}
   body.thinq {border-radius:0 0 var(--phone-corner) var(--phone-corner);clip-path:inset(0 round 0 0 var(--phone-corner) var(--phone-corner))}
   :is(.thinq,.hompy,.personal-browse) .phone-status {display:none}
-  body.thinq {--thinq-top-band:max(12px,env(safe-area-inset-top,0px))}
+  body.thinq {--thinq-top-band:var(--phone-status-inset)}
   .thinq-status-strip {position:sticky;top:0;min-height:var(--thinq-top-band);padding:0;background-color:var(--status-surface)}
 }
 /* First-run device tab */

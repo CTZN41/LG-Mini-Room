@@ -38,8 +38,6 @@ function showWallet(data){
   $('xp').value=$('levelProgress').value=xp;$('xpText').textContent=max?'MAX':xp+'/10';
   $('levelBig').textContent='LV.'+data.level;$('nextLevel').textContent=max?'최고 레벨이에요.':'다음 레벨까지 '+(10-xp)+' EXP';
   $('balance').textContent='레벨 '+data.level+' · 경험치 '+data.xp+' · '+data.points+' 포인트';
-  const tutorial=data.counts.tutorial?'첫 수집·배치 완료':'첫 가전 배치 저장 시 3 EXP · 300 포인트';
-  $('quests').textContent=tutorial+' · 수집 보상 '+(data.counts.collection||0)+'종 · 친구 루틴 '+(data.counts.friend||0)+'개';
   const daily=data.daily;
   clearTimeout(dailyRefresh);
   const nextDay=Date.parse(daily.day+'T00:00:00+09:00')+86400000;
@@ -61,7 +59,6 @@ function showWallet(data){
   $('dailyBonusPaid').hidden=!daily.bonusPaid;
   $('dailyBonus').hidden=false;
   $('claimDaily').disabled=$('claimDaily').hidden=!claimable;
-  $('tutorialClaim').hidden=!!data.counts.tutorial;
   $('dreamHourlyXp').textContent='시간당 '+data.dreamHourlyXp+' EXP';
   const minutes=data.dreamMinutes||0,hours=Math.floor(minutes/60);
   $('dreamMinutes').textContent='누적 장착 시간 '+(hours?hours+'시간 ':'')+minutes%60+'분';
@@ -84,14 +81,6 @@ $('claimDaily').onclick=async()=>{
   $('claimDaily').disabled=true;
   try{showWallet(await api('daily-claim',{}));$('status').textContent='오늘 완료한 보상을 받았어요.'}
   catch(error){$('claimDaily').disabled=false;report(error)}
-};
-$('claim').onclick=async()=>{
-  $('claim').disabled=true;try{
-    const result=await api('claim',{});showWallet(result);
-    $('status').textContent='완료한 보상을 확인했어요.';
-    if(result.firstPlacement)$('tutorialReward').showModal();
-  }
-  catch(e){report(e)}finally{$('claim').disabled=false}
 };
 // "2026.12.02 12:24" in Korea time, the way an old mini-homepage guestbook stamps each entry.
 function stamp(ms){
@@ -187,7 +176,7 @@ function showNotes(rows){
     if(row.newComments){const fresh=element('small','NEW 댓글');fresh.className='note-new';metadata.append(fresh)}
     head.append(metadata);
     const body=element('div','');body.className='note-body';
-    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar,character:row.character,frameLevel:row.frameLevel}));
+    const frame=element('span','');frame.className='note-frame';frame.append(portraitFor({id:row.writerId,avatar:row.avatar,character:row.character,frameLevel:row.frameLevel,tone:row.tone}));
     body.append(frame,element('p',row.message));
     if(visiting?.owner.id===current.id){
       head.append(trashButton('글 삭제','note-post-delete',()=>askToDeleteNote(row,li)));
@@ -221,12 +210,6 @@ const {openBook,myOperations,showDetail}=createVisitorRoutineBook({
     if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
     $('status').textContent='내 루틴에 보관했어요.';
   }
-});
-const tutorialDialog=$('tutorialReward');
-tutorialDialog.querySelector('[data-close]').onclick=()=>tutorialDialog.close();
-tutorialDialog.addEventListener('click',event=>{
-  const r=tutorialDialog.getBoundingClientRect();
-  if(event.target===tutorialDialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))tutorialDialog.close();
 });
 function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
 function showVisitCounts({today,total}){

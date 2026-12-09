@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {existsSync,statSync} from 'node:fs';
 import sharp from 'sharp';
+import {screenGlass} from '../public/sprite-screen.mjs';
 import {ensureSpriteStore} from '../catalog-sprites.mjs';
 import {PutObjectCommand, HeadObjectCommand, S3Client} from '@aws-sdk/client-s3';
 import {checkSubmission, fail, decodePhoto} from '../catalog-submissions.mjs';
@@ -130,7 +131,11 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     }
     return {photo,art,hash:hash.toString('hex')};
   }
-  function publish(row,assets,decision,source,comment,evidence,displayName){
+  async function publish(row,assets,decision,source,comment,evidence,displayName){
+    const {data:pixels,info:{width:w,height:h}}=await sharp(assets.art).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    const isDisplay=row.category==='모니터'||row.category==='TV';
+    const meta={w,h,ax:Math.floor(w/2),ay:h-2,generated:true,
+      ...(isDisplay?{glass:screenGlass({pixels,w,h})}:{})};
     return tx(()=>{
       const latest=get(row.code);
       if(latest.version!==row.version||latest.status!==row.status||latest.lease!==row.lease)fail(409,'다른 검수자가 먼저 변경했어요.');
@@ -150,6 +155,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
         q('UPDATE products SET image_id=?,photo_source=?,photo_review_status=? WHERE product_id=?').run(img,source,decision,id);
         q('UPDATE reviewed_product_art SET png=? WHERE product_id=? AND receipt=?').run(assets.art,id,receipt);
       }
+      q("UPDATE catalog_sprite_views SET meta=? WHERE product_id=? AND view='front' AND receipt=?").run(JSON.stringify(meta),id,receipt);
       q('UPDATE ai_intake SET product_id=?,name=?,status=?,version=version+1,source=?,evidence=?,reason=NULL,lease=NULL WHERE code=?')
         .run(id,displayName,decision,source,evidence,row.code);
       event(row.code,row.version+1,decision,comment);
@@ -168,7 +174,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       const out=await generate(row);
       if(out.verification?.status!=='verified')throw Error('detector_unavailable');
       const assets=await storeAssets(out.photo,out.art);
-      return publish(row,assets,'pending_review',out.source,'',JSON.stringify({model:row.code,selected:out.selected,searchProvider:out.searchProvider,searchModel:out.searchModel,photoModel:out.photoModel,candidates:out.candidates,verification:out.verification}),out.name||row.name);
+      return await publish(row,assets,'pending_review',out.source,'',JSON.stringify({model:row.code,selected:out.selected,searchProvider:out.searchProvider,searchModel:out.searchModel,photoModel:out.photoModel,candidates:out.candidates,verification:out.verification}),out.name||row.name);
     }catch(e){
       tx(()=>{if(get(row.code).lease!==row.lease)return;
         q("UPDATE ai_intake SET status='needs_review',version=version+1,lease=NULL,reason=? WHERE code=?").run(/^[\w]{1,60}$/.test(e.message)?e.message:'generation_failed',row.code);

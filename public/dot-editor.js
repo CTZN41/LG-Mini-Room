@@ -1915,21 +1915,23 @@
       sizeSceneCanvas();
       redraw();
       const model=await import('./state.js');
-      if(visited){
+      const playEquipped=params.get('playEquipped')==='1';
+      if(visited&&!playEquipped){
         const image=roomSnapshot();
         parent.postMessage({type:'miniroom-home-preview',space:visitSpace,image,views:floorShots(image),owner:visitId},location.origin);
         return;
       }
       let records=model.state.savedRoutines;
       const stored=model.state.equippedRoutines?.[space];
-      if(space==='dream'&&stored&&[stored].flat().some(ref=>ref.anchorId!=='dream-room')){
+      if(!visited&&space==='dream'&&stored&&[stored].flat().some(ref=>ref.anchorId!=='dream-room')){
         records=await model.inventoryHome().then(home=>home.records,()=>records);
       }
-      const equippedList=model.equippedRecords(space,records);
+      const equippedList=visited?(visited.equippedRoutines||[]).filter(r=>visitSpace==='dream'&&r.dexId)
+        .map(r=>({templateId:'dex-'+r.dexId,anchorId:'dream-room',name:r.name})):model.equippedRecords(space,records);
       const options=equippedList.map(r=>({id:r.templateId,anchor:r.anchorId,name:r.name||r.templateId}));
       const equipped=options.at(-1);
       const equippedRecord=params.has('routineId')?equippedList.find(r=>r.templateId===params.get('routineId')&&r.anchorId===params.get('anchor')):equippedList.at(-1);
-      if(params.get('playEquipped')==='1'){
+      if(playEquipped){
         const started=space==='dream'&&await life.previewEquipped(equippedRecord);
         if(started){
           const [left,top,right,bottom]=roomBounds(room);
@@ -2063,7 +2065,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   // blocked, then drives back to where it was placed. The cat watches only the first ROBOT_WATCH_MS.
   const ROBOT_CLEAN_MS=120_000,ROBOT_WATCH_MS=10000,ROBOT_SPEED=.005; // grid cells per millisecond
   const wanders=new Map();
-  let lastCat=null;
+  let lastCat=null,robotWait=null;
   function obstacleItems(){
     return list().flatMap(item=>{
       const moving=wanders.get(item.id)?.body;
@@ -2322,12 +2324,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const y=(s.y0+s.y1)/2;return {front:at(s.x1+4,y,0),foot:at(s.x1-1,y,0),top:at(s.x0,y,z),deck:at(s.x0-5,y,z)};
   }
   // On the loft deck the cat walks around what stands there as well (a bed, a chair…), on a 2-unit grid of the deck.
-  function deckRoute(a,b){
+  function deckRoute(a,b,avoidRobots){
     const L=M.loftOf(room()),z=L.z,{w:bw,d:bd}=M.blockSize(room());
-    const blocks=obstacleItems().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
+    const blocks=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     }).filter(block=>!insideBlock(block,a.gx,a.gy)&&!insideBlock(block,b.gx,b.gy));
-    const free=(x,y)=>L.cells.has(Math.floor(x/bw)+','+Math.floor(y/bd))&&!blocks.some(block=>insideBlock(block,x,y));
+    const avoid=avoidRobots?activeCleanerClearance(z,a):()=>true;
+    const free=(x,y)=>L.cells.has(Math.floor(x/bw)+','+Math.floor(y/bd))&&
+      !blocks.some(block=>insideBlock(block,x,y))&&avoid(x,y);
     const clear=(p,q)=>{const n=Math.max(1,Math.ceil(Math.hypot(q.gx-p.gx,q.gy-p.gy)));
       for(let i=0;i<=n;i++)if(!free(p.gx+(q.gx-p.gx)*i/n,p.gy+(q.gy-p.gy)*i/n))return false;return true};
     if(clear(a,b))return [a,b];
@@ -2359,21 +2363,21 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     for(let i=0;i<raw.length-1;){let j=raw.length-1;while(j>i+1&&!clear(raw[i],raw[j]))j--;points.push(raw[j]);i=j}
     return points.map((p,i)=>i===0||p===b?p:floorPoint(p.gx,p.gy,z));
   }
-  function planRoute(from,to){
+  function planRoute(from,to,avoidRobots=true){
     if(!from||from.gx==null||to.gx==null)return null;
     const up=p=>(p.gz||0)>0;
-    if(!up(from)&&!up(to))return groundRoute(from,to);
+    if(!up(from)&&!up(to))return groundRoute(from,to,avoidRobots);
     if(up(from)&&up(to)){
-      const points=deckRoute(from,to);
+      const points=deckRoute(from,to,avoidRobots);
       return routeShape(from,points,to,points.at(-1)===to?null:points.at(-1));
     }
     const L=M.loftOf(room());if(!L?.stair)return null;
     const leg=stairLeg(L);
-    const deck=up(to)?deckRoute(leg.deck,to):deckRoute(from,leg.deck);
+    const deck=up(to)?deckRoute(leg.deck,to,avoidRobots):deckRoute(from,leg.deck,avoidRobots);
     if(up(from)&&(deck.at(-1)!==leg.deck||groundFurnitureBlocks().some(block=>insideBlock(block,leg.front.gx,leg.front.gy)))){
       return routeShape(from,deck,to,deck.at(-1));
     }
-    const ground=up(to)?groundRoute(from,leg.front):groundRoute(leg.front,to);
+    const ground=up(to)?groundRoute(from,leg.front,avoidRobots):groundRoute(leg.front,to,avoidRobots);
     if(up(to)&&ground?.stop)return ground;
     const walk=ground?.points||(up(to)?[from,leg.front]:[leg.front,to]);
     const points=up(to)?[...walk,leg.foot,leg.top,...deck]:[...deck,leg.top,leg.foot,...walk];
@@ -2381,11 +2385,11 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function insideBlock([x1,y1,x2,y2],x,y){return x>x1&&x<x2&&y>y1&&y<y2}
   function groundFurnitureBlocks(){
-    return obstacleItems().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
+    return list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     });
   }
-  function groundRoute(from,to){
+  function groundRoute(from,to,avoidRobots){
     if(!from||from.gx==null||to.gx==null)return null;
     const {W,D}=M.roomData(room());
     const blocks=groundFurnitureBlocks();
@@ -2394,7 +2398,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     // A seat or a newly placed item may contain the starting point. Only the
     // first straight segment may leave it; the remainder cannot enter it again.
     const exitBlocks=blocks.filter(block=>!insideBlock(block,from.gx,from.gy));
-    const free=(x,y,obstacles=blocks)=>M.onFloor(room(),x,y)&&!obstacles.some(block=>insideBlock(block,x,y));
+    const avoid=avoidRobots?activeCleanerClearance(0,from):()=>true;
+    const free=(x,y,obstacles=blocks)=>M.onFloor(room(),x,y)&&
+      !obstacles.some(block=>insideBlock(block,x,y))&&avoid(x,y);
     const clear=(a,b)=>{
       if(!free(b.gx,b.gy))return false;
       const obstacles=a===from?exitBlocks:blocks;
@@ -2471,14 +2477,28 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     routeMemo={from:start,goal:end,route};
     return route;
   }
+  function waitForCleaner(point,now){
+    start=point;walking=true;routeMemo=null;
+    robotWait={from:point,until:now+350};
+    if(reaction)reaction.arrives=now+approachMs;
+    return point;
+  }
   function position(now){
     const end=standing??=spawn();
+    if(walking&&robotWait?.from===start){
+      if(now<robotWait.until)return start;
+      routeMemo=null;
+      if(wanders.size&&routeFor(end)?.stop&&!planRoute(start,end,false)?.stop)return waitForCleaner(start,now);
+      robotWait=null;
+      started=now;
+    }
     const route=start?routeFor(end):null;
     // Climbing to or from the loft takes longer than a walk across the floor.
     const t=Math.max(0,Math.min(1,(now-started)/(route?.climb?approachMs*3:approachMs)));
     if(!walking||t>=1){
       walking=false;
       if(route?.stop){
+        if(wanders.size&&!planRoute(route.stop,end,false)?.stop)return waitForCleaner(route.stop,now);
         standing=route.stop;start=null;resting=null;
         if(reaction){reaction.perch=null;if(reaction.directTap)reaction=null}
         return standing;
@@ -2531,6 +2551,16 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const height=body.lv===2?M.loftOf(room())?.z||0:0;
     return Math.abs((point.gz||0)-height)<=8&&spriteNearCharacter(point,M.place(room(),tone(),body),body.f,12);
   }
+  function activeCleanerClearance(height,from){
+    const robots=[...wanders.values()].filter(w=>w.leftDock&&Math.abs(height-(w.body.lv===2?M.loftOf(room())?.z||0:0))<=8)
+      .map(({body})=>({view:M.place(room(),tone(),body),flip:body.f}));
+    if(!robots.length)return ()=>true;
+    return (x,y)=>{
+      if(x===from.gx&&y===from.gy)return true;
+      const point=floorPoint(x,y,height);
+      return !robots.some(({view,flip})=>spriteNearCharacter(point,view,flip,12));
+    };
+  }
   function* standingTiles(){
     const {W,D}=M.roomData(room());
     for(let x=2;x<=W-2;x+=2)for(let y=2;y<=D-2;y+=2){
@@ -2559,9 +2589,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const sign=Math.sign(nx-ny),edge=loc.x+(sign>0?loc.s.w:0);
     return (x,y,foot)=>{
       const forward=(x-cx)*nx+(y-cy)*ny-(nx?w:d)/2;
-      if(forward<catMargin||forward>30)return Infinity;
+      if(forward<catMargin||forward>42)return Infinity;
       const separation=sign*(foot.x-edge);
-      if(separation<9)return Infinity;
+      if(separation<4&&foot.y<loc.y+loc.s.h+8)return Infinity;
       const lateral=(x-cx)*ny-(y-cy)*nx;
       if(Math.abs(lateral)>(nx?d:w)/2+12)return Infinity;
       return (forward-9)**2+lateral**2+(separation-13)**2;
@@ -2666,14 +2696,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(!still())animate();
   }
   // Can the cleaner body stand at (x, y) facing turn? Floor that exists, no furniture, no stair, no step.
-  function robotFree(item,x,y,turn){
+  function robotFree(item,x,y,turn,obstacles=obstacleItems()){
     const probe={...item,x,y,turn,f:turn%2};
     const r=room(),{W,D}=M.roomData(r),{w,d}=M.dims(probe);
     if(x<0||y<0||x+w>W||y+d>D||(r==='B'&&x+w>52&&y+d>48))return false;
     if(probe.lv===2){
       if(!M.fitsLoft(r,probe))return false;
     }else if(!M.fitsFloor(r,probe)||M.loftObstacle(r,probe)||M.robotCrossesStep(r,probe,0)||M.zone(r,probe)!==M.zone(r,item))return false;
-    return !list().some(o=>{
+    return !obstacles.some(o=>{
       if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.isWall(o)||(o.lv===2)!==(item.lv===2))return false;
       const s=M.dims(o);return x<o.x+s.w&&x+w>o.x&&y<o.y+s.d&&y+d>o.y;
     });
@@ -2684,50 +2714,61 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const loftLane=o=>o.lv!==2||M.fitsLoft(room(),o,o.x,o.y,3);
   // Replan from the current pose. Keep a small buffer from loft edges once the cleaner leaves the dock.
   function wanderLeg(w,now,cat){
-    const from=w.body,heading=M.heading(from),inside=loftLane(from);
-    const turns=[heading,(heading+1)%4,(heading+3)%4,(heading+2)%4];
-    if(w.leftDock&&Math.random()<.5)turns.reverse();
-    let exit=null;
+    const from=w.body,heading=M.heading(from);
+    if(!loftLane(from)){
+      const exit=cleanerPath(w,now,cat,loftLane);
+      if(exit&&exit.goal)w.dockGate=exit.goal;
+      return exit;
+    }
+    const side=Math.random()<.5?1:3;
+    const turns=[heading,(heading+side)%4,(heading+4-side)%4,(heading+2)%4],obstacles=obstacleItems();
     for(const turn of turns){
       const [dx,dy]=M.frontStep(turn);
       let run=0;
       while(run<24){
         const x=from.x+dx*(run+1),y=from.y+dy*(run+1),candidate=robotBody(w.home,x,y,turn);
-        if(!robotFree(w.home,x,y,turn)||inside&&!loftLane(candidate)||robotOverlapsCharacter(candidate,cat))break;
+        if(!robotFree(w.home,x,y,turn,obstacles)||!loftLane(candidate)||robotOverlapsCharacter(candidate,cat))break;
         run++;
       }
       if(!run)continue;
       const length=Math.min(run,4+Math.floor(Math.random()*17));
-      const leg={x0:from.x,y0:from.y,x1:from.x+dx*length,y1:from.y+dy*length,turn,t0:now,t1:now+length/ROBOT_SPEED};
-      if(inside||loftLane(robotBody(w.home,leg.x1,leg.y1,turn)))return leg;
-      exit??=leg;
+      return {x0:from.x,y0:from.y,x1:from.x+dx*length,y1:from.y+dy*length,turn,t0:now,t1:now+length/ROBOT_SPEED};
     }
-    return exit;
+    return null;
   }
-  // Find the first leg back to the dock; the active leg still yields to the current character position.
-  function homeLeg(w,now,cat){
-    const from=w.body,{home}=w,key=(x,y)=>x+','+y,goal=key(home.x,home.y);
-    const seen=new Map([[key(from.x,from.y),null]]),queue=[[from.x,from.y]];
-    const sameLevel=cat&&Math.abs((cat.gz||0)-(home.lv===2?M.loftOf(room())?.z||0:0))<=8;
-    for(let index=0;index<queue.length&&!seen.has(goal)&&seen.size<20000;index++){
-      const [x,y]=queue[index];
+  // The dock can be flush with two edges. Search for its short exit across both axes
+  // and reserve the inset for normal cleaning and the return trip.
+  function cleanerPath(w,now,cat,reached,allowed=()=>true){
+    const from=w.body,{home}=w,key=(x,y)=>x+','+y;
+    const seen=new Map([[key(from.x,from.y),null]]),queue=[from],obstacles=obstacleItems();
+    let goal=null;
+    for(let index=0;index<queue.length&&seen.size<20000&&!goal;index++){
+      const {x,y}=queue[index];
       for(let turn=0;turn<4;turn++){
         const [dx,dy]=M.frontStep(turn),nx=x+dx,ny=y+dy,k=key(nx,ny);
-        if(seen.has(k)||!robotFree(home,nx,ny,turn))continue;
+        if(seen.has(k)||!robotFree(home,nx,ny,turn,obstacles))continue;
         const probe=robotBody(home,nx,ny,turn);
-        if(sameLevel&&Math.abs(cat.gx-nx)<28&&Math.abs(cat.gy-ny)<28&&robotOverlapsCharacter(probe,cat))continue;
-        seen.set(k,[x,y,turn]);queue.push([nx,ny]);
+        if(!allowed(probe)||robotOverlapsCharacter(probe,cat))continue;
+        seen.set(k,[x,y,turn]);queue.push(probe);
+        if(reached(probe)){goal=probe;break}
       }
     }
-    if(!seen.has(goal))return null;
+    if(!goal)return null;
     const steps=[];
-    for(let k=goal;seen.get(k);){
-      const [x,y,turn]=seen.get(k);steps.unshift({x,y,turn});k=key(x,y);
+    for(let k=key(goal.x,goal.y);seen.get(k);){
+      const [x,y,turn]=seen.get(k);steps.push(turn);k=key(x,y);
     }
-    if(!steps.length)return null;
-    const {turn}=steps[0],[dx,dy]=M.frontStep(turn);
-    const end=steps.findIndex(step=>step.turn!==turn),len=end===-1?steps.length:end;
-    return {x0:from.x,y0:from.y,x1:from.x+dx*len,y1:from.y+dy*len,turn,t0:now,t1:now+len/ROBOT_SPEED};
+    const turn=steps.at(-1),[dx,dy]=M.frontStep(turn);
+    let length=1;
+    while(steps.at(-1-length)===turn)length++;
+    return {x0:from.x,y0:from.y,x1:from.x+dx*length,y1:from.y+dy*length,turn,t0:now,t1:now+length/ROBOT_SPEED,goal};
+  }
+  function homeLeg(w,now,cat){
+    const at=(a,b)=>a.x===b.x&&a.y===b.y;
+    const gate=w.dockGate;
+    if(!gate||at(w.body,gate)||!loftLane(w.body))w.docking=true;
+    const goal=w.docking?w.home:gate;
+    return cleanerPath(w,now,cat,body=>at(body,goal),w.docking?undefined:loftLane);
   }
   function startCleaning(item,ms=ROBOT_CLEAN_MS){
     if(still()||wanders.has(item.id))return;
@@ -2751,7 +2792,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const t=Math.min(1,(now-leg.t0)/(leg.t1-leg.t0));
       const x=Math.round(leg.x0+(leg.x1-leg.x0)*t),y=Math.round(leg.y0+(leg.y1-leg.y0)*t);
       const next=robotBody(w.home,x,y,leg.turn);
-      if(robotOverlapsCharacter(next,cat)){
+      if(!robotFree(w.home,x,y,leg.turn)||robotOverlapsCharacter(next,cat)){
         w.leg=null;w.next=now+350;
       }else{
         w.body=next;w.leftDock=true;
@@ -2781,9 +2822,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     let cat=perchDescent?perchPosition(perchDescent.floor,perchDescent.perch,remaining):position(now);
     if(lastCat&&wasWalking&&[...wanders.values()].some(w=>w.leftDock&&robotOverlapsCharacter(w.body,cat))){
       // Replan around the current body instead of crossing it or blocking the whole room.
-      cat=lastCat;start=cat;started=now;walking=true;routeMemo=null;
-      if(reaction)reaction.arrives=now+approachMs;
+      cat=waitForCleaner(lastCat,now);
     }
+    const waiting=walking&&robotWait?.from===start;
     lastCat=cat;
     let pose=null;
     const active=cleaningRuns[0]||reaction;
@@ -2838,7 +2879,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return {cat,rest,actorTap:!!reaction?.directTap||!!resting||(walking&&!target),reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
       tapGlow:still()?0:Math.max(0,1-(now-productTapTime)/200),depth:cat.depth,
-      time:still()?0:now,walking:!perchDescent&&walking,
+      time:still()?0:now,walking:!perchDescent&&walking&&!waiting,
       facingAway:screenGaze?screenGaze[0]+screenGaze[1]>0:dy<0,facingLeft,
       facingSide:walking?Math.abs(dx)>Math.abs(dy)*.65:Math.abs(dx)>12,tv:tv?.id,
       appliances:recipeEffects,playing:!!customTV||!!poweredTV,
@@ -2851,7 +2892,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function clearScene(){
     perchDescent=null;
     furniture=composerFurniture=null;
-    cleaningRuns=[];wanders.clear();lastCat=null;
+    cleaningRuns=[];wanders.clear();lastCat=null;robotWait=null;
     if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=target=playback=reaction=resting=null;
     poweredTV=null;
     sceneBeforeMovie=null;
@@ -3782,7 +3823,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return !!category&&previewDreamRoutine(lookupPlan(record.templateId.slice(4)),category,matchesProduct,true);
   }
   function previewDreamRoutine(plan,category,match,embedded=false){
-    if(my||readOnly||editMode||playback)return false;
+    const friendPreview=embedded&&visitSpace==='dream'&&params.get('homePreview')==='1';
+    if(my||(readOnly&&!friendPreview)||editMode||playback)return false;
     const items=list().filter(o=>!o.exhibit&&o.bundleId==null&&visible(o));
     if(!plan.discover.products.every(f=>items.some(o=>match(o,f))))return false;
     const actions=plan.steps.map(step=>({step,item:items.find(o=>match(o,step.family))})).filter(action=>action.item);

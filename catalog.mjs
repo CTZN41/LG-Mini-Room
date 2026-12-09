@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const defaultDB = fileURLToPath(new URL('./data/lg_appliances.db', import.meta.url));
 let blockedModels, cameraFeed, hasCameraIndex;
-let hasSpriteStore;
+let hasSpriteStore,hasSpriteSchema;
 let hasPhotoBlob, catalogBucket, hasAIIntake;
 let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 // Checked against the refrigerator compartment specs on LG's model pages:
@@ -16,15 +16,21 @@ let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
 const interiorFeatures=new Map([['H875GGA011','신선플러스 트레이'],['H875GGA031','1단 접이식 선반']]);
 function catalogLabels(db, held){
   const arts=new Map();
-  if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='reviewed_product_art'").get())for(const r of db.prepare("SELECT product_id,png FROM reviewed_product_art").iterate())arts.set(r.product_id,Buffer.from(r.png).toString("base64"));
+  if(hasSpriteSchema){
+    for(const r of db.prepare("SELECT product_id,png,meta FROM reviewed_product_art JOIN catalog_sprite_views USING(product_id,receipt) WHERE view='front'").iterate())
+      arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64'),meta:JSON.parse(r.meta)});
+  }else if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='reviewed_product_art'").get()){
+    for(const r of db.prepare("SELECT product_id,png FROM reviewed_product_art").iterate())arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64')});
+  }
   const rows=db.prepare(`SELECT product_id,category,product_type,model_name,product_name,fridge_display_name,door_color,door_material,appearance
     FROM catalog_product_types WHERE product_id IN (SELECT MIN(product_id) FROM products GROUP BY category,model_name)
     ORDER BY category,model_name`).all();
   return rows.map(r=>{
     const color=r.category==='에어컨' ? r.appearance||'' : r.door_color||r.appearance?.match(/(?:본체|세탁기) 색상 ([^·]+)/)?.[1]?.trim()||'';
+    const art=arts.get(r.product_id);
     return [r.category,r.model_name,r.fridge_display_name||r.product_name,color,
       r.door_material||'',interiorFeatures.get(r.model_name)||'',held.has(r.model_name.toUpperCase()),
-      ...(r.product_type!==r.category?[arts.get(r.product_id)||null,r.product_type]:arts.has(r.product_id)?[arts.get(r.product_id)]:[])];
+      ...(art?[art.png,r.product_type,art.meta||null]:r.product_type!==r.category?[null,r.product_type]:[])];
   });
 }
 
@@ -111,7 +117,8 @@ function openCatalog(){
   const current=db.prepare('PRAGMA data_version').get().data_version;
   if(current!==version){
     version=current;modelIndex=bodyIndex=legacyIndex=labelIndex=cameraFeed=undefined;
-    hasSpriteStore=!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_sprite_views'").get() && !!db.prepare('SELECT 1 FROM catalog_sprite_views WHERE receipt IS NULL LIMIT 1').get();
+    hasSpriteSchema=!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_sprite_views'").get();
+    hasSpriteStore=hasSpriteSchema && !!db.prepare('SELECT 1 FROM catalog_sprite_views WHERE receipt IS NULL LIMIT 1').get();
     hasPhotoBlob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
     const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='catalog_photo_store'").get();
     catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
@@ -166,7 +173,7 @@ export async function serveCatalog(url, response, request) {
     if(url.pathname==='/api/catalog/bundles')return json(200,[]);
     if(url.pathname==='/api/catalog/bodies')return json(200,bodyIndex??=catalogBodies(db));
     if(url.pathname==='/api/catalog/sprite'){
-      if(!hasSpriteStore)return json(404,{error:'sprite_missing'});
+      if(!hasSpriteSchema)return json(404,{error:'sprite_missing'});
       const view=q.get('view')||'front',id=q.get('id');
       const sprite=db.prepare(`SELECT i.png,v.meta,v.asset,v.receipt FROM catalog_sprite_views v JOIN catalog_sprite_images i USING(asset)
         WHERE v.view=? AND v.product_id=${id?'?':'(SELECT min(product_id) FROM products WHERE category=? AND model_name=?)'}`)

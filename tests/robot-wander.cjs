@@ -20,11 +20,13 @@ withServer(async(base,file)=>{
         assert.ok(result.ok(),await result.text());
       };
       // One deck with a staircase and an appliance across the cleaner's first lane.
-      db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A','[[0,0]]','{"x":24,"y":62,"dir":"front"}');
-      const robot='catalog:robot:B95AWBH',humidifier='catalog:humid:HY705RWUA';
+      const corner=width===390;
+      db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',corner?'[[1,0]]':'[[0,0]]',
+        corner?'{"x":110,"y":62,"dir":"front"}':'{"x":24,"y":62,"dir":"front"}');
+      const robot='catalog:robot:'+(corner?'B72WW':'B95AWBH'),humidifier='catalog:humid:HY705RWUA';
       for(const k of [robot,humidifier])await post('dream-photo',{ticket:randomUUID(),code:k.split(':')[2],key:k});
-      const cleaner={id:1,k:robot,x:22,y:10,turn:0,f:0,e:0,lv:2};
-      const humid={id:2,k:humidifier,x:42,y:36,turn:0,f:0,e:0,lv:2};
+      const cleaner={id:1,k:robot,x:corner?62:22,y:corner?0:10,turn:0,f:0,e:0,lv:2};
+      const humid={id:2,k:humidifier,x:corner?107:42,y:corner?13:36,turn:0,f:0,e:0,lv:2};
       const layout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[cleaner,humid]}};
       await post('save',{key:'dotroom',before:null,value:JSON.stringify(layout)});
       await page.clock.install();
@@ -63,7 +65,10 @@ withServer(async(base,file)=>{
       await page.clock.runFor(6500);
       const samples=await page.evaluate(()=>window.samples);
       assert.ok(samples.some(f=>f.other),'the humidifier interaction runs while the cleaner moves');
-      assert.ok(samples.every(f=>f.deck&&f.inset&&!f.overlap),'the moving robot stays clear of railing and character');
+      const firstInset=samples.findIndex(f=>f.inset);
+      assert.ok(firstInset>=0,'the corner dock can reach a safe inner lane');
+      assert.ok(samples.every(f=>f.deck&&!f.overlap),'the moving robot stays on the deck and clear of the character');
+      assert.ok(samples.slice(firstInset).every(f=>f.inset),'the robot stays clear of the railing after leaving the corner');
       assert.ok(new Set(samples.map(f=>f.xy.join(','))).size>=4,'the robot visits several locations');
 
       await page.clock.fastForward(108000);

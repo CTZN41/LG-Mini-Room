@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
 const {randomUUID}=require('node:crypto');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const withServer=require('./member-server.cjs');
 const headers={'X-Miniroom':'1'};
 const tv='catalog:tv:55LX1QKNA',fridge='catalog:fridge:M876GBC472',monitor='catalog:monitor:27U411A',ac='catalog:ac:FQ16ET4HSN';
@@ -13,8 +14,8 @@ const record=(i,name)=>({templateId:'custom-tv-'+i,anchorId:'my-room',personal:t
   bindings:{'step-0':'camera-unit:55LX1QKNA'},exclusions:{},actions:[{actionId:'step-0',operation:'tv-on',label:'TV 켜기',required:true}]});
 const ref=({templateId,anchorId})=>({templateId,anchorId});
 
-withServer(async base=>{
-  const browser=await chromium.launch({channel:'chrome'});
+withServer(async (base,file)=>{
+  const browser=process.env.MINIROOM_TEST_WEBKIT==='1'?await webkit.launch():await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[320,568],[390,844]]){
       const host=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
@@ -91,9 +92,67 @@ withServer(async base=>{
       await page.locator('#full').tap();
       await page.waitForURL('**homeAction=overview**');
       assert.doesNotMatch(await page.locator('#overviewLocation').innerText(),/[ABC] 롱/);
+      await page.locator('#view:not([aria-busy])').waitFor();
+      await page.locator('#overview').focus();
+      const fullRoom=await page.evaluate(()=>{
+        const close=document.querySelector('#overview'),view=document.querySelector('#view').getBoundingClientRect();
+        const header=document.querySelector('#overviewSpace').getBoundingClientRect();
+        const box=close.getBoundingClientRect(),style=getComputedStyle(close),body=getComputedStyle(document.body);
+        return {close:{top:box.top,bottom:box.bottom,w:box.width,h:box.height},outline:style.outlineStyle,border:style.borderTopWidth,
+          headerTop:header.top,viewTop:view.top,gap:innerHeight-view.bottom,corners:[body.borderTopLeftRadius,body.borderTopRightRadius],
+          color:document.querySelector('meta[name="theme-color"]').content};
+      });
+      assert.ok(fullRoom.close.top>=20&&fullRoom.close.bottom<fullRoom.viewTop&&fullRoom.headerTop>=20);
+      assert.ok(fullRoom.close.w>=44&&fullRoom.close.h>=44);
+      assert.deepEqual([fullRoom.outline,fullRoom.border,fullRoom.corners,fullRoom.color],['none','0px',['0px','0px'],'#7bbcf2']);
+      assert.ok(fullRoom.gap<=12,'friend view uses the height of the phone');
+      assert.equal(await page.locator('#view').evaluate(el=>getComputedStyle(el,'::after').content),'none');
+      await page.locator('#in').tap();assert.ok(Number(await page.locator('#view').getAttribute('data-zoom'))>1);
+      await page.locator('#out').tap();assert.equal(Number(await page.locator('#view').getAttribute('data-zoom')),1);
+      await page.locator('#overview').tap();
+      await page.waitForURL(u=>u.pathname==='/miniroom/home'&&u.searchParams.get('visit')===owner);
+      await all.getByText('전체 3', {exact:false}).waitFor();
+
 
       const get=async(ctx,path)=>(await ctx.request.get(base+'/api/members/'+path)).json();
+      const db=new DatabaseSync(file);
+      try{db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(owner,'B16')}finally{db.close()}
+      await post(host,'dream-photo',{owner,key:tv,code:tv.split(':')[2],ticket:randomUUID()});
+      await save('dotroom',layout([fridge,monitor,ac,tv]));
+      const hostState=JSON.parse((await entries())[stateKey]);
+      await save(stateKey,{...hostState,equippedRoutines:{...hostState.equippedRoutines,dream:{templateId:'dex-B16',anchorId:'dream-room'}}});
+      await post(host,'appearance',{owner,key:'tone',value:'green'});
+      await page.reload();
+      const badge=page.locator('.profile .badge'),switcher=page.locator('.room .switch');
+      await badge.filter({hasText:'장착 1개'}).waitFor();
+      await switcher.locator('[data-space=dream][aria-pressed=true]').waitFor();
+      assert.equal(await page.locator('.profile .avatar').getAttribute('data-avatar-tone'),'green');
+      assert.equal(await page.locator('.profile .portrait-face').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(179, 229, 205)');
+      const switchHit=await switcher.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        const stack=document.elementsFromPoint(r.left+r.width*.25,r.top+r.height/2);
+        return {hit:el.contains(stack[0]),bounds:[r.x,r.y,r.width,r.height],inline:el.getAttribute("style"),position:getComputedStyle(el).position,room:el.parentElement.getBoundingClientRect().toJSON(),stack:stack.slice(0,6).map(n=>n.id||n.className)};
+      });
+      assert.ok(switchHit.hit,JSON.stringify(switchHit));
+      await badge.tap();
+      await page.locator('#friendBook[open] h2').getByText('주인의 장착 루틴').waitFor();
+      await page.locator('#recipeGrid .orb').getByText('홈시네마 냉방').waitFor();
+      await page.locator('#friendBook[open] [data-close]').tap();
+      const preview=page.locator('#homeRoutinePlay'),walletBefore=(await get(guest,'wallet')).xp;
+      const calls=[];
+      page.context().on('request',req=>{if(req.method()==='POST')calls.push(new URL(req.url()).pathname)});
+      await preview.tap();
+      await page.locator('.home-routine-scene').waitFor();
+      await preview.tap();
+      await page.locator('.home-routine-scene').waitFor({state:'detached'});
+      assert.equal((await get(guest,'wallet')).xp,walletBefore,'visitor preview does not grant experience');
+      assert.ok(!calls.some(path=>/save|routine-experience/.test(path)),'visitor preview never edits either account');
+      await switcher.locator('[data-space=my]').tap();
+      await page.waitForFunction(()=>document.body.dataset.space==='my'&&!document.querySelector('.badge').hidden);
+      assert.ok(await preview.isHidden(),'public My Room lists routines without a live preview');
+
       const fromFriend=await get(guest,'room?space=my&id='+owner);
+      assert.equal(fromFriend.equippedRoutines.length,1);
       assert.ok(fromFriend.recipes.length);
       assert.ok(fromFriend.recipes.every(r=>r.name==='TV 켜기'));
       const copy=await post(guest,'import',{owner:visitor,source:owner,space:'my',share:fromFriend.recipes[0].share});

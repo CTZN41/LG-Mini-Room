@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +13,7 @@ import {chromium} from 'playwright';
 import sharp from 'sharp';
 import capture from './support/capture-appliance.cjs';
 import signup from './support/join.cjs';
+import tapItem from './support/tap-room-item.cjs';
 
 if(!process.env.MINIROOM_AI_TEST_DIR){
   const dir=mkdtempSync(join(tmpdir(),'ai-intake-'));
@@ -29,6 +31,8 @@ process.env.MINIROOM_REVIEW_EMAIL='qa@example.invalid';
 const jpeg=await sharp({create:{width:120,height:180,channels:3,background:'tan'}}).jpeg().toBuffer();
 const art=async color=>sharp(Buffer.from('<svg width="42" height="60"><rect x="3" y="3" width="36" height="54" fill="'+color+'"/></svg>')).png().toBuffer();
 const original=await art('blue'),replacement=await art('red');
+const displayArt=await sharp(Buffer.from('<svg width="72" height="62"><path fill="#76768f" d="M4 4h4l59 14v31l-59-14H4z"/><path fill="#181923" d="M7 7l57 13v25L7 32z"/><path fill="#626574" d="M32 42l8 2v8l10 6H21v-4l11-2z"/></svg>')).png().toBuffer();
+const displays=new Map([['QATV777','TV'],['QAMON777','모니터']]);
 const {aiService}=await import('../ai-intake/service.mjs');
 let calls=0,redraws=0;
 const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,generate:async r=>{
@@ -41,6 +45,7 @@ const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,genera
   if(r.code==='QAFAIL444')throw Error('worker_failed');
   if(r.code==='QAYOLO444')throw Error('detector_unavailable');
   if(r.code==='QAYOLO446')throw Error('photo_worker_failed');
+  if(displays.has(r.code))return {photo:jpeg.toString('base64'),art:displayArt.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
   if(r.code!=='QAYOLO445'&&r.code!==code)throw Error('no_single_product');
   return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:r.code===code?'verified':'deferred',score:.91},candidates:[]};
 }});
@@ -197,6 +202,65 @@ try{
     await wait(100);
   }
   assert.equal(result.reviewStep,'generation');
+  const displayPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await signup(displayPage,base,'aiintakedisplay');
+  await displayPage.goto(base+'/members#quests');
+  assert.equal(await displayPage.getByText('이전 배치 보상 확인',{exact:true}).count(),0);
+  const displayOwner=(await displayPage.request.get(base+'/api/members/me').then(r=>r.json())).user.id;
+  const post=async(path,data)=>{
+    const response=await displayPage.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data:{owner:displayOwner,...data}});
+    assert.ok(response.ok(),await response.text());
+  };
+  const placed=[];
+  for(const [code,category] of displays){
+    assert.equal((await call('/ai/enqueue',{code,category,name:'LG '+category,owner:displayOwner,consent:true})).status,200);
+    let status;
+    for(let i=0;i<50;i++){
+      status=await call('/ai/status',{code}).then(r=>r.json());
+      if(status.status==='pending_review')break;
+      await wait(100);
+    }
+    assert.equal(status?.status,'pending_review');
+    const response=await fetch(base+'/api/catalog/sprite?'+new URLSearchParams({category,model:code,view:'front'}));
+    assert.equal(response.status,200);
+    const meta=JSON.parse(response.headers.get('X-Sprite-Meta'));
+    assert.equal(meta.generated,true);
+    assert.ok(meta.glass.top.length>30,'canvas screen coordinates saved in the catalog');
+    const {width,height}=await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    assert.deepEqual([meta.w,meta.h],[width,height]);
+    const k='catalog:'+(category==='TV'?'tv':'monitor')+':'+code;
+    await post('dream-photo',{key:k,code,ticket:randomUUID()});
+    placed.push({k,id:10+placed.length,x:5+placed.length*26,y:10,turn:0,f:0,e:0});
+  }
+  const wallet=()=>displayPage.request.get(base+'/api/members/wallet').then(r=>r.json());
+  const beforePlacement=await wallet(),layout=JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:placed}});
+  assert.equal(beforePlacement.counts.tutorial,undefined);
+  await Promise.all([post('save',{key:'dotroom',before:null,value:layout}),post('save',{key:'dotroom',before:null,value:layout})]);
+  const afterPlacement=await wallet();
+  assert.equal(afterPlacement.points-beforePlacement.points,300);
+  assert.equal(afterPlacement.xp-beforePlacement.xp,3);
+  assert.equal(afterPlacement.counts.tutorial,1);
+  await displayPage.goto(base+'/editor?space=dream&app=thinq');
+  await displayPage.locator('#view[data-zoom]:not([aria-busy])').waitFor();
+  assert.deepEqual(await displayPage.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A.map(o=>o.id)),[10,11]);
+  await displayPage.evaluate(()=>{
+    const paint=DotScene.paint;
+    window.displayColors=new Set();
+    DotScene.paint=function(ctx,room,tone,items,selected,fx,...opts){
+      paint.call(this,ctx,room,tone,items,selected,fx,...opts);
+      for(const item of items.filter(o=>o.id===10||o.id===11)){
+        const {s,x,y}=DotScene.place(room,tone,item);
+        const pixels=ctx.getImageData(x,y,s.w,s.h).data;
+        const color=item.id===10?[193,138,170]:[255,126,176];
+        for(let i=0;i<pixels.length;i+=4)if(color.every((channel,n)=>pixels[i+n]===channel))window.displayColors.add(item.id);
+      }
+    };
+  });
+  for(const {id} of placed){
+    await tapItem(displayPage,id,'dotroom');
+    await displayPage.waitForFunction(id=>window.displayColors.has(id),id);
+  }
+  console.log('PASS AI TV and monitor publish screen metadata, place, and render distinct in-screen animations.');
   console.log('PASS failed search → supplemental photo → admin preview and digest; manual request without photo; AI redraw preview before apply.');
   console.log('PASS 390x844 camera → AI intake → first placement before review; correction and stable product ID; second account reuse; stale/unauthorized review; reject; failed detection and dedup; digest attachments/ack. External AI and Gmail delivery simulated.');
 }finally{

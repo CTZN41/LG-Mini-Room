@@ -140,7 +140,7 @@ const DotScene = (() => {
       if(distance<4) outline.data.set(distance<3?[255,234,148,255]:[62,32,53,255],((y+3)*ring.width+x+3)*4);
     }
     rc.putImageData(outline,0,0);
-    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass,base:sp.base};
+    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
   // for sprites and rooms that actually appear in this session.
@@ -591,7 +591,11 @@ const DotScene = (() => {
         if(!response.ok){if(response.status!==404)throw Error('sprite fetch');return;}
         const meta=JSON.parse(response.headers.get('X-Sprite-Meta'));
         const im=await createImageBitmap(await response.blob());
-        try{if(im.width===meta.w&&im.height===meta.h)storedViews.set(key,prepareSprite(im,meta,false));}
+        try{
+          if(im.width===meta.w&&im.height===meta.h){
+            storedViews.set(key,prepareSprite(im,meta,false));
+          }
+        }
         finally{im.close();}
       }).catch(()=>setTimeout(()=>storedViews.delete(key),30000));
     }
@@ -613,9 +617,12 @@ const DotScene = (() => {
       const light=products[o.k].catalogFamily==='조명';
       const c=light?canvas(art.width,art.height):generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
       const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
-      ctx.imageSmoothingEnabled=false;ctx.drawImage(art,Math.floor((c.width-w)/2),c.height-h,w,h);
+      const left=Math.floor((c.width-w)/2),top=c.height-h;
+      ctx.imageSmoothingEnabled=false;ctx.drawImage(art,left,top,w,h);
+      const scaleEdge=edge=>edge.map(([x,y])=>[left+x*w/art.width,top+y*h/art.height]);
+      const glass=art.glass?{top:scaleEdge(art.glass.top),bottom:scaleEdge(art.glass.bottom)}:null;
       const anchor=light?{ax:Math.floor(c.width/2),ay:c.height-1}:generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
-      images.set(key,prepareSprite(c,anchor,false));
+      images.set(key,prepareSprite(c,{...anchor,glass,reviewed:true},false));
     }
     return images.get(key);
   }
@@ -1265,8 +1272,8 @@ const curledCat=catRaster(23,27,c=>{
   // A tiny side-scroller on the monitor: a pink hero hops over blocks while stars drift by.
   // The frame is drawn flat, then laid onto the glass one column at a time so it follows slope and curve.
   const gameFrames=new Map();
-  function drawMonitorGame(ctx,s,flipped,time){
-    const {top,bottom}=s.glass,t=time/90;
+  function drawGlass(ctx,s,flipped,paint){
+    const {top,bottom}=s.glass;
     const at=(edge,x)=>{
       for(let i=1;i<edge.length;i++){
         const [ax,ay]=edge[i-1],[bx,by]=edge[i];
@@ -1274,28 +1281,33 @@ const curledCat=catRaster(23,27,c=>{
       }
       return edge[0][1];
     };
-    const x0=top[0][0],width=top.at(-1)[0]-x0,height=Math.round(at(bottom,x0)-at(top,x0));
+    const x0=Math.ceil(top[0][0]),width=Math.floor(top.at(-1)[0])-x0,height=Math.round(at(bottom,x0)-at(top,x0));
     if(width<4||height<4)return;
     const id=width+'x'+height;
     if(!gameFrames.has(id))gameFrames.set(id,canvas(width,height));
-    const frame=gameFrames.get(id),g=frame.getContext('2d'),ground=height-3;
-    rect(g,0,0,width,height,'#22264a');
-    for(let i=0;i<3;i++){const sx=Math.round(width-((t*.4+i*9)%(width+2)));rect(g,sx,1+(i*2)%Math.max(1,ground-6),1,1,'#fff6c8')}
-    rect(g,0,ground,width,height-ground,'#5fbf6a');
-    for(let gx=-(Math.floor(t)%4);gx<width;gx+=4)rect(g,gx,ground+1,2,1,'#3f8f55');
-    const block=width-(Math.floor(t)%(width+6));
-    rect(g,block,ground-2,2,2,'#ffc95e');
-    const hero=Math.max(3,Math.round(width*.28)),near=block-hero;
-    const hop=near>-3&&near<4?Math.round(3*Math.sin(Math.PI*(near+3)/7)):Math.floor(t/2)%2;
-    rect(g,hero,ground-3-hop,2,3,'#ff7eb0');rect(g,hero+1,ground-3-hop,1,1,'#2a1c2c');
-    if(Math.floor(t/3)%2)rect(g,1,1,3,1,'#ffd36b');
+    const frame=gameFrames.get(id);
+    paint(frame.getContext('2d'),width,height);
     ctx.save();if(flipped){ctx.translate(s.w,0);ctx.scale(-1,1)}
-    // The glass polygon includes its last row and column, so cover them too.
     for(let i=0;i<=width;i++){
       const upper=Math.round(at(top,x0+i)),lower=Math.round(at(bottom,x0+i))+1;
       if(lower>upper)ctx.drawImage(frame,Math.min(i,width-1),0,1,height,x0+i,upper,1,lower-upper);
     }
     ctx.restore();
+  }
+  function drawMonitorGame(ctx,s,flipped,time){
+    drawGlass(ctx,s,flipped,(g,width,height)=>{
+      const t=time/90,ground=height-3;
+      rect(g,0,0,width,height,'#22264a');
+      for(let i=0;i<3;i++){const sx=Math.round(width-((t*.4+i*9)%(width+2)));rect(g,sx,1+(i*2)%Math.max(1,ground-6),1,1,'#fff6c8')}
+      rect(g,0,ground,width,height-ground,'#5fbf6a');
+      for(let gx=-(Math.floor(t)%4);gx<width;gx+=4)rect(g,gx,ground+1,2,1,'#3f8f55');
+      const block=width-(Math.floor(t)%(width+6));
+      rect(g,block,ground-2,2,2,'#ffc95e');
+      const hero=Math.max(3,Math.round(width*.28)),near=block-hero;
+      const hop=near>-3&&near<4?Math.round(3*Math.sin(Math.PI*(near+3)/7)):Math.floor(t/2)%2;
+      rect(g,hero,ground-3-hop,2,3,'#ff7eb0');rect(g,hero+1,ground-3-hop,1,1,'#2a1c2c');
+      if(Math.floor(t/3)%2)rect(g,1,1,3,1,'#ffd36b');
+    });
   }
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
@@ -1373,6 +1385,18 @@ const curledCat=catRaster(23,27,c=>{
       rect(ctx,x-2,y,2,5,'#bbd5dc');
     }
   }
+  function drawFilm(ctx,w,h,time){
+    rect(ctx,0,0,w,h,'#27375a');
+    rect(ctx,0,h*.54,w,h*.46,'#c18aaa');
+    const t=time/100;
+    rect(ctx,(Math.floor(t)%(w+7))-4,4,6,5,'#ffe8a7');
+    const cloud=w-(Math.floor(t*.7)%(w+12));
+    rect(ctx,cloud,2,8,2,'#dae6ec');rect(ctx,cloud+3,1,3,1,'#dae6ec');
+    for(let i=0;i<w;i++){
+      const j=Math.round(h*.67+Math.sin((i+t)/6)*3);
+      rect(ctx,i,j,1,h-j,'#648f9f');rect(ctx,i,j+5,1,h,'#355971');
+    }
+  }
   function drawEffects(ctx,o,s,fx,originX,originY) {
     if(o.robotPart==='station')return;
     if(fx.mist?.itemId===o.id){
@@ -1396,18 +1420,15 @@ const curledCat=catRaster(23,27,c=>{
     const robotAlreadyLit=kind==='robot_vacuum'&&fx.reaction?.itemId===o.id;
     if(kind&&!robotAlreadyLit&&!['light-on','light-off','light-dim','tv-on','tv-off','air-off','robot-pause'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);
     if((kind==='tv-on'||(o.id===fx.tv&&fx.playing))&&!rear(o)){
-      const tv=o.k==='tvset',[x,y,w,h]=s.screen||products[o.k].screen||(tv?[17,3,39,27]:[2,3,25,20]);
-      ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
-      // Paint the film into the sloping glass, inside the bezel.
-      ctx.transform(1,.5,0,1,x,y);
-      ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();ctx.fillStyle='#27375a';ctx.fillRect(0,0,w,h);
-      ctx.fillStyle='#c18aaa';ctx.fillRect(0,h*.54,w,h*.46);
-      const t=fx.time/100;
-      ctx.fillStyle='#ffe8a7';ctx.fillRect((Math.floor(t)%(w+7))-4,4,6,5);
-      const cloud=w-(Math.floor(t*.7)%(w+12));
-      rect(ctx,cloud,2,8,2,'#dae6ec');rect(ctx,cloud+3,1,3,1,'#dae6ec');
-      for(let i=0;i<w;i++){const j=Math.round(h*.67+Math.sin((i+t)/6)*3);ctx.fillStyle='#648f9f';ctx.fillRect(i,j,1,h-j);ctx.fillStyle='#355971';ctx.fillRect(i,j+5,1,h)}
-      ctx.restore();
+      if(s.glass)drawGlass(ctx,s,o.f,(frame,w,h)=>drawFilm(frame,w,h,fx.time));
+      else if(!s.reviewed){
+        const tv=o.k==='tvset',[x,y,w,h]=s.screen||products[o.k].screen||(tv?[17,3,39,27]:[2,3,25,20]);
+        ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
+        ctx.transform(1,.5,0,1,x,y);
+        ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
+        drawFilm(ctx,w,h,fx.time);
+        ctx.restore();
+      }
     }
     if((o.k==='floor_lamp'||o.k==='wall_light'||products[o.k]?.catalogFamily==='조명')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
