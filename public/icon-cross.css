@@ -5,6 +5,7 @@ button.icon-cross {
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -21,6 +22,6 @@ button.icon-cross:focus:not(:focus-visible) {
 
 button.icon-cross:focus-visible {
   outline: none !important;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: #9a2b64 !important;
+  text-shadow: 0 0 1px currentColor;
 }
