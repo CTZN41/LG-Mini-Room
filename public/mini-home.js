@@ -301,7 +301,7 @@ function requestRoom(target){
   const activeTab=document.querySelector('.thinq-tabs [aria-current="page"]');
   if(activeTab)activeTab.href='/miniroom/home?space='+target;
   document.querySelectorAll('.switch button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.space===target)));
-  byId('roomTab').href=editor(target);
+  byId('roomTab').href=visitId?overviewHref(target):editor(target);
   byId('enter').setAttribute('aria-label',roomName[target]+' 전체 보기');
   byId('enter').href=byId('full').href=overviewHref(target);
   byId('bookTab').href=inventory(target);
@@ -317,6 +317,13 @@ function requestRoom(target){
   if(!previews.has(target))byId('enter').setAttribute('aria-busy','true');
   void showRoom(target);
 }
+for(const id of ['roomTab','enter','full','all'])byId(id).addEventListener('click',()=>{
+  const data=visitId&&requestedSpace==='dream'&&previews.get('dream')?.data;
+  const account=byId('sheet').dataset.owner;
+  if(!data||data.owner!==visitId||!account)return;
+  try{sessionStorage.setItem('miniroom.visit.poster.'+account,JSON.stringify({owner:visitId,at:Date.now(),image:data.image}))}
+  catch{/* Opening a friend's room also works without a temporary image. */}
+});
 for(const button of document.querySelectorAll('.switch button'))button.onclick=()=>requestRoom(button.dataset.space);
 for(const button of document.querySelectorAll('[data-equipped]'))button.onclick=()=>{if(!visitId)location.assign(editor(space,{homeAction:'equipped'}))};
 for(const button of document.querySelectorAll('[data-pending]'))button.onclick=()=>{

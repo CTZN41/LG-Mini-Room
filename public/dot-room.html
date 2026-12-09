@@ -16,8 +16,11 @@
       document.documentElement.dataset.inventoryEntry='loading';
       document.title='인벤토리 · LG 미니룸';
     }else if(location.protocol!=='file:'&&!['menu','example'].includes(entryParams.get('space'))){
-      document.documentElement.dataset.roomEntry=entryParams.get('space')==='my'?'my':'dream';
-      document.title=(entryParams.get('space')==='my'?'마이룸':'드림룸')+' · LG 미니룸';
+      const space=entryParams.get('space')==='my'?'my':'dream';
+      if(entryParams.has('visit')&&['my','dream'].includes(entryParams.get('space'))){
+        if(parent===window||entryParams.get('homePreview')!=='1')document.documentElement.dataset.visitEntry=space;
+      }else document.documentElement.dataset.roomEntry=space;
+      document.title=(space==='my'?'마이룸':'드림룸')+' · LG 미니룸';
     }
   </script>
   <style>
@@ -317,7 +320,34 @@
     };
   }
   const cameraReturn=root.classList.contains('camera-return');
-  if(root.dataset.roomEntry||cameraReturn){
+  if(root.dataset.visitEntry){
+    const target=root.dataset.visitEntry,visitor=entryParams.get('visit');
+    const get=id=>document.getElementById(id);
+    const view=get('view');
+    document.body.classList.add('visit-room','room-overview');
+    view.inert=true;view.setAttribute('aria-busy','true');
+    get('overviewTools').hidden=false;
+    get('overviewSpace').textContent=target==='my'?'마이룸':'드림룸';
+    get('overviewLocation').textContent='A 롱 스튜디오 · 전체 보기';
+    const close=get('overview');
+    close.setAttribute('aria-pressed','true');close.setAttribute('aria-label','미니홈피로 돌아가기');
+    close.onclick=()=>{
+      const url=new URL('/miniroom/home',location.origin);
+      for(const key of ['visit','space','random'])if(entryParams.has(key))url.searchParams.set(key,entryParams.get(key));
+      location.replace(url.href);
+    };
+    const account=JSON.parse(get('account-data')?.textContent||'null')?.user.id;
+    if(account&&target==='dream'){
+      try{
+        const key='miniroom.visit.poster.'+account;
+        const cached=JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+        if(cached?.owner===visitor&&cached.at>Date.now()-15000&&cached.image?.startsWith('data:image/png;base64,')){
+          const poster=get('entryPoster');poster.src=cached.image;poster.hidden=false;
+        }
+      }catch{/* The live scene does not depend on optional preview storage. */}
+    }
+  }else if(root.dataset.roomEntry||cameraReturn){
     let target=root.dataset.roomEntry;
     if(cameraReturn){
       try{

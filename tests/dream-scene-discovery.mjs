@@ -58,9 +58,40 @@ await withServer(async (base,file)=>{
       assert.deepEqual(discovered[0].placedProducts,[{family:'로봇청소기',key:robot},{family:'모션·조도센서',key:sensor}]);
 
       const page=await visitor.newPage();
+      const errors=[];page.on('pageerror',error=>errors.push(error.message));
       await page.goto(base+'/members#search');
       await page.locator('#friends [data-uid="'+owner+'"] button').tap();
       await page.locator('#friendActions').getByRole('link',{name:'미니룸 방문'}).tap();
+      await page.locator('#roomImage:visible').waitFor();
+      const poster=await page.locator('#roomImage').getAttribute('src');
+      const friendHome=page.url();
+      const friendFull='/editor?space=dream&app=thinq&homeAction=overview&visit='+owner;
+      assert.equal(await page.locator('#roomTab').getAttribute('href'),friendFull);
+      let release,requested;
+      const held=new Promise(resolve=>{release=resolve});
+      const loading=new Promise(resolve=>{requested=resolve});
+      const roomRequest=route=>{
+        if(route.request().frame()!==page.mainFrame()||
+           !new URL(page.url()).pathname.endsWith('/editor'))return route.continue();
+        requested();
+        return held.then(()=>route.continue());
+      };
+      await page.route('**/api/members/room?*',roomRequest);
+      try{
+        await page.locator(width===320?'#full':'#roomTab').tap();
+        await loading;
+        await page.locator('html[data-visit-entry=dream] body.room-overview.visit-room').waitFor();
+        assert.equal(new URL(page.url()).searchParams.get('visit'),owner);
+        assert.equal(await page.locator('#personalRoomName').isVisible(),false);
+        assert.equal(await page.locator('#roomList').isVisible(),false);
+        assert.equal(await page.locator('#overviewSpace').innerText(),'드림룸');
+        assert.equal(await page.locator('#entryPoster:visible').getAttribute('src'),poster);
+      }finally{release()}
+      await page.waitForFunction(()=>!document.documentElement.dataset.visitEntry);
+      assert.equal(await page.locator('#entryPoster').isHidden(),true);
+      await page.unroute('**/api/members/room?*',roomRequest);
+      await page.locator('#overview').tap();
+      await page.waitForURL(friendHome);
       await page.locator('#visitRoutines').getByText('루틴 도감 1개').tap();
       await page.locator('#friendBook').getByRole('button',{name:/바닥 청소 시작/}).tap();
       const detail=page.locator('#recipeDetail[open]');
@@ -83,8 +114,9 @@ await withServer(async (base,file)=>{
       await page.locator('#visitRoutines').tap();
       await page.locator('#friendBook').getByRole('button',{name:/바닥 청소 시작/}).waitFor();
       await save('dotroom',blank,JSON.stringify(original));
+      assert.deepEqual(errors,[]);
       await visitor.close();
     }
   }finally{await browser.close()}
 });
-console.log('PASS friend list → visit → current Dream Room discoveries and exact models at 320×568 and 390×844');
+console.log('PASS friend list → visit → direct overview with delayed room data → current Dream Room discoveries at 320×568 and 390×844');
