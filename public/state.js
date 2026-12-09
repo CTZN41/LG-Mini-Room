@@ -1,8 +1,7 @@
 export {validRoutineIcon} from './routine-templates.mjs';
 import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,dreamCategory,writeEquipment,lookupPlan} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
-import {hasPlacedBindings,actions,movieTemplate,applianceTemplates,lifeScenes} from './routine-templates.mjs';
-export {actions,movieTemplate,applianceTemplates,lifeScenes};
+import {hasPlacedBindings} from './routine-templates.mjs';
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
 export function reloadCollection(){readState()}
 import {demoModels} from './demo-models.mjs';
@@ -200,16 +199,6 @@ export function registerFromCamera(record){
   ProductCatalog.cameraProduct(DotScene.products,record);
   return true;
 }
-// Discoveries are shared across rooms. One key per template makes concurrent discoveries independent.
-export const discoveryPrefix='lg-miniroom.discovered.';
-export {placedKinds,hasDreamPair,matchingScenes,discoverySource} from './scene-discovery.mjs';
-export function discovery(id){
-  const source=roomStorage.getItem(discoveryPrefix+id);
-  return (id==='movie-night'&&source==='collection'||source===(lifeScenes.some(scene=>scene.id===id)?'dream_context':'collection'))?source:null;
-}
-export function rememberDream(id,source){
-  if(!discovery(id))roomStorage.setItem(discoveryPrefix+id,source);
-}
 export async function inventoryHome(){
   const read=key=>JSON.parse(roomStorage.getItem(key)||'null');
   const demo=read('lg-miniroom.state'),thinq=read('lg-miniroom.state.thinq');
@@ -306,10 +295,7 @@ export function saveRoutines(records,{replaceCondition=false,equipSpace}={}){
     }
   });
 }
-export function candidates(action){
-  return registeredAppliances().filter(d=>d.kind===action.kind && d.capability===action.capability);
-}
-export function routine(bindings,template=movieTemplate,deviceOptions=candidates){
+function routine(bindings,template,deviceOptions){
   const applied={},exclusions={};
   for(const action of template.actions){
     const id=action.actionId, compatible=deviceOptions(action);
@@ -322,11 +308,15 @@ export function routine(bindings,template=movieTemplate,deviceOptions=candidates
 
 // These actions simulate the room sprites. The inventory supplies the individual unit IDs.
 const customActions=[
-  {...actions[0],label:'TV 켜기'},
-  {...actions[1],label:'조명 밝기 조절'},
-  {...actions[1],actionId:'light-off',value:0,label:'조명 끄기'},
+  {actionId:'tv-on',kind:'tv',capability:'power.set',value:true,label:'TV 켜기'},
+  {actionId:'light-dim',kind:'light',capability:'brightness.set',value:30,label:'조명 밝기 조절'},
+  {actionId:'light-off',kind:'light',capability:'brightness.set',value:0,label:'조명 끄기'},
   ...['air','purifier'].map(kind=>({actionId:kind+'-on',kind,capability:'power.set',value:true,label:kind==='air'?'에어컨 켜기':'공기청정기 켜기'})),
-  ...new Set(applianceTemplates.flatMap(t=>t.actions))
+  {actionId:'air-cool',kind:'air',capability:'mode.set',value:'cool',label:'냉방'},
+  {actionId:'air-clean',kind:'purifier',capability:'mode.set',value:'auto',label:'자동 청정'},
+  {actionId:'wash-normal',kind:'washer',capability:'cycle.set',value:'normal',label:'표준 세탁'},
+  {actionId:'style-refresh',kind:'styler',capability:'cycle.set',value:'refresh',label:'리프레시'},
+  {actionId:'robot-clean',kind:'robot_vacuum',capability:'operation.set',value:'start',label:'바닥 청소'}
 ];
 export function customOptions(device){
   const key=typeof DotScene!=='undefined'?(DotScene.products[device.k]?.behaviorKey||device.k):device.k;
@@ -364,7 +354,7 @@ function observationRows(){
 export function logCollection(k){
   logObservation('collection_added','dream','collection',null,catalogKey(k));
 }
-export function logObservation(event,room,source,templateId='movie-night',productKey){
+export function logObservation(event,room,source,templateId,productKey){
   if(!observing)return;
   try{
     const rows=observationRows();
@@ -380,12 +370,6 @@ export function logObservation(event,room,source,templateId='movie-night',produc
     rows.push(row);
     sessionStorage.setItem(observationKey,JSON.stringify(rows));
   }catch{/* Observation storage is independent of room and routine storage. */}
-}
-export function savedObservationSource(fallback,templateId='movie-night'){
-  if(observing)try{
-    return observationRows().findLast(row=>row.event==='routine_saved'&&row.templateId===templateId)?.source||fallback;
-  }catch{}
-  return fallback;
 }
 export function exportObservation(){
   if(!observing)return;

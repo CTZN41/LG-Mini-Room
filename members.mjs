@@ -17,10 +17,10 @@ import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
-import {checkDreamScenes,tickDreamScenes,earnedDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
-import {hasPlacedBindings,lifeScenes,movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
+import {checkDreamScenes,tickDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
+import {hasPlacedBindings} from './public/routine-templates.mjs';
 import {lookupPlan,equippedRefs,dreamCategory,dreamEquipWeight,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
-import {dexStatus} from './dream-dex-history.mjs';
+import {dexStatus,placedDexProducts} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function memberHomePoint(request){
   const owner=memberFor(request)?.id;
@@ -71,10 +71,9 @@ function database(){
     if(!conn.prepare('PRAGMA table_info(member_home_locations)').all().some(col=>col.name==='label'))
       conn.exec("ALTER TABLE member_home_locations ADD COLUMN label TEXT NOT NULL DEFAULT ''");
     const saveRoutineState=conn.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?');
-    const keepCard=conn.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)');
     for(const row of conn.prepare("SELECT owner,key,value FROM saves WHERE key IN ('lg-miniroom.state','lg-miniroom.state.thinq')").all()){
       const state=JSON.parse(row.value);
-      if(reconcileSavedCards(state,id=>keepCard.run(row.owner,id)))saveRoutineState.run(JSON.stringify(state),row.owner,row.key);
+      if(reconcileSavedCards(state))saveRoutineState.run(JSON.stringify(state),row.owner,row.key);
       if(row.key==='lg-miniroom.state')setDreamEquipmentWeight(conn,row.owner,dreamEquipWeight(state));
     }
     for(const row of conn.prepare("SELECT owner,key,value FROM saves WHERE key IN ('lg-miniroom.dot.my','lg-miniroom.dot.my.thinq') AND instr(value,'routineIds')>0").all()){
@@ -157,7 +156,7 @@ function markIntroSeen(conn,id){
   conn.prepare('UPDATE members SET intro_seen=1 WHERE id=? AND intro_seen=0').run(id);
 }
 function entries(id){
-  return Object.fromEntries(database().prepare('SELECT key,value FROM saves WHERE owner=?').all(id).map(r=>[r.key,r.value]));
+  return Object.fromEntries(database().prepare('SELECT key,value FROM saves WHERE owner=? AND key NOT LIKE \'lg-miniroom.discovered.%\'').all(id).map(r=>[r.key,r.value]));
 }
 export function myDeviceRegistration(owner,mode){
   const suffix=mode==='thinq'?'.thinq':'';
@@ -224,8 +223,7 @@ function verifyRoutineEdits(conn,owner,stateKey,previous,next){
         selected.splice(index,1);return true;
       }))fail(409,'가져온 루틴의 필수 기기를 먼저 연결해 주세요.','routine_device_not_placed');
     }
-    const steps=record?.dexId?lookupPlan(record.dexId)?.steps:
-      [movieTemplate,...applianceTemplates].find(t=>t.id===record?.templateId)?.actions||record?.actions;
+    const steps=record?.dexId?lookupPlan(record.dexId)?.steps:record?.actions;
     if(!record||!steps||!hasPlacedBindings(record,placedIds,steps))
       fail(409,'루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.','routine_device_not_placed');
   }
@@ -301,7 +299,8 @@ function roomPreview(id,space,viewer,room='A'){
     if(kept.length)finishes.loft=Object.fromEntries(kept);
   }
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
-    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(saves,dexStatus(database(),row.id).earned):[],recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(dexStatus(database(),row.id).earned,
+      viewer===id?null:placedDexProducts(shown,JSON.parse(saves['lg-miniroom.state']||'null'))):[],recipes:space==='my'?publicRecipes(saves):[]};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
@@ -317,7 +316,7 @@ export async function serveMembers(request,response,url){
         const home=conn.prepare('SELECT latitude,longitude,label FROM member_home_locations WHERE owner=?').get(user.id);
         return send(200,{owner:user.id,home:home??null});
       }
-      if(path==='dream-discoveries')return send(200,{ids:earnedDreamScenes(conn,user.id),dex:dexStatus(conn,user.id)});
+      if(path==='dream-discoveries')return send(200,{dex:dexStatus(conn,user.id)});
       if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,people:[...people].map(([id,name])=>({id,name})),characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
       if(path==='device-status'){
@@ -626,14 +625,12 @@ export async function serveMembers(request,response,url){
       return send(200,{ok:true,user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(user.id))});
     }
     if(path==='dream-discoveries'){
-      return send(200,{ids:await checkDreamScenes(conn,user.id,lookupSceneWeather),dex:dexStatus(conn,user.id)});
+      await checkDreamScenes(conn,user.id,lookupSceneWeather);
+      return send(200,{dex:dexStatus(conn,user.id)});
     }
     if(path==='save'){
-      if(lifeScenes.some(s=>data.key==='lg-miniroom.discovered.'+s.id)){
-        // Old clients can finish their save queue; viewing a card never grants a scene.
-        if(data.value==='catalog')return send(200,{ok:true});
-        fail(400,'생활 장면은 저장된 드림룸의 배치와 환경에서 확인해요.');
-      }
+      if(typeof data.key==='string'&&data.key.startsWith('lg-miniroom.discovered.'))
+        fail(400,'루틴 도감은 저장된 드림룸 배치에서 확인해요.');
       if(!validKey(data.key))fail(400,'알 수 없는 저장 항목입니다.');
       if(data.value!==null)validateEntry(data.key,data.value);
       const result=atomic(conn,()=>{
@@ -652,9 +649,9 @@ export async function serveMembers(request,response,url){
               fail(409,'수집 수량이 바뀌었어요. 새로고침해 주세요.');
           }
           if(collectionState&&data.value){
-            const next=JSON.parse(data.value);
+            const next=JSON.parse(data.value),previous=JSON.parse(prior);
             if(next.savedRoutines?.some(r=>r?.actions?.some(s=>s.operation==='guide')))fail(409,'루틴 목록이 변경됐어요. 새로고침해 주세요.');
-            verifyRoutineEdits(conn,user.id,data.key,JSON.parse(prior),next);
+            verifyRoutineEdits(conn,user.id,data.key,previous,next);
             if(next.savedRoutines.some(isPrototypeRecipe))fail(409,'루틴 도감에서 사용할 루틴을 선택해 주세요.');
             const cards=next.savedRoutines.filter(r=>r?.dexId);
             if(cards.length){
@@ -662,12 +659,13 @@ export async function serveMembers(request,response,url){
               const imports=new Map(listImports(conn,user.id).map(r=>[r.id,r.dexId]));
               for(const card of cards){
                 const valid=card.importId?imports.get(card.importId)===card.dexId&&card.templateId==='dex-import-'+card.importId:
-                  earned.has(card.dexId)&&card.templateId==='dex-'+card.dexId;
+                  card.templateId==='dex-'+card.dexId&&(earned.has(card.dexId)||
+                    previous?.savedRoutines?.some(r=>sameRoutine(r,card)&&r.dexId===card.dexId&&!r.importId));
                 if(!valid)fail(409,'발견했거나 가져온 도감 카드를 확인해 주세요.');
               }
             }
-            const oldKeys=new Set(JSON.parse(prior)?.collection||[]);
-            creditCollection(conn,user.id,JSON.parse(data.value).collection.filter(key=>!oldKeys.has(key)));
+            const oldKeys=new Set(previous?.collection||[]);
+            creditCollection(conn,user.id,next.collection.filter(key=>!oldKeys.has(key)));
           }
           if(data.value===null)conn.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(user.id,data.key);
           else conn.prepare('INSERT INTO saves VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value').run(user.id,data.key,data.value);

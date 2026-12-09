@@ -5,7 +5,7 @@ import {missingCardFamilies} from './dex-personal.mjs';
 export function createDexView(model,member,register,onRead,preview,onEquipmentChange){
   const byId=new Map(catalog.map(p=>[p.id,p]));
   let cache=member?null:JSON.parse(localStorage.getItem(localDexKey)||'null');
-  let earned=member?new Set():localDexAwards(cache,model.discovery),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
+  let earned=member?new Set():localDexAwards(cache),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
   function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}

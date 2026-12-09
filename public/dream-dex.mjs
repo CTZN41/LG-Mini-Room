@@ -1,6 +1,5 @@
 import catalog from './dream-dex.json' with {type:'json'};
 import {stockKey,ownedCount} from './dream-stock.mjs';
-import {lifeScenes} from './routine-templates.mjs';
 export {catalog};
 export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fresh-morning':'B01-01','hot-humid-comfort':'B01-02'};
 const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기',light:'조명'};
@@ -9,18 +8,14 @@ const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.
 export const activeCard=id=>cards.has(id);
 export const dexTotal=cards.size;
 export const localDexKey='miniroom.demo.dream-dex.v1';
-export function localDexAwards(cache,discovery){
-  const earned=new Set((cache?.earned||[]).filter(activeCard));
-  if(!cache)inheritLegacy(earned,Object.keys(legacyCards).filter(id=>discovery(id)));
-  return earned;
-}
+export const localDexAwards=cache=>new Set((cache?.earned||[]).filter(activeCard));
 export function lookupPlan(id){const card=cards.get(id);return card?cardPlan(...card):null}
 // These four identifiers belonged to the original preset editor.
 const prototypeCards=new Map([
-  ['movie-night','B03'],['room-comfort','B01'],['cleaning-time','B15'],['clothes-care',null]
+  ...Object.entries(legacyCards),['room-comfort','B01'],['cleaning-time','B15'],['clothes-care',null]
 ]);
 export function isPrototypeRecipe(record){
-  return record&&!record.dexId&&!record.personal&&!record.importId&&prototypeCards.has(record.templateId);
+  return record&&!record.dexId&&!record.personal&&!record.importId&&prototypeCards.has(record.sceneId||record.templateId);
 }
 export function migrateFurnitureLinks(layout){
   let changed=false;
@@ -63,16 +58,15 @@ function migrateEquipment(state,record,replacement){
     writeEquipment(state,space,rest);
   }
 }
-function replacePresets(state,onReplace){
+function replacePresets(state){
   if(!state.savedRoutines.some(isPrototypeRecipe))return false;
   const existing=new Set(state.savedRoutines.filter(r=>r?.dexId).map(r=>r.templateId));
   state.savedRoutines=state.savedRoutines.flatMap(record=>{
     if(!isPrototypeRecipe(record))return [record];
-    const id=prototypeCards.get(record.templateId);
+    const id=prototypeCards.get(record.sceneId||record.templateId);
     const templateId='dex-'+id;
     migrateEquipment(state,record,id?{templateId,anchorId:'my-room'}:null);
     if(!id)return [];
-    onReplace?.(id);
     if(existing.has(templateId))return [];
     existing.add(templateId);
     const plan=lookupPlan(id),bindings={},exclusions={};
@@ -89,9 +83,9 @@ function replacePresets(state,onReplace){
   return true;
 }
 // Reconcile catalog recipes without touching personal device choices, schedules or rewards.
-export function reconcileSavedCards(state,onReplace){
+export function reconcileSavedCards(state){
   if(!Array.isArray(state?.savedRoutines))return false;
-  let changed=replacePresets(state,onReplace);
+  let changed=replacePresets(state);
   const refs=equippedRefs(state,'dream'),seen=new Set();
   const latest=refs.slice().reverse().filter(ref=>{
     const category=dreamCategory(ref);
@@ -177,8 +171,13 @@ function planSteps(parent,detail){
       ...(['air-cool','light-dim'].includes(operation)?{value}:{})};
   });
 }
-export function dexProducts(items,state,washerType,starterSwitches={}){
-  const kinds=new Set();
+export function dexProductGroups(items,state,washerType,starterSwitches={}){
+  const groups=new Map();
+  function add(family,item){
+    if(!family)return;
+    if(!groups.has(family))groups.set(family,[]);
+    groups.get(family).push(item);
+  }
   const owned=new Set((state?.collection||[]).map(stockKey));
   for(const o of items||[]){
     if(!o||o.exhibit||o.bundleId!=null)continue;
@@ -187,14 +186,17 @@ export function dexProducts(items,state,washerType,starterSwitches={}){
     const [source,kind,code]=key.split(':');
     if(source!=='catalog'||!code)continue;
     const product=kind==='sensor'?sensors[code]:families[kind];
-    if(product)kinds.add(product);
+    add(product,o);
     if(kind==='washer'){
       const sub=washerType(key,code,o.k);
-      if(sub==='세탁기')kinds.add('독립형세탁기');
-      if(sub==='워시콤보'||sub==='워시타워')kinds.add(sub);
+      if(sub==='세탁기')add('독립형세탁기',o);
+      if(sub==='워시콤보'||sub==='워시타워')add(sub,o);
     }
   }
-  return [...kinds].sort();
+  return groups;
+}
+export function dexProducts(items,state,washerType,starterSwitches){
+  return [...dexProductGroups(items,state,washerType,starterSwitches).keys()].sort();
 }
 const weatherRules={
   hot:w=>Number.isFinite(w.temperature)&&w.temperature>=28,
@@ -227,16 +229,9 @@ export function evaluateSpan(products,start,end,observations,earned){
     }
   }
 }
-export function inheritLegacy(earned,ids){
-  for(const id of ids){
-    const card=legacyCards[id];
-    if(card&&!['movie-night','rainy-evening-movie'].includes(id)){earned.add(card.split('-')[0]);earned.add(card)}
-  }
-}
 // Discovery requirements, personal defaults and device operations are separate contracts.
 export function cardPlan(parent,detail=null){
   const id=detail?.id||parent.id;
-  const mapped=lifeScenes.find(scene=>legacyCards[scene.id]===id);
   const defaults={};
   const bands={morning:'아침',day:'활동 시간',evening:'저녁',night:'밤'};
   for(const term of detail?.when||[]){
@@ -251,7 +246,7 @@ export function cardPlan(parent,detail=null){
   }
   const steps=planSteps(parent,detail);
   return {id,name:detail?.name||parent.name,previewFamily:detail?.previewFamily||parent.previewFamily,discover:{products:[...parent.products,...(detail?.extra||[])],when:detail?.when||[]},
-    defaults:mapped?.defaults||defaults,templateId:mapped?.id||null,steps,
+    defaults,steps,
     guidance:steps.map(describeStep).join(' · ')};
 }
 

@@ -26,7 +26,7 @@ layout([]);now+=1;await checkDreamScenes(db,owner,weather,()=>now);
 assert.deepEqual(earned(),once);assert.deepEqual(dexStatus(db,'other').earned,[]);
 assert.equal(db.prepare("SELECT value FROM saves WHERE owner=? AND key='lg-miniroom.state'").get(owner).value,state);
 put('lg-miniroom.discovered.fresh-morning','dream_context');await checkDreamScenes(db,owner,weather,()=>now);
-assert(earned().includes('B01-01')&&earned().includes('B01'));
+assert(!earned().includes('B01-01')&&!earned().includes('B01'),'retired scene keys never grant a catalog card');
 const washer='washer_w20egz';assert.deepEqual(dexProducts([{k:washer}],{collection:[washer]},()=> '워시타워'),['세탁기','워시타워']);
 const all=catalog.flatMap(p=>p.variants.map(v=>[p,v]));assert.equal(catalog.length,35);assert.equal(all.length,805);
 assert.equal(new Set(catalog.map(p=>p.products.slice().sort().join('|'))).size,catalog.length);
@@ -83,4 +83,4 @@ for(const [p,v] of all){
   if(!cache.has(key)){const set=new Set();evaluateSpan(products,at,at,[w],set);cache.set(key,set)}
   assert(cache.get(key).has(v.id),v.id);
 }
-db.close();console.log('PASS 35 parents / 805 reachable details; saved TV unchanged, weather outage, archived room exclusion, deduplication, legacy mapping');
+db.close();console.log('PASS 35 parents / 805 reachable details; saved TV unchanged, weather outage, archived room exclusion, deduplication, retired scene exclusion');

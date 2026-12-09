@@ -1,7 +1,5 @@
 import {ownedCount,placedCounts,stockKey} from './public/dream-stock.mjs';
-import {discoverySource} from './public/scene-discovery.mjs';
 import {activeCard,legacyCards} from './public/dream-dex.mjs';
-import {movieTemplate,applianceTemplates} from './public/routine-templates.mjs';
 import {scanModel} from './catalog.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
@@ -256,18 +254,15 @@ export function routineExperience(db,id,{action,templateId,space,product},now=Da
   if(typeof templateId!=='string'||!templateId||templateId.length>120)problem(400,'루틴을 확인해 주세요.');
   if(action!=='read'&&action!=='run')problem(400,'루틴 동작을 확인해 주세요.');
   if(space!=='dream')return {xp:0};
-  const template=[movieTemplate,...applianceTemplates].find(t=>t.id===templateId);
-  const discovery=template&&db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(id,'lg-miniroom.discovered.'+templateId);
-  const known=[discoverySource,'collection','my_room','example_room'].includes(discovery?.value);
   if(action==='read'){
     const card=activeCard(templateId)&&db.prepare('SELECT card FROM dex_award WHERE owner=? AND card=?').get(id,templateId);
-    if(!known&&!card)return {xp:0};
+    if(!card)return {xp:0};
     // An older client may already have claimed the same card under its scene name.
     const event=Object.keys(legacyCards).find(scene=>legacyCards[scene]===templateId)??templateId;
     return {xp:grant(db,id,'routine-read',event,0,6)?3:0};
   }
   if(typeof product!=='string'||!readSave(db,id,'dotroom')?.layouts?.A?.some(o=>o?.k===product&&!o.exhibit))return {xp:0};
-  if(!known&&!states(db,id).some(s=>s.savedRoutines?.some(r=>r.templateId===templateId&&Object.values(r.bindings||{}).some(Boolean))))return {xp:0};
+  if(!states(db,id).some(s=>s.savedRoutines?.some(r=>r.templateId===templateId&&Object.values(r.bindings||{}).some(Boolean))))return {xp:0};
   return {xp:grant(db,id,'routine-run',dayAt(now),0,4)?2:0};
 }
 // Records today's quest. Returns the quest when this call completed it for the first time today,

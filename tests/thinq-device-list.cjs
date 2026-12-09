@@ -56,6 +56,26 @@ async function verify(base) {
       assert.doesNotMatch(await page.locator('#registeredDetail').innerText(),/가동 상태|확인할 수 없음|루틴 만들기/);
       assert.match(page.url(),/space=my/);
     }
+    const longNames=['LG 울트라기어 게이밍모니터','LG 코드제로 M9 로봇청소기','LG 오브제컬렉션 워시타워',
+      'LG 디오스 오브제컬렉션 일반냉장고','초장문공백없는가전명도모바일카드안에서표시해야합니다'];
+    const devices=longNames.map((name,i)=>({id:'wide-'+i,name,category:'가전'}));
+    await page.route('**/api/thinq/devices',route=>route.fulfill({json:{devices}}));
+    for(const [width,height] of [[390,844],[320,568]]){
+      await page.setViewportSize({width,height});
+      await page.goto(list);
+      const names=page.locator('.registered-device strong');
+      await names.last().waitFor();
+      assert.deepEqual(await names.allTextContents(),longNames);
+      assert.ok(await names.evaluateAll(elements=>elements.every(el=>el.scrollWidth<=el.clientWidth)));
+      const positions=await names.nth(0).evaluate(el=>{
+        const node=el.firstChild,word='게이밍모니터',start=node.data.indexOf(word);
+        const range=document.createRange();
+        range.setStart(node,start);range.setEnd(node,start+word.length);
+        return [...range.getClientRects()].length;
+      });
+      assert.equal(positions,1,'게이밍모니터 moves as a word');
+    }
+    await page.unroute('**/api/thinq/devices');
     await page.route('**/api/thinq/devices',route=>route.fulfill({status:503,body:'{}'}));
     await page.goto(list);
     const retry=page.getByRole('button',{name:'다시 시도'});

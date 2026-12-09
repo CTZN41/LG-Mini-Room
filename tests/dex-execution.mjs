@@ -56,9 +56,7 @@ const presets={
   ],
   equippedRoutines:{my:{templateId:'movie-night',anchorId:'sofa'},dream:{templateId:'clothes-care',anchorId:'washer'}}
 };
-const earned=[];
-assert(reconcileSavedCards(presets,id=>earned.push(id)));
-assert.deepEqual(earned,['B03','B01','B15']);
+assert(reconcileSavedCards(presets));
 const [movie,comfort,cleaning,personal]=presets.savedRoutines;
 assert.equal(movie.bindings.TV,'bedroom-tv');
 assert.equal(movie.actions.find(s=>s.operation==='light-dim').value,47);

@@ -4,7 +4,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
   const host=document.createElement('div');
   host.className='social visit-routine-dialogs';
   host.innerHTML=`<dialog id="friendBook" aria-labelledby="bookTitle"><header><h2 id="bookTitle"></h2><small id="bookCount"></small><button data-close aria-label="닫기" class="icon-cross">×</button></header><div id="recipeGrid"></div></dialog>
-<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기" class="icon-cross">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><div id="publicTiming"></div><p>실행 시간은 내 방에서 직접 정해요.</p><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
+<dialog id="recipeDetail" aria-labelledby="detailTitle"><header><span id="detailSymbol" aria-hidden="true"></span><h2 id="detailTitle"></h2><button data-close aria-label="상세 닫기" class="icon-cross">×</button></header><h3>이 루틴에 쓰이는 가전 <small id="detailCount"></small></h3><ul id="steps"></ul><div id="publicTiming"></div><footer id="detailActions"></footer><p role="status" id="detailStatus"></p></dialog>
 <dialog id="couponDialog" aria-labelledby="couponTitle"><h2 id="couponTitle">할인 쿠폰</h2><p id="couponMessage"></p><p>할인율 미정</p><div id="couponNext"></div><button data-close>확인</button></dialog>`;
   document.body.append(host);
   function element(tag,text){const node=document.createElement(tag);node.textContent=text;return node}
@@ -50,23 +50,49 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     icon.className='routine-symbol';icon.setAttribute('aria-hidden','true');return icon;
   }
   async function showDetail(room,recipe,units){
-    const {friendSettings}=await import('/routine-templates.mjs');
+    const {friendSettings,routineProduct}=await import('/routine-templates.mjs');
     if(currentRoom()!==room)return;
     const matching=compatibility(recipe,units);
     $('publicTiming').replaceChildren(...(recipe.share?[friendSettings(recipe,room.owner.nickname)]:[]));
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
     $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0],recipe.icon));
     $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
-    $('steps').replaceChildren(...recipe.steps.map((s,i)=>{
-      const unit=matching[i],li=element('li','');
-      li.dataset.available=unit===null?'unknown':unit?'yes':'no';
-      if(unit&&DotScene.products[unit.k]){
-        const pic=document.createElement('canvas');pic.width=pic.height=48;DotScene.thumbnail(pic,unit.k,'pink');li.append(pic);
-      }else li.append(routineSymbol(s));
-      const info=element('div','');
-      info.append(element('strong',s.label),element('small',(s.required?'필수':'선택')+(unit?.name?' · '+unit.name:'')));
+    const placed=recipe.placedProducts;
+    if(placed)await prepareDevices().then(()=>ProductCatalog.loadModels()).catch(()=>{});
+    const canDraw=typeof DotScene!=='undefined'&&typeof ProductCatalog!=='undefined';
+    if(currentRoom()!==room)return;
+    function thumbnail(li,key,step){
+      if(key&&canDraw){
+        ProductCatalog.restore(DotScene.products,key);
+        if(DotScene.products[key]){
+          const pic=document.createElement('canvas');pic.width=pic.height=48;
+          DotScene.thumbnail(pic,key,'pink');li.append(pic);return;
+        }
+      }
+      li.append(routineSymbol(step));
+    }
+    const rows=placed?placed.map(product=>({family:product.family,key:product.key,
+      step:recipe.steps.find(candidate=>candidate.family===product.family)})):
+      recipe.steps.map((step,index)=>({step,family:step.family,unit:matching[index],key:matching[index]?.k}));
+    $('steps').replaceChildren(...rows.map(({family,key,step,unit})=>{
+      const li=element('li',''),info=element('div','');
+      if(recipe.share)li.dataset.available=unit===null?'unknown':unit?'yes':'no';
+      thumbnail(li,key,step);
+      const item=key&&canDraw&&DotScene.products[key];
+      info.append(element('strong',routineProduct({family,kind:step?.kind})),
+        element('small',step?step.label+' · '+(step.required?'필수':'선택'):'발견 조건'));
+      const modelCode=placed?(item?.modelCode||key.split(':').at(-1)):'';
+      const label=name=>[name,modelCode].filter(Boolean).join(' · ');
+      const productName=placed&&item?ProductCatalog.productTitle(key,item.salesName):unit?.name;
+      if(productName||modelCode){
+        const subtitle=element('small',label(productName));
+        info.append(subtitle);
+        if(placed&&item&&!productName)void ProductCatalog.loadSalesName(item,item.catalogFamily)
+          .then(name=>{if(name)subtitle.textContent=label(name)});
+      }
       li.append(info);
-      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'마이룸에 배치됨':'배치된 가전 없음'));return li;
+      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'마이룸에 배치됨':'배치된 가전 없음'));
+      return li;
     }));
     $('detailActions').replaceChildren();
     if(room.space==='my'&&recipe.share&&room.owner.id!==myId()){

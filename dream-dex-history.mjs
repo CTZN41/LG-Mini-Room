@@ -1,5 +1,5 @@
 import shop from './public/shop-catalog.js';
-import {activeCard,dexProducts,evaluateSpan,inheritLegacy} from './public/dream-dex.mjs';
+import {activeCard,dexProductGroups,dexProducts,evaluateSpan} from './public/dream-dex.mjs';
 import {scanModel} from './catalog.mjs';
 const types=new Map();
 function washerType(key,code){
@@ -9,6 +9,8 @@ function washerType(key,code){
   }
   return types.get(code);
 }
+export const placedDexProducts=(items,state)=>dexProductGroups(items,state,washerType,shop.switches);
+
 export function setupDex(db){
   db.exec(`CREATE TABLE IF NOT EXISTS dex_award(owner TEXT,card TEXT,PRIMARY KEY(owner,card));
     CREATE TABLE IF NOT EXISTS dex_span(owner TEXT,place TEXT,products TEXT,start INTEGER,end INTEGER,checked INTEGER);
@@ -32,9 +34,8 @@ function saveCards(db,owner,ids){
   const insert=db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)');
   for(const id of ids)insert.run(owner,id);
 }
-export function reconcileDex(db,owner,now,legacy){
+export function reconcileDex(db,owner,now){
   const previous=new Set(dexStatus(db,owner).earned),earned=new Set(previous);
-  inheritLegacy(earned,legacy);
   // A weather reading may arrive up to 90 minutes late. Closed windows still own readings from before storage.
   const spans=db.prepare('SELECT rowid,* FROM dex_span WHERE owner=? AND (end IS NULL OR checked IS NULL OR checked<end OR end>=?)')
     .all(owner,now-90*60000);
