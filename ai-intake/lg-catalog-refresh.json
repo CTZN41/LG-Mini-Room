@@ -1,0 +1,378 @@
+{
+  "id": "miniroomLgCatalogRefreshV1",
+  "name": "미니룸 · LG 공식 신제품과 AI 접수",
+  "active": false,
+  "nodes": [
+    {
+      "id": "miniroom-refresh-0",
+      "name": "한국 시간 매일 08:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -130
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 30 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-1",
+      "name": "수동 조회 · 신청 안 함",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        130
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "miniroom-refresh-2",
+      "name": "LG전자 홈 가져오기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "url": "https://www.lge.co.kr/home",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-3",
+      "name": "공식 최신 목록 읽기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const html = $input.first().json.data;\nconst section = html.match(/<section\\b[^>]*\\bdata-area=[\"']메인 최신 제품 소식 영역[\"'][^>]*>([\\s\\S]*?)<\\/section>/i)?.[1];\nif (!section) throw new Error('LG 최신 제품 소식 영역을 확인할 수 없어요.');\nconst routes = new Set();\nfor (const [, path] of section.matchAll(/<a\\b[^>]*\\shref=[\"']\\/(?:product\\/)?([a-z-]+\\/[a-z0-9-]+)[\"']/gi)) routes.add(path.toLowerCase());\nreturn [...routes].map(path => ({json: {path, url: 'https://www.lge.co.kr/product/' + path}}));"
+      }
+    },
+    {
+      "id": "miniroom-refresh-4",
+      "name": "공식 제품 상세 가져오기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "miniroom-refresh-5",
+      "name": "제품 상세와 모델 일치 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const categories = {\n  '스탠바이미': 'TV', '김치냉장고': '냉장고', '워시타워': '세탁기', '워시콤보': '세탁기'\n};\nconst supported = new Set([\n  'TV', '모니터', '냉장고', '세탁기', '건조기', '공기청정기', '가습기', '제습기',\n  '청소기', '무선청소기', '로봇청소기', '에어컨'\n]);\nconst candidates = $('공식 최신 목록 읽기').all();\nreturn $input.all().flatMap(({json}, i) => {\n  const source = candidates[i].json;\n  if (typeof json.data !== 'string') return [];\n  const title = json.data.match(/<title>([^<]+)<\\/title>/i)?.[1];\n  if (!title) return [];\n  const [name, model, label] = title.replaceAll('&amp;', '&').split('|').map(v => v.trim());\n  if (!name || !/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(model || '')) return [];\n\n  const products = [];\n  for (const [, raw] of json.data.matchAll(/<script\\b[^>]*\\stype=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    try {\n      const entry = JSON.parse(raw);\n      if (entry?.['@type'] === 'Product') products.push(entry);\n    } catch { /* An unrelated malformed LD+JSON block cannot confirm a model. */ }\n  }\n  const [product] = products;\n  const sku = String(product?.sku || '').toUpperCase().split('.')[0];\n  const slug = source.path.split('/')[1].toUpperCase();\n  const samePath = model === slug || source.path.startsWith('tvs/') && slug.replace(/-(WALL|STAND)$/, '') === model;\n  const sameProduct = products.length === 1 && product?.model === model && sku === model && samePath;\n  const bundle = /세트|패키지|결합|묶음|동시\\s*구매|[234]\\s*in\\s*1|멀티형|실외기|부속품|액세서리|소모품|거치대|충전기|\\s\\+\\s/i.test(name);\n  let category = categories[label] || label;\n  if (category === '청소기') {\n    if (/로봇|로보킹|코드제로.*\\bR\\d/i.test(name)) category = '로봇청소기';\n    else if (/무선|코드제로.*\\bA\\d/i.test(name)) category = '무선청소기';\n  }\n  const review = bundle ? 'set_or_accessory' : !supported.has(category) ? 'unsupported_family' : !sameProduct ? 'model_mismatch' : 'standalone';\n  return [{json: {code:model, name, category, source:source.url, sku, review}, pairedItem:{item:i}}];\n});"
+      }
+    },
+    {
+      "id": "miniroom-refresh-6",
+      "name": "운영 카탈로그에서 모델 찾기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1150,
+        0
+      ],
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:4173/api/catalog/scan?code=' + encodeURIComponent($json.code) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-7",
+      "name": "DB에 없는 단품만 추리기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1610,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const seen = new Set();\nreturn $input.all().filter(({json}) => {\n  if (json.review !== 'standalone' || json.catalogStatus !== 'not_found' || seen.has(json.code)) return false;\n  seen.add(json.code);\n  return true;\n});"
+      }
+    },
+    {
+      "id": "miniroom-refresh-8",
+      "name": "AI 접수 이력 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/status",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { code: $json.code } }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-9",
+      "name": "새로 신청할 모델만 추리기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2070,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const preview = $('수동 조회 · 신청 안 함').isExecuted;\nreturn $input.all().flatMap((item, i) => item.json.status === 'unknown'\n  ? [{json: {...$('DB에 없는 단품만 추리기').itemMatching(i).json, preview}, pairedItem: {item:i}}]\n  : []);"
+      }
+    },
+    {
+      "id": "miniroom-refresh-10",
+      "name": "예약 실행에서만 신청",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().filter(item => item.json.preview === false);"
+      }
+    },
+    {
+      "id": "miniroom-refresh-11",
+      "name": "기존 AI 검수 대기열에 등록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2530,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/enqueue",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { code: $json.code, name: $json.name, category: $json.category, consent: true, owner: 'lg-catalog-refresh' } }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-status",
+      "name": "제품별 DB 판정",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json}, item) => ({\n  json: {...$('제품 상세와 모델 일치 확인').itemMatching(item).json, catalogStatus: json.status,\n    matchedCode: json.modelCode ?? null, dbReasons: json.reasons ?? []},\n  pairedItem: {item}\n}));"
+      },
+      "position": [
+        1380,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "한국 시간 매일 08:30": {
+      "main": [
+        [
+          {
+            "node": "LG전자 홈 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 조회 · 신청 안 함": {
+      "main": [
+        [
+          {
+            "node": "LG전자 홈 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LG전자 홈 가져오기": {
+      "main": [
+        [
+          {
+            "node": "공식 최신 목록 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "공식 최신 목록 읽기": {
+      "main": [
+        [
+          {
+            "node": "공식 제품 상세 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "공식 제품 상세 가져오기": {
+      "main": [
+        [
+          {
+            "node": "제품 상세와 모델 일치 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "제품 상세와 모델 일치 확인": {
+      "main": [
+        [
+          {
+            "node": "운영 카탈로그에서 모델 찾기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "운영 카탈로그에서 모델 찾기": {
+      "main": [
+        [
+          {
+            "node": "제품별 DB 판정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 접수 이력 조회": {
+      "main": [
+        [
+          {
+            "node": "새로 신청할 모델만 추리기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "새로 신청할 모델만 추리기": {
+      "main": [
+        [
+          {
+            "node": "예약 실행에서만 신청",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "예약 실행에서만 신청": {
+      "main": [
+        [
+          {
+            "node": "기존 AI 검수 대기열에 등록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "제품별 DB 판정": {
+      "main": [
+        [
+          {
+            "node": "DB에 없는 단품만 추리기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB에 없는 단품만 추리기": {
+      "main": [
+        [
+          {
+            "node": "AI 접수 이력 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}
