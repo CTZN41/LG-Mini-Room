@@ -68,10 +68,14 @@ withServer(async (base,file)=>{
       await equippedOpen.press('Enter');
       await equippedDialog.waitFor();
       assert.equal(await page.evaluate(()=>document.activeElement.id),'dreamDexTitle');
+      const closeAppearance=()=>equippedClose.evaluate(b=>{
+        const style=getComputedStyle(b);
+        return [style.color,style.textShadow,style.textDecorationLine,style.outlineStyle];
+      });
+      const idleAppearance=await closeAppearance();
       await page.keyboard.press('Tab');
-      assert.deepEqual(await equippedClose.evaluate(b=>[
-        b===document.activeElement,b.matches(':focus-visible'),getComputedStyle(b).textDecorationLine
-      ]),[true,true,'none']);
+      assert.ok(await equippedClose.evaluate(b=>b===document.activeElement&&b.matches(':focus-visible')));
+      assert.deepEqual(await closeAppearance(),[idleAppearance[0],'none','none','none']);
       await page.keyboard.press('Enter');
       await equippedDialog.waitFor({state:'hidden'});
       const my=await placeDevices(base,page.context(),user.id,[['tv','TV','55LX1QKNA']]);

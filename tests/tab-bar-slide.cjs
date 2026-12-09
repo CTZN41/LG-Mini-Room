@@ -11,8 +11,11 @@ withServer(async base=>{
       const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true});
       const join=await context.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{name:'탭',nickname:'탭',username:'tabs'+width,password:'012345'}});
       assert.equal(join.status(),201);
-      const appearance=await context.request.post(base+'/api/members/appearance',{headers:{'X-Miniroom':'1'},data:{owner:(await join.json()).id,key:'skin',value:'night'}});
-      assert.equal(appearance.status(),200);
+      const {id:owner}=await join.json();
+      for(const [key,value] of [['skin','night'],['tone','purple']]){
+        const appearance=await context.request.post(base+'/api/members/appearance',{headers:{'X-Miniroom':'1'},data:{owner,key,value}});
+        assert.equal(appearance.status(),200);
+      }
       const page=await context.newPage();page.setDefaultTimeout(20000);
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       const nav=page.getByRole('navigation',{name:'ThinQ 하단 메뉴'});
@@ -21,6 +24,8 @@ withServer(async base=>{
         const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)};
         return {footer:box('.thinq-footer'),nav:box('.thinq-tabs'),radius:getComputedStyle(document.body).borderRadius,
           pill:box('.tab-pill'),active:box('.thinq-tabs [aria-current=page]'),
+          pillColor:getComputedStyle(document.querySelector('.tab-pill')).backgroundColor,
+          footerColor:getComputedStyle(document.querySelector('.thinq-footer')).backgroundColor,
           pillCorners:['TopLeft','TopRight','BottomLeft','BottomRight'].map(corner=>
             parseFloat(getComputedStyle(document.querySelector('.tab-pill'))['border'+corner+'Radius'])),
           // label font and icon size of every tab, in the same order
@@ -89,8 +94,9 @@ withServer(async base=>{
         assert.equal(entry.radius,'0px 0px 28px 28px',entry.url+' flat top and rounded bottom');
         assert.deepEqual(entry.pill,entry.active,entry.url+' highlight sits under the current tab');
         assert.ok(entry.pillCorners.every(radius=>radius>=entry.pill[3]/2),entry.url+' fully rounded highlight');
-        const font=entry.url.startsWith('/?tab=')?'Apple SD Gothic Neo':'Jua';
-        assert.deepEqual(entry.look,Array(5).fill(font+' 11px 400 22x22'),entry.url+' tab typeface and icon size');
+        assert.equal(entry.pillColor,'rgb(178, 153, 226)',entry.url+' uses the account theme for the selected tab');
+        assert.equal(entry.footerColor,'rgb(16, 16, 19)',entry.url+' uses the My Room footer background');
+        assert.deepEqual(entry.look,Array(5).fill('Jua 11px 400 22x22'),entry.url+' tab typeface and icon size');
       }
       // The bar is centered in its footer: as much room below as above.
       const {footer,nav:bar}=seen[0];

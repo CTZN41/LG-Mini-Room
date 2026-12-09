@@ -111,7 +111,7 @@
   document.body.append(footer);
 
   // Each tab is its own page, so the highlight cannot simply move. It is a separate element: tapping another tab
-  // slides it there (and fades its color) before the page changes, and the next page draws it where it ended up.
+  // slides it there before the page changes, and the next page draws it where it ended up.
   const current = nav.querySelector('[aria-current="page"]');
   if (current) {
     const links = [...nav.querySelectorAll('a')];
@@ -119,8 +119,6 @@
     pill.className = 'tab-pill';
     pill.setAttribute('aria-hidden','true');
     nav.prepend(pill);
-    const pillColor = link => link === links[2] ? 'var(--notebook-tone, #ff77a8)' : '#3c3e40';
-    pill.style.background = pillColor(current);
     current.classList.add('on-pill');
     const place = (link, animate) => {
       if (!animate) pill.style.transition = 'none';
@@ -140,7 +138,6 @@
       if (!event.persisted) return;
       leaving = false; destination = ''; clearTimeout(timer);
       for (const link of links) link.style.color = '';
-      pill.style.background = pillColor(current);
       place(current, false);
     });
     nav.addEventListener('click', event => {
@@ -155,8 +152,6 @@
       leaving = true;
       destination = link === current ? '' : link.href;
       for (const other of links) other.style.color = other === link ? colors.active : colors.idle;
-      // The room tab is highlighted with the theme color, the others with gray.
-      pill.style.background = pillColor(link);
       place(link, true);
       clearTimeout(timer);
       if (destination) timer = setTimeout(() => { location.href = destination; }, 200);

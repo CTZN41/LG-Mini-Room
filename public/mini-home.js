@@ -362,6 +362,7 @@ async function changeFriend(){
   try{
     const result=await memberRequest('friend',{friend:visitId,action:relation==='incoming'?'accept':'request'});
     relation=result.state;
+    renderVisitorEquipment();
     showStatusNotice(byId('copyStatus'),relation==='friends'?'서로 친구가 되었어요.':relation==='outgoing'?'친구 신청을 보냈어요.':'');
   }catch(error){showStatusNotice(byId('copyStatus'),error.message)}
   finally{renderFriendButton()}
@@ -456,7 +457,7 @@ function renderPreviewButton(options){
 function renderVisitorEquipment(){
   const room=visitedRoom?.space===requestedSpace?visitedRoom:null;
   const badge=document.querySelector('.badge');
-  badge.hidden=!room;
+  badge.hidden=!room||relation==='friends';
   if(!room)return;
   const label='장착 '+(room.equippedRoutines?.length||0)+'개';
   byId('badgeLabel').textContent=label;
