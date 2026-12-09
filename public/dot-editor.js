@@ -3329,13 +3329,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if($('routineBag').open)$('routineBag').close();
     return personalEditor(copy.dexId??null,{copy,equip:true});
   }
-  function pendingCopyRow(copy,units,tag,host){
-    const row=document.createElement(tag),title=document.createElement('strong');
-    row.className='pending-copy';
-    row.dataset.importId=copy.id;title.textContent=copy.name;
-    row.append(title);host.append(row);
-    action('설정 후 장착',()=>configureCopy(copy),false,row).disabled=!canConfigureCopy(copy,units);
-  }
   function canConfigureCopy(copy,units){
     const available=units.slice();
     return copy.steps.filter(s=>s.required).every(step=>{
@@ -3343,6 +3336,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(index<0)return false;
       available.splice(index,1);return true;
     })&&copy.steps.some(step=>units.some(d=>supportsSavedStep(d,step)));
+  }
+  function hasPlacedRoutineDevices(record,placed){
+    return record.actions.some(step=>record.bindings?.[step.actionId])&&record.actions.every(step=>{
+      const id=record.bindings?.[step.actionId];
+      return !id&&!step.required||placed.some(unit=>unit.id===id&&supportsSavedStep(unit,step));
+    });
   }
   function editDex(record,equip=false){
     const copy=importedCopies.find(c=>c.id===record.importId);
@@ -3403,6 +3402,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function renderRoutineShelf(running,scrollTop){
     const records=model.state.savedRoutines,devices=model.registeredAppliances();
+    const placed=model.placedRoutineAppliances();
     const host=$('lifeActions');
     if(running){
       show('실행 중인 루틴');
@@ -3413,40 +3413,45 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     show('내 루틴 '+(records.length+pending.length));
     action('＋ 추가',openShelfAdd,false,$('routineTools')).classList.add('room-primary-action');
     action('닫기',()=>{setPanel('idle');$('roomListAll').focus()},false,$('routineTools'));
-    for(const copy of pending)pendingCopyRow(copy,model.placedRoutineAppliances(),'div',host);
     if(!records.length&&!pending.length){
       if(devices.length)show('내 루틴 0','＋ 추가에서 첫 루틴을 만들어 보세요.');
       else action('등록 가전 열기',openLibrary);
       return;
     }
-    for(const record of records){
-      const state=shelfState(record,devices),name=routineName(record);
+    const items=[
+      ...pending.map(copy=>({copy,name:copy.name})),
+      ...records.map(record=>({record,name:routineName(record,records)}))
+    ];
+    for(const {record,copy,name} of items){
       const row=document.createElement('div');row.className='shelf-row';
-      row.dataset.routineId=record.templateId;host.append(row);
-      const main=action(name,()=>useShelfRoutine(record,state),false,row);
-      main.className='routine-card';main.setAttribute('aria-label',name);
-      const detail=document.createElement('small');detail.id='shelf-'+record.templateId;
-      detail.textContent=state.detail;
-      main.setAttribute('aria-describedby',detail.id);main.append(detail);
-      if(record.condition){
-        const summary=document.createElement('small');
-        summary.textContent=(record.demoSchedule?'예약 · ':'')+conditions.describeRule(record.condition);main.append(summary);
+      host.append(row);
+      const personal=record?.dexId||record?.personal;
+      if(copy){
+        row.dataset.importId=copy.id;
+        const title=document.createElement('strong');title.textContent=name;row.append(title);
+      }else{
+        row.dataset.routineId=record.templateId;
+        action(name,()=>useShelfRoutine(record,shelfState(record,devices)),false,row).className='routine-card';
       }
-      if(record.dexId||record.personal){
-        action('내 설정',()=>editDex(record),false,row);
-        const equipped=model.isEquipped('my',record);
-        const equipButton=action(equipped?'장착 해제':'설정 후 장착',()=>{
-          if(equipped){model.equipRoutine('my',record,false);render()}else editDex(record,true);
-        },false,row);
-        equipButton.disabled=!equipped&&record.actions.some(s=>s.required&&!model.placedRoutineAppliances().some(d=>supportsSavedStep(d,s)));
-        continue;
-      }
-      action('조건 설정',()=>openConditions(record,name),false,row);
-      if(record.custom){
-        action('동작 수정',()=>openComposer(record),false,row);
-      }
+      const equipped=!!record&&model.isEquipped('my',record);
+      const ready=copy?canConfigureCopy(copy,placed):hasPlacedRoutineDevices(record,placed);
+      const equip=action(equipped?'장착 해제':'장착',()=>{
+        if(copy){configureCopy(copy);return}
+        if(personal&&!equipped){editDex(record,true);return}
+        model.equipRoutine('my',record,!equipped);render();
+      },false,row);
+      equip.classList.add(equipped?'shelf-detail':'shelf-equip');
+      if(!equipped)equip.classList.add('room-primary-action');
+      equip.disabled=!equipped&&!ready;
+      if(equip.disabled)equip.title='마이룸에 필요한 가전을 배치하고 연결해 주세요.';
+      const settings=personal?[['내 설정',()=>editDex(record)]]:record?[
+        ['조건 설정',()=>openConditions(record,name)],
+        ...(record.custom?[['동작 수정',()=>openComposer(record)]]:[])
+      ]:[];
+      action('상세',()=>showRoutineDetails(name,record,devices,placed,copy,{source:row,settings})
+        .catch(error=>notice(error.message)),false,row).classList.add('shelf-detail');
     }
-    host.scrollTop=scrollTop;
+    $('roomBelow').scrollTop=scrollTop;
     if(revealSavedRoutine){
       const row=Array.from(host.children).find(el=>el.dataset.routineId===revealSavedRoutine);
       row?.scrollIntoView({block:'nearest'});
@@ -4195,10 +4200,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   const routineDetail=$('inventoryRoutineDetail');
   routineDetail.querySelector('.close').onclick=()=>routineDetail.close();
-  async function showRoutineDetails(title,record,registered,placed,copy){
+  async function showRoutineDetails(title,record,registered,placed,copy,{source,settings=[]}={}){
     const {routineProduct,friendSettings}=await import('./routine-templates.mjs');
-    if(!$('routineBag').open)return;
+    const describeRule=record&&(await import('./routine-conditions.mjs')).describeRule;
+    if(source?!source.isConnected:!$('routineBag').open)return;
     const section=routineDetail.querySelector('section');
+    const tools=routineDetail.querySelector('footer');
     section.replaceChildren();$('inventoryRoutineTitle').textContent=title;
     const append=(parent,tag,text)=>{
       const node=document.createElement(tag);node.textContent=text;parent.append(node);
@@ -4207,8 +4214,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(copy&&!record){
       section.append(friendSettings(copy));
     }else{
-      const {describeRule}=await import('./routine-conditions.mjs');
-      if(!$('routineBag').open)return;
       append(section,'h3','시작 조건');
       append(section,'p',record.condition&&describeRule(record.condition)||'직접 시작');
     }
@@ -4227,6 +4232,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         if(suffix)append(li,'small',step.value+suffix);
       }
     }
+    tools.replaceChildren();
+    tools.hidden=!settings.length;
+    for(const [label,open] of settings)action(label,()=>{routineDetail.close();open()},false,tools);
     if(!routineDetail.open)routineDetail.showModal();
   }
   function savedRoutineRows(records,registered,placed,unknown){
@@ -4245,11 +4253,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const row=document.createElement('li');row.className='inventory-routine-row';
       if(copy)row.dataset.importId=copy.id;else row.dataset.routineId=record.templateId;
       const heading=document.createElement('strong');heading.textContent=title;row.append(heading);
-      const ready=copy?canConfigureCopy(copy,placed):record.actions.some(step=>record.bindings?.[step.actionId])&&
-        record.actions.every(step=>{
-          const id=record.bindings?.[step.actionId];
-          return !id&&!step.required||placed.some(unit=>unit.id===id&&supportsSavedStep(unit,step));
-        });
+      const ready=copy?canConfigureCopy(copy,placed):hasPlacedRoutineDevices(record,placed);
       const go=action('마이룸',()=>{
         if(copy){configureCopy(copy);return}
         if(!my){location.assign(inventoryUrl('my',{inventory:'1',savedRoutine:record.templateId}));return}
@@ -5035,7 +5039,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     document.body.classList.toggle('visiting',!editMode);$('living').hidden=editMode;
     for(const el of [$('reset'),$('clear'),$('openFile')])el.hidden=!editMode;
     const detail=$('lifeDetail'),actions=$('lifeActions'),tools=$('routineTools');
-    const shelfScroll=$('living').classList.contains('routine-shelf')?actions.scrollTop:0;
+    const shelfScroll=$('living').classList.contains('routine-shelf')?$('roomBelow').scrollTop:0;
     if(detail.parentElement!==$('living'))actions.before(detail);
     actions.replaceChildren();tools.replaceChildren();
     const running=!!playback&&previousPanel==='idle'&&panel==='customPlaying';

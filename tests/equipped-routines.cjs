@@ -37,7 +37,7 @@ withServer(async (base,file)=>{
   }finally{migrated.close()}
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    for(const [width,height] of [[360,780],[390,844]]){
+    for(const [width,height] of [[320,568],[360,780],[390,844]]){
       const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
       page.setDefaultTimeout(12000);
       let now=start+(width===390?24*hour:0);
@@ -111,7 +111,8 @@ withServer(async (base,file)=>{
       await save(myKey,placedLayout);
 
       const shelf=async()=>{
-        await page.goto(base+'/editor?space=my&app=thinq&homeAction=equipped');
+        await page.goto(base+'/editor?space=my&app=thinq');
+        await page.locator('#roomListAll').tap();
         await page.locator('.shelf-row').first().waitFor();
       };
       const row=i=>page.locator('.shelf-row[data-routine-id="custom-tv-'+i+'"]');
@@ -119,8 +120,27 @@ withServer(async (base,file)=>{
       const sync=()=>page.evaluate(()=>roomStorage.whenSynced());
       await shelf();
       await role(row(0),'장착 해제').waitFor();
-      await role(row(1),'설정 후 장착').tap();
+      const shelfCopy=page.locator('.shelf-row[data-import-id]');
+      assert.ok(await role(shelfCopy,'장착').isDisabled());
+      assert.equal(await role(row(1),'장착').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(186, 40, 86)');
+      const layout=await page.locator('#roomBelow').evaluate(list=>{
+        const rows=[...list.querySelectorAll('.shelf-row')],bottom=list.getBoundingClientRect().bottom;
+        return {visible:rows.every(row=>row.getBoundingClientRect().bottom<=bottom),
+          gap:bottom-rows.at(-1).getBoundingClientRect().bottom};
+      });
+      assert.ok(layout.visible&&layout.gap<=16,'three rows fit without an empty tail under the shelf: '+JSON.stringify(layout));
       const form=page.locator('#dexPersonal:modal');
+      for(const [entry,clue] of [[shelfCopy,'공기청정기'],[row(1),'20:00']]){
+        await role(entry,'상세').tap();
+        const detail=page.locator('#inventoryRoutineDetail:modal');
+        await detail.waitFor();assert.ok((await detail.innerText()).includes(clue));
+        if(clue==='20:00'){
+          await role(detail,'내 설정').tap();
+          await form.waitFor();
+          await role(form,'설정 닫기').tap();
+        }else await role(detail,'상세 닫기').tap();
+      }
+      await role(row(1),'장착').tap();
       await role(form,'저장하고 장착').tap();
       await form.waitFor({state:'hidden'});await sync();await shelf();
       for(const i of [0,1])await role(row(i),'장착 해제').waitFor();
@@ -243,7 +263,7 @@ withServer(async (base,file)=>{
       await b.tap();await sync();assert.equal(await b.getAttribute('aria-pressed'),'false');
       assert.equal(await (await dex('B05')).getAttribute('aria-pressed'),'true');
       await shelf();await role(row(0),'장착 해제').tap();await sync();await shelf();
-      await role(row(0),'설정 후 장착').waitFor();await role(row(1),'장착 해제').waitFor();
+      await role(row(0),'장착').waitFor();await role(row(1),'장착 해제').waitFor();
       const stored=JSON.parse((await entries())[key]);
       assert.equal(stored.savedRoutines.length,2);assert.equal(stored.equippedRoutines.my.templateId,'custom-tv-1');
       assert.equal(stored.equippedRoutines.dream.templateId,'dex-B05');
