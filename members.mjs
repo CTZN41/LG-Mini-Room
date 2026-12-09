@@ -14,7 +14,7 @@ const fail=(status,message,code)=>{throw Object.assign(new Error(message),{statu
 import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
-import {limitStatusMessage,statusMessageLimit} from './public/status-message.mjs';
+import {limitStatusMessage,statusMessageLimit,statusMessagePreviewLimit} from './public/status-message.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
@@ -112,7 +112,8 @@ function bgmOf(row){
   const shuffle=row.bgm_shuffle==='on';
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,tone:row.tone,statusMessage:limitStatusMessage(row.status_message||'')});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,tone:row.tone,statusMessage:limitStatusMessage(row.status_message||'',statusMessagePreviewLimit)});
+const ownProfile=row=>({...profile(row),statusMessageDraft:row.status_message||''});
 function avatar(value){
   if(value!=='cat'&&!people.has(value))fail(400,'아바타를 다시 선택하세요.');
   return value;
@@ -120,7 +121,7 @@ function avatar(value){
 function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
 function statusMessage(raw){
   const message=typeof raw==='string'?raw.trim():'';
-  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f\u2028\u2029]/.test(raw)||limitStatusMessage(message)!==message)
+  if(typeof raw!=='string'||raw.length>512||/[\x00-\x1f\u2028\u2029]/.test(raw)||limitStatusMessage(message)!==message)
     fail(400,`상태 메시지는 한 줄, ${statusMessageLimit}자까지 입력하세요.`);
   return message;
 }
@@ -322,7 +323,7 @@ export async function serveMembers(request,response,url,weatherContext){
     const path=url.pathname.slice('/api/members/'.length),method=request.method;
     const conn=database(),user=memberFor(request);
     if(method==='GET'){
-      if(path==='me')return send(200,{user:user?profile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
+      if(path==='me')return send(200,{user:user?ownProfile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
       if(path==='home-location'){
         const home=conn.prepare('SELECT latitude,longitude,label FROM member_home_locations WHERE owner=?').get(user.id);
@@ -692,7 +693,7 @@ export async function serveMembers(request,response,url,weatherContext){
       conn.prepare('UPDATE members SET nickname=?,my_public=?,avatar=COALESCE(?,avatar),room_character=COALESCE(?,room_character),status_message=COALESCE(?,status_message) WHERE id=?')
         .run(nickname(data.nickname),Number(data.myPublic),data.avatar===undefined?null:avatar(data.avatar),data.character??null,
           data.message===undefined?null:statusMessage(data.message),user.id);
-      return send(200,{ok:true,user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(user.id))});
+      return send(200,{ok:true,user:ownProfile(conn.prepare('SELECT * FROM members WHERE id=?').get(user.id))});
     }
     if(path==='dream-discoveries'){
       await checkDreamScenes(conn,user.id,lookupSceneWeather);
