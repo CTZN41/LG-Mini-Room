@@ -130,6 +130,13 @@ LG 공식 사이트의 모델·갤러리 검증과 외부 도메인 차단은 `p
 - 자동 통과 점수 하한은 **0.80**이다. 전체 사진 판정에 **0.40**, 전체 사진과 본체 영역을 함께 보는 판정에 **0.60**을 적용한다. ZIP(6,640,266바이트)에는 `humidifier_quality.pt`(8,972,311바이트), `policy.json`, `SHA256SUMS`가 들어 있다. 가중치의 SHA-256은 `c4a91b8c1cbedc4ab516b6b6b8abb9dd42f8f7e6c54e3444eb5bcf8a0c5242de`다.
 - 서버에서 ZIP을 푼 뒤 `sha256sum -c SHA256SUMS`를 실행하고 압축을 푼 디렉터리를 `MINIROOM_HUMIDIFIER_MODEL_DIR`에 지정한다. 서비스 환경에서 `python ai-intake/worker.py --check-yolo`로 로딩을 확인한다. 가습기 가중치 또는 정책을 읽지 못하면 사진 검수로 넘어간다.
 
+#### 에어컨 후보 사진 검수
+
+- 벽걸이·스탠드·이동식·창호형에서 본체가 온전히 나온 정면·사선 단품을 확인한다. 전체 사진, 본체가 차지하는 영역, 그 위쪽 영역의 특징을 사용한다.
+- 학습과 기준 선택에 쓰이지 않은 LG 사진 191장으로 작업 프로세스를 확인했다. 정상 단품 **45/47장**이 통과했고, 부적합 **1/144장**이 통과했다. 세트·부품·문구·스티커 오통과는 없었다. 남은 오통과는 설치된 창호형 에어컨의 사용자 사진 1장이다. 신규 확보 묶음은 정상 **12/13장**, 부적합 오통과 **1/55장**이다.
+- 자동 통과 점수 하한은 **0.70**이다. ZIP(6,601,399바이트)에는 `air_conditioner_quality.pt`(8,905,575바이트), `policy.json`, `SHA256SUMS`가 들어 있다. 가중치의 SHA-256은 `15ab05cebd6bc2fb685cb11dabd73adcbb2fd5bbefb4d0dedf33f1ac50460afd`다.
+- ZIP을 푼 디렉터리를 `MINIROOM_AIR_CONDITIONER_MODEL_DIR`에 지정하고, `sha256sum -c SHA256SUMS`와 서비스 환경의 `python ai-intake/worker.py --check-yolo`를 실행한다. 에어컨 가중치나 정책을 읽지 못하면 해당 요청을 사진 검수로 보낸다.
+
 ### TV·벽걸이 사이니지 사진 검증
 
 운영 생성 서비스의 `MINIROOM_DISPLAY_WEIGHTS`에는 [Ultralytics v8.4.0의 yolo11m.pt](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11m.pt)를 읽을 수 있는 절대 경로를 지정한다. 작업 프로세스는 고정된 SHA-256을 확인하고 로컬 파일을 읽는다. 기본 어댑터와 함께 `--check-yolo`로 검증한다. 설정이 없으면 기존 어댑터를 사용한다. 설정한 가중치가 손상된 경우 해당 사진을 자동 승인하지 않는다.

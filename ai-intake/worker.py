@@ -130,7 +130,25 @@ def dehumidifier_model_dir():
     return os.getenv("MINIROOM_DEHUMIDIFIER_MODEL_DIR", "").strip()
 
 
+def air_conditioner_model_dir():
+    return os.getenv("MINIROOM_AIR_CONDITIONER_MODEL_DIR", "").strip()
+
+
 def require_yolo(category=None):
+    if category == "에어컨":
+        folder = air_conditioner_model_dir()
+        if not folder:
+            trace("yolo_unavailable", step="air_conditioner_configuration")
+            raise ValueError("detector_unavailable")
+        try:
+            from air_conditioner_detector import load_air_conditioner, verify_air_conditioner
+
+            load_air_conditioner(folder)
+        except Exception as error:
+            trace("yolo_unavailable", step="air_conditioner_load", kind=type(error).__name__)
+            raise ValueError("detector_unavailable") from error
+        return lambda image, _category: verify_air_conditioner(image, folder)
+
     if category == "제습기":
         folder = dehumidifier_model_dir()
         if not folder:
@@ -247,6 +265,8 @@ def yolo_check(image, category, candidate=None):
         verified["detector"] = "yolo11n-dryer"
     elif category == "제습기":
         verified["detector"] = "yolo11n-dehumidifier"
+    elif category == "에어컨":
+        verified["detector"] = "yolo11n-air-conditioner"
     return verified
 
 
@@ -391,6 +411,8 @@ if __name__ == "__main__":
                     load_display_model(os.environ["MINIROOM_DISPLAY_WEIGHTS"])
                 if humidifier_model_dir():
                     require_yolo("가습기")
+                if air_conditioner_model_dir():
+                    require_yolo("에어컨")
                 result = {"status": "ready"}
             else:
                 result = main()
