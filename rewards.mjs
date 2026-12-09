@@ -233,6 +233,8 @@ export function walletSummary(db,id){
   return {points:totals.points,xp,level:levelFor(xp)};
 }
 export function wallet(db,id){
+  // Recover old eligible placements automatically after removing the manual claim button.
+  creditFirstPlacement(db,id);
   const summary=walletSummary(db,id);
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? AND family<>? ORDER BY created,family').all(id,'커튼');

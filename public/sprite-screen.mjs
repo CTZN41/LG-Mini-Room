@@ -1,0 +1,29 @@
+// AI display sprites use a dark blank panel. Find a wide band with opaque,
+// contiguous columns, then inset from the bezel so the animation stays inside it.
+export function screenGlass(sprite){
+  return darkPanel(sprite,40)||darkPanel(sprite,58);
+}
+
+function darkPanel({pixels,w,h},limit){
+  const minimum=Math.max(6,Math.round(h*.20));
+  let longest=[],run=[];
+  for(let x=1;x<w-1;x++){
+    let start=-1,upper=-1,lower=-1;
+    for(let y=0;y<=Math.floor(h*.85);y++){
+      const i=(y*w+x)*4;
+      const dark=y<h*.85&&pixels[i+3]>=230&&Math.max(pixels[i],pixels[i+1],pixels[i+2])<=limit;
+      if(dark){if(start<0)start=y;continue;}
+      if(start>=0&&y-start>lower-upper){upper=start;lower=y;}
+      start=-1;
+    }
+    if(lower-upper<minimum||upper>h*.5){run=[];continue;}
+    const previous=run.at(-1),step=Math.max(2,Math.ceil(h*.045));
+    if(previous&&(Math.abs(upper-previous[1])>step||Math.abs(lower-previous[2])>step))run=[];
+    run.push([x,upper,lower]);
+    if(run.length>longest.length)longest=run;
+  }
+  if(longest.length<Math.max(8,w*.45))return null;
+  const inset=Math.max(1,Math.round(w*.026)),vertical=Math.max(1,Math.round(h*.025));
+  const screen=longest.slice(inset,-inset);
+  return {top:screen.map(([x,y])=>[x,y+vertical]),bottom:screen.map(([x,,y])=>[x,y-1-vertical])};
+}

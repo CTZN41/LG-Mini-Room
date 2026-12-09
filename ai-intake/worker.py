@@ -255,11 +255,13 @@ def main():
         options, verification, chosen, photo = find_photo(request, client)
     worker_event("generation")
     trace("image_start", model=os.getenv("MINIROOM_IMAGE_MODEL","gpt-image-2.5-flare"))
+    panel = (" Keep the entire display face visible with its original proportions and bezel, showing only a flat dark charcoal screen with no glare, graphics or text."
+             if request.get("category") in {"TV", "모니터"} else "")
     result = client.images.edit(model=os.getenv("MINIROOM_IMAGE_MODEL", "gpt-image-2.5-flare"),
                                 image=("product.jpg", photo, "image/jpeg"), background="transparent",
                                 size="1024x1024", quality="medium",
                                 prompt="One transparent pixel-art appliance sprite, 2:1 isometric, front and right side. "
-                                       "Preserve silhouette, doors, handles and colors. Crisp outlined pixel clusters, pure transparent empty space outside the product. No floor, gray backdrop, text or shadow." + (" Reviewer correction: " + request["feedback"] if request.get("feedback") else ""))
+                                       "Preserve silhouette, doors, handles and colors. Crisp outlined pixel clusters, pure transparent empty space outside the product. No floor, gray backdrop, text or shadow." + panel + (" Reviewer correction: " + request["feedback"] if request.get("feedback") else ""))
     trace("image_response", has_png=bool(result.data and result.data[0].b64_json))
     if reference:
         return {"art": result.data[0].b64_json}

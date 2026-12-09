@@ -11,6 +11,14 @@
     };
     syncTheme();
     new MutationObserver(syncTheme).observe(root, {attributes:true, attributeFilter:['data-skin']});
+    if(document.querySelector('#overview')){
+      let overview=document.body.classList.contains('room-overview');
+      new MutationObserver(()=>{
+        const active=document.body.classList.contains('room-overview');
+        if(active===overview)return;
+        overview=active;syncTheme();
+      }).observe(document.body,{attributeFilter:['class']});
+    }
   }
   if (inRoom && !hompy && query.get('app') !== 'thinq') return;
 

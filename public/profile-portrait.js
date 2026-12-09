@@ -15,7 +15,7 @@ const MiniPortrait=Object.freeze({
     node.classList.add('framed-portrait');
     node.dataset.frame=String(level);
     node.style.setProperty('--portrait-frame','url("/profile-frames/'+level+'.png")');
-    node.style.setProperty('--avatar-tone',['#81cbb5','#9bc6fc','#ffbe76','#bd9ce9'][Number(member.id)%4]||'#ffe5ee');
+    node.dataset.avatarTone=['pink','blue','purple','gold','green'].includes(member.tone)?member.tone:'pink';
     const face=document.createElement('span');
     face.className='portrait-face';
     const img=new Image();

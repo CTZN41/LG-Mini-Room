@@ -14,6 +14,7 @@ const fail=(status,message,code)=>{throw Object.assign(new Error(message),{statu
 import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
+import {limitStatusMessage,statusMessageLimit} from './public/status-message.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
@@ -111,15 +112,17 @@ function bgmOf(row){
   const shuffle=row.bgm_shuffle==='on';
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,statusMessage:row.status_message});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,tone:row.tone,statusMessage:limitStatusMessage(row.status_message||'')});
 function avatar(value){
   if(value!=='cat'&&!people.has(value))fail(400,'아바타를 다시 선택하세요.');
   return value;
 }
 function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
 function statusMessage(raw){
-  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f]/.test(raw))fail(400,'상태 메시지는 한 줄, 60자까지 입력하세요.');
-  return raw.trim();
+  const message=typeof raw==='string'?raw.trim():'';
+  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f\u2028\u2029]/.test(raw)||limitStatusMessage(message)!==message)
+    fail(400,`상태 메시지는 한 줄, ${statusMessageLimit}자까지 입력하세요.`);
+  return message;
 }
 function nickname(raw){
   if(typeof raw!=='string'||!raw.trim()||raw.trim().length>30||/[\x00-\x1f]/.test(raw))fail(400,'닉네임을 1~30자로 입력하세요.');
@@ -302,9 +305,14 @@ function roomPreview(id,space,viewer,room='A'){
     const kept=Object.entries(loftChoice).filter(([part,set])=>['floor','stair','rail'].includes(part)&&['terrazzo','midnight','terracotta'].includes(set));
     if(kept.length)finishes.loft=Object.fromEntries(kept);
   }
+  const state=JSON.parse(saves['lg-miniroom.state']||'null');
+  const earned=space==='dream'?dexStatus(database(),row.id).earned:[];
+  const placed=space==='dream'?placedDexProducts(shown,state):null;
+  const equippedIds=equippedRefs(state,'dream').filter(dreamCategory).map(ref=>ref.templateId.slice(4)).filter(id=>earned.includes(id));
+  const equippedRoutines=space==='dream'?discoveredRecipes(equippedIds,placed,{includeVariants:true}):publicRecipes(saves,{equippedOnly:true});
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
-    guestbook:guestbook(database(),row,viewer),discoveries:space==='dream'?discoveredRecipes(dexStatus(database(),row.id).earned,
-      viewer===id?null:placedDexProducts(shown,JSON.parse(saves['lg-miniroom.state']||'null'))):[],recipes:space==='my'?publicRecipes(saves):[]};
+    guestbook:guestbook(database(),row,viewer),discoveries:discoveredRecipes(earned,viewer===id?null:placed),
+    recipes:space==='my'?publicRecipes(saves):[],equippedRoutines};
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
@@ -332,8 +340,8 @@ export async function serveMembers(request,response,url,weatherContext){
         const outgoing=conn.prepare('SELECT m.* FROM friend_requests r JOIN members m ON m.id=r.recipient WHERE r.sender=? ORDER BY m.nickname,m.id').all(user.id);
         const day=koreaDay();
         const counts=visitCounts(conn,user.id,day);
-        const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
-        const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,r.kind,r.created,
+        const visitors=conn.prepare('SELECT m.id,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,m.tone FROM home_visits v JOIN members m ON m.id=v.visitor WHERE v.owner=? AND v.day=? ORDER BY v.rowid DESC LIMIT 3').all(user.id,day);
+        const news=conn.prepare(`SELECT m.id,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,m.tone,r.kind,r.created,
           CASE WHEN r.kind='collection' AND instr(r.event,'/')>1 THEN substr(r.event,1,instr(r.event,'/')-1) END AS family
           FROM member_friends f
           JOIN members m ON m.id=f.friend JOIN rewards r ON r.owner=f.friend
