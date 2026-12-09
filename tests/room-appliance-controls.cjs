@@ -77,7 +77,22 @@ withServer(async (base,file)=>{
       await page.locator('body.personal-browse').waitFor();await tapItem(1);
       assert.equal(await detail.innerText(),'켜짐');
       const sceneMode=controls.getByLabel('운전 모드',{exact:true});
-      assert.deepEqual(await sceneMode.locator('option').evaluateAll(options=>options.slice(1).map(o=>o.textContent)),['냉방','제습','송풍','꺼짐 예약']);
+      const layout=await controls.evaluate(actions=>{
+        const heading=document.querySelector('#lifeTitle'),panel=actions.closest('#living');
+        const [power,mode,routine,close]=actions.children;
+        const bounds=node=>node.getBoundingClientRect();
+        const panelBounds=bounds(panel),powerBounds=bounds(power),modeBounds=bounds(mode),closeBounds=bounds(close);
+        return {
+          title:Number.parseFloat(getComputedStyle(heading).fontSize),
+          nestedScroll:panel.scrollHeight>panel.clientHeight+1,
+          fillsWidth:Math.abs(powerBounds.left-bounds(actions).left)<1&&Math.abs(modeBounds.right-bounds(actions).right)<1,
+          lastRowFits:closeBounds.bottom<=panelBounds.bottom,
+          routineHeight:bounds(routine).height
+        };
+      });
+      assert.ok(layout.title>=17&&layout.routineHeight>=46&&layout.fillsWidth&&layout.lastRowFits&&!layout.nestedScroll,JSON.stringify(layout));
+      if(process.env.APPLIANCE_PANEL_SHOTS)await page.screenshot({path:process.env.APPLIANCE_PANEL_SHOTS+'/controls-'+width+'.png'});
+      assert.deepEqual(await sceneMode.locator('option').evaluateAll(options=>options.slice(1).map(o=>o.textContent)),['냉방','제습','송풍']);
       await sceneMode.selectOption('air-dry');
       await page.evaluate(()=>roomStorage.whenSynced());await page.reload();await tapItem(1);
       assert.equal(await sceneMode.inputValue(),'air-dry');
@@ -142,6 +157,7 @@ withServer(async (base,file)=>{
       });
       const {savedRoutines}=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')));
       assert.deepEqual(savedRoutines[0].actions.map(a=>a.operation),['hub-lights-off','switch-on','air-fan','air-timer-off',...additional.map(x=>x[5])]);
+      assert.equal(savedRoutines[0].actions.find(step=>step.operation==='air-timer-off').value,2);
       await page.evaluate(()=>roomStorage.whenSynced());
       const dispatch=(step,deviceId,operation)=>page.request.post(base+'/api/members/demo-routine-step',{
         headers:{'X-Miniroom':'1'},data:{owner:user.id,templateId:savedRoutines[0].templateId,actionId:step.actionId,deviceId,operation}
@@ -161,7 +177,17 @@ withServer(async (base,file)=>{
       assert.equal(await sceneMode.inputValue(),'');
       await button('켜기').tap();assert.equal(await detail.innerText(),'켜짐');
       await page.clock.install();
-      const startTimer=async()=>{await sceneMode.selectOption('air-timer-off');await button('예약').tap()};
+      assert.equal(await sceneMode.locator('option[value="air-timer-off"]').count(),0);
+      // An already scheduled timer still shows, can be cancelled, and expires after reload.
+      const startTimer=async()=>{
+        await page.evaluate(async()=>{
+          const {setRoomOffAt}=await import('/state.js');
+          setRoomOffAt('dream','catalog:ac:FQ16ET4HSN#camera-unit:FQ16ET4HSN',Date.now()+3600000);
+          await roomStorage.whenSynced();
+        });
+        await page.reload();
+        await tapItem(1,'dream');
+      };
       await startTimer();assert.match(await detail.innerText(),/꺼짐 예약$/);
       await button('예약 해제').tap();assert.equal(await detail.innerText(),'켜짐');
       await startTimer();await page.evaluate(()=>roomStorage.whenSynced());
