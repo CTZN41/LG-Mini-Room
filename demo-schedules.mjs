@@ -2,7 +2,7 @@ import {evaluateRule,seoulClock,needsWeather} from './public/routine-conditions.
 import {homeWeatherGrid} from './weather.mjs';
 import {operations} from './community.mjs';
 import {atomic} from './rewards.mjs';
-import {checkDemoStep,applyDemoStep} from './demo-run.mjs';
+import {checkDemoStep,applyDemoStep,demoRoomItems} from './demo-run.mjs';
 
 export function setupSchedules(db){
   db.exec(`CREATE TABLE IF NOT EXISTS demo_scheduled_runs(
@@ -53,12 +53,13 @@ export function tickSchedules(db,now,contexts=null){
         if(!claim.run(record.templateId,slot,owner,value).changes)return;
         const actions=Array.isArray(record.actions)?record.actions:
           [];
+        const items=demoRoomItems(db,owner);
         const checks=[];
         let missingRequired=false;
         for(const action of actions){
           if(typeof action?.actionId!=='string')continue;
           const actionId=action.actionId,deviceId=record.bindings?.[actionId],operation=action.operation||actionId;
-          const check=deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation}):
+          const check=deviceId?checkDemoStep(state,{templateId:record.templateId,actionId,deviceId,operation},items):
             {actionId,operation,status:action.required?'failed':'excluded'};
           if(action.required&&check.status!=='ready')missingRequired=true;
           if(Object.hasOwn(operations,operation))check.label=operations[operation][1];

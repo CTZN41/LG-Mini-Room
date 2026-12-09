@@ -1417,11 +1417,11 @@ const curledCat=catRaster(23,27,c=>{
       }
       ctx.restore();
     }
-    if(fx.reaction?.itemId===o.id)drawTapEffect(ctx,o,s,fx,originX,originY);
     const kind=fx.appliances?.[o.id];
+    if(fx.reaction?.itemId===o.id&&!['monitor-off','tv-off','power-off','light-off'].includes(kind))drawTapEffect(ctx,o,s,fx,originX,originY);
     const robotAlreadyLit=kind==='robot_vacuum'&&fx.reaction?.itemId===o.id;
     if(kind&&!robotAlreadyLit&&!['light-on','light-off','light-dim','tv-on','tv-off','air-off','robot-pause'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);
-    if((kind==='tv-on'||(o.id===fx.tv&&fx.playing))&&!rear(o)){
+    if((kind==='tv-on'||kind==='monitor-on'||(kind!=='tv-off'&&o.id===fx.tv&&fx.playing))&&!rear(o)){
       if(s.glass)drawGlass(ctx,s,o.f,(frame,w,h)=>drawFilm(frame,w,h,fx.time));
       else if(!s.reviewed){
         const tv=o.k==='tvset',[x,y,w,h]=s.screen||products[o.k].screen||(tv?[17,3,39,27]:[2,3,25,20]);

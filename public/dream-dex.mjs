@@ -152,7 +152,7 @@ function planSteps(parent,detail){
   const id=detail?.id||parent.id;
   let families=[...(parent.actionProducts??parent.products),...(detail?.extra||[])];
   if(id==='B03')families.push('조명스위치');
-  return [...new Set(families)].map(family=>{
+  const steps=[...new Set(families)].map(family=>{
     const when=detail?.when||[];
     let [kind,operation,label]=devices[family];
     let value;
@@ -176,6 +176,15 @@ function planSteps(parent,detail){
     return {family,kind,operation,actionId:family,label,required:parent.products.includes(family)&&!(parent.id==='B03'&&kind==='light'),
       ...(['air-cool','light-dim'].includes(operation)?{value}:{})};
   });
+  const context=[...parent.products,...(detail?.extra||[])];
+  if(context.includes('AI홈허브')&&context.includes('조명스위치')){
+    const off=steps.some(step=>step.operation==='light-off');
+    if(!steps.some(step=>step.family==='조명스위치'))steps.push({family:'조명스위치',kind:'switch',actionId:'조명스위치',
+      operation:off?'switch-off':'switch-on',label:'스위치 연결 조명 모두 '+(off?'끄기':'켜기'),required:false});
+    steps.push({family:'AI홈허브',kind:'hub',actionId:'AI홈허브',operation:off?'hub-lights-off':'hub-lights-on',
+      label:'허브로 연결 조명 '+(off?'끄기':'켜기'),required:false});
+  }
+  return steps;
 }
 export function dexProductGroups(items,state,washerType,starterSwitches={}){
   const groups=new Map();

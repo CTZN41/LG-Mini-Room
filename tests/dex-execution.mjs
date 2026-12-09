@@ -33,7 +33,12 @@ for(const id of ['B01-71','B03-71','B15-71']){
 }
 const converted={B02:['light-on'],B04:['air-clean'],B05:['air-cool'],B07:['light-on'],B08:['air-cool'],B09:['air-clean'],B13:['robot-clean'],B19:['tv-on','light-on']};
 const added={B55:['tv-off','light-off','robot-clean'],B56:['air-off','air-quiet','light-off'],B57:['robot-clean','air-cool'],B58:['tv-off','light-dim','air-quiet']};
-for(const [id,want] of Object.entries({...converted,...added}))assert.deepEqual(lookupPlan(id).steps.map(s=>s.operation),want,id);
+for(const [id,want] of Object.entries({...converted,...added}))
+  assert.deepEqual(lookupPlan(id).steps.filter(s=>!['switch','hub'].includes(s.kind)).map(s=>s.operation),want,id);
+const connected=[{id:'room-switch',k:'catalog:switch:TMCS2W4W',linkedLighting:true},{id:'room-hub',k:'catalog:hub:HMAK4W',linkedLighting:true}];
+const lightingPlan=lookupPlan('B02'),picks={'조명스위치':'room-switch',AI홈허브:'room-hub'};
+assert.deepEqual(compileCard(lightingPlan,connected,{picks}).record.bindings,picks);
+assert.deepEqual(compileCard(lightingPlan,connected.map(u=>({...u,linkedLighting:false})),{picks}).record.bindings,{});
 for(const retired of ['B25','B13-02','B03-20'])assert.equal(lookupPlan(retired),null);
 const cooling=compileCard(lookupPlan('B05'),[]).record;
 cooling.bindings={'에어컨':'my-air',AI홈허브:'hub'};
@@ -115,6 +120,7 @@ try{
     assert.deepEqual(ambiguous,[]);
     db.prepare("INSERT INTO saves VALUES('demo','lg-miniroom.state',?)").run(JSON.stringify({...demoHome,savedRoutines:[record]}));
     for(const action of record.actions){
+      if(!action.required&&!record.bindings[action.actionId])continue;
       const reply=runDemoStep(db,'demo',{templateId:record.templateId,actionId:action.actionId,deviceId:record.bindings[action.actionId],operation:action.operation});
       assert.equal(reply.status,'confirmed',id+' '+action.label);
       if(action.operation==='light-dim')assert.equal(reply.value,45);

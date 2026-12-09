@@ -1,6 +1,7 @@
 import {validRoutineIcon} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
 import {equippedRefs,sameRoutine,lookupPlan,legacyCards,isPrototypeRecipe} from './public/dream-dex.mjs';
+import {localPreparationOperation,powerOperations} from './public/appliance-controls.mjs';
 
 export function visitCounts(conn,owner,day){
   return conn.prepare(`SELECT COUNT(CASE WHEN day=? THEN 1 END) AS today, COUNT(*) AS total
@@ -54,6 +55,7 @@ export const operations={
 };
 Object.assign(operations,{'light-on':['light','조명 켜기'],'tv-off':['tv','TV 끄기'],'air-off':['air','냉방 종료'],
   'robot-pause':['robot_vacuum','청소 일시 정지'],'air-on':['air','에어컨 켜기'],'purifier-on':['purifier','공기청정기 켜기']});
+for(const {actionId,kind,label} of Object.values(powerOperations))operations[actionId]??=[kind,label];
 
 const periods=['아침','점심','활동 시간','저녁','밤'];
 function publicPeriod(time){
@@ -70,7 +72,7 @@ function importWeather(copy){
   return copy.weatherHint?String(copy.weatherHint).split(' · ').filter(w=>Object.values(weatherLabels).includes(w)).join(' · '):publicWeather(copy.weather);
 }
 function publicStep(operation,required){
-  if(typeof operation!=='string'||!Object.hasOwn(operations,operation))return null;
+  if(typeof operation!=='string'||localPreparationOperation(operation)||!Object.hasOwn(operations,operation))return null;
   const [kind,label]=operations[operation];
   return {operation,kind,label,required};
 }
