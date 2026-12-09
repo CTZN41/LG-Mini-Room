@@ -2951,6 +2951,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     $('lifeDetail').textContent=(on?'켜짐':'꺼짐')+(pending?' · '+clockTime+' 꺼짐 예약':'');
     const label=kind==='tv'?'TV ':kind==='light'?'조명 ':'';
     action(label+(on?'끄기':'켜기'),()=>{
+      const channel=miniatureChannel(item);
+      if(channel){powerMiniature(item,channel);return}
       changePower([[item,!on]]);
       if(isTV(item))poweredTV=on?null:item;
       if(on)stopReaction();
@@ -2998,6 +3000,79 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       model.setRoomOffAt(space,powerKey(item),null);
       setPanel('product');
     });
+  }
+  // ---- Arduino miniature (demo accounts only) ----
+  // In My Room a tap powers a registered TV, air conditioner or purifier and the miniature on the
+  // presenter's desk follows through the server. A change made on the miniature comes back the same way.
+  let miniature=null,miniatureTimer=0;
+  const sentCommands=new Map(),reported=new Set();
+  const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
+    Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
+  const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
+  const miniatureName=device=>{
+    const item=miniatureItem(device);
+    return model.registeredAppliances().find(d=>d.id===item?.deviceId)?.name||(device==='tv'?'TV':groups[device].label);
+  };
+  function miniatureNotice(text,duration=2600){
+    showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),text,duration);
+  }
+  // The miniature's state is kept in the same saved power as the room's own power buttons.
+  function setMiniaturePower(item,on){
+    changePower([[item,on]]);
+    if(isTV(item)&&on)poweredTV=item;
+    if(!on&&poweredTV?.id===item.id)poweredTV=null;
+  }
+  function applyMiniature(state){
+    const before=miniature?.devices;
+    miniature=state;
+    let moved=false;
+    for(const [device,power] of Object.entries(state.devices)){
+      if(before?.[device]===power)continue;
+      const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+      // The miniature's own change (not the answer to this page's command) is announced too.
+      if(before&&mine?.power!==power&&miniatureItem(device))miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
+      const item=miniatureItem(device);
+      if(item){setMiniaturePower(item,power==='on');moved=true}
+    }
+    for(const [device,id] of sentCommands){
+      const command=state.commands.find(c=>c.id===id);
+      if(!command||reported.has(id)||command.status==='pending'||command.status==='sent')continue;
+      reported.add(id);
+      const name=miniatureName(device);
+      miniatureNotice(command.status==='ok'?name+(command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
+        command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
+    }
+    if(moved){draw();if(persistentPowerOn()&&!still())animate()}
+  }
+  async function readMiniature(){
+    clearTimeout(miniatureTimer);miniatureTimer=0;
+    try{
+      const response=await fetch('/api/miniature/status',{cache:'no-store'});
+      if(response.status===404){miniature=null;return}
+      if(response.ok)applyMiniature(await response.json());
+    }catch{}
+    if(!document.hidden)miniatureTimer=setTimeout(readMiniature,1000);
+  }
+  function watchMiniature(){
+    readMiniature();
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&miniature&&!miniatureTimer)readMiniature()});
+  }
+  async function powerMiniature(item,device){
+    const power=deviceOn(item)?'off':'on',name=miniatureName(device);
+    stopReaction();setMiniaturePower(item,power==='on');
+    if(power==='on')approachAppliance(item,device,directInteractions);
+    setPanel('product');if(persistentPowerOn()&&!still())animate();
+    if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
+    miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
+    try{
+      await roomStorage.whenSynced();
+      const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
+        body:JSON.stringify({device,deviceId:item.deviceId,power})});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      sentCommands.set(device,data.command.id);applyMiniature(data);
+    }catch{miniatureNotice('미니어처에 보내지 못했어요. 다시 눌러 주세요.',3600)}
+    setTimeout(readMiniature,300);
   }
   // ---- smart switch ----
   function linkedLights(sw){
@@ -3185,6 +3260,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const directTap=directInteractions;
     if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directTap&&isLamp(o)))return;
     productTapTime=performance.now();
+    const channel=miniatureChannel(o);
+    if(channel){powerMiniature(o,channel);return}
     if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
     stopReaction();
     if(isSwitch(o)){
@@ -5345,6 +5422,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   async function enter(){
     if(my&&!readOnly){
+      if(accountSnapshot&&!params.has('homePreview'))watchMiniature();
       ({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
       if(accountSnapshot&&!params.has('homePreview')&&location.pathname==='/editor'){
         const {watchHome}=await import('./routine-location.mjs');
