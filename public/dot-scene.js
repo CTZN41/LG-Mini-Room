@@ -1133,17 +1133,18 @@ const curledCat=catRaster(23,27,c=>{
     ctx.save();
     if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
     const phase=Math.floor(time/160)%6;
-    if(kind==='air'){
+    if(['air','air-cool','air-dry','air-fan'].includes(kind)){
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
       const x=wall?17:8,y=wall?19:15;
+      const colors=kind==='air-fan'?['#e7edf1','#9bb2bd']:kind==='air-dry'?['#d0e9e3','#8ebeb3']:['#b9ebfd','#79c7df'];
       for(let i=0;i<3;i++){
         const offset=(phase+i*2)%6;
-        rect(ctx,x-i*3-offset,y+i*4+offset,7,2,'#b9ebfd');
-        rect(ctx,x-i*3-offset-3,y+i*4+offset+2,4,1,'#79c7df');
+        rect(ctx,x-i*3-offset,y+i*4+offset,7,2,colors[0]);
+        rect(ctx,x-i*3-offset-3,y+i*4+offset+2,4,1,colors[1]);
       }
     }else if(kind==='styler'){
       drawSteam(ctx,s.w,(time%2100)/2100);
-    }else if(kind==='purifier'){
+    }else if(kind==='purifier'||kind==='air-clean'){
       const color='#9fe0bd';
       for(let i=0;i<3;i++){
         const rise=(phase+i*2)%6;
@@ -1151,6 +1152,12 @@ const curledCat=catRaster(23,27,c=>{
         const x=cx+(i-1)*5;
         rect(ctx,x,cy-rise*2,2,3,color);
         rect(ctx,x+1,cy-1-rise*2,2,1,color);
+      }
+    }else if(kind==='dehumid-auto'){
+      const center=Math.round(s.w/2);
+      for(let i=0;i<3;i++){
+        const rise=(phase+i*2)%6;
+        rect(ctx,center+(i-1)*5,4-rise*2,2,3,'#a4c7dd');
       }
     }else if(kind==='washer'){
       const item=products[o.k], [drumX,drumY]=s.drumCenter||[item.modelCode?12:10,item.drumY??96];

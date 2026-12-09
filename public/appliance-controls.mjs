@@ -46,6 +46,17 @@ const controls=[
   ['robot-clean','robot_vacuum',true,'바닥 청소'],['robot-pause','robot_vacuum',false,'청소 일시 정지']
 ];
 export const powerOperations=Object.fromEntries(controls.map(([actionId,kind,value,label])=>[actionId,{actionId,kind,value,label}]));
+const modes=[
+  {actionId:'air-cool',kind:'air',label:'냉방'},
+  {actionId:'air-dry',kind:'air',label:'제습'},
+  {actionId:'air-fan',kind:'air',label:'송풍'},
+  {actionId:'air-clean',kind:'purifier',label:'자동 청정'},
+  {actionId:'dehumid-auto',kind:'dehumidifier',label:'자동 제습'}
+];
+export const commonModes=Object.fromEntries(modes.map(mode=>[mode.actionId,mode]));
+export const commonModesFor=kind=>modes.filter(mode=>mode.kind===kind);
+export const airOffTimer={actionId:'air-timer-off',kind:'air',label:'꺼짐 예약',min:1,max:8};
+export const validTimerHours=hours=>Number.isInteger(hours)&&hours>=airOffTimer.min&&hours<=airOffTimer.max;
 export const localPreparationOperation=operation=>['wash-normal','style-refresh'].includes(operation);
 export function powerEffect(kind,on){
   return kind==='tv'||kind==='monitor'?kind+(on?'-on':'-off'):

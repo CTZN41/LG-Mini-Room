@@ -17,7 +17,7 @@ import {knownTrack} from './bgm.mjs';
 import {limitStatusMessage,statusMessageLimit,statusMessagePreviewLimit} from './public/status-message.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
-import {applianceKind,controlledLights,powerOperations} from './public/appliance-controls.mjs';
+import {airOffTimer,applianceKind,controlledLights,powerOperations,commonModes,validTimerHours} from './public/appliance-controls.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
@@ -236,11 +236,17 @@ function verifyRoutineEdits(conn,owner,stateKey,previous,next){
     const steps=record?.dexId?lookupPlan(record.dexId)?.steps:record?.actions;
     if(!record||!steps||!hasPlacedBindings(record,placedIds,steps))
       fail(409,'루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.','routine_device_not_placed');
-    for(const step of steps){
-      const kind=powerOperations[step.operation]?.kind;
+    for(const step of record.actions||steps){
       const deviceId=record.bindings?.[step.actionId];
-      if(!deviceId||!['hub','switch'].includes(kind))continue;
+      if(!deviceId)continue;
       const item=placed.get(deviceId);
+      const timedOff=step.operation===airOffTimer.actionId;
+      const mode=timedOff?airOffTimer:commonModes[step.operation];
+      if(mode&&applianceKind(units.get(deviceId))!==mode.kind&&applianceKind(item)!==mode.kind)
+        fail(409,'이 제품군에서 설정할 수 있는 운전 모드를 골라 주세요.','routine_mode_not_supported');
+      if(timedOff&&!validTimerHours(step.value))fail(409,'꺼짐 예약 시간을 1~8시간으로 설정해 주세요.','routine_mode_invalid_value');
+      const kind=powerOperations[step.operation]?.kind;
+      if(!['hub','switch'].includes(kind))continue;
       if(applianceKind(item)!==kind||!controlledLights(item,items).length)
         fail(409,'연결한 조명과 스위치를 확인해 주세요.','routine_device_not_linked');
     }
