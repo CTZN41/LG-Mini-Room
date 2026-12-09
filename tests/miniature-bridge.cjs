@@ -1,0 +1,212 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const {tmpdir} = require('node:os');
+const {chromium} = require('playwright');
+const withServer = require('./member-server.cjs');
+const python = process.env.MINIROOM_PYTHON || (process.platform==='win32'?'python':'python3');
+
+// The laptop program reads miniroom_v2.ino's lines: sleep and low speeds still count as on, start-up messages are not replies.
+function bridgeParsing() {
+  const script = "import sys,json;sys.path.insert(0,'tools');import miniature_bridge as b;"+
+    "print(json.dumps([b.parse_event(l) for l in sys.argv[1:7]]+[bool(b.REPLY.match(l)) for l in sys.argv[7:]]))";
+  const out = require('node:child_process').execFileSync(python, ['-c', script,
+    'EVT TV ON','EVT AIR SLEEP','EVT FAN LOW','EVT FAN OFF','EVT LIGHT MOOD 25','EVT AIR OFF',
+    'OK TV OFF -> SLEEP ROUTINE','ERR FAN OFF/LOW/MID/HIGH','LCD OK (0x27)','OLED OK (0x3C)','READY'],
+    {cwd:path.join(__dirname,'..'), encoding:'utf8', env:{...process.env, PYTHONDONTWRITEBYTECODE:'1'}});
+  assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on'],['air','on'],['air','off'],null,['purifier','off'],
+    true,true,false,false,false]);
+  console.log('PASS 중계 프로그램: miniroom_v2.ino의 EVT·OK·ERR 줄 해석');
+}
+
+// My Room ↔ Arduino miniature: commands go out through the laptop program, the miniature's own changes come back.
+const KEY = 'test-miniature-key';
+const shots = process.env.MINIATURE_SHOTS;
+const shot = async (page,name) => { if (shots) await page.screenshot({path:path.join(shots,name+'.png')}); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function api(base) {
+  const bridge = (route, body) => fetch(base+'/api/miniature/'+route, {method:body?'POST':'GET',
+    headers:{Authorization:'Bearer '+KEY,'Content-Type':'application/json'}, body:body&&JSON.stringify(body)});
+  const join = async username => {
+    const response = await fetch(base+'/api/members/join', {method:'POST', headers:{'X-Miniroom':'1','Content-Type':'application/json'},
+      body:JSON.stringify({name:'시연', nickname:'시연', username, password:'012345'})});
+    assert.ok(response.ok);
+    return {id:(await response.json()).id, cookie:response.headers.get('set-cookie').split(';')[0]};
+  };
+  const demo = await join('miniature-demo'), other = await join('someone-else');
+  assert.equal(demo.id, '00000001');
+  const member = (who, route, body, headers={'X-Miniroom':'1'}) => fetch(base+'/api/miniature/'+route, {method:body?'POST':'GET',
+    headers:{Cookie:who.cookie,'Content-Type':'application/json',...headers}, body:body&&JSON.stringify(body)});
+
+  // Only the listed demo account sees the miniature; other accounts and strangers do not.
+  assert.equal((await member(other,'status')).status, 404);
+  assert.equal((await fetch(base+'/api/miniature/status')).status, 404);
+  assert.equal((await member(demo,'command',{device:'tv',power:'on'},{})).status, 403, '출처 헤더 없는 명령 거절');
+  assert.equal((await fetch(base+'/api/miniature/next?wait=0',{headers:{Authorization:'Bearer wrong'}})).status, 401);
+  assert.equal((await member(demo,'command',{device:'fridge',power:'on'})).status, 400);
+  let state = await (await member(demo,'status')).json();
+  assert.equal(state.connected, false);
+  assert.deepEqual(state.devices, {tv:'off', air:'off', purifier:'off'});
+
+  // A command waits for the board; the board's answer confirms the power.
+  const waiting = bridge('next?wait=5000');
+  await wait(100);
+  const sent = (await (await member(demo,'command',{device:'tv',power:'on'})).json()).command;
+  const {commands} = await (await waiting).json();
+  assert.deepEqual(commands.map(c => [c.id, c.device, c.power]), [[sent.id, 'tv', 'on']]);
+  await bridge('result', {id:sent.id, ok:true, reply:'OK TV ON'});
+  state = await (await member(demo,'status')).json();
+  assert.equal(state.connected, true);
+  assert.equal(state.devices.tv, 'on');
+  assert.equal(state.commands.at(-1).status, 'ok');
+
+  // A failure leaves the power as it was; a change made on the miniature itself is reported back.
+  const failed = (await (await member(demo,'command',{device:'air',power:'on'})).json()).command;
+  await bridge('next?wait=0');
+  await bridge('result', {id:failed.id, ok:false, reply:'ERR AC'});
+  state = await (await member(demo,'status')).json();
+  assert.equal(state.devices.air, 'off');
+  assert.equal(state.commands.at(-1).status, 'failed');
+  state = await (await bridge('event', {device:'purifier', power:'on'})).json();
+  assert.equal(state.devices.purifier, 'on');
+
+  // Without anyone answering, a command times out after nine seconds.
+  const lost = (await (await member(demo,'command',{device:'tv',power:'off'})).json()).command;
+  await wait(9300);
+  state = await (await member(demo,'status')).json();
+  assert.equal(state.commands.find(c => c.id === lost.id).status, 'timeout');
+  assert.equal(state.devices.tv, 'on');
+  await bridge('event', {device:'tv', power:'off'});
+  await bridge('event', {device:'purifier', power:'off'});
+  console.log('PASS 미니어처 API: 시연 계정만 사용, 명령→보드→결과, 실패·응답 없음, 미니어처 쪽 변경 알림');
+}
+
+async function browserFlow(base) {
+  // The laptop program in fake mode stands in for the USB board.
+  const bridge = spawn(python,
+    [path.join(__dirname,'..','tools','miniature_bridge.py'), '--server', base, '--fake'],
+    {env:{...process.env, MINIROOM_MINIATURE_KEY:KEY, PYTHONIOENCODING:'utf-8'}, windowsHide:true, stdio:['ignore','pipe','pipe']});
+  let bridgeLog = '';
+  bridge.stdout.on('data', chunk => bridgeLog += chunk);
+  bridge.stderr.on('data', chunk => bridgeLog += chunk);
+  const browser = await chromium.launch({channel:'chrome'});
+  try {
+    const ctx = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    const page = await ctx.newPage();
+    const errors = [];page.on('pageerror', e => errors.push(e.message));
+    const login = await ctx.request.post(base+'/api/members/login', {headers:{'X-Miniroom':'1'}, data:{username:'miniature-demo', password:'012345'}});
+    assert.ok(login.ok());
+
+    for (const [count,name] of [[1,'거실 TV'],[2,'거실 에어컨'],[3,'거실 공기청정기']]) {
+      await page.goto(base+'/?tab=devices');
+      await page.locator('.registered-device').filter({hasText:name}).tap();
+      await page.locator('#registeredDetail[open]').waitFor();
+      await page.getByRole('button',{name:'방에 놓기'}).tap();
+      await page.getByRole('button',{name:'여기에 놓기'}).tap();
+      await page.waitForFunction(count => (JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq')||'null')
+        ?.layouts?.A||[]).filter(o => o.deviceId).length === count, count);
+      await page.evaluate(() => roomStorage.whenSynced?.());
+    }
+    // Spread the three apart so each one can be tapped.
+    await page.evaluate(async () => {
+      const layout = JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq'));
+      const spots = [[30,40],[66,34],[44,74]];
+      layout.layouts.A.filter(o => o.deviceId).forEach((o,i) => { [o.x,o.y] = spots[i]; });
+      roomStorage.setItem('lg-miniroom.dot.my.thinq', JSON.stringify(layout));
+      await roomStorage.whenSynced?.();
+    });
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await page.getByRole('button',{name:'배치 편집',exact:true}).waitFor();
+    await page.evaluate(() => {
+      const paint = DotScene.paint;
+      DotScene.paint = function(ctx,room,tone,items,selected,fx){ window.liveFx = fx?.appliances || {}; paint(ctx,room,tone,items,selected,fx); };
+    });
+    const placed = await page.evaluate(() => JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq')).layouts.A.filter(o => o.deviceId));
+    const ids = {tv:placed.find(o => /tv|standbyme/.test(o.k))?.id, air:placed.find(o => /ac/i.test(o.k))?.id, purifier:placed.find(o => /puri/i.test(o.k))?.id};
+    assert.ok(ids.tv && ids.air && ids.purifier, '세 가전 배치: '+JSON.stringify(placed.map(o => o.k)));
+
+    async function tap(id){
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const point = await page.evaluate(id => {
+        const {room,theme,layouts} = JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq'));
+        const items = DotScene.sorted(room,layouts[room]), o = items.find(obj => obj.id===id);
+        const q = DotScene.place(room,theme,o), c = document.querySelector('#scene'), r = c.getBoundingClientRect();
+        for (let y=4;y<q.s.h-4;y+=2) for (let x=4;x<q.s.w-4;x+=2) {
+          const X = r.x+(q.x+x+.5)*r.width/c.width, Y = r.y+(q.y+y+.5)*r.height/c.height;
+          if (!document.querySelector('#view').contains(document.elementFromPoint(X,Y))) continue;
+          if ([[0,0],[3,3],[-3,-3],[3,-3],[-3,3]].every(([dx,dy]) => DotScene.hits(room,theme,items,q.x+x+dx,q.y+y+dy)[0]===o)) return [X,Y];
+        }
+        throw Error('No visible tap point for '+o.k);
+      }, id);
+      await page.touchscreen.tap(...point);
+    }
+    const saying = (text,timeout=8000) => page.waitForFunction(text => document.querySelector('#placementSaved').textContent.includes(text), text, {timeout})
+      .catch(async error => { throw Error('알림 "'+text+'" 대신 "'+await page.locator('#placementSaved').innerText()+'" · '+error.message); });
+    const effect = (id,kind) => page.waitForFunction(([id,kind]) => (window.liveFx||{})[id]===kind, [id,kind], {timeout:8000});
+    const noEffect = id => page.waitForFunction(id => !(window.liveFx||{})[id], id, {timeout:8000});
+
+    // My Room → miniature: a tap turns the TV on in the room and the miniature confirms it.
+    await tap(ids.tv);
+    await effect(ids.tv,'tv-on');
+    await saying('거실 TV 켜짐 · 미니어처 확인 ✓');
+    await page.waitForTimeout(600);
+    await shot(page,'miniature_1_tv_on');
+
+    // The air conditioner blows wind while it is on; the TV stays on.
+    await tap(ids.air);
+    await effect(ids.air,'air');
+    await saying('거실 에어컨 켜짐 · 미니어처 확인 ✓');
+    assert.equal((await page.evaluate(() => window.liveFx))[ids.tv], 'tv-on');
+    await page.waitForTimeout(600);
+    await shot(page,'miniature_2_air_on');
+    assert.match(bridgeLog, /TV ON[\s\S]*FAN HIGH/);
+
+    // Miniature → My Room: the miniature's own button moves the room without a tap.
+    const sim = await ctx.newPage();
+    await sim.goto(base+'/miniature');
+    await sim.locator('#simulate').uncheck();
+    await sim.locator('.unit[data-device=purifier] .press').click();
+    await effect(ids.purifier,'purifier');
+    await saying('거실 공기청정기 켜짐 · 미니어처에서 조작했어요');
+    await page.waitForTimeout(600);
+    await shot(page,'miniature_3_from_miniature');
+    await sim.waitForFunction(() => document.querySelector('.unit[data-device=air]').dataset.power==='on');
+    await shot(sim,'miniature_4_simulator');
+
+    // A second tap turns it off. The simulator answers like the board when the laptop program is not running.
+    bridge.kill();
+    await sim.locator('#simulate').check();
+    await page.waitForTimeout(300);
+    await tap(ids.air);
+    await noEffect(ids.air);
+    await saying('거실 에어컨 꺼짐 · 미니어처 확인 ✓');
+    await sim.waitForFunction(() => document.querySelector('.unit[data-device=air]').dataset.power==='off');
+    // With nobody answering, the room still moves and the presenter is told.
+    await sim.close();
+    await tap(ids.purifier);
+    await noEffect(ids.purifier);
+    await saying('미니어처가 응답하지 않았어요.',14000);
+    assert.deepEqual(errors, []);
+    console.log('PASS 미니어처 화면: 마이룸에서 켜면 미니어처 확인, 미니어처에서 켜면 마이룸 반영, 가짜 미니어처 화면');
+  } finally {
+    bridge.kill();
+    await browser.close();
+  }
+}
+
+async function main() {
+  const dir = await fs.mkdtemp(path.join(tmpdir(),'miniroom-miniature-'));
+  try {
+    delete process.env.PYTHONPATH;
+    process.env.MINIROOM_THINQ_TOKENS_FILE = path.join(dir,'tokens.json');
+    process.env.MINIROOM_THINQ_DEMO_UIDS = '00000001';
+    process.env.MINIROOM_MINIATURE_UIDS = '00000001';
+    process.env.MINIROOM_MINIATURE_KEY = KEY;
+    await fs.writeFile(process.env.MINIROOM_THINQ_TOKENS_FILE,'{}');
+    bridgeParsing();
+    await withServer(async base => { await api(base); await browserFlow(base); });
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

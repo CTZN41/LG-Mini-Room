@@ -1,0 +1,135 @@
+// Demo bridge between My Room and the Arduino miniature on the presenter's laptop.
+// The laptop program (tools/miniature_bridge.py) polls this server, so the miniature only needs
+// outgoing internet access. Everything is kept in memory: a restart simply forgets the queue.
+import {timingSafeEqual,createHash} from 'node:crypto';
+
+export const miniatureDevices=Object.freeze({tv:'TV',air:'에어컨',purifier:'공기청정기'});
+const powers=new Set(['on','off']);
+// The board answers a bedtime TV OFF only after its routine (about 4 s).
+const RESULT_WAIT=9000,ONLINE_WINDOW=30000,LONG_POLL=20000,HISTORY=12;
+
+const list=value=>new Set((value||'').split(',').map(id=>id.trim()).filter(id=>/^\d{8}$/.test(id)));
+const fingerprint=value=>createHash('sha256').update(value).digest();
+
+export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS),key=process.env.MINIROOM_MINIATURE_KEY||'',now=Date.now}={}){
+  const allowed=owners instanceof Set?owners:list(owners);
+  let sequence=0,version=0,lastSeen=0;
+  const devices=Object.fromEntries(Object.keys(miniatureDevices).map(device=>[device,'off']));
+  const commands=[];
+  let waiters=[];
+
+  const changed=()=>{version++};
+  function expire(){
+    for(const command of commands)
+      if((command.status==='pending'||command.status==='sent')&&now()-command.created>RESULT_WAIT){command.status='timeout';changed()}
+  }
+  function wake(){
+    const ready=commands.filter(c=>c.status==='pending');
+    if(!ready.length)return;
+    for(const resolve of waiters.splice(0))resolve();
+  }
+  const view=command=>({id:command.id,device:command.device,power:command.power,status:command.status,reply:command.reply||''});
+  function status(){
+    expire();
+    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,devices:{...devices},commands:commands.map(view)};
+  }
+  function command(device,power){
+    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
+    const entry={id:++sequence,device,power,status:'pending',created:now()};
+    commands.push(entry);
+    if(commands.length>HISTORY)commands.splice(0,commands.length-HISTORY);
+    changed();wake();
+    return view(entry);
+  }
+  async function next(wait=LONG_POLL,signal){
+    lastSeen=now();
+    expire();
+    if(!commands.some(c=>c.status==='pending')&&wait>0){
+      await new Promise(resolve=>{
+        const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);waiters=waiters.filter(w=>w!==done);resolve()};
+        const timer=setTimeout(done,wait);
+        waiters.push(done);signal?.addEventListener('abort',done);
+      });
+      lastSeen=now();
+      expire();
+    }
+    const ready=commands.filter(c=>c.status==='pending');
+    for(const c of ready){c.status='sent';c.sent=now()}
+    if(ready.length)changed();
+    return {commands:ready.map(view)};
+  }
+  function result(id,ok,reply=''){
+    lastSeen=now();
+    const entry=commands.find(c=>c.id===id);
+    if(!entry)throw Object.assign(Error('명령을 찾을 수 없어요.'),{status:404});
+    if(entry.status!=='sent'&&entry.status!=='pending')return view(entry);
+    entry.status=ok?'ok':'failed';entry.reply=String(reply).slice(0,80);
+    if(ok)devices[entry.device]=entry.power;
+    changed();
+    return view(entry);
+  }
+  // A change made on the miniature itself (for example a button on it) moves My Room too.
+  function event(device,power){
+    lastSeen=now();
+    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    if(devices[device]!==power){devices[device]=power;changed()}
+    return status();
+  }
+  const keyPrint=key?fingerprint(key):null;
+  function bridgeKey(request){
+    const header=request.headers.authorization||'';
+    if(!keyPrint||!header.startsWith('Bearer '))return false;
+    return timingSafeEqual(fingerprint(header.slice(7)),keyPrint);
+  }
+  return {allowed,status,command,next,result,event,bridgeKey,touch:()=>{lastSeen=now()}};
+}
+
+async function body(request){
+  let size=0;const chunks=[];
+  for await(const chunk of request){
+    size+=chunk.length;
+    if(size>4096)throw Object.assign(Error('요청이 너무 커요.'),{status:413});
+    chunks.push(chunk);
+  }
+  try{return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')}
+  catch{throw Object.assign(Error('요청 형식을 확인하세요.'),{status:400})}
+}
+
+export async function serveMiniature(request,response,url,user,miniature){
+  const send=(status,data)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(data));
+  try{
+    const path=url.pathname.slice('/api/miniature/'.length),method=request.method;
+    const member=!!user&&miniature.allowed.has(user.id);
+    const sameOrigin=request.headers['x-miniroom']==='1'&&(!request.headers.origin||new URL(request.headers.origin).host===request.headers.host);
+    // The laptop program uses the bridge key. The simulator page acts as the miniature with the member's own session.
+    const bridge=miniature.bridgeKey(request)||(member&&sameOrigin);
+    if(path==='status'&&method==='GET'){
+      if(!member)return send(404,{enabled:false});
+      return send(200,miniature.status());
+    }
+    if(path==='command'&&method==='POST'){
+      if(!member)return send(404,{enabled:false});
+      if(!sameOrigin)return send(403,{error:'요청 출처를 확인하세요.'});
+      const data=await body(request);
+      return send(200,{command:miniature.command(data.device,data.power),...miniature.status()});
+    }
+    if(!bridge)return send(miniature.allowed.size?401:404,{error:'미니어처 연결 키를 확인하세요.'});
+    if(path==='next'&&method==='GET'){
+      const wait=Math.max(0,Math.min(20000,Number(url.searchParams.get('wait')??20000)||0));
+      const aborted=new AbortController();
+      response.once('close',()=>aborted.abort());
+      return send(200,await miniature.next(wait,aborted.signal));
+    }
+    if(path==='result'&&method==='POST'){
+      const data=await body(request);
+      return send(200,miniature.result(Number(data.id),data.ok===true,data.reply));
+    }
+    if(path==='event'&&method==='POST'){
+      const data=await body(request);
+      return send(200,miniature.event(data.device,data.power));
+    }
+    return send(404,{error:'없는 주소예요.'});
+  }catch(error){
+    return send(error.status||500,{error:error.status?error.message:'미니어처 요청을 처리하지 못했어요.'});
+  }
+}

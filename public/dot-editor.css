@@ -428,9 +428,9 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 .room-overview #overviewTools{inset:0;display:block;padding:0;border:0;background:none;pointer-events:none}
 .room-overview #overviewTools header{position:absolute;top:calc(9px + var(--overview-safe-top));left:66px;display:grid;gap:2px;background:none;color:#2d2534}
 #overviewLocation{font-size:12px}
-.room-overview #overviewTools header{right:10px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.room-overview #overviewTools header{right:10px;grid-template-columns:max-content minmax(0,1fr);align-items:center}
 #overviewSpace,#overviewLocation{grid-column:1}
-#placementSaved{grid-column:2;grid-row:1/3;max-width:100%;padding:6px 9px;pointer-events:none}
+#placementSaved{grid-column:2;grid-row:1/3;justify-self:end;max-width:100%;padding:6px 9px;pointer-events:none}
 .room-overview #overviewTools>small{position:absolute;top:76px;left:20px;padding:4px 8px;border-radius:20px;background:#fffc;color:#413744;font-size:11px}
 .room-overview #overviewRoom,.room-overview #overviewTools>div{
   position:absolute;left:12px;right:12px;display:flex;gap:6px;pointer-events:auto;

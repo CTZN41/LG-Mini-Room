@@ -15,6 +15,7 @@ import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
 import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, memberHomePoint, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
+import {createMiniature,serveMiniature} from './miniature.mjs';
 import {weatherService,homeWeatherGrid} from './weather.mjs';
 import {evaluateRule,needsWeather,validateRule} from './public/routine-conditions.mjs';
 let weatherKey=process.env.MINIROOM_KMA_KEY;
@@ -49,6 +50,7 @@ const initialShopGallery='<ul id="shopGallery" data-tab="decor">'+roomShop.inven
 }).join('')+'</ul>';
 
 const runFile=promisify(execFile);
+const miniature=createMiniature();
 const pendingInventories=new Map();
 const demoHomeUids=new Set((process.env.MINIROOM_THINQ_DEMO_UIDS||'').split(',').map(uid=>uid.trim()).filter(uid=>/^\d{8}$/.test(uid)));
 async function sendInventory(request,response,forDeviceTab=false){
@@ -157,6 +159,9 @@ const pages = new Map([
   ["/login.css", ["login.css","text/css; charset=utf-8"]],
   ...['dream-stock','routine-templates','routine-conditions','routine-places','routine-location','routine-condition-editor','demo-models','appliance-controls'].map(name=>['/'+name+'.mjs',[name+'.mjs','text/javascript; charset=utf-8']]),
   ["/members", ["members.html", "text/html; charset=utf-8"]],
+  ["/miniature", ["miniature.html", "text/html; charset=utf-8"]],
+  ["/miniature.js", ["miniature.js", "text/javascript; charset=utf-8"]],
+  ["/miniature.css", ["miniature.css", "text/css; charset=utf-8"]],
   ["/status-notice.js", ["status-notice.js", "text/javascript; charset=utf-8"]],
   ["/status-notice.css", ["status-notice.css", "text/css; charset=utf-8"]],
   ["/quest-toast.css", ["quest-toast.css", "text/css; charset=utf-8"]],
@@ -200,6 +205,10 @@ const pages = new Map([
 
 const server = createServer(async (request, response) => {
   if(!visitorOnly&&request.url==='/api/product-submissions')return serveSubmission(request,response,memberFor(request));
+  if(!visitorOnly&&request.url?.startsWith('/api/miniature/')){
+    const url=new URL(request.url,'http://localhost');
+    return serveMiniature(request,response,url,memberFor(request),miniature);
+  }
   if(!visitorOnly&&request.url?.startsWith('/api/members/'))
     return serveMembers(request,response,new URL(request.url,'http://localhost'),routineContext);
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -268,6 +277,7 @@ const server = createServer(async (request, response) => {
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
     if(file==='members.html'&&!isMember)return redirect((params.has('visit')||params.get('edit')==='profile')?'/login?'+new URLSearchParams({next:request.url}):'/login');
+    if(file==='miniature.html'&&!memberFor(request))return redirect('/login');
     if(path==='/shop'&&!params.size)return redirect('/shop?app=thinq');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
