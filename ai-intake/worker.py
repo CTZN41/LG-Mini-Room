@@ -112,7 +112,24 @@ def load_yolo(module_name):
     return adapter.verify
 
 
-def require_yolo():
+def fridge_model_dir(category):
+    if category == "냉장고":
+        return os.getenv("MINIROOM_FRIDGE_MODEL_DIR", "").strip()
+    return ""
+
+
+def require_yolo(category=None):
+    fridge_dir = fridge_model_dir(category)
+    if fridge_dir:
+        try:
+            from fridge_detector import load_fridge, verify_fridge
+
+            load_fridge(fridge_dir)
+        except Exception as error:
+            trace("yolo_unavailable", step="fridge_load", kind=type(error).__name__)
+            raise ValueError("detector_unavailable") from error
+        return lambda image, _category: verify_fridge(image, fridge_dir)
+
     module_name = os.getenv("MINIROOM_YOLO_ADAPTER", "").strip()
     if not module_name:
         trace("yolo_unavailable", step="configuration")
@@ -125,7 +142,7 @@ def require_yolo():
 
 
 def yolo_check(image, category, candidate=None):
-    verify = require_yolo()
+    verify = require_yolo(category)
     display_weights = os.getenv("MINIROOM_DISPLAY_WEIGHTS")
     use_display = bool(display_weights and candidate and candidate.get("sourceType") == "official"
                        and official(candidate["downloadedImage"])
@@ -144,6 +161,8 @@ def yolo_check(image, category, candidate=None):
     verified = {"status": "verified", "score": result.get("score")}
     if use_display:
         verified["detector"] = "yolo11m-display"
+    elif fridge_model_dir(category):
+        verified["detector"] = "yolo11n-refrigerator"
     return verified
 
 
@@ -247,7 +266,7 @@ def main():
     _TRACE_CODE = request.get("code")
     reference = request.get("referencePhoto")
     if not reference:
-        require_yolo()
+        require_yolo(request.get("category"))
     client = OpenAI(api_key=os.environ["MINIROOM_OPENAI_IMAGE_KEY"], max_retries=0, timeout=180)
     if reference:
         photo = base64.b64decode(reference, validate=True)
@@ -276,6 +295,8 @@ if __name__ == "__main__":
         with contextlib.redirect_stdout(sys.stderr):
             if sys.argv[1:] == ["--check-yolo"]:
                 require_yolo()
+                if fridge_model_dir("냉장고"):
+                    require_yolo("냉장고")
                 if os.getenv("MINIROOM_DISPLAY_WEIGHTS"):
                     load_display_model(os.environ["MINIROOM_DISPLAY_WEIGHTS"])
                 result = {"status": "ready"}

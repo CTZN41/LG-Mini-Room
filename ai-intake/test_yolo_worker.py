@@ -68,6 +68,29 @@ class DetectorTests(unittest.TestCase):
             detector.assert_not_called()
             image_client.return_value.images.edit.assert_called_once()
 
+    def test_fridge_model_is_used_only_for_refrigerator_candidates(self):
+        fridge = SimpleNamespace(load_fridge=Mock(), verify_fridge=Mock(return_value={"accepted": True, "score": .9}))
+        self.adapter.verify.return_value = {"accepted": True}
+        with patch.dict(os.environ, {"MINIROOM_YOLO_ADAPTER": "qa_adapter", "MINIROOM_FRIDGE_MODEL_DIR": "test-model"}, clear=True), patch.dict(
+            "sys.modules", {"fridge_detector": fridge}
+        ), patch("worker.import_module", return_value=self.adapter):
+            photo = object()
+            self.assertEqual(worker.yolo_check(photo, "냉장고")["detector"], "yolo11n-refrigerator")
+            fridge.verify_fridge.assert_called_once_with(photo, "test-model")
+            worker.yolo_check(photo, "모니터")
+            self.adapter.verify.assert_called_once_with(photo, "모니터")
+
+    def test_missing_fridge_weights_block_automatic_generation(self):
+        fridge = SimpleNamespace(load_fridge=Mock(side_effect=FileNotFoundError("fridge weights")), verify_fridge=Mock())
+        request = {"code": "QA-FRIDGE", "name": "냉장고", "category": "냉장고"}
+        with patch.dict(os.environ, {"MINIROOM_FRIDGE_MODEL_DIR": "missing"}, clear=True), patch.dict(
+            "sys.modules", {"fridge_detector": fridge}
+        ), patch("openai.OpenAI") as client:
+            with self.assertRaisesRegex(ValueError, "^detector_unavailable$"):
+                self.run_request(request)
+            client.assert_not_called()
+            fridge.verify_fridge.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
