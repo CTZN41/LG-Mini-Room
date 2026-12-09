@@ -118,7 +118,25 @@ def fridge_model_dir(category):
     return ""
 
 
+def dryer_model_dir():
+    return os.getenv("MINIROOM_DRYER_MODEL_DIR", "").strip()
+
+
 def require_yolo(category=None):
+    if category == "건조기":
+        folder = dryer_model_dir()
+        if not folder:
+            trace("yolo_unavailable", step="dryer_configuration")
+            raise ValueError("detector_unavailable")
+        try:
+            from dryer_detector import load_dryer, verify_dryer
+
+            load_dryer(folder)
+        except Exception as error:
+            trace("yolo_unavailable", step="dryer_load", kind=type(error).__name__)
+            raise ValueError("detector_unavailable") from error
+        return lambda image, _category: verify_dryer(image, folder)
+
     fridge_dir = fridge_model_dir(category)
     if fridge_dir:
         try:
@@ -163,6 +181,8 @@ def yolo_check(image, category, candidate=None):
         verified["detector"] = "yolo11m-display"
     elif fridge_model_dir(category):
         verified["detector"] = "yolo11n-refrigerator"
+    elif category == "건조기":
+        verified["detector"] = "yolo11n-dryer"
     return verified
 
 
@@ -297,6 +317,8 @@ if __name__ == "__main__":
                 require_yolo()
                 if fridge_model_dir("냉장고"):
                     require_yolo("냉장고")
+                if dryer_model_dir():
+                    require_yolo("건조기")
                 if os.getenv("MINIROOM_DISPLAY_WEIGHTS"):
                     load_display_model(os.environ["MINIROOM_DISPLAY_WEIGHTS"])
                 result = {"status": "ready"}
