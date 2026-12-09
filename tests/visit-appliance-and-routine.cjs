@@ -46,11 +46,17 @@ withServer(async (base,file)=>{
       const statusField=mine.locator('#profileForm [name=message]');
       await mine.goto(base+'/members?edit=status#profile');
       await statusField.waitFor();
-      await statusField.fill(status+'요');
-      assert.equal(await statusField.inputValue(),status);
-      const invalid=await host.request.post(base+'/api/members/status',{headers,data:{owner,message:status+'요'}});
+      const message=status+'요'.repeat(22);
+      await statusField.fill(message+'요');
+      assert.equal(await statusField.inputValue(),message);
+      await mine.locator('#profileForm button[type=submit], #profileForm button:not([type])').tap();
+      await mine.getByText('설정을 저장했어요.',{exact:true}).waitFor();
+      await mine.reload();
+      await statusField.waitFor();
+      assert.equal(await statusField.inputValue(),message);
+      const invalid=await host.request.post(base+'/api/members/status',{headers,data:{owner,message:message+'요'}});
       assert.equal(invalid.status(),400);
-      const emoji='👨‍👩‍👧‍👦'+status.slice(1);
+      const emoji='👨‍👩‍👧‍👦'+message.slice(1);
       assert.equal((await post(host,'status',{owner,message:emoji})).message,emoji);
       const legacyDb=new DatabaseSync(file);
       try{legacyDb.prepare('UPDATE members SET status_message=? WHERE id=?').run(status+'요',owner)}finally{legacyDb.close()}
@@ -85,6 +91,9 @@ withServer(async (base,file)=>{
       await all.getByText('전체 3', {exact:false}).waitFor();
       assert.equal(await page.locator('#rows .unit').count(),2);
       assert.equal(await page.locator('#editMessage').textContent(),status);
+      const roomData=await (await guest.request.get(base+'/api/members/room?id='+owner+'&space=dream')).json();
+      assert.equal(roomData.owner.statusMessage,status);
+      assert.ok(!Object.hasOwn(roomData.owner,'statusMessageDraft'));
       assert.equal(await page.locator('#editMessage').evaluate(b=>getComputedStyle(b).whiteSpace),'nowrap');
       await all.tap();
       await list.waitFor();

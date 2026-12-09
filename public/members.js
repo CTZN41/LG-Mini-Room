@@ -531,7 +531,7 @@ function profile(me){
   const fields=$('profileForm').elements;
   fields.nickname.value=current.nickname;
   fields.myPublic.checked=current.myPublic;
-  fields.message.value=current.statusMessage||'';
+  fields.message.value=current.statusMessageDraft||'';
   $('setCredentials').hidden=!me.needsCredentials;
 }
 // A location fix stays in memory until the owner explicitly saves it.
@@ -722,10 +722,10 @@ profileMessage.addEventListener('input',limitProfileMessage);
 profileMessage.addEventListener('compositionend',limitProfileMessage);
 form('profileForm',async data=>{
   const message=data.get('message');
-  const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),...(message!==current.statusMessage?{message}:{})});
+  const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),...(message!==current.statusMessageDraft?{message}:{})});
   current=user;
   $('profileForm').elements.nickname.value=user.nickname;
-  $('profileForm').elements.message.value=user.statusMessage;
+  $('profileForm').elements.message.value=user.statusMessageDraft;
   toast('설정을 저장했어요.');
 });
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
