@@ -176,6 +176,23 @@ withServer(async (base,file)=>{
       await page.waitForFunction(()=>document.body.dataset.space==='my'&&!document.querySelector('.badge').hidden);
       assert.ok(await preview.isHidden(),'public My Room lists routines without a live preview');
 
+      await post(host,'friend',{owner,friend:visitor,action:'request'});
+      await page.reload();
+      await badge.waitFor();
+      await page.getByRole('button',{name:'친구 신청 수락',exact:true}).tap();
+      await badge.waitFor({state:'hidden'});
+      const roomRoutines=page.locator('#visitRoutines');
+      await roomRoutines.getByText(/설정한 루틴/).waitFor();
+      await roomRoutines.tap();
+      await page.locator('#friendBook[open] [data-close]').tap();
+      await switcher.locator('[data-space=dream]').tap();
+      await roomRoutines.getByText(/루틴 도감/).waitFor();
+      assert.ok(await badge.isHidden(),'friend Dream Room hides the equipment badge');
+      await roomRoutines.tap();
+      await page.locator('#friendBook[open] [data-close]').tap();
+      await mine.goto(base+'/miniroom/home?space=my');
+      await mine.locator('.profile .badge').getByText('장착 중').waitFor();
+
       const fromFriend=await get(guest,'room?space=my&id='+owner);
       assert.equal(fromFriend.equippedRoutines.length,1);
       assert.ok(fromFriend.recipes.length);
