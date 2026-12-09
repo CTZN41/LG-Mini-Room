@@ -1,4 +1,4 @@
-'use strict';
+import {limitStatusMessage} from './status-message.mjs';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 let current,visiting,wallet,version=0;
@@ -714,8 +714,15 @@ $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   toast('프로필을 적용했어요.');
 });
 form('setCredentials',async data=>{await api('credentials',Object.fromEntries(data));$('setCredentials').reset();profile(await api('me'));toast('로그인 정보를 저장했어요.')});
+const profileMessage=$('profileForm').elements.message;
+const limitProfileMessage=event=>{
+  if(!event.isComposing)profileMessage.value=limitStatusMessage(profileMessage.value);
+};
+profileMessage.addEventListener('input',limitProfileMessage);
+profileMessage.addEventListener('compositionend',limitProfileMessage);
 form('profileForm',async data=>{
-  const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),message:data.get('message')});
+  const message=data.get('message');
+  const {user}=await api('profile',{nickname:data.get('nickname'),myPublic:data.has('myPublic'),...(message!==current.statusMessage?{message}:{})});
   current=user;
   $('profileForm').elements.nickname.value=user.nickname;
   $('profileForm').elements.message.value=user.statusMessage;

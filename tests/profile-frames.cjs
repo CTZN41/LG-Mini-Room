@@ -17,7 +17,7 @@ withServer(async(base,file)=>{
     const a=await member('frame-moon','별빛 오르골'),b=await member('frame-light','불 켜진 미니룸'),viewer=await member('frame-view','테두리 비교');
     const get=async(user,path)=>(await user.page.request.get(base+'/api/members/'+path)).json();
     for(const user of [a,b,viewer]){
-      await user.page.addLocatorHandler(user.page.locator('body:not(:has(dialog:modal)) .fx-level .fx-close'),button=>button.tap());
+      await user.page.addLocatorHandler(user.page.locator('.fx-level:modal .fx-close'),button=>button.tap());
     }
     const choose=(level)=>a.page.locator('#frameChoices button[value="'+level+'"]');
     const prefs=()=>get(a,'profile-frames');

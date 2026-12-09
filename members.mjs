@@ -14,6 +14,7 @@ const fail=(status,message,code)=>{throw Object.assign(new Error(message),{statu
 import {visitCounts,setupCommunity,setupFriendRequests,publicRecipes,discoveredRecipes,notes,allNotes,readComments,listImports} from './community.mjs';
 import shop from './public/shop-catalog.js';
 import {knownTrack} from './bgm.mjs';
+import {limitStatusMessage,statusMessageLimit} from './public/status-message.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
@@ -111,15 +112,17 @@ function bgmOf(row){
   const shuffle=row.bgm_shuffle==='on';
   return {playlist,repeat:row.bgm_repeat!=='off'&&!shuffle,shuffle};
 }
-const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,tone:row.tone,statusMessage:row.status_message});
+const profile=row=>({id:row.id,nickname:row.nickname,myPublic:!!row.my_public,avatar:row.avatar,character:row.room_character,sceneCharacter:sceneCharacter(row),frameLevel:row.frame_level,tone:row.tone,statusMessage:limitStatusMessage(row.status_message||'')});
 function avatar(value){
   if(value!=='cat'&&!people.has(value))fail(400,'아바타를 다시 선택하세요.');
   return value;
 }
 function koreaDay(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10)}
 function statusMessage(raw){
-  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f]/.test(raw))fail(400,'상태 메시지는 한 줄, 60자까지 입력하세요.');
-  return raw.trim();
+  const message=typeof raw==='string'?raw.trim():'';
+  if(typeof raw!=='string'||raw.length>60||/[\x00-\x1f\u2028\u2029]/.test(raw)||limitStatusMessage(message)!==message)
+    fail(400,`상태 메시지는 한 줄, ${statusMessageLimit}자까지 입력하세요.`);
+  return message;
 }
 function nickname(raw){
   if(typeof raw!=='string'||!raw.trim()||raw.trim().length>30||/[\x00-\x1f]/.test(raw))fail(400,'닉네임을 1~30자로 입력하세요.');

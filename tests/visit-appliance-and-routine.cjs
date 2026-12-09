@@ -42,9 +42,23 @@ withServer(async (base,file)=>{
       const page=await guest.newPage(),mine=await host.newPage();
       const errors=[];for(const p of [page,mine]){p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(14000)}
 
+      const status='안녕하세요반가워';
+      const statusField=mine.locator('#profileForm [name=message]');
+      await mine.goto(base+'/members?edit=status#profile');
+      await statusField.waitFor();
+      await statusField.fill(status+'요');
+      assert.equal(await statusField.inputValue(),status);
+      const invalid=await host.request.post(base+'/api/members/status',{headers,data:{owner,message:status+'요'}});
+      assert.equal(invalid.status(),400);
+      const emoji='👨‍👩‍👧‍👦'+status.slice(1);
+      assert.equal((await post(host,'status',{owner,message:emoji})).message,emoji);
+      const legacyDb=new DatabaseSync(file);
+      try{legacyDb.prepare('UPDATE members SET status_message=? WHERE id=?').run(status+'요',owner)}finally{legacyDb.close()}
+
       await mine.goto(base+'/miniroom/home?space=my');
       const homeRows=mine.locator('#rows .unit');
       await homeRows.nth(1).waitFor();
+      assert.equal(await mine.locator('#editMessage').textContent(),status);
       assert.deepEqual((await homeRows.locator('small').allTextContents()).sort(),['미배치','배치']);
       assert.equal(await homeRows.locator('.unit-detail').count(),0);
       assert.doesNotMatch(await mine.locator('#rows').innerText(),/A룸|확인할 수 없음/);
@@ -70,6 +84,8 @@ withServer(async (base,file)=>{
       const all=page.locator('#all'),list=page.locator('#visitAppliances');
       await all.getByText('전체 3', {exact:false}).waitFor();
       assert.equal(await page.locator('#rows .unit').count(),2);
+      assert.equal(await page.locator('#editMessage').textContent(),status);
+      assert.equal(await page.locator('#editMessage').evaluate(b=>getComputedStyle(b).whiteSpace),'nowrap');
       await all.tap();
       await list.waitFor();
       assert.equal(page.url(),visit);

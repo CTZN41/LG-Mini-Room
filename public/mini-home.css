@@ -115,7 +115,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
   .hompy.home-screen .thinq-footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
 }
 
-.home-screen .message{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-screen .message{width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .avatar{font-size:32px}
 #statusDialog{width:min(90vw,350px);padding:18px;border:2px solid var(--edge);border-radius:16px}
 #statusDialog h2{margin:0 0 14px;font:20px Jua,sans-serif}
