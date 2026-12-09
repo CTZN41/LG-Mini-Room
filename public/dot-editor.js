@@ -2615,7 +2615,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       return (forward-9)**2+lateral**2+(separation-13)**2;
     };
   }
-  function standingPoint(item,kind){
+  function standingPoint(item,kind,from=start){
     const screenSpot=(kind==='monitor'||kind==='tv')?screenViewingSpot(item):null;
     if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item,screenSpot);
     const {w,d}=M.dims(item),{W,D}=M.roomData(room());
@@ -2660,8 +2660,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(obstacles.some(o=>x>o.x-margin&&x<o.x+o.w+margin&&y>o.y-margin&&y<o.y+o.d+margin))continue;
       if(!watchFromSide&&(x-cx)*nx+(y-cy)*ny<0)score+=100;
       if(kind!=='rest'&&score>=best)continue;
-      if(clearWatchingSpot&&(!clearWatchingSpot(floor)||!clearApproach(start,floor,clearWatchingSpot)))continue;
-      if(clearForCat&&(!clearForCat(floor)||!clearApproach(start,floor,clearForCat)))continue;
+      if(clearWatchingSpot&&(!clearWatchingSpot(floor)||!clearApproach(from,floor,clearWatchingSpot)))continue;
+      if(clearForCat&&(!clearForCat(floor)||!clearApproach(from,floor,clearForCat)))continue;
       // Check the cat's silhouette as well as its floor tile in a crowded room.
       if(kind&&obstacles.some(o=>{
         if(o.x+o.y<=floor.depth)return false;
@@ -2678,18 +2678,36 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     if(kind==='rest'){
       seatApproaches.sort((a,b)=>a.score-b.score);
-      return seatApproaches.find(p=>!planRoute(start,p.floor)?.stop)?.floor||null;
+      return seatApproaches.find(p=>!planRoute(from,p.floor)?.stop)?.floor||null;
     }
     return point||(screenSpot?null:spawn());
   }
-  function watch(tv){
-    if(M.isHuman()){target=tv;return}
-    const current=position(performance.now());
-    if(target===tv&&standing)return;
-    start=current;target=tv;standing=standingPoint(tv);
-    const end=standing;
-    started=Math.max(performance.now(),perchDescent?.until||0);walking=!still()&&Math.hypot(end.x-current.x,end.y-current.y)>1;
-    if(walking)animate();
+  function screenSeat(screen,from){
+    const center=o=>{const {w,d}=M.dims(o);return [o.x+w/2,o.y+d/2]};
+    const [x,y]=center(screen),[nx,ny]=M.frontStep(M.heading(screen));
+    const candidates=[];
+    for(const seat of list()){
+      if(!visible(seat)||M.restKind(seat)!=='sit'||(seat.lv===2)!==(screen.lv===2)||M.zone(room(),seat)!==M.zone(room(),screen))continue;
+      const [sx,sy]=center(seat),dx=sx-x,dy=sy-y;
+      const forward=dx*nx+dy*ny,across=dx*ny-dy*nx;
+      const [fx,fy]=M.frontStep(M.heading(seat));
+      const toward=-dx*fx-dy*fy,sideways=dx*fy-dy*fx;
+      const distance=dx*dx+dy*dy;
+      // A seat must be in front of the screen and itself face it. Both distances are on the room floor.
+      if(distance>52**2||forward<4||Math.abs(across)>forward+6||toward<4||Math.abs(sideways)>toward+6)continue;
+      if(M.restingOn(room(),seat,list()).length)continue;
+      candidates.push({seat,distance});
+    }
+    candidates.sort((a,b)=>a.distance-b.distance);
+    for(const {seat} of candidates){
+      const point=standingPoint(seat,'rest',from);
+      if(!point||((from.gz||0)!==(point.gz||0)&&!M.loftOf(room())?.stair)||planRoute(from,point)?.stop)continue;
+      return {item:seat,kind:'sit',point};
+    }
+    return null;
+  }
+  function seatedPosition(current){
+    return resting&&!walking?{...current,...M.restPoint(room(),resting.item)}:current;
   }
   function approachAppliance(item,kind,directTap=false,focus=item){
     if(kind==='robot_vacuum')startCleaning(item);
@@ -2698,9 +2716,13 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       return;
     }
     const now=performance.now();
-    start=position(now);target=item;
-    standing=standingPoint(focus,kind);
-    if(!standing){standing=start;start=null;walking=false;reaction=null;return}
+    const current=position(now);
+    const watching=(kind==='tv'||kind==='monitor')&&screenSeat(focus,current);
+    start=watching&&watching.item===resting?.item&&!walking?current:seatedPosition(current);
+    target=item;
+    resting=watching?{item:watching.item,kind:watching.kind,screen:true}:null;
+    standing=watching?.point||standingPoint(focus,kind);
+    if(!standing){standing=current;start=null;walking=false;reaction=null;return}
     started=Math.max(now,perchDescent?.until||0);
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
     reaction={itemId:item.id,kind,directTap,focus,wall:baseKey(item.k)==='wall_ac',arrives:started+(walking?approachMs:0)};
@@ -2955,7 +2977,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(channel){powerMiniature(item,channel);return}
       changePower([[item,!on]]);
       if(isTV(item))poweredTV=on?null:item;
-      if(on)stopReaction();
+      if(on){stopReaction();if(resting?.screen)resting=null}
       else if(!isLamp(item))approachAppliance(item,isTV(item)?'tv':tapKind(item.k)||'inspect',true);
       setPanel('product');
     },true);
@@ -3061,6 +3083,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const power=deviceOn(item)?'off':'on',name=miniatureName(device);
     stopReaction();setMiniaturePower(item,power==='on');
     if(power==='on')approachAppliance(item,device,directInteractions);
+    else if(resting?.screen)resting=null;
     setPanel('product');if(persistentPowerOn()&&!still())animate();
     if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
     miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
@@ -3143,9 +3166,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
   }
   function cancelLink(){linking=null;setPanel('idle');startQueuedLinks()}
-  function setPanel(next){
+  function setPanel(next,keepReaction=false){
     if(next!=='switchLink')linking=null;
-    if(next!=='product')stopReaction();
+    if(next!=='product'&&!keepReaction)stopReaction();
     panel=next;render();draw();
     if((poweredTV||persistentPowerOn())&&!still())animate();
   }
@@ -3190,7 +3213,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const draft=destination==='composer'&&playback?.custom?playback:null;
     for(const run of cleaningRuns)stopCleaning(run.itemId);
     if(playback?.dreamPreview){stopReaction();if(target&&wanders.has(target.id))stopCleaning(target.id)}
-    playback=null;recipeEffects={};cleaningRuns=[];
+    playback=null;recipeEffects={};cleaningRuns=[];reaction=null;
     restorePreviewPosition(destination===previousPanel&&!returnToBag);
     const backToBag=returnToBag&&destination===previousPanel;
     returnToBag=false;
@@ -3202,6 +3225,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function restorePreviewPosition(restoreReaction){
     if(sceneBeforeMovie){
       ({target,standing,start,walking}=sceneBeforeMovie);
+      resting=sceneBeforeMovie.resting??null;
       if(sceneBeforeMovie.reaction&&restoreReaction){
         reaction={...sceneBeforeMovie.reaction,arrives:performance.now()+sceneBeforeMovie.arrivalOffset};
       }
@@ -3256,7 +3280,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(playback||menu)return;
     if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
     if(o&&!menu&&M.restKind(o)){productTapTime=performance.now();stopReaction();takeRest(o);setPanel('idle');return}
-    if(resting)resting=null;
     const directTap=directInteractions;
     if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directTap&&isLamp(o)))return;
     productTapTime=performance.now();
@@ -3285,9 +3308,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     if(isTV(o)){
       if(my&&!hasHome()){setPanel('setup');return}
-      if(directTap)approachAppliance(o,poweredTV?'tv':'inspect',true);else if(poweredTV)watch(o);
+      if(directTap||poweredTV)approachAppliance(o,poweredTV?'tv':'inspect',directTap);
       setPanel('product');return;
     }
+    resting=null;
     if(!friend||o&&M.products[o.k].catalogFamily){
       standing=position(performance.now());walking=false;
       target=o;
@@ -3300,10 +3324,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function takeRest(o){
     const now=performance.now(),current=position(now),sameItem=resting?.item===o;
     if(sameItem&&walking)return;
-    const approach=sameItem?current:standingPoint(o,'rest');
+    const approach=sameItem?current:standingPoint(o,'rest',current);
     if(!approach){standing=current;start=null;walking=false;resting=null;target=null;draw();return}
     // Keep the clear floor point for routing, with a screen offset from the seat to start the walk.
-    start=resting&&!walking?{...current,...M.restPoint(room(),resting.item)}:current;
+    start=seatedPosition(current);
     target=sameItem?null:o;reaction=null;
     standing=approach;started=now;
     walking=!still()&&Math.hypot(standing.x-start.x,standing.y-start.y)>1;
@@ -4042,7 +4066,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     previousPanel='idle';
     if(!embedded)history.pushState({...history.state,dotMovie:true},'');
     const now=performance.now();
-    sceneBeforeMovie={target,standing,start,walking,elapsed:now-started};
+    sceneBeforeMovie={target,standing,start,walking,resting,elapsed:now-started};
     resting=null;stopReaction();
     recipeEffects={};
     for(const {item,step} of actions)applySceneEffect(recipeEffects,item,step);
@@ -4063,15 +4087,13 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     recipeEffects=sceneEffects(verified,verified.actions);
     if(!replay)history.pushState({...history.state,dotMovie:true},'');
     beginCleaningScene(recipeEffects);
-    if(!cleaningRuns.length){
-      const screen=list().find(o=>recipeEffects[o.id]==='tv-on'&&visible(o));
-      if(screen){
-        const now=performance.now();
-        sceneBeforeMovie={target,standing,start,walking,elapsed:now-started,reaction,arrivalOffset:reaction?reaction.arrives-now:0};
-        reaction=null;watch(screen);
-      }
+    const screen=cleaningRuns.length?null:list().find(o=>recipeEffects[o.id]==='tv-on'&&visible(o));
+    if(screen){
+      const now=performance.now();
+      sceneBeforeMovie={target,standing,start,walking,resting,elapsed:now-started,reaction,arrivalOffset:reaction?reaction.arrives-now:0};
+      approachAppliance(screen,'tv',true);
     }
-    previousPanel=from;playback=verified;setPanel('customPlaying');
+    previousPanel=from;playback=verified;setPanel('customPlaying',Boolean(screen));
     const activeItem=list().find(o=>recipeEffects[o.id]);
     if(activeItem&&model.state.savedRoutines.some(r=>r.templateId===record.templateId))void earnRoutineExperience('run',record.templateId,{product:activeItem.k});if(!still())animate();
   }

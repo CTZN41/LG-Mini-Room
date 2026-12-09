@@ -1623,12 +1623,15 @@ const curledCat=catRaster(23,27,c=>{
   }
   // The middle of the seat or the mattress, on its surface (the loft deck included).
   function restPoint(room,o){
-    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,z=elevation(room,o)+surfaceHeight(room,o),[x,y]=project(room,cx,cy,z);
-    // A bed's front is its foot end: lying down, the head goes on the pillow at the other end and the body runs along
-    // the bed. along/across are one floor unit along and across the bed, on screen.
-    const seat={x,y,depth:cx+cy};
-    if(restKind(o)!=='sleep')return seat;
-    const [fx,fy]=frontStep(heading(o));
+    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,z=elevation(room,o)+surfaceHeight(room,o);
+    const [fx,fy]=frontStep(heading(o)),kind=restKind(o);
+    // Centre the sitter on the exposed cushion in front of a rear-facing backrest.
+    const inset=kind==='sit'&&rear(o)?2:0;
+    const [x,y]=project(room,cx+fx*inset,cy+fy*inset,z);
+    const sofa=shopKind(o.k)==='소파'||o.k==='sofa';
+    const seat={x,y:y-(inset&&sofa?4:0),depth:cx+cy};
+    if(kind!=='sleep')return seat;
+    // A bed's front is its foot end. The head goes on the pillow and the body runs along the bed.
     return {...seat,head:bedPoint(room,'pink',o),along:[2*(fx-fy),fx+fy],across:[-2*(fx+fy),fx-fy]};
   }
   // Sample the equipped duvet in bed coordinates. Pull its hem up to the shoulders
@@ -1697,23 +1700,25 @@ const curledCat=catRaster(23,27,c=>{
   }
   // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
   // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
-  function drawResting(ctx,fx,bed,loc){
+  function drawResting(ctx,fx,item,loc){
     const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
     if(actor.human&&kind==='sleep'){
-      if(bed){drawLyingPerson(ctx,p,bed,loc);drawSleepZ(ctx,p.head,fx.time)}
+      if(item){drawLyingPerson(ctx,p,item,loc);drawSleepZ(ctx,p.head,fx.time)}
       return;
     }
-    // On screen, a seat's front vector points along (dx-dy, dx+dy) in the room projection.
-    const seatFront=actor.human&&kind==='sit'?frontStep(heading):null;
-    const facingLeft=seatFront?seatFront[0]<seatFront[1]:fx.facingLeft;
+    // A rear-facing backrest is in front of the sitter in the isometric view.
+    const backrest=kind==='sit'&&(heading===1||heading===2);
+    const [dx,dy]=frontStep(heading);
+    const facingLeft=kind==='sit'?dx<dy:fx.facingLeft;
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(facingLeft)ctx.scale(-1,1);
     if(actor.human){
-      const [dx,dy]=seatFront;
-      ctx.drawImage(dx+dy<0?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
+      ctx.drawImage(backrest?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
+    else if(backrest)ctx.drawImage(actor.roomPoses?.back||actor.back,0,0,23,24,-11,-24,23,24);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
+    if(backrest&&item)ctx.drawImage(item.f?loc.s.flipped:loc.s.im,loc.x,loc.y);
     if(kind==='sleep')drawSleepZ(ctx,{x:p.x,y:p.y-14},fx.time);
   }
   // Two small z's drift up from a sleeper's head.
