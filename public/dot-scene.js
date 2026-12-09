@@ -1621,17 +1621,32 @@ const curledCat=catRaster(23,27,c=>{
     if(['sofa','chair','stool','bench','decor_stool'].includes(o?.k)||kind==='소파'||kind==='의자')return 'sit';
     return null;
   }
+  // Cushion contacts and the parts of each rear sprite that sit in front of the character.
+  // The opposite views mirror these coordinates in the sprite's own pixel grid.
+  const cushionArt={
+    art_01a:{front:[29,48],rear:[25,43],back:[[29,22],[62,19],[61,54],[43,62],[30,59],[28,45]]},
+    art_01b:{front:[39,45],rear:[34,42],back:[[34,39],[70,17],[82,20],[82,55],[34,63]]},
+    art_01c:{front:[37,53],rear:[28,51],back:[[32,38],[69,20],[72,52],[53,65],[34,62]]},
+    art_03d:{front:[26,49],rear:[22,51],back:[[29,13],[54,12],[54,49],[42,57],[27,58],[27,38]],
+      arm:[[8,39],[16,39],[21,42],[19,49],[16,56],[10,54],[8,49]]},
+    art_08a:{front:[22,33],rear:[18,35],back:[[22,22],[41,12],[42,36],[23,46],[21,39]]},
+    art_08b:{front:[24,34],rear:[19,36],back:[[22,19],[46,11],[47,39],[23,47],[21,38]]}
+  };
   // The middle of the seat or the mattress, on its surface (the loft deck included).
   function restPoint(room,o){
-    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,z=elevation(room,o)+surfaceHeight(room,o);
-    const [fx,fy]=frontStep(heading(o)),kind=restKind(o);
-    // Centre the sitter on the exposed cushion in front of a rear-facing backrest.
-    const inset=kind==='sit'&&rear(o)?2:0;
-    const [x,y]=project(room,cx+fx*inset,cy+fy*inset,z);
-    const sofa=shopKind(o.k)==='소파'||o.k==='sofa';
-    const seat={x,y:y-(inset&&sofa?4:0),depth:cx+cy};
+    const {w,d}=dims(o),cx=o.x+w/2,cy=o.y+d/2,depth=cx+cy;
+    const turn=heading(o),kind=restKind(o),art=cushionArt[o.k];
+    if(kind==='sit'&&art){
+      const {s,x,y}=place(room,'pink',o);
+      const [u,v]=rear(o)?art.rear:art.front;
+      return {x:x+(turn>=2?s.w-1-u:u),y:y+v,depth};
+    }
+    const z=elevation(room,o)+surfaceHeight(room,o);
+    const [x,y]=project(room,cx,cy,z);
+    const seat={x,y,depth};
     if(kind!=='sleep')return seat;
     // A bed's front is its foot end. The head goes on the pillow and the body runs along the bed.
+    const [fx,fy]=frontStep(turn);
     return {...seat,head:bedPoint(room,'pink',o),along:[2*(fx-fy),fx+fy],across:[-2*(fx+fy),fx-fy]};
   }
   // Sample the equipped duvet in bed coordinates. Pull its hem up to the shoulders
@@ -1718,7 +1733,23 @@ const curledCat=catRaster(23,27,c=>{
     else if(backrest)ctx.drawImage(actor.roomPoses?.back||actor.back,0,0,23,24,-11,-24,23,24);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
-    if(backrest&&item)ctx.drawImage(item.f?loc.s.flipped:loc.s.im,loc.x,loc.y);
+    if(backrest&&item){
+      const art=cushionArt[item.k];
+      ctx.save();
+      if(art){
+        ctx.beginPath();
+        for(const outline of art.arm?[art.back,art.arm]:[art.back]){
+          for(const [i,[u,v]] of outline.entries()){
+            const x=loc.x+(heading===2?loc.s.w-u:u),y=loc.y+v;
+            if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+          }
+          ctx.closePath();
+        }
+        ctx.clip();
+      }
+      ctx.drawImage(item.f?loc.s.flipped:loc.s.im,loc.x,loc.y);
+      ctx.restore();
+    }
     if(kind==='sleep')drawSleepZ(ctx,{x:p.x,y:p.y-14},fx.time);
   }
   // Two small z's drift up from a sleeper's head.
