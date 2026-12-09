@@ -1,6 +1,6 @@
 @startuml
 ' 03 · 유스케이스 다이어그램 (핵심 버전)
-' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 Must(REQ-01~05·13·21)와 MVP에 포함한 REQ-08·09
+' 근거: 02_요구사항정의서.md(2026-12-09 기준)의 Must(REQ-01~05·13·21)와 MVP에 포함한 REQ-08·09
 ' UC-ID는 usecase_full.puml과 같다.
 
 top to bottom direction

@@ -1,6 +1,6 @@
 @startuml usecase_full
 ' 03 · 유스케이스 다이어그램 (전체 버전, 가로 배치)
-' 근거: 02_요구사항정의서.md(2026-12-07 기준)의 REQ-01~21과 세부 요구사항
+' 근거: 02_요구사항정의서.md(2026-12-09 기준)의 REQ-01~21과 세부 요구사항
 ' UC-01·02·03·04·05·08·09·13·26은 usecase_core.puml과 같다.
 ' 흰색 = MVP(02의 '예(핵심)'·'예(포함)'), 회색 = MVP 아님(조건부·보류·아니오)
 ' 액터는 쓰는 유스케이스마다 잇는다. 진한 선 = MVP, 옅은 선 = MVP 아님.
@@ -182,7 +182,7 @@ UC02 <.. UC23 : <<extend>>\n[목록에 없는 모델]
 UC23 <.. UC28 : <<extend>>\n[맞는 사진이 없음]
 UC14 .> UC08 : <<extend>>\n[내게 없는 제품군]
 
-actor "LG전자·다나와\n(제품 사진)" as photo <<외부 시스템>> #DCEBFA
+actor "LG 공식 사이트\n(제품 사진)" as photo <<외부 시스템>> #DCEBFA
 actor "openAI API" as ai <<외부 시스템>> #DCEBFA
 actor "LG ThinQ" as thinq <<외부 시스템>> #DCEBFA
 actor "기상청 API" as kma <<외부 시스템>> #DCEBFA
