@@ -3412,12 +3412,11 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return customSteps(record).every(s=>devices.some(d=>d.id===s.deviceId&&model.customOptions(d).some(a=>a.actionId===s.operation)));
   }
   function routineName(record,records=model.state.savedRoutines){
-    if(record.custom){
-      const matches=records.filter(r=>r.custom&&r.name===record.name);
-      const index=matches.findIndex(r=>r.templateId===record.templateId);
-      if(matches.length>1&&index>=0)return record.name+' ('+(index+1)+')';
-    }
-    return record.name||record.templateId;
+    const title=r=>r.name==='사용자 루틴'?importedCopies.find(copy=>copy.id===r.importId)?.name||r.name:r.name;
+    const name=title(record)||record.templateId;
+    const matches=record.custom?records.filter(r=>r.custom&&title(r)===name):[];
+    const index=matches.findIndex(r=>r.templateId===record.templateId);
+    return matches.length>1&&index>=0?name+' ('+(index+1)+')':name;
   }
   function runCustom(record,from,attachTo=null){
     if((record.dexId||record.personal)&&!customReady(record)){editDex(record);return}

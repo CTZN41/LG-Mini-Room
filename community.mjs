@@ -127,6 +127,12 @@ export function publicRecipes(saves){
 }
 
 // Imports are independent snapshots. Old rows may contain the owner's private title.
+const retiredImports=new Map([
+  ['영화 보기',{id:'B03',ops:['tv-on','light-dim','curtain-close']}],
+  ['쾌적한 방',{id:'B01',ops:['air-cool','air-clean']}],
+  ['청소 시간',{id:'B15',ops:['robot-clean','air-clean']}],
+  ['의류 관리',{id:null,ops:['wash-normal','style-refresh']}]
+]);
 function readImport(row){
   const copy=JSON.parse(row.recipe);
   const card=lookupPlan(copy.dexId||legacyCards[copy.sceneId]);
@@ -135,8 +141,15 @@ function readImport(row){
     weatherHint:importWeather(copy),
     steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))};
   if(copy.sceneId)return null;
+  const preset=copy.personal!==true&&retiredImports.get(copy.name);
+  const actions=copy.steps||[];
+  const legacyId=preset&&actions.some(step=>step.operation===preset.ops[0])&&
+    actions.every(step=>preset.ops.includes(step.operation))?preset.id:undefined;
+  if(legacyId===null)return null;
+  // Update named preset snapshots without exposing custom names from old copies.
+  const title=lookupPlan(legacyId)?.name||'사용자 루틴';
   const weatherHint=importWeather(copy);
-  return {id:row.id,sourceNickname:row.nickname,share:row.share,...sharedIcon(copy),...(copy.personal===true?{personal:true}:{}),name:'사용자 루틴',
+  return {id:row.id,sourceNickname:row.nickname,share:row.share,...sharedIcon(copy),...(copy.personal===true?{personal:true}:{}),name:title,
     timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
     ...(weatherHint?{weatherHint}:{}),
     steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return step&&{...step,label:sharedLabel(step.operation,step.label)}}).filter(Boolean)};

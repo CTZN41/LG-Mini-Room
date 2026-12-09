@@ -2,7 +2,7 @@
 // a collected appliance, a claimed quest, anything - this plays the matching effects:
 //   - the EXP bar fills with a glow, a floating "+N EXP", and a bigger bar card on top of everything (also over dialogs)
 //   - a newly collected appliance adds a "NEW!" burst
-//   - a level-up gets a full celebration that names the new profile frame, if one opened
+//   - unlocking a profile frame gets a full celebration
 // Short sounds are synthesized, so no audio files are needed.
 (() => {
   const hud = document.querySelector('header[aria-label="미니룸 현황"]');
@@ -72,7 +72,7 @@
     const el = document.createElement(tag);
     el.className = className;
     if (html) el.innerHTML = html;
-    if (popovers) el.setAttribute('popover', 'manual');
+    if (popovers && tag !== 'dialog') el.setAttribute('popover', 'manual');
     return el;
   }
   function open(el) {
@@ -225,34 +225,30 @@
     return frames;
   }
   async function levelUp(fromLevel, toLevel) {
-    if (document.querySelector('.fx-level')) return;
+    const unlocksFrame=Math.floor(toLevel/10)>Math.floor(fromLevel/10)||(toLevel===99&&fromLevel<99);
+    if (!unlocksFrame || document.querySelector('.fx-level')) return;
     const info = await frameInfo();
     if (document.querySelector('.fx-level')) return;
     const opened = info?.frames.filter(f => f.level > fromLevel && f.level <= toLevel).at(-1);
-    const el = layer('div', 'fx-level', '<span class="fx-rays" aria-hidden="true"></span><div class="fx-card mini-notice" role="alertdialog" aria-modal="true" aria-labelledby="fxLevelTitle">' +
+    if (!opened) return;
+    const el = layer('dialog', 'fx-level', '<span class="fx-rays" aria-hidden="true"></span><div class="fx-card mini-notice">' +
       '<small class="fx-up">LEVEL UP!</small><strong id="fxLevelTitle"></strong><span class="fx-from"></span>' +
       '<p class="fx-unlock"></p><img class="fx-frame" alt="" hidden><div class="fx-actions"><a class="fx-go" hidden></a><button type="button" class="fx-close">닫기</button></div></div>');
     el.querySelector('strong').textContent = 'Lv.' + toLevel;
     el.querySelector('.fx-from').textContent = fromLevel < toLevel - 1 ? 'Lv.' + fromLevel + ' → Lv.' + toLevel : '레벨이 올랐어요!';
     const message = el.querySelector('.fx-unlock'), picture = el.querySelector('.fx-frame'), go = el.querySelector('.fx-go');
-    if (opened) {
-      message.textContent = '새 프로필 테두리가 열렸어요 · ' + opened.name;
-      picture.src = '/profile-frames/' + opened.level + '.png'; picture.hidden = false;
-      go.textContent = '새 테두리 확인하기'; go.href = '/members?edit=frames#profile'; go.hidden = false;
-      el.classList.add('has-frame');
-    } else message.remove();
-    const restore = document.activeElement;
-    const dismiss = () => {
-      removeEventListener('keydown', onKey, true);
-      el.classList.add('leaving');
-      setTimeout(() => { close(el); restore?.focus?.({ preventScroll: true }); }, 300);
-    };
-    const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss(); } };
-    addEventListener('keydown', onKey, true);
-    el.querySelector('.fx-close').onclick = dismiss;
-    el.onclick = event => { if (event.target === el) dismiss(); };
-    open(el);
-    (go.hidden ? el.querySelector('.fx-close') : go).focus({ preventScroll: true });
+    message.textContent = '새 프로필 테두리가 열렸어요 · ' + opened.name;
+    picture.src = '/profile-frames/' + opened.level + '.png'; picture.hidden = false;
+    go.textContent = '새 테두리 확인하기'; go.href = '/members?edit=frames#profile'; go.hidden = false;
+    el.classList.add('has-frame');
+    el.setAttribute('aria-labelledby','fxLevelTitle');
+    const closeButton = el.querySelector('.fx-close');
+    closeButton.onclick = () => el.close();
+    closeButton.autofocus = true;
+    el.onclick = event => { if (event.target === el) el.close(); };
+    el.addEventListener('close', () => el.remove(), {once:true});
+    document.body.append(el);
+    el.showModal();
     sfx.level();
     const x = innerWidth / 2, y = innerHeight * .4;
     burst(x, y, 90, { power: 12, spread: Math.PI * 2, size: 8, gravity: .18 });

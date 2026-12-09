@@ -41,6 +41,15 @@ await withServer(async (base,file)=>{
       const visitorId=await join(visitor,'dexguest'+width,'도감 손님');
       assert.ok((await post(visitor,'friend',{owner:visitorId,friend:owner,action:'request'})).ok());
       assert.ok((await post(host,'friend',{owner,friend:visitorId,action:'accept'})).ok());
+      const imports=new DatabaseSync(file);
+      try{
+        const insert=imports.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?)');
+        insert.run(visitorId,owner,'old-comfort',JSON.stringify({name:'쾌적한 방',steps:[{operation:'air-cool'}]}));
+        insert.run(visitorId,owner,'old-clothes',JSON.stringify({name:'의류 관리',steps:[{operation:'wash-normal'}]}));
+        insert.run(visitorId,owner,'current-dex',JSON.stringify({dexId:'B13',name:'바닥 청소 시작'}));
+      }finally{imports.close()}
+      const copies=await (await visitor.request.get(base+'/api/members/imports')).json();
+      assert.deepEqual(copies.imports.map(r=>r.name),['바닥 청소 시작','거실 공기 맞추기']);
       const room=async()=> (await visitor.request.get(base+'/api/members/room?id='+owner+'&space=dream')).json();
       assert.deepEqual((await room()).discoveries,[]);
       await save('dotroom',original,width===320?null:empty);
