@@ -32,7 +32,7 @@ withServer(async base=>{
       assert.ok(response.ok(),await response.text());
     }
     await save(host,owner,layoutKey,layout([tv]));
-    await save(host,owner,stateKey,{...empty,cameraAppliances:devices,savedRoutines:[{
+    await save(host,owner,stateKey,{...empty,cameraAppliances:devices,equippedRoutines:{my:{templateId:'custom-host',anchorId:'my-room'}},savedRoutines:[{
       templateId:'custom-host',custom:true,personal:true,anchorId:'my-room',name:'비공개 이름',icon:'💡',
       actions:[{actionId:'step-0',operation:'tv-on',required:true}],bindings:{'step-0':unit},
       condition:{time:'07:23',minTemp:28},exclusions:{}
@@ -52,7 +52,7 @@ withServer(async base=>{
     assert.doesNotMatch(JSON.stringify(published),/07:23|28|camera-unit|비공개 이름/);
     const dream=await read(guest,'room?space=dream&id='+owner);
     assert.deepEqual(dream.recipes,[]);
-    assert.equal((await post(guest,'import',{owner:visitor,space:'dream',source:owner,share:published[0].share})).status(),400);
+    assert.equal((await post(guest,'import',{owner:visitor,space:'dream',source:owner,share:published[0].share})).status(),404);
     await guest.goto(base+'/miniroom/home?space=my&visit='+owner);
     await guest.locator('#visitRoutines').tap();
     const orb=guest.locator('#recipeGrid button').first();
@@ -60,12 +60,12 @@ withServer(async base=>{
     assert.equal(await guest.locator('#bookLegend').count(),0);
     assert.equal(await orb.locator('.routine-symbol').textContent(),'💡');
     assert.equal(await orb.getAttribute('data-ready'),'false');
-    const beforeColor=await orb.locator('span').evaluate(el=>getComputedStyle(el).backgroundColor);
+    const beforeColor=await orb.locator('.routine-symbol').evaluate(el=>getComputedStyle(el).backgroundColor);
     await orb.tap();
     const detail=guest.locator('#recipeDetail');
     await detail.getByRole('heading',{name:'루틴주인의 설정'}).waitFor();
     await detail.getByText('아침 무렵',{exact:true}).waitFor();
-    assert.ok(await detail.getByRole('button',{name:'설정 후 장착'}).isDisabled());
+    assert.ok(await detail.getByRole('button',{name:'미리보기',exact:true}).isEnabled());
     await detail.getByRole('button',{name:'내 루틴에 가져오기'}).tap();
     await detail.waitFor({state:'hidden'});
     const copies=(await read(guest,'imports')).imports;assert.equal(copies.length,1);assert.equal(copies[0].icon,'💡');assert.equal(copies[0].sourceNickname,'루틴주인');
@@ -74,15 +74,15 @@ withServer(async base=>{
     const bag=base+'/inventory?space=my&app=thinq&savedRoutine=mine';
     await guest.goto(bag);await guest.reload();
     const pending=guest.locator('#savedRoutineList [data-import-id]');
-    await pending.waitFor();assert.ok(await pending.getByRole('button').isDisabled());
+    await pending.waitFor();assert.ok(await pending.getByRole('button',{name:'마이룸',exact:true}).isDisabled());
     await save(guest,visitor,stateKey,{...empty,cameraAppliances:devices});
-    await guest.reload();assert.ok(await pending.getByRole('button').isDisabled());
+    await guest.reload();assert.ok(await pending.getByRole('button',{name:'마이룸',exact:true}).isDisabled());
     await save(guest,visitor,layoutKey,layout([tv]));
     await guest.goto(base+'/miniroom/home?space=my&visit='+owner);
     await guest.locator('#visitRoutines').tap();await orb.waitFor();
     assert.equal(await orb.getAttribute('data-ready'),'true');
-    assert.notEqual(await orb.locator('span').evaluate(el=>getComputedStyle(el).backgroundColor),beforeColor);
-    await guest.goto(bag);await pending.getByRole('button',{name:'설정 후 장착'}).tap();
+    assert.notEqual(await orb.locator('.routine-symbol').evaluate(el=>getComputedStyle(el).backgroundColor),beforeColor);
+    await guest.goto(bag);await pending.getByRole('button',{name:'마이룸',exact:true}).tap();
     const form=guest.locator('#dexPersonal:modal');
     await form.getByRole('heading',{name:'루틴주인의 설정'}).waitFor();
     await form.getByText('아침 무렵',{exact:true}).waitFor();

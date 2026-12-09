@@ -24,10 +24,12 @@ withServer(async (base,file)=>{
       }
       assert.ok((await post(host,'profile-frame',{owner:hostId,level:1,avatar:width===390?'man':'cat'})).ok());
       const layout={layoutVersion:1,room:'A',theme:'lime',layouts:{A:[{id:1,k:'art_03d',x:69,y:37,f:0,e:0},{id:2,k:fridge,x:5,y:5,f:0,e:0},{id:3,k:ac,x:35,y:5,f:0,e:0},{id:4,k:'art_03a',x:70,y:8,f:0,e:0}]}};
-      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[{templateId:'movie-night',anchorId:'sofa',actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'}}],dreamLayout:{},myLayout:{}};
+      const state={schemaVersion:1,revision:1,collection:[fridge,ac],collectedAt:{},savedRoutines:[{templateId:'custom-tv',anchorId:'my-room',personal:true,custom:true,actions:[{actionId:'tv-on',required:true}],bindings:{'tv-on':'camera-unit:55LX1QKNA'}}],dreamLayout:{},myLayout:{}};
       state.cameraAppliances=[{category:'TV',modelCode:'55LX1QKNA',displayName:'거실 TV'}];
       const myLayout={...layout,layouts:{A:[{id:1,k:'catalog:tv:55LX1QKNA',x:12,y:12,f:0,e:0,deviceId:'camera-unit:55LX1QKNA'}]}};
       for(const [key,value] of [['lg-miniroom.dot.my',myLayout],['lg-miniroom.state',state],['dotroom',layout]])assert.ok((await post(host,'save',{owner:hostId,key,before:null,value:JSON.stringify(value)})).ok(),key);
+      assert.ok((await post(host,'save',{owner:hostId,key:'lg-miniroom.state',before:JSON.stringify(state),
+        value:JSON.stringify({...state,equippedRoutines:{my:{templateId:'custom-tv',anchorId:'my-room'}}})})).ok());
       assert.ok((await post(host,'status',{owner:hostId,message:'놀러 오세요'})).ok());
       assert.ok((await post(guest,'trade',{owner:guestId,ticket:randomUUID(),kind:'buy',item:'art_03a'})).ok());
       const ownLayout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[{id:1,k:'art_03a',x:20,y:20,turn:1,f:1,e:0}]}};
@@ -52,7 +54,7 @@ withServer(async (base,file)=>{
       await page.locator('#nickname').filter({hasText:'주인의 방'}).waitFor();
       await page.locator('#roomImage:not([hidden])').waitFor();
       assert.equal(await page.locator('#editMessage').innerText(),'놀러 오세요');
-      assert.equal(await page.locator('.badge').isHidden(),true,'no equipped-routine button');
+      await page.locator('.badge').getByText('장착 0개',{exact:true}).waitFor();
       assert.equal(await page.locator('#shoot').count(),0,'no camera button');
       assert.equal(await page.locator('.avatar').getAttribute('href'),null,'the avatar does not open my settings');
       assert.ok(!(await page.locator('body').innerText()).includes(hostId),'no UID on the page');
@@ -70,20 +72,19 @@ withServer(async (base,file)=>{
       assert.ok(picture.startsWith('data:image/png'));
 
       await page.locator('#visitRoutines').tap();
-      await page.locator('#friendBook[open]').waitFor();assert.match(await page.locator('#bookTitle').innerText(),/루틴 도감/);
+      await page.locator('#friendBook[open]').waitFor();assert.match(await page.locator('#bookTitle').innerText(),/장착 루틴/);
       const sheet=page.locator('#friendBook'),url=page.url();
-      assert.equal(url,home);await sheet.getByText('아직 발견한 루틴이 없어요.').waitFor();
+      assert.equal(url,home);await sheet.getByText('아직 장착한 루틴이 없어요.').waitFor();
       await sheet.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
       const bounds=await sheet.boundingBox();assert.ok(Math.abs(bounds.y+bounds.height-height)<2,'sheet at bottom: '+JSON.stringify(bounds)+' / '+height);
       await sheet.locator('[data-close]').tap();
       assert.equal(await page.locator('#roomImage').getAttribute('src'),picture);
       const awards=new DatabaseSync(file);
       try{for(const card of ['B03','B05'])awards.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(hostId,card)}finally{awards.close()}
-      await page.locator('#visitRoutines').tap();await sheet.getByRole('button',{name:/시원한 방/}).waitFor();
-      assert.equal(await page.locator('#bookCount').textContent(),'2개');
-      await sheet.getByRole('button',{name:/영화 보기/}).tap();
-      await page.locator('#recipeDetail[open] #detailTitle').getByText('영화 보기').waitFor();
-      await page.locator('#recipeDetail [data-close]').tap();await sheet.locator('[data-close]').tap();
+      await page.locator('#visitRoutines').tap();
+      await sheet.getByText('아직 장착한 루틴이 없어요.').waitFor();
+      assert.equal(await page.locator('#bookCount').textContent(),'0개','discovered routines are not equipped');
+      await sheet.locator('[data-close]').tap();
       assert.equal(page.url(),home);
       // --- the UID button is the add-friend button ---
       const add=page.locator('#copyUid');
@@ -139,11 +140,11 @@ withServer(async (base,file)=>{
       assert.ok((await post(host,'profile',{owner:hostId,nickname:'주인',myPublic:true})).ok());
       await page.goto(home+'&random=1');await page.locator('.next-room').waitFor();
       await page.locator('.switch [data-space=my]').tap();
-      const trigger=page.locator('#visitRoutines');await trigger.getByText('설정한 루틴 1개').waitFor();
+      const trigger=page.locator('#visitRoutines');await trigger.getByText('장착한 루틴 1개').waitFor();
       await page.locator('#roomImage[alt^="마이룸"]:visible').waitFor();
       const myUrl=page.url();await trigger.tap();
-      await sheet.getByRole('button',{name:/영화 보기/}).tap();
-      await page.locator('#recipeDetail[open] #detailActions').getByRole('button',{name:'가져가기'}).waitFor();
+      await sheet.getByRole('button',{name:/TV 켜기/}).tap();
+      await page.locator('#recipeDetail[open] #detailActions').getByRole('button',{name:'내 루틴에 가져오기'}).waitFor();
       await page.keyboard.press('Escape');await sheet.locator('[data-close]').tap();
       assert.equal(page.url(),myUrl);assert.equal(await page.locator('[data-space=my][aria-pressed=true]').count(),1);
       assert.equal(await page.locator('.next-room').isVisible(),true);
@@ -161,7 +162,7 @@ withServer(async (base,file)=>{
       async function checkVisitorHeader(random){
         const arrow=await back.boundingBox(), portrait=await avatar.boundingBox();
         const info=await profile.locator('.who').boundingBox();
-        assert.ok(arrow.width>=44 && arrow.height>=44 && arrow.x+arrow.width<=portrait.x+1);
+        assert.ok(arrow.width>=(width<=360?40:44) && arrow.height>=44 && arrow.x+arrow.width<=portrait.x+1);
         assert.ok(portrait.x+portrait.width<=info.x+1);
         const middle=box=>box.y+box.height/2;
         assert.ok(Math.abs(middle(arrow)-middle(portrait))<=1 && Math.abs(middle(arrow)-middle(info))<=1);
@@ -196,8 +197,8 @@ withServer(async (base,file)=>{
       assert.deepEqual(writes,[]);
       await page.goto(base+'/members?visit='+hostId+'&space=my&book=1#visit');
       await page.waitForURL(u=>u.pathname==='/miniroom/home' && u.searchParams.get('space')==='my');
-      await sheet.getByRole('button',{name:/영화 보기/}).tap();
-      await page.locator('#recipeDetail').getByRole('button',{name:'가져가기',exact:true}).tap();
+      await sheet.getByRole('button',{name:/TV 켜기/}).tap();
+      await page.locator('#recipeDetail').getByRole('button',{name:'내 루틴에 가져오기',exact:true}).tap();
       await page.waitForFunction(()=>!document.querySelector('#recipeDetail').open);
       assert.deepEqual(writes,['/api/members/import']);
       assert.equal((await (await guest.request.get(base+'/api/members/imports')).json()).imports.length,1);

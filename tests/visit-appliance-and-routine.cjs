@@ -40,6 +40,16 @@ withServer(async (base,file)=>{
       for(const key of [fridge,monitor,ac,anotherFridge])await post(host,'dream-photo',{owner,key,code:key.split(':')[2],ticket:randomUUID()});
       await save('dotroom',layout([fridge,monitor,ac]));
       const page=await guest.newPage(),mine=await host.newPage();
+      await page.addInitScript(()=>{
+        if(new URL(location.href).searchParams.get('playEquipped')!=='1')return;
+        document.addEventListener('DOMContentLoaded',()=>{
+          const paint=DotScene.paint;
+          DotScene.paint=function(ctx,room,tone,items,selected,fx,...rest){
+            if(fx)window.previewEffects={appliances:fx.appliances,reaction:fx.reaction};
+            return paint.call(this,ctx,room,tone,items,selected,fx,...rest);
+          };
+        });
+      });
       const errors=[];for(const p of [page,mine]){p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(14000)}
 
       const status='안녕하세요반가워';
@@ -164,10 +174,21 @@ withServer(async (base,file)=>{
       await page.locator('#recipeGrid .orb').getByText('홈시네마 냉방').waitFor();
       await page.locator('#friendBook[open] [data-close]').tap();
       const preview=page.locator('#homeRoutinePlay'),walletBefore=(await get(guest,'wallet')).xp;
+      const equippedList=page.locator('#friendBook[open]');
+      const friendDetail=page.locator('#recipeDetail[open]');
+      const openRoutine=async name=>{
+        await page.locator('#visitRoutines').tap();
+        await equippedList.getByText(name,{exact:true}).tap();
+        await friendDetail.waitFor();
+        assert.deepEqual(await friendDetail.locator('#detailActions button').allTextContents(),['미리보기','내 루틴에 가져오기']);
+      };
       const calls=[];
       page.context().on('request',req=>{if(req.method()==='POST')calls.push(new URL(req.url()).pathname)});
-      await preview.tap();
+      await openRoutine('홈시네마 냉방');
+      await friendDetail.getByRole('button',{name:'미리보기',exact:true}).tap();
       await page.locator('.home-routine-scene').waitFor();
+      const previewFrame=()=>page.frames().find(f=>f.url().includes('playEquipped=1'));
+      await previewFrame().waitForFunction(()=>previewEffects?.reaction?.directTap);
       await preview.tap();
       await page.locator('.home-routine-scene').waitFor({state:'detached'});
       assert.equal((await get(guest,'wallet')).xp,walletBefore,'visitor preview does not grant experience');
@@ -182,19 +203,43 @@ withServer(async (base,file)=>{
       await page.getByRole('button',{name:'친구 신청 수락',exact:true}).tap();
       await badge.waitFor({state:'hidden'});
       const roomRoutines=page.locator('#visitRoutines');
-      await roomRoutines.getByText(/설정한 루틴/).waitFor();
-      await roomRoutines.tap();
-      await page.locator('#friendBook[open] [data-close]').tap();
+      await roomRoutines.getByText('장착한 루틴 1개',{exact:true}).waitFor();
+      await openRoutine('TV 켜기');
+      assert.equal(await equippedList.locator('.orb').count(),1,'saved but unequipped My Room routines stay out of the list');
+      await friendDetail.getByRole('button',{name:'미리보기',exact:true}).tap();
+      await page.locator('.home-routine-scene').waitFor();
+      await page.locator('#homePlayingDevices').getByText('TV · 켜기',{exact:true}).waitFor();
+      assert.deepEqual(await previewFrame().evaluate(()=>previewEffects.appliances),{'1':'tv-on'});
+      assert.equal((await get(guest,'wallet')).xp,walletBefore);
+      assert.ok(!calls.some(path=>/save|routine-experience|control|command/.test(path)));
       await switcher.locator('[data-space=dream]').tap();
-      await roomRoutines.getByText(/루틴 도감/).waitFor();
+      await page.locator('.home-routine-scene').waitFor({state:'detached'});
+      await roomRoutines.getByText('장착한 루틴 1개',{exact:true}).waitFor();
       assert.ok(await badge.isHidden(),'friend Dream Room hides the equipment badge');
-      await roomRoutines.tap();
-      await page.locator('#friendBook[open] [data-close]').tap();
+      const featured=(await get(guest,'room?space=dream&id='+owner)).equippedRoutines[0];
+      await openRoutine(featured.name);
+      await friendDetail.getByRole('button',{name:'내 루틴에 가져오기',exact:true}).tap();
+      await friendDetail.waitFor({state:'hidden'});
+      const [dreamCopy]= (await get(guest,'imports')).imports;
+      assert.equal(dreamCopy.name,featured.name);
+      assert.equal(dreamCopy.dexId,featured.dexId);
+      const blocked=await guest.request.post(base+'/api/members/import',{headers,data:{owner:visitor,source:owner,space:'my',share:featured.share}});
+      assert.equal(blocked.status(),404,'a Dream Room share cannot import through My Room');
+      const duplicate=await post(guest,'import',{owner:visitor,source:owner,space:'dream',share:featured.share});
+      assert.equal(duplicate.id,dreamCopy.id);
+      await page.locator('#couponDialog[open] [data-close]').tap();
+      await post(guest,'routine-delete',{owner:visitor,importId:dreamCopy.id});
+      assert.deepEqual((await get(guest,'imports')).imports,[]);
       await mine.goto(base+'/miniroom/home?space=my');
       await mine.locator('.profile .badge').getByText('장착 중').waitFor();
 
       const fromFriend=await get(guest,'room?space=my&id='+owner);
       assert.equal(fromFriend.equippedRoutines.length,1);
+      assert.deepEqual(fromFriend.equippedRoutines[0].previewActions.map(a=>[a.itemId,a.key,a.operation]),[[1,tv,'tv-on']]);
+      assert.doesNotMatch(JSON.stringify(fromFriend.equippedRoutines),/camera-unit:/);
+      const unequipped=fromFriend.recipes.find(r=>r.share!==fromFriend.equippedRoutines[0].share);
+      const blockedImport=await guest.request.post(base+'/api/members/import',{headers,data:{owner:visitor,source:owner,space:'my',share:unequipped.share}});
+      assert.equal(blockedImport.status(),404);
       assert.ok(fromFriend.recipes.length);
       assert.ok(fromFriend.recipes.every(r=>r.name==='TV 켜기'));
       const copy=await post(guest,'import',{owner:visitor,source:owner,space:'my',share:fromFriend.recipes[0].share});
@@ -243,6 +288,7 @@ withServer(async (base,file)=>{
       assert.equal(await row(0).count(),0);
 
       await post(host,'profile',{owner,nickname:'주인',myPublic:false});
+      assert.equal((await guest.request.post(base+'/api/members/import',{headers,data:{owner:visitor,source:owner,space:'my',share:fromFriend.equippedRoutines[0].share}})).status(),404);
       await page.goto(base+'/miniroom/home?visit='+owner+'&space=my');
       await page.locator('.switch [data-space=my]:disabled').waitFor();
       assert.equal((await guest.request.get(base+'/api/members/room?space=my&id='+owner)).status(),404);

@@ -1926,13 +1926,15 @@
       if(!visited&&space==='dream'&&stored&&[stored].flat().some(ref=>ref.anchorId!=='dream-room')){
         records=await model.inventoryHome().then(home=>home.records,()=>records);
       }
-      const equippedList=visited?(visited.equippedRoutines||[]).filter(r=>visitSpace==='dream'&&r.dexId)
-        .map(r=>({templateId:'dex-'+r.dexId,anchorId:'dream-room',name:r.name})):model.equippedRecords(space,records);
+      const equippedList=visited?visited.equippedRoutines.map(r=>({...r,templateId:r.share,anchorId:'friend-room'}))
+        :model.equippedRecords(space,records);
       const options=equippedList.map(r=>({id:r.templateId,anchor:r.anchorId,name:r.name||r.templateId}));
       const equipped=options.at(-1);
       const equippedRecord=params.has('routineId')?equippedList.find(r=>r.templateId===params.get('routineId')&&r.anchorId===params.get('anchor')):equippedList.at(-1);
       if(playEquipped){
-        const started=space==='dream'&&await life.previewEquipped(equippedRecord);
+        const started=visited&&visitSpace==='my'?life.previewFriendMyRoom(equippedRecord)
+          :space==='dream'&&await life.previewEquipped(visited&&equippedRecord
+            ?{templateId:'dex-'+equippedRecord.dexId,anchorId:'dream-room'}:equippedRecord);
         if(started){
           const [left,top,right,bottom]=roomBounds(room);
           window.paintHomeRoutine=canvas=>{
@@ -1945,7 +1947,17 @@
             context.drawImage(cv,-left,-top);
           };
         }
-        parent.postMessage({type:'miniroom-home-playback',started:!!started},location.origin);
+        let devices=[];
+        if(started&&visited&&visitSpace==='my'){
+          const {routineProduct}=await import('./routine-templates.mjs');
+          devices=equippedRecord.previewActions.filter(action=>list().some(item=>item.id===action.itemId))
+            .map(action=>{
+              const family=routineProduct(action);
+              const mode=action.label.startsWith(family+' ')?action.label.slice(family.length+1):action.label;
+              return family+' · '+mode;
+            });
+        }
+        parent.postMessage({type:'miniroom-home-playback',started:!!started,devices},location.origin);
         return;
       }
       const units=space==='my'?model.inventoryAppliances():[...new Set(model.state.collection)]
@@ -4028,6 +4040,16 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     effects[item.id]=control&&control.kind!=='robot_vacuum'?model.powerEffect(control.kind,control.value):
       groups[step.kind]?step.kind:operation;
   }
+  function previewFriendMyRoom(record){
+    if(!readOnly||visitSpace!=='my'||params.get('homePreview')!=='1'||!record||playback)return false;
+    const items=new Map(list().filter(o=>visible(o)).map(o=>[o.id,o]));
+    const actions=(record.previewActions||[]).filter(step=>items.has(step.itemId));
+    if(!actions.length)return false;
+    for(const step of actions)applySceneEffect(recipeEffects,items.get(step.itemId),step);
+    playback={custom:true,bindings:{},actions};
+    beginCleaningScene(recipeEffects);
+    return true;
+  }
   async function previewEquipped(record){
     if(my||record?.anchorId!=='dream-room')return false;
     const {lookupPlan,dreamCategory,matchesProduct}=await import('./dream-dex.mjs');
@@ -5848,7 +5870,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
   const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
-  return {previewEquipped,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
+  return {previewEquipped,previewFriendMyRoom,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
 

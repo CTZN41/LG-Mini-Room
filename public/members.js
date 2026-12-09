@@ -203,20 +203,25 @@ let spritesReady;
 function roomSprites(){
   return spritesReady??=DotScene.load().catch(error=>{spritesReady=null;throw error});
 }
-const {openBook,myOperations,showDetail}=createVisitorRoutineBook({
+const {openBook}=createVisitorRoutineBook({
   api,myId:()=>current.id,currentRoom:()=>visiting,prepareDevices:roomSprites,onCount:showBookCount,report,
+  onPreview(room,recipe){
+    const url=new URL(homeURL(room.owner.id,room.space),location.origin);
+    if(params.get('random')==='1')url.searchParams.set('random','1');
+    url.searchParams.set('routinePreview',recipe.share);
+    location.href=url.href;
+  },
   async onImport(copy,target,wallet){
     await loadCopies();showWallet(wallet);
     if(!Array.from($('shared').querySelectorAll('a')).some(a=>a.href===target.href))$('shared').append(target.cloneNode(true));
     $('status').textContent='내 루틴에 보관했어요.';
   }
 });
-function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
 function showVisitCounts({today,total}){
   $('visitCounts').textContent='TODAY '+today+' · TOTAL '+total;
 }
 function showBookCount(space,count){
-  $('openBook').textContent=roomRoutineLabel(space)+' '+count+'개';
+  $('openBook').textContent='장착한 루틴 '+count+'개';
 }
 $('openBook').onclick=()=>openBook().catch(report);
 const visitFriendLabels={none:'친구 추가',outgoing:'요청 보냄',incoming:'신청 수락',friends:'✓ 친구'};
@@ -290,7 +295,7 @@ async function loadRoom(view,request){
   showVisitCounts(room.visits);
   $('visitTitle').textContent=room.owner.nickname+'의 '+(space==='my'?'마이룸':'드림룸');
   $('visit').dataset.space=space;
-  showBookCount(space,space==='my'?room.recipes.length:room.discoveries.length);
+  showBookCount(space,room.equippedRoutines.length);
   $('nextRandomRoom').hidden=params.get('random')!=='1';
   $('visitUid').textContent='#'+room.owner.id;
   $('visitLayout').textContent=layout?DotScene.names[room.room]:'';
@@ -304,13 +309,7 @@ async function loadRoom(view,request){
     const tab=key==='my'&&!room.owner.myPublic&&id!==current.id?element('span','마이룸 · 비공개'):link(label,roomURL(id,key)+(params.get('random')==='1'?'&random=1':''));
     if(key===space)tab.setAttribute('aria-current','page');$('roomTabs').append(tab);
   }
-  $('shared').replaceChildren(...room.recipes.map(r=>button(r.name+' 보기',async()=>{
-    const [latest,units]=await Promise.all([api('room?'+new URLSearchParams({id,space:'my'})),myOperations()]);
-    if(visiting!==room)return;
-    const recipe=latest.recipes.find(row=>row.share===r.share);
-    if(!recipe)throw Error('공개된 루틴을 찾을 수 없어요.');
-    showDetail(room,recipe,units);
-  })));
+  $('shared').replaceChildren();
   // Permission and the room contents have arrived. Navigation can be used while the artwork loads.
   const canvas=$('preview');
   canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);

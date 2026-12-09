@@ -120,9 +120,10 @@ function stopHomePlayback(){
   const {frame,canvas,timer,raf}=homePlayback;
   clearTimeout(timer);cancelAnimationFrame(raf);
   frame.remove();canvas.remove();byId('roomImage').hidden=false;
-  playButton.textContent='▶ '+playButton.dataset.name;
   playButton.setAttribute('aria-pressed','false');
   homePlayback=null;
+  byId('homePlayingDevices').hidden=true;
+  renderPreviewButton(visitId?visitorPreviewOptions():dreamPreviewOptions(previews.get('dream')?.data));
 }
 playButton.onclick=()=>{
   if(homePlayback){stopHomePlayback();return}
@@ -138,17 +139,22 @@ playButton.onclick=()=>{
     dialog.showModal();
   }else playRoutine(options[0]);
 };
-function playRoutine(record){
+function playRoutine(record,target='dream'){
+  if(requestedSpace!==target)return;
+  stopHomePlayback();
   showFloor('all');
   const frame=document.createElement('iframe'),canvas=document.createElement('canvas');
   frame.className='reader';frame.inert=true;frame.setAttribute('aria-hidden','true');
-  frame.src=editor('dream',{homePreview:'1',playEquipped:'1',routineId:record.id,anchor:record.anchor,...(visitId?{visit:visitId}:{})});
+  frame.src=editor(target,{homePreview:'1',playEquipped:'1',routineId:record.id,anchor:record.anchor,...(visitId?{visit:visitId}:{})});
   canvas.className='home-routine-scene';canvas.setAttribute('aria-hidden','true');
   byId('roomStatus').textContent='';
   const timer=setTimeout(()=>playbackError(),20000);
   homePlayback={frame,canvas,timer,raf:0};
-  playButton.textContent='준비 중 · 취소';playButton.setAttribute('aria-pressed','true');
+  playButton.hidden=false;
+  playButton.textContent='준비 중 · 취소';playButton.setAttribute('aria-label','미리보기 취소');
+  playButton.setAttribute('aria-pressed','true');
   document.body.append(frame);
+  if(visitId)byId('enter').scrollIntoView({block:'nearest'});
 };
 function playbackError(){
   stopHomePlayback();byId('roomStatus').textContent='루틴에 연결한 기기와 방 배치를 확인해 주세요.';
@@ -161,7 +167,10 @@ window.addEventListener('message',event=>{
   clearTimeout(job.timer);
   if(!event.data.started){playbackError();return}
   byId('enter').prepend(job.canvas);byId('roomImage').hidden=true;
-  playButton.textContent='■ 미리보기 종료';
+  playButton.textContent='■ 미리보기 종료';playButton.setAttribute('aria-label','미리보기 종료');
+  const devices=byId('homePlayingDevices');
+  devices.textContent=(event.data.devices||[]).join(' / ');
+  devices.hidden=!devices.textContent;
   let last=-Infinity;
   function draw(time){
     if(job!==homePlayback)return;
@@ -185,12 +194,14 @@ function showFloor(view){
 }
 for(const b of byId('floorViews').children)b.addEventListener('click',()=>showFloor(b.dataset.view));
 function renderPreview(data){
-  stopHomePlayback();
+  if(!visitId)stopHomePlayback();
   byId('roomPoster')?.remove();
   byId('enter').removeAttribute('aria-busy');
   homeWeatherPlace=data.weatherPlace||'';
-  const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+'의 현재 배치';shot.hidden=false;
-  floorPictures=data.views||null;byId('floorViews').hidden=!floorPictures;showFloor('all');
+  const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+'의 현재 배치';
+  shot.hidden=!!homePlayback?.canvas.isConnected;
+  floorPictures=data.views||null;byId('floorViews').hidden=!floorPictures;
+  if(!homePlayback)showFloor('all');
   byId('roomStatus').textContent='';
   if(visitId){renderVisitorEquipment();return;}
   const my=space==='my';
@@ -234,6 +245,7 @@ function showLastScene(target){
   }catch{/* The live preview also works without session storage. */}
 }
 async function showRoom(target,failed=false){
+  stopHomePlayback();
   const sequence=++loadNumber;
   space=target;const my=space==='my'&&!visitId;
   document.body.dataset.space=space;
@@ -443,7 +455,10 @@ function dreamPreviewOptions(data){
 }
 function visitorPreviewOptions(){
   if(visitedRoom?.space!=='dream'||requestedSpace!=='dream')return [];
-  return (visitedRoom.equippedRoutines||[]).map(r=>({id:'dex-'+r.dexId,anchor:'dream-room',name:r.name}));
+  return visitedRoom.equippedRoutines.map(visitorPreviewRecord);
+}
+function visitorPreviewRecord(recipe){
+  return {id:recipe.share,anchor:'friend-room',name:recipe.name};
 }
 function renderPreviewButton(options){
   if(homePlayback)return;
@@ -465,7 +480,7 @@ function renderVisitorEquipment(){
   renderPreviewButton(previews.has('dream')?visitorPreviewOptions():[]);
 }
 function visitRoutineCount(target,count){
-  byId('visitRoutines').textContent=(target==='dream'?'루틴 도감':'설정한 루틴')+' '+count+'개';
+  if(target===requestedSpace)byId('visitRoutines').textContent='장착한 루틴 '+count+'개';
 }
 async function showVisitor(target,sequence){
   visitedRoom=null;visitorAppliances=null;
@@ -492,7 +507,7 @@ async function showVisitor(target,sequence){
     const random=new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{};
     const guest='/members?'+new URLSearchParams({visit:visitId,space:target,...random})+'#guestbook';
     byId('guest').href=byId('noteTab').href=guest;
-    const dream=target==='dream',entries=dream?room.discoveries:room.recipes;
+    const entries=room.equippedRoutines;
     visitedRoom=room;visitRoutineCount(target,entries.length);
     renderVisitorEquipment();
     void showVisitorAppliances(room,sequence);
@@ -501,6 +516,11 @@ async function showVisitor(target,sequence){
     if(!routines.hidden && link.searchParams.get('book')==='1'){
       link.searchParams.delete('book');history.replaceState(history.state,'',link);
       routines.click();
+    }
+    const recipe=entries.find(entry=>entry.share===link.searchParams.get('routinePreview'));
+    if(recipe){
+      link.searchParams.delete('routinePreview');history.replaceState(history.state,'',link);
+      playRoutine(visitorPreviewRecord(recipe),target);
     }
     byId('notes').replaceChildren(...room.notes.slice(0,2).map(n=>{
       const p=document.createElement('p'),name=document.createElement('b');name.textContent=n.nickname;p.append(name,n.message);return p;
@@ -539,6 +559,7 @@ async function startVisit(){
   owner.append(profile.querySelector('.avatar'),profile.querySelector('.who'));
   const routines=createVisitorRoutineBook({
     api:memberRequest,myId:()=>meId,currentRoom:()=>visitedRoom?.space===requestedSpace?visitedRoom:null,prepareDevices:prepareVisitDevices,onCount:visitRoutineCount,
+    onPreview(room,recipe){playRoutine(visitorPreviewRecord(recipe),room.space)},
     report:error=>{showStatusNotice(byId('copyStatus'),error.message)},
     async onImport(copy,target,wallet){
       byId('coins').querySelector('span').textContent=wallet.points;
@@ -550,9 +571,8 @@ async function startVisit(){
       await questReady;
     }
   });
-  const openRoutines=options=>routines.openBook(options).catch(error=>{showStatusNotice(byId('copyStatus'),error.message)});
-  byId('visitRoutines').onclick=()=>openRoutines();
-  badge.onclick=()=>openRoutines({equipped:true});
+  const openRoutines=()=>routines.openBook().catch(error=>{showStatusNotice(byId('copyStatus'),error.message)});
+  byId('visitRoutines').onclick=badge.onclick=openRoutines;
 
   const avatar=document.querySelector('.avatar');
   avatar.disabled=true;avatar.removeAttribute('aria-haspopup');avatar.removeAttribute('title');avatar.setAttribute('aria-label','방 주인 프로필');

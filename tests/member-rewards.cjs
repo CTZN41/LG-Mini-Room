@@ -46,7 +46,15 @@ withServer(async (base,filename)=>{
       actions:['tv-on','air-clean','air-cool'].map(operation=>({actionId:operation,operation,required:true})),
       bindings:{'tv-on':'host-tv','air-clean':'host-purifier','air-cool':'host-ac'}};
     const {id:source}=await post(host,'join',{name:'회원',username:'host',password:'012345',nickname:'공유자'});
-    await post(host,'save',{owner:source,key:'lg-miniroom.state',value:JSON.stringify({...state,savedRoutines:[recipe]}),before:null});
+    const hostProducts=[['tv','TV','55LX1QKNA'],['purifier','공기청정기','AS235DWSA'],['ac','에어컨','FQ16ET4HSN']];
+    const hostDevices=hostProducts.map(([,category,modelCode])=>({category,modelCode,displayName:category}));
+    const hostLayout={room:'A',theme:'pink',layouts:{A:hostProducts.map(([group,,code],i)=>({
+      id:i+1,k:'catalog:'+group+':'+code,x:6+i*14,y:11,f:0,e:0,deviceId:'camera-unit:'+code
+    }))}};
+    recipe.actions.forEach((action,i)=>{recipe.bindings[action.actionId]=hostLayout.layouts.A[i].deviceId});
+    await post(host,'save',{owner:source,key:'lg-miniroom.dot.my',value:JSON.stringify(hostLayout),before:null});
+    await post(host,'save',{owner:source,key:'lg-miniroom.state',value:JSON.stringify({...state,cameraAppliances:hostDevices,
+      savedRoutines:[recipe],equippedRoutines:{my:{templateId:recipe.templateId,anchorId:recipe.anchorId}}}),before:null});
     await post(host,'profile',{owner:source,nickname:'공유자',myPublic:true});
     const tv='catalog:tv:55LX1QKNA', purifier='catalog:purifier:AS235DWSA';
     const layout={room:'A',theme:'pink',layoutVersion:1,layouts:{A:[{k:tv,x:20,y:30,exhibit:true}]}};

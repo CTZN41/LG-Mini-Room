@@ -327,7 +327,10 @@ function roomPreview(id,space,viewer,room='A'){
   const earned=space==='dream'?dexStatus(database(),row.id).earned:[];
   const placed=space==='dream'?placedDexProducts(shown,state):null;
   const equippedIds=equippedRefs(state,'dream').filter(dreamCategory).map(ref=>ref.templateId.slice(4)).filter(id=>earned.includes(id));
-  const equippedRoutines=space==='dream'?discoveredRecipes(equippedIds,placed,{includeVariants:true}):publicRecipes(saves,{equippedOnly:true});
+  const placedDevices=new Map(shown.flatMap((item,index)=>item.deviceId?[[item.deviceId,items[index]]]:[]));
+  const equippedRoutines=space==='dream'
+    ?discoveredRecipes(equippedIds,placed,{includeVariants:true}).map(recipe=>({...recipe,share:digest('dream:'+recipe.dexId)}))
+    :publicRecipes(saves,{equippedOnly:true,placedDevices});
   return {owner:profile(row),bgm:bgmOf(row),space,room,theme,floor,loft,items,finishes,notes:notes(database(),id,space),
     guestbook:guestbook(database(),row,viewer),discoveries:discoveredRecipes(earned,viewer===id?null:placed),
     recipes:space==='my'?publicRecipes(saves):[],equippedRoutines};
@@ -669,11 +672,13 @@ export async function serveMembers(request,response,url,weatherContext){
       return send(200,{changes,imports:listImports(conn,user.id)});
     }
     if(path==='import'){
-      if(data.space&&data.space!=='my')fail(400,'친구 마이룸의 설정한 루틴만 가져올 수 있어요.');
+      const space=data.space??'my';
+      if(!['my','dream'].includes(space))fail(400,'방을 확인해 주세요.');
       if(data.source===user.id)fail(400,'친구의 방에서 루틴을 가져오세요.');
-      const room=roomPreview(data.source,'my');
-      const recipe=room.recipes.find(r=>r.share===data.share);
-      if(!recipe)fail(404,'공유 루틴을 찾을 수 없어요.');
+      const room=roomPreview(data.source,space,user.id);
+      const equipped=room.equippedRoutines.find(r=>r.share===data.share);
+      if(!equipped)fail(404,'장착한 루틴을 찾을 수 없어요.');
+      const {previewActions,placedProducts,...recipe}=equipped;
       conn.exec('BEGIN IMMEDIATE');
       try{
         const inserted=conn.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')

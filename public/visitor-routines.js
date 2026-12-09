@@ -1,5 +1,5 @@
 // Both visit layouts use the same published routines, device matching and import flow.
-function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCount, onImport, report}) {
+function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCount, onPreview, onImport, report}) {
   const $=id=>document.getElementById(id);
   const host=document.createElement('div');
   host.className='social visit-routine-dialogs';
@@ -53,10 +53,10 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
     const {friendSettings,routineProduct}=await import('/routine-templates.mjs');
     if(currentRoom()!==room)return;
     const matching=compatibility(recipe,units);
-    $('publicTiming').replaceChildren(...(recipe.share?[friendSettings(recipe,room.owner.nickname)]:[]));
+    $('publicTiming').replaceChildren(...(room.space==='my'?[friendSettings(recipe,room.owner.nickname)]:[]));
     $('detailTitle').textContent=recipe.name;$('detailStatus').textContent='';
     $('detailSymbol').replaceChildren(routineSymbol(recipe.steps[0],recipe.icon));
-    $('detailCount').textContent=!recipe.share?'발견한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
+    $('detailCount').textContent=room.space==='dream'?'장착한 루틴':units?matching.filter(Boolean).length+'/'+recipe.steps.length+' 보유':'내 기기 확인 대기';
     const placed=recipe.placedProducts;
     if(placed)await prepareDevices().then(()=>ProductCatalog.loadModels()).catch(()=>{});
     const canDraw=typeof DotScene!=='undefined'&&typeof ProductCatalog!=='undefined';
@@ -76,7 +76,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       recipe.steps.map((step,index)=>({step,family:step.family,unit:matching[index],key:matching[index]?.k}));
     $('steps').replaceChildren(...rows.map(({family,key,step,unit})=>{
       const li=element('li',''),info=element('div','');
-      if(recipe.share)li.dataset.available=unit===null?'unknown':unit?'yes':'no';
+      if(room.space==='my')li.dataset.available=unit===null?'unknown':unit?'yes':'no';
       thumbnail(li,key,step);
       const item=key&&canDraw&&DotScene.products[key];
       info.append(element('strong',routineProduct({family,kind:step?.kind})),
@@ -91,18 +91,22 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
           .then(name=>{if(name)subtitle.textContent=label(name)});
       }
       li.append(info);
-      if(recipe.share)li.append(element('span',unit===null?'확인 대기':unit?'마이룸에 배치됨':'배치된 가전 없음'));
+      if(room.space==='my')li.append(element('span',unit===null?'확인 대기':unit?'마이룸에 배치됨':'배치된 가전 없음'));
       return li;
     }));
     $('detailActions').replaceChildren();
-    if(room.space==='my'&&recipe.share&&room.owner.id!==myId()){
+    if(recipe.share&&room.owner.id!==myId()){
+      const preview=button('미리보기',()=>{
+        dismiss($('recipeDetail'));dismiss($('friendBook'));onPreview(room,recipe);
+      });
+      preview.disabled=room.space==='my'?!recipe.previewActions?.length:!recipe.dexId;
       const initialButtons=()=>Array.from($('detailActions').children).filter(b=>!b.disabled);
       let busy=false;
-      async function keep(apply){
+      async function keep(){
         if(busy)return;busy=true;
         const enabled=initialButtons();for(const b of enabled)b.disabled=true;
         try{
-          const copy=await api('import',{source:room.owner.id,space:'my',share:recipe.share});
+          const copy=await api('import',{source:room.owner.id,space:room.space,share:recipe.share});
           const target=matchLink({...copy,name:recipe.name,sceneId:recipe.sceneId});
           const wallet=await api('wallet');
           await onImport(copy,target,wallet);
@@ -115,7 +119,7 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
               img.alt='';img.src='/api/catalog/photo?'+new URLSearchParams({category:c.family,model:c.product.model});
               card.prepend(img);return card;
             });
-            $('couponNext').replaceChildren(...cards,...(ready?[target]:[]),link('쿠폰 제품 보기','/members#coupons'));
+            $('couponNext').replaceChildren(...cards,...(room.space==='my'&&ready?[target]:[]),link('쿠폰 제품 보기','/members#coupons'));
             const dialog=$('couponDialog');
             let destination=null;
             dialog.returnValue='';
@@ -127,31 +131,26 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
               };
             }
             dialog.addEventListener('close',()=>{
-              if(apply&&dialog.returnValue==='confirm')destination=target.href;
               if(destination)QuestToast.go(destination,myId(),copy.quest);
               else QuestToast.show(copy.quest);
             },{once:true});
             dialog.showModal();
-          }else if(apply){QuestToast.go(target.href,myId(),copy.quest);return}
-          else QuestToast.show(copy.quest);
+          }else QuestToast.show(copy.quest);
         }catch(e){$('detailStatus').textContent=e.message}
         finally{busy=false;for(const b of enabled)b.disabled=false}
       }
       const ready=matching.some(Boolean)&&matching.every((unit,i)=>!recipe.steps[i].required||unit);
-      const configure=button('설정 후 장착',()=>keep(true));
-      configure.disabled=!ready;
-      $('detailActions').append(button('내 루틴에 가져오기',()=>keep(false)),configure);
-      if(!ready)$('detailStatus').textContent='내 루틴에 보관하고, 필수 가전을 마이룸에 놓은 뒤 장착할 수 있어요.';
+      $('detailActions').append(preview,button('내 루틴에 가져오기',keep));
+      if(preview.disabled)$('detailStatus').textContent='미리 보려면 방에 연결된 가전이 있어야 해요.';
     }
     $('recipeDetail').showModal();
   }
-  function roomRoutineLabel(space){return space==='my'?'설정한 루틴':'루틴 도감'}
   let bookRequest=0;
-  async function openBook({equipped=false}={}){
+  async function openBook(){
     const room=currentRoom();if(!room)return;
     const dream=room.space==='dream';
-    const label=equipped?'장착 루틴':roomRoutineLabel(room.space);
-    $('bookTitle').textContent=room.owner.nickname+'의 '+label;
+    const label='장착한 루틴';
+    $('bookTitle').textContent=room.owner.nickname+'의 장착 루틴';
     $('friendBook').querySelector('[data-close]').setAttribute('aria-label',label+' 닫기');
     const sheet=$('friendBook');
     if(sheet.open)return;
@@ -168,8 +167,8 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       return;
     }
     if(!isCurrent())return;
-    const recipes=equipped?published.equippedRoutines:dream?published.discoveries:published.recipes;
-    if(!equipped)onCount(room.space,recipes.length);
+    const recipes=published.equippedRoutines;
+    onCount(room.space,recipes.length);
     $('bookCount').textContent=recipes.length+'개';
     $('recipeGrid').replaceChildren(...recipes.map(r=>{
       const b=button('',()=>showDetail(room,r,units));
@@ -177,9 +176,9 @@ function createVisitorRoutineBook({api, myId, currentRoom, prepareDevices, onCou
       const name=element('span',r.name);
       name.className='orb-name';
       b.append(routineSymbol(r.steps[0],r.icon),name);
-      b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'발견한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
+      b.className='orb';b.dataset.ready=String(ready);b.setAttribute('aria-label',r.name+' · '+(dream?'장착한 루틴':ready?'모두 가능':'기기 확인 필요'));return b;
     }));
-    if(!recipes.length)$('recipeGrid').textContent=equipped?'아직 장착한 루틴이 없어요.':dream?'아직 발견한 루틴이 없어요.':'아직 설정한 루틴이 없어요.';
+    if(!recipes.length)$('recipeGrid').textContent='아직 장착한 루틴이 없어요.';
   }
-  return {openBook, myOperations, showDetail};
+  return {openBook};
 }
