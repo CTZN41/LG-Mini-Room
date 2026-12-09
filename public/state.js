@@ -2,8 +2,8 @@ export {validRoutineIcon} from './routine-templates.mjs';
 import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,dreamCategory,writeEquipment,lookupPlan} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings} from './routine-templates.mjs';
-import {applianceKind,controlledLights,powerOperations} from './appliance-controls.mjs';
-export {applianceKind,connectedLights,controlledLights,powerOperations,powerToggleKinds,laundryKinds,powerEffect} from './appliance-controls.mjs';
+import {applianceKind,controlledLights,powerOperations,commonModes,airOffTimer} from './appliance-controls.mjs';
+export {applianceKind,connectedLights,controlledLights,powerOperations,powerToggleKinds,laundryKinds,powerEffect,commonModes,commonModesFor,airOffTimer} from './appliance-controls.mjs';
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
 export function reloadCollection(){readState()}
 import {demoModels} from './demo-models.mjs';
@@ -157,13 +157,36 @@ function myRoomItems(){
   return JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'+suffix)||'null')?.layouts?.A||[];
 }
 export function roomPower(space,id){
+  const offAt=roomOffAt(space,id);
+  if(offAt!=null&&offAt<=Date.now())return false;
   return state.appliancePower?.[space]?.[id];
 }
-export function setRoomPower(space,changes){
-  if(changes.every(([id,on])=>roomPower(space,id)===on))return;
+export function roomOffAt(space,id){
+  return state.applianceOffTimers?.[space]?.[id];
+}
+export function setRoomOffAt(space,id,offAt){
+  if(roomOffAt(space,id)===offAt)return;
+  const previous=roomOffAt(space,id);
+  update(draft=>{
+    const timers=((draft.applianceOffTimers??={})[space]??={});
+    if(previous!=null&&previous<=Date.now())((draft.appliancePower??={})[space]??={})[id]=false;
+    if(offAt==null)delete timers[id];else timers[id]=offAt;
+  });
+}
+export function roomMode(space,id){
+  return state.applianceModes?.[space]?.[id];
+}
+export function setRoomPower(space,changes,mode){
+  if(changes.every(([id,on])=>roomPower(space,id)===on&&(on||roomOffAt(space,id)==null)&&(!mode||roomMode(space,id)===mode)))return;
   update(draft=>{
     const map=((draft.appliancePower??={})[space]??={});
-    for(const [id,on] of changes)map[id]=on;
+    const selections=mode?((draft.applianceModes??={})[space]??={}):null;
+    const timers=draft.applianceOffTimers?.[space];
+    for(const [id,on] of changes){
+      map[id]=on;
+      if(selections)selections[id]=mode;
+      if(timers&&(!on||timers[id]<=Date.now()))delete timers[id];
+    }
   });
 }
 export function inventoryAppliances(units=registeredAppliances()){
@@ -330,8 +353,7 @@ function routine(bindings,template,deviceOptions){
 const customActions=[
   ...Object.values(powerOperations),
   {actionId:'light-dim',kind:'light',capability:'brightness.set',value:30,label:'조명 밝기 조절'},
-  {actionId:'air-cool',kind:'air',capability:'mode.set',value:'cool',label:'냉방'},
-  {actionId:'air-clean',kind:'purifier',capability:'mode.set',value:'auto',label:'자동 청정'}
+  ...Object.values(commonModes),airOffTimer
 ];
 export function customOptions(device){
   const kind=applianceKind(device);
@@ -348,8 +370,9 @@ export function customRoutine(name,steps,recordId){
   for(const {deviceId,operation} of steps){
     const device=devices.find(d=>d.id===deviceId);
     const action=device&&customOptions(device).find(a=>a.actionId===operation);
-    if(!action||used.has(deviceId))throw Error('등록 기기와 동작을 다시 선택해 주세요.');
-    used.add(deviceId);
+    const selection=operation===airOffTimer.actionId?'timer:'+deviceId:deviceId;
+    if(!action||used.has(selection))throw Error('등록 기기와 동작을 다시 선택해 주세요.');
+    used.add(selection);
     const actionId='step-'+selected.length;
     selected.push({...action,operation,actionId,required:true});
     bindings[actionId]=deviceId;

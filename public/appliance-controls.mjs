@@ -43,9 +43,21 @@ const controls=[
   ['dehumidifier-on','dehumidifier',true,'제습기 켜기'],['dehumidifier-off','dehumidifier',false,'제습기 끄기'],
   ['switch-on','switch',true,'스위치 연결 조명 모두 켜기'],['switch-off','switch',false,'스위치 연결 조명 모두 끄기'],
   ['hub-lights-on','hub',true,'허브로 연결 조명 켜기'],['hub-lights-off','hub',false,'허브로 연결 조명 끄기'],
-  ['robot-clean','robot_vacuum',true,'바닥 청소'],['robot-pause','robot_vacuum',false,'청소 일시 정지']
+  ['robot-clean','robot_vacuum',true,'자동 청소'],['robot-pause','robot_vacuum',false,'충전대로 복귀']
 ];
 export const powerOperations=Object.fromEntries(controls.map(([actionId,kind,value,label])=>[actionId,{actionId,kind,value,label}]));
+const modes=[
+  {actionId:'air-cool',kind:'air',label:'냉방'},
+  {actionId:'air-dry',kind:'air',label:'제습'},
+  {actionId:'air-fan',kind:'air',label:'송풍'},
+  {actionId:'air-clean',kind:'purifier',label:'자동 청정'},
+  {actionId:'humidify',kind:'humidifier',label:'가습'},
+  {actionId:'dehumid-auto',kind:'dehumidifier',label:'자동 제습'}
+];
+export const commonModes=Object.fromEntries(modes.map(mode=>[mode.actionId,mode]));
+export const commonModesFor=kind=>modes.filter(mode=>mode.kind===kind);
+export const airOffTimer={actionId:'air-timer-off',kind:'air',label:'꺼짐 예약',min:1,max:8};
+export const validTimerHours=hours=>Number.isInteger(hours)&&hours>=airOffTimer.min&&hours<=airOffTimer.max;
 export const localPreparationOperation=operation=>['wash-normal','style-refresh'].includes(operation);
 export function powerEffect(kind,on){
   return kind==='tv'||kind==='monitor'?kind+(on?'-on':'-off'):

@@ -85,6 +85,8 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 
 #actions{display:flex;flex-wrap:wrap}#actions button{flex:1 0 auto;min-width:43px;padding:3px 6px}
 #lifeActions button{white-space:nowrap}
+#lifeActions .appliance-mode{min-width:0;max-width:100%;min-height:36px;padding:5px 10px;border:1px solid #cdbdd4;border-radius:9px;background:#fff;color:inherit;font:inherit}
+#lifeActions .appliance-timer{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:6px}
 
 #living.routine-shelf{
   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:max-content max-content;align-items:stretch;
