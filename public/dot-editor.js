@@ -2989,27 +2989,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     select.add(new Option('운전 모드 선택',''));
     select.options[0].disabled=true;
     for(const mode of modes)select.add(new Option(mode.label,mode.actionId));
-    const timer=model.airOffTimer;
-    if(kind===timer.kind){
-      const option=new Option(timer.label,timer.actionId);option.disabled=!on;
-      select.add(option);
-    }
     const saved=savedMode(item);
     select.value=modes.some(mode=>mode.actionId===saved)?saved:'';
     select.onchange=()=>{
-      if(select.value===timer.actionId){
-        const group=document.createElement('span'),hours=document.createElement('select');
-        group.className='appliance-timer';hours.className='appliance-mode';
-        hours.setAttribute('aria-label','꺼짐 예약 시간');
-        for(let hour=timer.min;hour<=timer.max;hour++)hours.add(new Option(hour+'시간 후',String(hour)));
-        group.append(hours);
-        action('예약',()=>{
-          model.setRoomOffAt(space,powerKey(item),Date.now()+Number(hours.value)*3600000);
-          setPanel('product');
-        },true,group);
-        action('취소',()=>setPanel('product'),false,group);
-        $('lifeActions').append(group);select.disabled=true;hours.focus();return;
-      }
       try{
         changePower([[item,true]],select.value);
         if(!on)approachAppliance(item,tapKind(item.k)||'inspect',true);

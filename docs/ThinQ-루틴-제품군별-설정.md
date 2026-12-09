@@ -18,7 +18,7 @@
 | 세탁기·건조기·스타일러 | 본체에서 준비하는 기기로 표시한다. |
 | 무선청소기·유선청소기 | 방에서 캐릭터의 청소 동작을 표시한다. |
 
-내 마이룸·드림룸의 제품 상세와 마이룸 루틴 작성에서 공통 동작을 사용한다. 꺼짐 예약은 설정한 운전 모드와 별도로 저장하며, 중간에 예약을 해제할 수 있다. 앱을 다시 열면 예약 시각의 경과 여부에 맞춰 켜짐·꺼짐을 표시한다. 가습기와 로봇청소기는 미니룸에서 기본 동작을 재현한다. 하이드로타워의 청정 중 가습 전환처럼 실제 제품에서 제한하는 동작은 LG 안내를 따른다. 세탁기·건조기의 본체 코스는 자동 동작에 넣지 않는다. [LG 꺼짐 예약 안내](https://www.lge.co.kr/support/solutions-1423729775286) · [LG 가습기 카탈로그](https://www.lge.co.kr/kr/ebook/2026/january/b2b/catImage/628/20260102_b2b_catalogue.pdf#page=117) · [하이드로타워 가습 전환 조건](https://www.lge.co.kr/support/solutions-20153661099244) · [LG 로봇청소기 기본 동작](https://www.lge.co.kr/story/faq/vacuum-cleaners-faq)
+내 마이룸·드림룸의 제품 상세와 마이룸 루틴 작성에서 공통 동작을 사용한다. 꺼짐 예약은 마이룸 루틴의 에어컨 동작으로 추가하고, 실행 후 1~8시간 뒤에 끄도록 정한다. 가전 조작 화면에서 진행 중인 예약을 해제할 수 있다. 앱을 다시 열면 예약 시각의 경과 여부에 맞춰 켜짐·꺼짐을 표시한다. 가습기와 로봇청소기는 미니룸에서 기본 동작을 재현한다. 하이드로타워의 청정 중 가습 전환처럼 실제 제품에서 제한하는 동작은 LG 안내를 따른다. 세탁기·건조기의 본체 코스는 자동 동작에 넣지 않는다. [LG 꺼짐 예약 안내](https://www.lge.co.kr/support/solutions-1423729775286) · [LG 가습기 카탈로그](https://www.lge.co.kr/kr/ebook/2026/january/b2b/catImage/628/20260102_b2b_catalogue.pdf#page=117) · [하이드로타워 가습 전환 조건](https://www.lge.co.kr/support/solutions-20153661099244) · [LG 로봇청소기 기본 동작](https://www.lge.co.kr/story/faq/vacuum-cleaners-faq)
 
 ## 설정 화면에 쓰는 기준
 

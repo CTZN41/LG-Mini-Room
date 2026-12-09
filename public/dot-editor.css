@@ -86,7 +86,6 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #actions{display:flex;flex-wrap:wrap}#actions button{flex:1 0 auto;min-width:43px;padding:3px 6px}
 #lifeActions button{white-space:nowrap}
 #lifeActions .appliance-mode{min-width:0;max-width:100%;min-height:36px;padding:5px 10px;border:1px solid #cdbdd4;border-radius:9px;background:#fff;color:inherit;font:inherit}
-#lifeActions .appliance-timer{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:6px}
 
 #living.routine-shelf{
   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:max-content max-content;align-items:stretch;
@@ -1246,6 +1245,29 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 }
 #dreamDex [data-dex-id] small{display:block;font-weight:500}
 #dreamDex header .close{width:44px;padding:0}
+
+/* Let the product controls use the notebook width and share the page scroller. */
+.personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #living.model-card){
+  flex:1 1 auto;min-height:clamp(108px,23dvh,192px);height:auto;max-height:none;
+}
+.personal-browse:not(.room-overview) #roomBelow:has(#living.model-card){
+  flex:0 1 auto;min-height:0;padding-bottom:3px;
+}
+#living.model-card[data-panel="product"]{
+  width:100%;min-width:0;height:auto;max-height:none;overflow:visible;padding:9px 2px 5px;gap:6px;
+}
+#living.model-card #lifeTitle{
+  font-size:17px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;
+}
+#living.model-card #lifeDetail{font-size:14px;line-height:1.4}
+#living.model-card #lifeActions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;margin-top:3px;
+}
+#living.model-card #lifeActions > :is(button,select){
+  width:100%;min-width:0;min-height:46px;font-size:15px;
+}
+#living.model-card #lifeActions > select{padding-inline:12px}
+#living.model-card #lifeActions > :last-child:nth-child(odd){grid-column:1/-1}
 
 /* Give the expanded list the space it needs, with one scroller for longer lists. */
 .personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #living[data-panel="manageRoutines"]){
