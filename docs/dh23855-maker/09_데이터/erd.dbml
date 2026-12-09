@@ -1,0 +1,923 @@
+// LG 미니룸 ERD (DBML). dbdiagram.io 에 그대로 붙여 넣는다.
+// 기준: docs/dh23855-maker/09_데이터/테이블정의서.md (2026-12-09). 테이블 45개.
+// 시각(timestamp)은 UTC, 날짜(date)는 한국 시간 기준 날짜.
+// 체크 제약과 허용값은 DBML이 표현하지 못해 열 설명(note)과 정의서에 적었다.
+
+Project lg_miniroom {
+  Note: 'LG 미니룸 데이터 설계. 기능 요구사항(FR)과 서비스 흐름도에서 저장할 데이터를 뽑았다.'
+}
+
+// TBL-001 회원
+Table member {
+  member_id bigint [pk, increment, note: '회원 번호: 내부 번호. 화면에는 쓰지 않는다']
+  member_code char(8) [not null, unique, note: '8자리 ID: 가입 때 발급하는 8자리 숫자. 친구 검색에 쓴다(FR-086, FR-103)']
+  nickname varchar(30) [not null, note: '닉네임: 1~30자(FR-104). 같은 닉네임을 허용한다. 탈퇴 후에는 \'탈퇴한 회원\'으로 바꾼다']
+  avatar_code varchar(30) [not null, note: '아바타: 가입 때 고른 캐릭터 코드. 종류 목록은 04에 없다 [확인 필요]']
+  status_message varchar(60) [note: '상태 메시지: 04 NFR-033은 60자, 지금 서비스는 입력 30자 [확인 필요]']
+  my_room_public boolean [not null, default: false, note: '마이룸 공개 여부: FALSE면 마이룸 열람·방명록·루틴 가져오기를 막는다(FR-092, FR-097)']
+  intro_completed_at timestamp [note: '소개 완료 시각: NULL이면 처음 온 사람으로 보고 소개를 보여 준다(FR-111)']
+  created_at timestamp [not null, default: `now()`, note: '가입 시각']
+  withdrawn_at timestamp [note: '탈퇴 요청 시각: 값이 있으면 개인정보 삭제 대상(NFR-043). 탈퇴 기능은 04에 없다 [확인 필요]']
+
+  indexes {
+    nickname
+    withdrawn_at
+  }
+
+  Note: '회원: 계정의 공개 정보. 탈퇴해도 행은 지우지 않고 개인정보 열만 비운다.'
+}
+
+// TBL-002 로그인 정보
+Table member_credential {
+  member_id bigint [pk, note: '회원 번호']
+  real_name varchar(60) [not null, note: '이름: 1~60자(FR-104). 화면에 표시하지 않는다']
+  username varchar(40) [not null, unique, note: '아이디: 1~40자. 이미 있으면 거절(FR-105)']
+  password_salt char(32) [not null, note: '비밀번호 salt: 계정별 16바이트 salt의 16진 문자열(NFR-004)']
+  password_hash varchar(255) [not null, note: '비밀번호 해시: scrypt 해시. 평문은 저장하지 않는다(NFR-004)']
+  fail_count smallint [not null, default: 0, note: '연속 실패 횟수: 5분 안에 10번 실패하면 다음 시도를 429로 거절(FR-109)']
+  fail_window_ends_at timestamp [note: '실패 집계 종료 시각: 첫 실패 뒤 5분. 지나면 횟수를 0으로 되돌린다']
+  created_at timestamp [not null, default: `now()`, note: '만든 시각']
+
+  Note: '로그인 정보: 이름·아이디·비밀번호 해시와 로그인 실패 횟수. 행이 없는 계정은 설정에서 한 번 만들게 한다. 제약: fail_count >= 0.'
+}
+
+// TBL-003 로그인 세션
+Table member_session {
+  session_id bigint [pk, increment, note: '세션 번호']
+  token_hash varchar(128) [not null, unique, note: '세션 토큰 해시: 쿠키에 담은 값의 해시. 원문은 저장하지 않는다(NFR-006)']
+  member_id bigint [not null, note: '회원 번호']
+  created_at timestamp [not null, default: `now()`, note: '로그인 시각']
+  expires_at timestamp [not null, note: '만료 시각: 로그인 시각 + 30일(FR-110). 로그아웃하면 행을 지운다(FR-112)']
+
+  indexes {
+    member_id
+    expires_at
+  }
+
+  Note: '로그인 세션: 로그인 상태를 30일 유지하는 세션. 쿠키 값의 해시만 저장한다.'
+}
+
+// TBL-004 집 위치
+Table member_home_location {
+  member_id bigint [pk, note: '회원 번호']
+  latitude decimal(9,6) [not null, note: '위도: -90 이상 90 이하']
+  longitude decimal(9,6) [not null, note: '경도: -180 이상 180 이하']
+  label varchar(100) [not null, default: '', note: '위치 이름: 주소 검색으로 고른 이름. 화면에는 가려서 보여 준다']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  Note: '집 위치: 날씨 조건 판정에 쓰는 회원의 집 위치. 가져온 루틴에는 따라가지 않는다. 제약: latitude BETWEEN -90 AND 90; longitude BETWEEN -180 AND 180.'
+}
+
+// TBL-005 친구
+Table friendship {
+  requester_id bigint [not null, note: '요청한 회원']
+  addressee_id bigint [not null, note: '요청받은 회원']
+  status varchar(10) [not null, default: 'pending', note: '상태: \'pending\'(요청 중), \'accepted\'(수락)']
+  requested_at timestamp [not null, default: `now()`, note: '요청 시각']
+  accepted_at timestamp [note: '수락 시각']
+
+  indexes {
+    (requester_id, addressee_id) [pk]
+    (addressee_id, status)
+  }
+
+  Note: '친구: 친구 요청과 수락. 수락한 쌍만 친구 목록에 나온다. 제약: requester_id <> addressee_id.'
+}
+
+// TBL-006 재화 잔액
+Table member_wallet {
+  member_id bigint [pk, note: '회원 번호']
+  coin_balance int [not null, default: 0, note: '코인 잔액: 0보다 작아질 수 없다. 모자라면 구매·확장을 거절(FR-121)']
+  exp_total int [not null, default: 0, note: '누적 경험치: 레벨은 이 값으로 계산한다. 레벨 구간표는 04에 없다 [확인 필요]']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  Note: '재화 잔액: 회원의 코인 잔액과 누적 경험치. 잔액은 재화 내역(TBL-007)의 합과 같아야 한다. 제약: coin_balance >= 0; exp_total >= 0.'
+}
+
+// TBL-007 재화 내역
+Table point_ledger {
+  ledger_id bigint [pk, increment, note: '내역 번호']
+  member_id bigint [not null, note: '회원 번호']
+  reason_code varchar(30) [not null, note: '사유 코드: \'collect_new_model\'(새 모델 수집 FR-013), \'first_placement\'(첫 배치 FR-038), \'dex_first_open\'(도감 첫 열람 FR-056), \'import_first\'(첫 가져오기 FR-078), \'daily_quest\'(FR-094), \'shop_purchase\'(FR-118), \'room_expand\'(FR-041), \'room_shrink_refund\'(FR-042), \'loft_build\'(FR-043)']
+  coin_delta int [not null, default: 0, note: '코인 증감: 지급은 +, 차감은 -']
+  exp_delta int [not null, default: 0, note: '경험치 증감']
+  event_key varchar(80) [not null, note: '사건 키: 같은 사건을 가리키는 값. 예: 모델 번호, 도감 카드 번호, 날짜, 거래 ID(NFR-036)']
+  order_id bigint [note: '구매 거래 번호: 구매 사유일 때만']
+  room_change_id bigint [note: '방 변경 번호: 확장·축소·복층 사유일 때만']
+  created_at timestamp [not null, default: `now()`, note: '기록 시각']
+
+  indexes {
+    (member_id, reason_code, event_key) [unique]
+    (member_id, created_at)
+  }
+
+  Note: '재화 내역: 코인·경험치를 지급하거나 뺀 기록. 같은 사건은 한 번만 기록해 중복 지급을 막는다.'
+}
+
+// TBL-008 일일 퀘스트 수령
+Table daily_quest_claim {
+  member_id bigint [not null, note: '회원 번호']
+  quest_date date [not null, note: '수령 날짜: 한국 날짜']
+  quest_code varchar(20) [not null, note: '퀘스트 코드: \'visit\'(방문), \'note\'(방명록)']
+  claimed_at timestamp [not null, default: `now()`, note: '수령 시각']
+
+  indexes {
+    (member_id, quest_date, quest_code) [pk]
+  }
+
+  Note: '일일 퀘스트 수령: 방문·방명록 퀘스트 보상을 한국 날짜 기준 하루 한 번만 받았다는 기록.'
+}
+
+// TBL-009 할인 쿠폰
+Table coupon {
+  coupon_id bigint [pk, increment, note: '쿠폰 번호']
+  member_id bigint [not null, note: '회원 번호']
+  category_code varchar(20) [not null, note: '제품군 코드']
+  import_id bigint [note: '지급 근거 가져오기 번호: 지급 경로는 친구 루틴 가져오기만 확인했다 [확인 필요]']
+  discount_percent smallint [note: '할인율(%): 할인율이 정해지지 않았다 [확인 필요]']
+  issued_at timestamp [not null, default: `now()`, note: '지급 시각']
+
+  indexes {
+    (member_id, category_code) [unique]
+  }
+
+  Note: '할인 쿠폰: 내게 없는 제품군의 동작을 뺀 루틴을 가져올 때 계정당 제품군별 한 번 주는 쿠폰.'
+}
+
+// TBL-010 제품군
+Table product_category {
+  category_code varchar(20) [pk, note: '제품군 코드: 영문 코드']
+  category_name varchar(40) [not null, unique, note: '제품군 이름: 화면에 보이는 이름']
+  sort_order smallint [not null, default: 0, note: '정렬 순서: 인벤토리에서 제품군을 묶어 보여 주는 순서(FR-130)']
+
+  Note: '제품군: 세탁기·에어컨 같은 제품군 목록.'
+}
+
+// TBL-011 제품
+Table product {
+  product_id bigint [pk, increment, note: '제품 번호']
+  model_name varchar(60) [not null, unique, note: '모델명: 판독한 모델명으로 조회하는 값(FR-010)']
+  product_name varchar(200) [not null, note: '제품명']
+  category_code varchar(20) [not null, note: '제품군 코드']
+  publish_status varchar(20) [not null, default: 'published', note: '공개 상태: \'published\'(정식), \'preview\'(선공개·사후 검수 대기 FR-020), \'needs_review\'(검수 대기), \'rejected\'(반려·새 수집 불가 FR-031)']
+  origin varchar(20) [not null, default: 'catalog', note: '출처: \'catalog\'(제품 DB 원본), \'member_submission\'(회원 신청 FR-019)']
+  is_collectable boolean [not null, default: true, note: '수집 가능 여부: 단품 제품만 TRUE. FALSE면 \'수집 불가\'로 구분(FR-010)']
+  created_at timestamp [not null, default: `now()`, note: '등록 시각']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  indexes {
+    (category_code, publish_status)
+  }
+
+  Note: '제품: 수집할 수 있는 LG 가전. 원본 카탈로그와 회원 신청으로 등록한 제품을 함께 둔다.'
+}
+
+// TBL-012 라벨 전체 코드
+Table product_label_code {
+  label_code varchar(80) [pk, note: '라벨 전체 코드']
+  product_id bigint [not null, note: '제품 번호']
+
+  indexes {
+    product_id
+  }
+
+  Note: '라벨 전체 코드: 라벨에 찍힌 전체 코드와 제품의 대응. 모델명과 전체 코드가 다른 제품을 가리키는지 가려낸다.'
+}
+
+// TBL-013 도트 이미지
+Table product_sprite {
+  sprite_id bigint [pk, increment, note: '도트 번호']
+  product_id bigint [not null, note: '제품 번호']
+  view_name varchar(20) [not null, default: 'front', note: '시점: 정면 등. 시점 종류는 제품 DB를 따른다']
+  revision int [not null, default: 1, note: '판: 교체·다시 그리기마다 1 증가(FR-030)']
+  image_data blob [not null, note: 'PNG 이미지: 배경이 투명한 PNG']
+  width_px smallint [not null, note: '가로(px): 96 이하(FR-018)']
+  height_px smallint [not null, note: '세로(px): 128 이하(FR-018)']
+  color_count smallint [not null, note: '색 수: 48 이하(FR-018)']
+  origin varchar(20) [not null, default: 'catalog', note: '만든 방법: \'catalog\'(원본), \'ai_generated\'(AI 생성), \'admin_redrawn\'(관리자 교정)']
+  is_active boolean [not null, default: true, note: '현재 사용 여부: 시점마다 TRUE는 1개']
+  created_at timestamp [not null, default: `now()`, note: '만든 시각']
+
+  indexes {
+    (product_id, view_name, revision) [unique]
+  }
+
+  Note: '도트 이미지: 제품의 도트 그림. 관리자가 고치면 새 판(revision)을 만들고 제품 번호는 그대로 둬 놓은 배치를 유지한다. 제약: width_px <= 96; height_px <= 128; color_count <= 48.'
+}
+
+// TBL-014 보유 가전
+Table member_appliance {
+  member_id bigint [not null, note: '회원 번호']
+  product_id bigint [not null, note: '제품 번호']
+  quantity int [not null, default: 1, note: '보유 수량: 1 이상. 배치한 수량이 이 값을 넘을 수 없다(FR-048, 서버에서도 검사)']
+  first_collected_at timestamp [not null, default: `now()`, note: '처음 수집한 시각']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  indexes {
+    (member_id, product_id) [pk]
+    product_id
+  }
+
+  Note: '보유 가전: 회원이 수집한 가전과 보유 수량. 제약: quantity >= 1.'
+}
+
+// TBL-015 수집 기록
+Table collection_record {
+  collection_id bigint [pk, increment, note: '수집 번호']
+  member_id bigint [not null, note: '회원 번호']
+  product_id bigint [not null, note: '제품 번호']
+  collected_on date [not null, note: '수집 날짜: 한국 날짜. 같은 모델의 하루 중복 수집을 막는다(FR-022)']
+  collected_at timestamp [not null, default: `now()`, note: '수집 시각: 회원 확인 뒤의 시각. 확인하지 않고 닫으면 기록하지 않는다(FR-011)']
+  is_new_model boolean [not null, default: false, note: '새 모델 여부: 계정에서 처음 수집하는 모델이면 TRUE. 코인 20·경험치 10 지급 대상(FR-013)']
+  request_key varchar(80) [not null, note: '요청 키: 같은 요청을 다시 보내도 한 건만 처리(NFR-036)']
+
+  indexes {
+    (member_id, product_id, collected_on) [unique]
+    (member_id, request_key) [unique]
+    (member_id, collected_at)
+  }
+
+  Note: '수집 기록: 가전을 수집한 기록. 같은 모델은 같은 날(한국 시간) 한 번만 기록한다.'
+}
+
+// TBL-016 신규 모델 신청
+Table product_submission {
+  submission_id bigint [pk, increment, note: '신청 번호']
+  member_id bigint [not null, note: '신청한 회원: 탈퇴해도 행을 지우지 않으므로 유지된다(NFR-043)']
+  model_name varchar(60) [not null, unique, note: '모델명: 같은 모델은 신청 한 건만 둔다. 다시 신청하면 기존 신청을 돌려준다']
+  product_name varchar(200) [not null, note: '제품명: 회원이 신청 창에서 확인한 값(FR-015)']
+  category_code varchar(20) [not null, note: '제품군 코드']
+  consent_at timestamp [not null, note: '동의 시각: 제품 검색·도트 공개에 동의하고 \'제품 신청\'을 누른 시각. 동의 없이는 행을 만들지 않는다(FR-015)']
+  status varchar(20) [not null, default: 'received', note: '진행 상태: \'received\'(접수), \'searching\'(사진 찾는 중), \'generating\'(도트 만드는 중), \'completed\'(등록 완료·선공개), \'needs_review\'(검수 대기), \'approved\'(승인), \'rejected\'(반려)']
+  review_reason varchar(30) [note: '검수 대기 사유: \'ai_failed\'(FR-025), \'no_photo\'(FR-026), \'member_photo\'(본체 사진 첨부 FR-021), \'no_photo_request\'(사진 없이 검수 요청 FR-026)']
+  product_id bigint [unique, note: '등록된 제품 번호: 도트를 만들어 등록한 뒤에 채운다(FR-019)']
+  created_at timestamp [not null, default: `now()`, note: '접수 시각: 신청 한도(계정당 24시간 10건, 서버 전체 100건 FR-033)와 처리 시간(NFR-029)의 시작']
+  completed_at timestamp [note: '처리 끝 시각: \'completed\' 또는 \'needs_review\'가 된 시각']
+
+  indexes {
+    (member_id, created_at)
+    status
+  }
+
+  Note: '신규 모델 신청: 제품 DB에 없는 모델을 신청한 기록과 자동 등록·검수 진행 상태.'
+}
+
+// TBL-017 신청 사진 후보
+Table submission_photo_ref {
+  photo_ref_id bigint [pk, increment, note: '후보 번호']
+  submission_id bigint [not null, note: '신청 번호']
+  source_site varchar(20) [not null, note: '출처 사이트: \'lg\'(LG전자 공식 페이지), \'danawa\'(다나와). LG전자를 먼저 찾는다(FR-016)']
+  source_url varchar(500) [not null, note: '사진 주소']
+  is_selected boolean [not null, default: false, note: 'AI 선택 여부: 신청마다 TRUE는 최대 1개. 모두 FALSE면 \'선택 없음\'(FR-017)']
+  found_at timestamp [not null, default: `now()`, note: '찾은 시각']
+
+  indexes {
+    submission_id
+  }
+
+  Note: '신청 사진 후보: LG전자·다나와에서 찾은 사진 후보의 주소와 AI가 고른 사진. 사진 파일은 저장하지 않는다.'
+}
+
+// TBL-018 본체 사진
+Table submission_body_photo {
+  submission_id bigint [pk, note: '신청 번호']
+  image_data blob [not null, note: '사진 데이터']
+  mime_type varchar(30) [not null, note: '파일 형식']
+  size_bytes int [not null, note: '크기(바이트): 20MB(20971520) 초과는 거절(FR-021, NFR-037)']
+  uploaded_at timestamp [not null, default: `now()`, note: '올린 시각']
+  purge_at timestamp [note: '삭제 예정 시각: 검수 결정 후 30일. 검수 전에는 NULL(NFR-044) [확인 필요]']
+
+  indexes {
+    purge_at
+  }
+
+  Note: '본체 사진: 회원이 신청에 첨부한 본체 사진. 서버에 남기는 회원 사진은 이것뿐이다. 제약: size_bytes <= 20971520.'
+}
+
+// TBL-019 제품 검수 기록
+Table product_review {
+  review_id bigint [pk, increment, note: '검수 번호']
+  submission_id bigint [not null, note: '신청 번호']
+  product_id bigint [note: '제품 번호']
+  decision varchar(20) [not null, note: '결정: \'approve\'(수정 없이 승인), \'replace_photo\'(사진 교체), \'redraw\'(도트 다시 그리기), \'reject\'(반려). NFR-026은 \'approve\' 비율을 센다']
+  reviewer_label varchar(40) [not null, note: '검수자: 관리자 계정 체계가 04에 없어 이름 문자열로 둔다 [확인 필요]']
+  comment varchar(500) [not null, default: '', note: '의견']
+  created_at timestamp [not null, default: `now()`, note: '결정 시각']
+
+  indexes {
+    (submission_id, created_at)
+  }
+
+  Note: '제품 검수 기록: 관리자가 선공개·검수 대기 제품을 승인·교체·반려한 기록.'
+}
+
+// TBL-020 꾸미기 상품
+Table decor_item {
+  sku varchar(40) [pk, note: '상품 코드']
+  item_name varchar(100) [not null, note: '상품명']
+  item_kind varchar(20) [not null, note: '종류: \'furniture\'(가구), \'wallpaper\'(벽지), \'floor\'(바닥), \'set\'(세트). 상점 탭과 같다(FR-116)']
+  furniture_type varchar(30) [note: '세부 종류: 종류 필터 값(FR-116). 가구일 때만']
+  price_point int [not null, note: '가격(P): 게임 포인트 가격. 원화 가격은 저장하지 않는다(FR-115)']
+  is_for_sale boolean [not null, default: true, note: '판매 여부: FALSE면 구매 요청을 거절(FR-124)']
+  width_cells smallint [note: '차지하는 칸 가로: 가구만. 배치 가능 여부 판정에 쓴다(FR-047)']
+  depth_cells smallint [note: '차지하는 칸 세로: 가구만']
+  color_options json [note: '고를 수 있는 색: 색 코드 목록(FR-040). 색이 없는 상품은 NULL']
+
+  indexes {
+    (item_kind, is_for_sale)
+  }
+
+  Note: '꾸미기 상품: 상점에서 파는 가구·벽지·바닥·세트. 제약: price_point >= 0.'
+}
+
+// TBL-021 세트 구성
+Table decor_set_item {
+  set_sku varchar(40) [not null, note: '세트 상품 코드']
+  item_sku varchar(40) [not null, note: '구성 상품 코드']
+  quantity int [not null, default: 1, note: '수량']
+
+  indexes {
+    (set_sku, item_sku) [pk]
+  }
+
+  Note: '세트 구성: 세트 상품에 든 상품 목록. 이미 가진 상품이 든 세트는 \'보유 상품 포함\'으로 표시한다. 제약: quantity >= 1; set_sku <> item_sku.'
+}
+
+// TBL-022 보유 꾸미기 상품
+Table member_decor {
+  member_id bigint [not null, note: '회원 번호']
+  sku varchar(40) [not null, note: '상품 코드']
+  quantity int [not null, default: 1, note: '보유 수량: 벽지·바닥은 1을 넘지 않는다(FR-120)']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  indexes {
+    (member_id, sku) [pk]
+  }
+
+  Note: '보유 꾸미기 상품: 회원이 산 가구·벽지·바닥과 수량. 제약: quantity >= 1.'
+}
+
+// TBL-023 구매 거래
+Table shop_order {
+  order_id bigint [pk, increment, note: '거래 번호']
+  member_id bigint [not null, note: '회원 번호']
+  trade_key varchar(80) [not null, note: '거래 키: 화면이 만든 거래 ID. \'거래 다시 확인\'도 같은 값을 보낸다(FR-123, NFR-036)']
+  total_point int [not null, note: '합계(P): 구매 확인 때 보여 준 합계(FR-117)']
+  created_at timestamp [not null, default: `now()`, note: '거래 시각']
+
+  indexes {
+    (member_id, trade_key) [unique]
+  }
+
+  Note: '구매 거래: \'구매 확정\' 한 번의 거래. 같은 거래 ID는 한 번만 처리한다. 제약: total_point >= 0.'
+}
+
+// TBL-024 구매 상품
+Table shop_order_item {
+  order_id bigint [not null, note: '거래 번호']
+  sku varchar(40) [not null, note: '상품 코드']
+  quantity int [not null, default: 1, note: '수량: 구매 가능 수량 안에서만(FR-117)']
+  unit_price_point int [not null, note: '구매 당시 단가(P): 가격이 바뀌어도 거래 기록은 그대로 둔다']
+
+  indexes {
+    (order_id, sku) [pk]
+  }
+
+  Note: '구매 상품: 한 거래에 든 상품과 수량, 구매 당시 가격. 제약: quantity >= 1; unit_price_point >= 0.'
+}
+
+// TBL-025 방
+Table room {
+  room_id bigint [pk, increment, note: '방 번호']
+  member_id bigint [not null, note: '주인 회원']
+  space varchar(10) [not null, note: '방 종류: \'dream\'(드림룸), \'my\'(마이룸). 홈에서 바꿔 본다(FR-125)']
+  room_name varchar(40) [not null, default: '', note: '방 이름: 방문한 사람에게 보여 준다(FR-087). 길이 기준은 04에 없다 [확인 필요]']
+  wallpaper_sku varchar(40) [note: '벽지 상품: 보유한 벽지만(FR-039)']
+  floor_sku varchar(40) [note: '바닥 상품: 보유한 바닥만(FR-039)']
+  save_version int [not null, default: 0, note: '저장 번호: \'배치 완료\'로 저장할 때마다 1 증가. 화면이 가진 값과 다르면 덮어쓰지 않고 최신 저장본을 열지 묻는다(FR-046, NFR-040)']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  indexes {
+    (member_id, space) [unique]
+  }
+
+  Note: '방: 회원의 방. 드림룸과 마이룸을 한 행씩 둔다.'
+}
+
+// TBL-026 방 칸
+Table room_cell {
+  room_id bigint [not null, note: '방 번호']
+  floor_no smallint [not null, note: '층: 1(기본 층), 2(복층)']
+  cell_x smallint [not null, note: '칸 가로 위치']
+  cell_y smallint [not null, note: '칸 세로 위치']
+  cell_type varchar(10) [not null, default: 'floor', note: '칸 종류: \'floor\'(바닥), \'stair\'(복층 계단 FR-043)']
+
+  indexes {
+    (room_id, floor_no, cell_x, cell_y) [pk]
+  }
+
+  Note: '방 칸: 방이 가진 칸. 넓히면 칸이 늘고 줄이면 칸이 준다. 복층은 2층 칸으로 둔다. 제약: floor_no IN (1, 2).'
+}
+
+// TBL-027 방 구조 변경
+Table room_change {
+  change_id bigint [pk, increment, note: '변경 번호']
+  room_id bigint [not null, note: '방 번호']
+  change_type varchar(20) [not null, note: '변경 종류: \'expand\'(넓히기), \'shrink\'(줄이기), \'loft_build\'(복층 만들기), \'loft_expand\'(복층 넓히기), \'loft_stair\'(계단)']
+  direction varchar(10) [note: '방향: 넓히기에서 고른 방향: \'up\', \'down\', \'left\', \'right\'(FR-041)']
+  coin_cost int [not null, default: 0, note: '차감 코인: 넓히기 150(FR-041)']
+  coin_refund int [not null, default: 0, note: '환급 코인: 줄이기 확인 뒤 환급(FR-042)']
+  request_key varchar(80) [not null, note: '요청 키: 같은 요청이 반복돼도 한 번만 차감(NFR-036)']
+  created_at timestamp [not null, default: `now()`, note: '변경 시각']
+
+  indexes {
+    (room_id, request_key) [unique]
+  }
+
+  Note: '방 구조 변경: 방 넓히기·줄이기·복층 만들기 한 번의 기록. 비용·환급과 중복 요청 방지에 쓴다. 제약: coin_cost >= 0; coin_refund >= 0.'
+}
+
+// TBL-028 배치
+Table placement {
+  placement_id bigint [pk, increment, note: '배치 번호']
+  room_id bigint [not null, note: '방 번호']
+  floor_no smallint [not null, default: 1, note: '층: 1(기본 층), 2(복층). 가구 층 옮기기(FR-044)']
+  product_id bigint [note: '가전 제품 번호: 가전을 놓았을 때만']
+  sku varchar(40) [note: '가구 상품 코드: 가구를 놓았을 때만']
+  pos_x smallint [not null, note: '가로 위치']
+  pos_y smallint [not null, note: '세로 위치']
+  direction smallint [not null, default: 0, note: '방향: 0~3, 90도 단위 회전(FR-036)']
+  color_code varchar(20) [note: '색: 이 배치 하나에만 적용(FR-040)']
+  placed_at timestamp [not null, default: `now()`, note: '놓은 시각']
+
+  indexes {
+    (room_id, floor_no)
+    product_id
+  }
+
+  Note: '배치: 방에 놓은 가전·가구 한 개. 가전이면 product_id, 가구면 sku를 채운다. 제약: (product_id IS NULL) <> (sku IS NULL); direction BETWEEN 0 AND 3.'
+}
+
+// TBL-029 도감 카드
+Table dex_card {
+  card_id bigint [pk, increment, note: '카드 번호']
+  card_code varchar(40) [not null, unique, note: '카드 코드']
+  card_name varchar(60) [not null, note: '카드 이름']
+  tier varchar(10) [not null, note: '단계: \'base\'(기본 도감), \'detail\'(세부 도감)']
+  parent_card_id bigint [note: '상위 카드 번호: 세부 도감이 속한 기본 도감']
+  min_distinct_products smallint [not null, default: 2, note: '최소 가전 종류 수: 서로 다른 가전 2종 이상이 놓이면 발견(FR-050)']
+  time_start time [note: '시간 조건 시작: 한국 시간. 세부 도감의 시간 조건(FR-055)']
+  time_end time [note: '시간 조건 끝']
+  weather_condition varchar(20) [note: '날씨 조건: 세부 도감의 날씨 조건(FR-055). 최근 90분 안의 관측값이 없으면 \'확인 대기\'(FR-059)']
+  description varchar(300) [not null, default: '', note: '설명']
+  is_active boolean [not null, default: true, note: '사용 여부']
+
+  Note: '도감 카드: 루틴 도감의 카드 정의. 기본 도감과 그 아래 세부 도감을 둔다. 제약: tier IN (\'base\', \'detail\').'
+}
+
+// TBL-030 도감 필요 제품군
+Table dex_card_requirement {
+  card_id bigint [not null, note: '카드 번호']
+  category_code varchar(20) [not null, note: '제품군 코드']
+  role varchar(10) [not null, note: '역할: \'required\'(필요), \'extra\'(세부 도감을 여는 추가 가전), \'forbidden\'(금지. KPI-09의 금지 가전)']
+
+  indexes {
+    (card_id, category_code, role) [pk]
+  }
+
+  Note: '도감 필요 제품군: 카드가 요구하거나 금지하는 제품군. 부족한 제품 안내와 도감 안내 유효율에 쓴다.'
+}
+
+// TBL-031 발견한 도감
+Table member_dex_discovery {
+  member_id bigint [not null, note: '회원 번호']
+  card_id bigint [not null, note: '카드 번호']
+  discovered_at timestamp [not null, default: `now()`, note: '발견 시각']
+  first_opened_at timestamp [note: '처음 연 시각: NULL이면 아직 안 열어 본 카드. 처음 열 때 경험치 3을 지급(FR-056)']
+
+  indexes {
+    (member_id, card_id) [pk]
+    card_id
+  }
+
+  Note: '발견한 도감: 회원이 발견한 도감 카드와 처음 열어 본 시각.'
+}
+
+// TBL-032 날씨 관측
+Table weather_observation {
+  grid_key varchar(30) [not null, note: '관측 지점 키: 기상청 격자 등 지점을 나타내는 값']
+  observed_at timestamp [not null, note: '관측 시각: 현재 시각과 90분보다 벌어지면 \'확인 대기\'']
+  weather_code varchar(20) [not null, note: '날씨: 맑음·비 같은 분류']
+  temperature_c decimal(4,1) [note: '기온(°C)']
+
+  indexes {
+    (grid_key, observed_at) [pk]
+    observed_at
+  }
+
+  Note: '날씨 관측: 세부 도감·조건 루틴 판정에 쓰는 관측값. 최근 90분 안의 값만 쓴다.'
+}
+
+// TBL-033 등록 기기
+Table member_device {
+  device_id bigint [pk, increment, note: '기기 번호']
+  member_id bigint [not null, note: '회원 번호']
+  external_device_id varchar(100) [note: 'ThinQ 기기 ID: 체험 기기는 NULL. 가져온 루틴 사본에는 넣지 않는다(NFR-012)']
+  category_code varchar(20) [not null, note: '제품군 코드']
+  device_alias varchar(60) [not null, note: '기기 별명']
+  is_demo boolean [not null, default: false, note: '체험 기기 여부: TRUE면 앱을 닫아도 서버가 가상으로 예약 실행(FR-067)']
+  placement_id bigint [note: '배치 번호: 마이룸에 배치한 위치. NULL이면 \'마이룸에 먼저 배치해 주세요.\'(FR-133)']
+  created_at timestamp [not null, default: `now()`, note: '등록 시각']
+
+  indexes {
+    (member_id, external_device_id) [unique]
+  }
+
+  Note: '등록 기기: 루틴에 연결하는 ThinQ 등록 가전·체험 기기. 마이룸에 배치한 기기만 연결할 수 있다.'
+}
+
+// TBL-034 내 루틴
+Table routine {
+  routine_id bigint [pk, increment, note: '루틴 번호']
+  member_id bigint [not null, note: '회원 번호']
+  routine_name varchar(60) [not null, note: '루틴 이름']
+  origin varchar(10) [not null, default: 'own', note: '만든 방법: \'own\'(직접), \'import\'(가져오기 FR-077), \'dex\'(도감에서 등록 FR-082)']
+  dex_card_id bigint [note: '도감 카드 번호: origin이 \'dex\'일 때']
+  import_id bigint [note: '가져오기 번호: origin이 \'import\'일 때']
+  time_start time [note: '실행 시간 조건 시작: 한국 시간(FR-066)']
+  time_end time [note: '실행 시간 조건 끝']
+  weather_condition varchar(20) [note: '실행 날씨 조건: 관측값이 없으면 실행하지 않고 \'확인 대기\'(FR-071)']
+  is_demo_scheduled boolean [not null, default: false, note: '체험 기기 예약 실행: 체험 기기의 조건 루틴만 TRUE(FR-067)']
+  is_equipped boolean [not null, default: false, note: '장착 여부: 장착하면 홈 미리보기에서 재생(FR-068). KPI-03의 분자']
+  equipped_at timestamp [note: '장착 시각']
+  created_at timestamp [not null, default: `now()`, note: '저장 시각']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각: 덮어쓰기하면 내용만 바꾸고 행 수는 유지(FR-069)']
+
+  indexes {
+    (member_id, routine_name) [unique]
+    (member_id, is_equipped)
+  }
+
+  Note: '내 루틴: 회원이 저장한 루틴. 직접 만든 것, 친구에게서 가져온 것, 도감에서 등록한 것을 함께 둔다.'
+}
+
+// TBL-035 루틴 동작
+Table routine_step {
+  step_id bigint [pk, increment, note: '동작 번호']
+  routine_id bigint [not null, note: '루틴 번호']
+  step_no smallint [not null, note: '순서: 1부터']
+  category_code varchar(20) [not null, note: '대상 제품군']
+  action_code varchar(40) [not null, note: '동작 코드: 켜기·온도 설정 같은 동작. 목록은 04에 없다 [확인 필요]']
+  setting_value varchar(100) [note: '설정값: 회원이 채우는 설정값(FR-076)']
+  is_required boolean [not null, default: true, note: '필수 동작 여부: 필수 동작에 기기가 없으면 저장 거절(FR-085)']
+  device_id bigint [note: '연결 기기: 기기를 수납해도 루틴은 남는다(FR-133). 재연결하면 다시 채운다(FR-072)']
+
+  indexes {
+    (routine_id, step_no) [unique]
+  }
+
+  Note: '루틴 동작: 루틴을 이루는 기기별 동작과 설정값.'
+}
+
+// TBL-036 루틴 실행 기록
+Table routine_run {
+  run_id bigint [pk, increment, note: '실행 번호']
+  member_id bigint [not null, note: '회원 번호']
+  routine_id bigint [note: '루틴 번호: 내 루틴 재생·예약 실행일 때']
+  dex_card_id bigint [note: '도감 카드 번호: 도감 미리보기일 때']
+  run_type varchar(15) [not null, note: '실행 종류: \'preview\'(도감 미리보기), \'replay\'(내 루틴 재생), \'scheduled\'(체험 기기 예약 실행)']
+  scheduled_slot varchar(20) [note: '예약 시각 칸: 예약 실행의 시각 칸. 같은 칸은 한 번만 실행(FR-067). 예: \'2026-12-09T22:00\'']
+  result varchar(20) [not null, note: '결과: \'success\'(성공), \'partial\'(일부 동작 제외), \'waiting_weather\'(날씨 확인 대기 FR-071), \'failed\'(실패)']
+  started_at timestamp [not null, default: `now()`, note: '시작 시각']
+  finished_at timestamp [note: '끝난 시각']
+
+  indexes {
+    (routine_id, scheduled_slot) [unique]
+    (member_id, started_at)
+  }
+
+  Note: '루틴 실행 기록: 도감 미리보기, 내 루틴 가상 재생, 체험 기기 예약 실행 한 번의 결과. 실제 기기에는 명령을 보내지 않는다. 제약: (routine_id IS NOT NULL) OR (dex_card_id IS NOT NULL).'
+}
+
+// TBL-037 루틴 실행 동작 결과
+Table routine_run_step {
+  run_id bigint [not null, note: '실행 번호']
+  step_no smallint [not null, note: '순서']
+  category_code varchar(20) [not null, note: '대상 제품군']
+  device_id bigint [note: '연결 기기']
+  status varchar(10) [not null, note: '결과: \'done\'(실행), \'excluded\'(제외된 동작 FR-065), \'failed\'(실패)']
+  reason varchar(100) [note: '사유: 제외·실패 사유 한 줄']
+
+  indexes {
+    (run_id, step_no) [pk]
+  }
+
+  Note: '루틴 실행 동작 결과: 실행 한 번에서 동작별로 실행·제외·실패를 남긴 기록. KPI-07의 계산 단위다.'
+}
+
+// TBL-038 가져온 루틴 사본
+Table routine_import {
+  import_id bigint [pk, increment, note: '가져오기 번호']
+  member_id bigint [not null, note: '사본 주인']
+  source_member_id bigint [note: '원본 회원: 원본 주인이 탈퇴해도 사본은 남긴다(FR-081, NFR-043)']
+  source_routine_id bigint [note: '원본 루틴: 원본이 없어지면 NULL. 이미 만든 사본에는 영향이 없다']
+  routine_name varchar(60) [not null, note: '루틴 이름']
+  imported_at timestamp [not null, default: `now()`, note: '가져온 시각: 처음 만들 때만 코인 10·경험치 2 지급(FR-078)']
+
+  indexes {
+    (member_id, source_member_id, source_routine_id) [unique]
+    source_member_id
+  }
+
+  Note: '가져온 루틴 사본: 친구의 루틴에서 개인정보를 뺀 사본. 친구가 공개를 거둬도 지우지 않는다.'
+}
+
+// TBL-039 사본 동작
+Table routine_import_step {
+  import_id bigint [not null, note: '가져오기 번호']
+  step_no smallint [not null, note: '순서']
+  category_code varchar(20) [not null, note: '대상 제품군']
+  action_code varchar(40) [not null, note: '동작 코드']
+  setting_value varchar(100) [note: '설정값: 친구가 정한 값. 정확한 시각이 든 값은 비운다(NFR-012)']
+  is_required boolean [not null, default: true, note: '필수 동작 여부']
+
+  indexes {
+    (import_id, step_no) [pk]
+  }
+
+  Note: '사본 동작: 가져온 루틴 사본의 동작. 기기·시각·위치 열이 없다.'
+}
+
+// TBL-040 방 방문
+Table room_visit {
+  visit_id bigint [pk, increment, note: '방문 번호']
+  owner_id bigint [not null, note: '방 주인']
+  visitor_id bigint [not null, note: '방문자']
+  visited_on date [not null, note: '방문 날짜: 한국 날짜']
+  visited_at timestamp [not null, default: `now()`, note: '방문 시각']
+
+  indexes {
+    (owner_id, visitor_id, visited_on) [unique]
+    (visitor_id, visited_on)
+  }
+
+  Note: '방 방문: 방문자가 주인의 방을 방문한 기록. 방문자당 한국 날짜 하루 한 번만 센다. 제약: owner_id <> visitor_id.'
+}
+
+// TBL-041 방명록 글
+Table guestbook_note {
+  note_id bigint [pk, increment, note: '글 번호']
+  room_id bigint [not null, note: '대상 방: 드림룸·마이룸 중 고른 방(FR-089). 비공개 마이룸은 대상이 될 수 없다(FR-097)']
+  writer_id bigint [not null, note: '작성자']
+  message varchar(200) [not null, note: '내용: 1~200자. 서버에서 검사(FR-098)']
+  created_at timestamp [not null, default: `now()`, note: '작성 시각']
+
+  indexes {
+    (room_id, note_id)
+  }
+
+  Note: '방명록 글: 방의 방명록에 남긴 글. 방 주인이 삭제하면 댓글과 함께 지운다. 제약: CHAR_LENGTH(message) BETWEEN 1 AND 200.'
+}
+
+// TBL-042 방명록 댓글
+Table guestbook_comment {
+  comment_id bigint [pk, increment, note: '댓글 번호']
+  note_id bigint [not null, note: '글 번호']
+  writer_id bigint [not null, note: '작성자']
+  message varchar(200) [not null, note: '내용: 1~200자']
+  is_private boolean [not null, default: false, note: '비공개 여부: TRUE면 두 사람 외에게 내용을 응답하지 않는다(FR-093, NFR-013)']
+  created_at timestamp [not null, default: `now()`, note: '작성 시각']
+
+  indexes {
+    (note_id, comment_id)
+  }
+
+  Note: '방명록 댓글: 방명록 글에 단 댓글. 비공개 댓글은 원글 작성자와 방 주인에게만 보인다. 제약: CHAR_LENGTH(message) BETWEEN 1 AND 200.'
+}
+
+// TBL-043 방명록 읽음 위치
+Table guestbook_read {
+  member_id bigint [not null, note: '회원 번호']
+  room_id bigint [not null, note: '방 번호']
+  last_read_note_id bigint [not null, default: 0, note: '마지막으로 읽은 글 번호: 이보다 큰 note_id의 개수가 홈에 보이는 새 방명록 수(FR-128)']
+  updated_at timestamp [not null, default: `now()`, note: '수정 시각']
+
+  indexes {
+    (member_id, room_id) [pk]
+  }
+
+  Note: '방명록 읽음 위치: 방 주인이 마지막으로 읽은 방명록 글 번호. 새 방명록 수를 센다.'
+}
+
+// TBL-044 행동 기록
+Table event_log {
+  event_id bigint [pk, increment, note: '기록 번호']
+  event_name varchar(50) [not null, note: '이벤트 이름: 3.1절의 이벤트 이름만 쓴다']
+  occurred_at timestamp [not null, default: `now()`, note: '발생 시각']
+  occurred_on date [not null, note: '발생 날짜: 한국 날짜. 재방문·하루 집계에 쓴다']
+  member_id bigint [note: '회원 번호: 로그인 전이나 체험이면 NULL. 90일 뒤 NULL로 바꿔 익명화(NFR-045)']
+  anon_id char(36) [note: '방문자 임시 ID: 로그인하지 않은 방문자에게 브라우저가 만든 임의 UUID. 회원과 연결하지 않는다 [확인 필요]']
+  session_key varchar(36) [not null, note: '접속 묶음 키: 앱을 열 때마다 새로 만드는 임의 값. 한 번의 접속에서 일어난 일을 묶는다']
+  screen_id varchar(20) [note: '화면 ID: 07 화면설계서의 SCR-ID']
+  target_type varchar(20) [note: '대상 종류: \'product\', \'dex_card\', \'routine\', \'room\', \'submission\', \'order\' 중 하나']
+  target_id varchar(80) [note: '대상 값: 대상의 번호나 코드']
+  result varchar(10) [not null, default: 'ok', note: '결과: \'ok\'(성공), \'fail\'(실패), \'cancel\'(사용자가 취소)']
+  error_code varchar(40) [note: '오류 코드: 실패일 때만. 04의 예외 흐름 번호나 응답 코드']
+  duration_ms int [note: '걸린 시간(ms): 화면에 결과가 보이기까지(NFR-002, NFR-028)']
+  props json [note: '추가 값: 이벤트별 값(3.1절). 비밀번호·토큰·사진·글 내용·정확한 위치를 넣지 않는다(NFR-045)']
+
+  indexes {
+    (event_name, occurred_at)
+    (member_id, occurred_on)
+    session_key
+    occurred_on
+  }
+
+  Note: '행동 기록: 사용자 행동을 한 줄씩 남기는 기록. 성과 지표(KPI-02~09)를 계산한다. 이벤트 이름과 props는 3.1절에 정의했다. 제약: result IN (\'ok\', \'fail\', \'cancel\'); member_id IS NOT NULL OR anon_id IS NOT NULL.'
+}
+
+// TBL-045 AI 호출 기록
+Table ai_call_log {
+  ai_call_id bigint [pk, increment, note: '호출 번호']
+  call_type varchar(20) [not null, note: '호출 종류: \'label_read\'(라벨 모델명 판독 FR-009), \'photo_search\'(사진 검색 FR-016), \'photo_select\'(사진 선택 FR-017), \'dot_generate\'(도트 생성 FR-018), \'dot_redraw\'(관리자 다시 그리기 FR-030)']
+  provider varchar(20) [not null, note: '호출 대상: \'camera_webapp\'(외부 카메라 웹앱), \'openai\'']
+  ai_model varchar(60) [note: 'AI 모델 이름: 호출한 모델. 외부 카메라 웹앱의 판독 모델은 알 수 없으면 NULL [확인 필요]']
+  member_id bigint [note: '회원 번호: 검색·생성 요청에는 회원 정보를 보내지 않는다(NFR-014). 이 열은 우리 쪽 기록용이며 90일 뒤 NULL(NFR-045)']
+  submission_id bigint [note: '신청 번호: 신규 모델 신청에서 한 호출일 때']
+  session_key varchar(36) [note: '접속 묶음 키: event_log와 이어 볼 때 쓴다']
+  attempt_no smallint [not null, default: 1, note: '시도 순번: 같은 작업을 다시 호출하면 1씩 증가']
+  request_summary varchar(300) [note: '보낸 내용 요약: 모델명·제품명·제품군만. 사진과 회원 정보는 넣지 않는다(NFR-014)']
+  result_summary varchar(300) [note: '결과 요약: 판독한 모델명, 고른 사진 번호, \'선택 없음\' 등']
+  status varchar(15) [not null, note: '결과 상태: \'success\'(성공), \'failure\'(실패), \'timeout\'(시간 초과), \'no_choice\'(AI가 \'선택 없음\' 판정 FR-017)']
+  error_code varchar(40) [note: '오류 코드']
+  latency_ms int [note: '응답 시간(ms): NFR-028(판독 10초)·NFR-029(신청→배치) 계산에 쓴다']
+  input_tokens int [note: '입력 토큰 수: 비용 계산용. 외부 웹앱은 NULL']
+  output_tokens int [note: '출력 토큰 수']
+  cost_usd decimal(10,6) [note: '비용(USD): 호출 한 건의 추정 비용']
+  result_model_name varchar(60) [note: '판독한 모델명: label_read일 때. KPI-08의 \'인식한 값\'']
+  member_confirmed_model varchar(60) [note: '회원이 확인한 모델명: 회원이 제품 카드를 확인했거나 \'정정하기\'로 바꾼 모델명(FR-011, FR-014)']
+  expected_model_name varchar(60) [note: '정답 모델명: 시험 사진 세트로 잴 때만 채운다. 실사용 호출은 NULL']
+  is_match boolean [note: '정답 일치 여부: 정답 모델명이 있으면 그것과, 없으면 회원이 확인한 모델명과 비교해 채운다. KPI-08의 분자']
+  called_at timestamp [not null, default: `now()`, note: '호출 시각']
+
+  indexes {
+    (call_type, called_at)
+    submission_id
+    (member_id, called_at)
+  }
+
+  Note: 'AI 호출 기록: AI·외부 판독을 호출할 때마다 한 줄씩 남긴다. 정확도·응답 시간·비용·실패 대체(NFR-024~032)를 계산한다. 제약: status IN (\'success\', \'failure\', \'timeout\', \'no_choice\').'
+}
+
+// ---- 관계
+Ref: member_credential.member_id - member.member_id [delete: cascade]
+Ref: member_session.member_id > member.member_id [delete: cascade]
+Ref: member_home_location.member_id - member.member_id [delete: cascade]
+Ref: friendship.requester_id > member.member_id [delete: cascade]
+Ref: friendship.addressee_id > member.member_id [delete: cascade]
+Ref: member_wallet.member_id - member.member_id [delete: cascade]
+Ref: point_ledger.member_id > member.member_id [delete: cascade]
+Ref: point_ledger.order_id > shop_order.order_id [delete: restrict]
+Ref: point_ledger.room_change_id > room_change.change_id [delete: restrict]
+Ref: daily_quest_claim.member_id > member.member_id [delete: cascade]
+Ref: coupon.member_id > member.member_id [delete: cascade]
+Ref: coupon.category_code > product_category.category_code [delete: restrict]
+Ref: coupon.import_id > routine_import.import_id [delete: set null]
+Ref: product.category_code > product_category.category_code [delete: restrict]
+Ref: product_label_code.product_id > product.product_id [delete: cascade]
+Ref: product_sprite.product_id > product.product_id [delete: cascade]
+Ref: member_appliance.member_id > member.member_id [delete: cascade]
+Ref: member_appliance.product_id > product.product_id [delete: restrict]
+Ref: collection_record.member_id > member.member_id [delete: cascade]
+Ref: collection_record.product_id > product.product_id [delete: restrict]
+Ref: product_submission.member_id > member.member_id [delete: restrict]
+Ref: product_submission.category_code > product_category.category_code [delete: restrict]
+Ref: product_submission.product_id - product.product_id [delete: set null]
+Ref: submission_photo_ref.submission_id > product_submission.submission_id [delete: cascade]
+Ref: submission_body_photo.submission_id - product_submission.submission_id [delete: cascade]
+Ref: product_review.submission_id > product_submission.submission_id [delete: cascade]
+Ref: product_review.product_id > product.product_id [delete: set null]
+Ref: decor_set_item.set_sku > decor_item.sku [delete: cascade]
+Ref: decor_set_item.item_sku > decor_item.sku [delete: restrict]
+Ref: member_decor.member_id > member.member_id [delete: cascade]
+Ref: member_decor.sku > decor_item.sku [delete: restrict]
+Ref: shop_order.member_id > member.member_id [delete: cascade]
+Ref: shop_order_item.order_id > shop_order.order_id [delete: cascade]
+Ref: shop_order_item.sku > decor_item.sku [delete: restrict]
+Ref: room.member_id > member.member_id [delete: cascade]
+Ref: room.wallpaper_sku > decor_item.sku [delete: set null]
+Ref: room.floor_sku > decor_item.sku [delete: set null]
+Ref: room_cell.room_id > room.room_id [delete: cascade]
+Ref: room_change.room_id > room.room_id [delete: cascade]
+Ref: placement.room_id > room.room_id [delete: cascade]
+Ref: placement.product_id > product.product_id [delete: restrict]
+Ref: placement.sku > decor_item.sku [delete: restrict]
+Ref: dex_card.parent_card_id > dex_card.card_id [delete: restrict]
+Ref: dex_card_requirement.card_id > dex_card.card_id [delete: cascade]
+Ref: dex_card_requirement.category_code > product_category.category_code [delete: restrict]
+Ref: member_dex_discovery.member_id > member.member_id [delete: cascade]
+Ref: member_dex_discovery.card_id > dex_card.card_id [delete: restrict]
+Ref: member_device.member_id > member.member_id [delete: cascade]
+Ref: member_device.category_code > product_category.category_code [delete: restrict]
+Ref: member_device.placement_id > placement.placement_id [delete: set null]
+Ref: routine.member_id > member.member_id [delete: cascade]
+Ref: routine.dex_card_id > dex_card.card_id [delete: set null]
+Ref: routine.import_id > routine_import.import_id [delete: set null]
+Ref: routine_step.routine_id > routine.routine_id [delete: cascade]
+Ref: routine_step.category_code > product_category.category_code [delete: restrict]
+Ref: routine_step.device_id > member_device.device_id [delete: set null]
+Ref: routine_run.member_id > member.member_id [delete: cascade]
+Ref: routine_run.routine_id > routine.routine_id [delete: set null]
+Ref: routine_run.dex_card_id > dex_card.card_id [delete: set null]
+Ref: routine_run_step.run_id > routine_run.run_id [delete: cascade]
+Ref: routine_run_step.category_code > product_category.category_code [delete: restrict]
+Ref: routine_run_step.device_id > member_device.device_id [delete: set null]
+Ref: routine_import.member_id > member.member_id [delete: cascade]
+Ref: routine_import.source_member_id > member.member_id [delete: set null]
+Ref: routine_import.source_routine_id > routine.routine_id [delete: set null]
+Ref: routine_import_step.import_id > routine_import.import_id [delete: cascade]
+Ref: routine_import_step.category_code > product_category.category_code [delete: restrict]
+Ref: room_visit.owner_id > member.member_id [delete: cascade]
+Ref: room_visit.visitor_id > member.member_id [delete: cascade]
+Ref: guestbook_note.room_id > room.room_id [delete: cascade]
+Ref: guestbook_note.writer_id > member.member_id [delete: cascade]
+Ref: guestbook_comment.note_id > guestbook_note.note_id [delete: cascade]
+Ref: guestbook_comment.writer_id > member.member_id [delete: cascade]
+Ref: guestbook_read.member_id > member.member_id [delete: cascade]
+Ref: guestbook_read.room_id > room.room_id [delete: cascade]
+Ref: event_log.member_id > member.member_id [delete: set null]
+Ref: ai_call_log.member_id > member.member_id [delete: set null]
+Ref: ai_call_log.submission_id > product_submission.submission_id [delete: set null]
+
+// ---- 영역별 묶음
+TableGroup "회원·계정" {
+  member
+  member_credential
+  member_session
+  member_home_location
+  friendship
+}
+
+TableGroup "재화·보상" {
+  member_wallet
+  point_ledger
+  daily_quest_claim
+  coupon
+}
+
+TableGroup "제품 카탈로그" {
+  product_category
+  product
+  product_label_code
+  product_sprite
+}
+
+TableGroup "수집·신규 모델 신청" {
+  member_appliance
+  collection_record
+  product_submission
+  submission_photo_ref
+  submission_body_photo
+  product_review
+}
+
+TableGroup "상점·꾸미기 상품" {
+  decor_item
+  decor_set_item
+  member_decor
+  shop_order
+  shop_order_item
+}
+
+TableGroup "방·배치" {
+  room
+  room_cell
+  room_change
+  placement
+}
+
+TableGroup "도감·루틴" {
+  dex_card
+  dex_card_requirement
+  member_dex_discovery
+  weather_observation
+  member_device
+  routine
+  routine_step
+  routine_run
+  routine_run_step
+  routine_import
+  routine_import_step
+}
+
+TableGroup "방문·방명록" {
+  room_visit
+  guestbook_note
+  guestbook_comment
+  guestbook_read
+}
+
+TableGroup "로그" {
+  event_log
+  ai_call_log
+}
