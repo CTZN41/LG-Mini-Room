@@ -115,11 +115,18 @@ withServer(async (base,file)=>{
       const myRun=await post('routine-experience',{space:'my',action:'run',templateId:'custom-tv-0',product:'catalog:tv:55LX1QKNA'});
       assert.equal((await myRun.json()).xp,0,'마이룸 루틴 실행에도 경험치를 주지 않아요.');
       assert.equal((await wallet()).dreamHourlyXp,0,'마이룸 루틴 장착에도 경험치를 주지 않아요.');
-      for(const [id,rate] of [['B01',1],['B05',1.5]]){
-        const b=await dex(id);await b.tap();await sync();
-        assert.equal(await b.getAttribute('aria-pressed'),'true');
-        assert.equal((await wallet()).dreamHourlyXp,rate);
+      const first=await dex('B01');await first.tap();await sync();
+      assert.equal(await first.getAttribute('aria-pressed'),'true');
+      const oneRoutine=await wallet(),equippedAt=now;
+      assert.equal(oneRoutine.dreamHourlyXp,1);
+      for(const [minute,delta] of [[0,0],[29,0],[30,.5],[59,.5],[60,1]]){
+        now=equippedAt+minute*60000;setTime(now);
+        assert.equal((await wallet()).xp-oneRoutine.xp,delta,'one equipped routine after '+minute+' minutes');
       }
+      assert.equal((await wallet()).xp-oneRoutine.xp,1,'refresh does not pay the first hour again');
+      const second=await dex('B05');await second.tap();await sync();
+      assert.equal(await second.getAttribute('aria-pressed'),'true');
+      assert.equal((await wallet()).dreamHourlyXp,1.5);
       async function verifyOneHour(rate){
         const before=await wallet();
         assert.equal(before.dreamHourlyXp,rate);
@@ -213,7 +220,7 @@ withServer(async (base,file)=>{
       assert.ok(await page.locator('#dreamHourlyXp').getByText('시간당 1 EXP',{exact:true}).isVisible());
       assert.equal(await page.locator('.way').getByText('마이룸',{exact:true}).count(),0);
       await page.close();
-      console.log('PASS',width,height,'인벤토리 상세와 배치 확인, 장착 2개 1.5 EXP / 3개 2 EXP, 도감 읽기 순서, 복수 장착·해제');
+      console.log('PASS',width,height,'인벤토리 상세와 배치 확인, 장착 1개 30분 0.5 EXP·60분 1 EXP / 2개 1.5 EXP / 3개 2 EXP, 도감 읽기 순서, 복수 장착·해제');
     }
   }finally{await browser.close()}
 },{nodeArgs:['--require',loader]}).catch(e=>{console.error(e);process.exitCode=1})

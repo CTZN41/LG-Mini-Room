@@ -1109,6 +1109,7 @@ body:not(.room-overview) #roomFeedback:has(#robotCleaning:not([hidden])){top:40p
 }
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
 body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
+body.visit-room #roomEntryError{position:absolute;inset:70px 18px auto;z-index:1;padding:12px;background:white;border-radius:10px}
 #overviewHint[hidden]{display:none!important}
 /* 방 크기: 넓히기 / 줄이기 and the floor to shrink, then what changes before it is confirmed. */
 .room-overview #expandPanel>#sizeModes,.room-overview #expandPanel>#shrinkLayers:not([hidden]){display:flex;gap:4px;padding:3px;background:#f3eff3;border-radius:10px}

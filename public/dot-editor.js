@@ -76,7 +76,12 @@
     if(document.documentElement.dataset.shopEntry||$('decorShop').open){
       $('decorShop').removeAttribute('aria-busy');$('shopNotice').textContent=message;$('shopRetry').hidden=false;return;
     }
-    if(homePreview)parent.postMessage({type:'miniroom-home-preview',space,error:true},location.origin);
+    if(homePreview)parent.postMessage({type:'miniroom-home-preview',space:visitSpace||space,error:true},location.origin);
+    if(document.documentElement.dataset.visitEntry){
+      const status=$('roomEntryError');$('roomEntryMessage').textContent=message;
+      view.after(status);status.hidden=false;
+      $('entryPoster').hidden=true;view.removeAttribute('aria-busy');return;
+    }
     if(document.documentElement.dataset.inventoryEntry==='loading'){
       $('routineBag').removeAttribute('aria-busy');
       const status=$('inventoryLoading');
@@ -1576,6 +1581,8 @@
   $('in').onclick=()=>zoomAt(camera.zoom*1.45);$('out').onclick=()=>zoomAt(camera.zoom/1.45);
   let overviewCamera=null;
   let overviewFromHome=false;
+  const visitHomeHref=()=>'/miniroom/home?'+new URLSearchParams({visit:visitId,space:visitSpace,
+    ...(params.get('random')==='1'?{random:'1'}:{})});
   function overview(open){
     if(!ready||(open&&(bagDraft||gesture||$('overview').disabled)))return;
     if(open){
@@ -1620,6 +1627,9 @@
   }
   async function closeOverview(){
     if(gesture)return;
+    if(visitSpace&&!history.state?.homeOverview){
+      location.replace(visitHomeHref());return;
+    }
     if(bagDraft){finishBagPlacement(false);return}
     if(life?.editing()&&!await life.saveEditing())return;
     if(overviewFromHome&&history.length===1){location.replace(overviewFromHome);return}
@@ -1788,12 +1798,18 @@
   let getWeatherPlace;
   async function init(){
     logo();let raw=null;
-    let catalogFailed=false;
+    let catalogFailed=false,visited=null,visitFailure='';
+    const loadVisit=visitSpace&&fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'})
+      .then(async response=>{
+        const body=await response.json();
+        if(!response.ok)throw Error(body.error||'방을 불러오지 못했어요.');
+        visited=body;
+      }).catch(error=>{visitFailure=error.message||'방을 불러오지 못했어요.'});
     try{
       const models=online&&ProductCatalog.loadModels().then(()=>ProductCatalog.loadRetiredSales()).catch(()=>{
         catalogFailed=true;storageOK=false;throw Error('catalog unavailable');
       });
-      await Promise.all([models,M.load(activeRooms),visitSpace?null:M.useCharacter(accountData?.user.sceneCharacter),online&&ProductCatalog.loadBodies().catch(error=>{
+      await Promise.all([models,M.load(activeRooms),loadVisit,visitSpace?null:M.useCharacter(accountData?.user.sceneCharacter),online&&ProductCatalog.loadBodies().catch(error=>{
         if(homePreview)throw error;
         notice('제품별 외형 정보를 불러오지 못해 기본 도트로 표시해요.');
       })]);
@@ -1811,15 +1827,10 @@
       };
       setInterval(refreshArt,60000);document.addEventListener('visibilitychange',refreshArt);
     }
-    let visited=null;
     if(visitSpace){
-      try{
-        const response=await fetch('/api/members/room?'+new URLSearchParams({id:visitId,space:visitSpace}),{cache:'no-store'});
-        const body=await response.json().catch(()=>({}));
-        if(!response.ok)throw Error(body.error||'방을 열 수 없어요.');
-        await M.useCharacter(body.owner.sceneCharacter);
-        visited=body;
-      }catch(error){entryError(error.message||'방을 불러오지 못했어요.');return}
+      if(!visited){entryError(visitFailure);return}
+      try{await M.useCharacter(visited.owner.sceneCharacter)}
+      catch{entryError('방 주인의 캐릭터를 불러오지 못했어요.');return}
       if(visited.floor)floorBlocks.A=visited.floor;
       if(visited.loft)roomLofts.A=visited.loft;
       document.body.classList.add('visit-room');
@@ -1860,6 +1871,7 @@
       const visitedRaw=visited&&{room:'A',theme:visited.theme,finishes:{A:visited.finishes},layouts:{A:visited.items.filter(o=>ProductCatalog.restore(M.products,o.k)).map(o=>{
         const item={id:o.id,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f?1:0,...(Array.isArray(o.links)?{links:o.links}:{})};
         if(o.variant)item.variant=o.variant;
+        if(o.mount==='wall')item.mount=o.mount;
         if(o.lv===2)item.lv=2;
         if(o.turn!=null&&o.turn%2===item.f)item.turn=o.turn;
         return item;
@@ -1992,17 +2004,18 @@
       addEventListener('pagehide',()=>{if(!bagDraft&&!gesture)rememberScene(roomSnapshot())});
     }
 
-    if(!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
+    if(visitSpace||!document.body.classList.contains('room-overview')&&(params.get('homeAction')==='overview'||history.state?.homeOverview)){
       const ref=document.referrer&&new URL(document.referrer);
       if((ref?.origin===location.origin&&ref.pathname==='/miniroom/home')||history.state?.homeOverview){
-        overviewFromHome='/miniroom/home?'+new URLSearchParams(visitSpace?{visit:visitId,space:visitSpace,...(new URLSearchParams(location.search).get('random')==='1'?{random:'1'}:{})}:{space});
+        overviewFromHome=visitSpace?visitHomeHref():'/miniroom/home?'+new URLSearchParams({space});
         history.replaceState({...history.state,homeOverview:true},'');
       }
       overview(true);
     }else if(personalRoom&&history.state?.dotOverview&&!document.body.classList.contains('room-overview'))overview(true);
     if(!['/inventory','/shop'].includes(location.pathname))save();
     view.inert=false;$('entryPoster').hidden=true;
-    delete document.documentElement.dataset.roomEntry;view.removeAttribute('aria-busy');
+    delete document.documentElement.dataset.roomEntry;
+    delete document.documentElement.dataset.visitEntry;view.removeAttribute('aria-busy');
     new ResizeObserver(fit).observe(view);
   }
   if(!homePreview)void startRoomEnvironment(view,()=>getWeatherPlace?.(),online,$('environmentLabel'));
