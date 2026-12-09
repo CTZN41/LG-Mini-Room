@@ -27,7 +27,7 @@ import urllib.request
 COMMANDS = {
     "tv": {"on": "TV ON", "off": "TV OFF"},
     "air": {"on": "FAN HIGH", "off": "FAN OFF"},
-    "purifier": {"on": "AIR BLUE", "off": "AIR OFF"},
+    "purifier": {"on": "AIR GREEN", "off": "AIR OFF"},
 }
 # 아두이노가 스스로 바뀐 상태를 알리는 줄(버튼·취침 루틴). 첫 단어로 기기를, 둘째 단어로 켜짐을 판단한다.
 # 에어컨 LOW·MID, 공청기 SLEEP처럼 OFF가 아닌 값은 모두 켜짐이다. 조명(LIGHT)은 아직 앱에 없어 건너뛴다.

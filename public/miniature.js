@@ -65,7 +65,7 @@
         for (const command of commands) {
           await new Promise(resolve => setTimeout(resolve, 120));
           // Same lines as miniroom_v2.ino.
-          const lines = {tv:{on:'TV ON',off:'TV OFF'}, air:{on:'FAN HIGH',off:'FAN OFF'}, purifier:{on:'AIR BLUE',off:'AIR OFF'}};
+          const lines = {tv:{on:'TV ON',off:'TV OFF'}, air:{on:'FAN HIGH',off:'FAN OFF'}, purifier:{on:'AIR GREEN',off:'AIR OFF'}};
           const reply = 'OK ' + lines[command.device][command.power];
           await fetch('/api/miniature/result', {method:'POST', headers, body:JSON.stringify({id:command.id, ok:true, reply})});
         }

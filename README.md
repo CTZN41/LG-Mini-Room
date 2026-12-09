@@ -193,7 +193,7 @@ npm.cmd start
 마이룸에 놓은 TV·에어컨·공기청정기를 누르면 방 안에서 켜지고, 같은 순간 노트북에 USB로 연결한 아두이노 미니어처도 켜진다. 미니어처에서 바뀐 상태는 반대로 마이룸에 반영된다.
 
 1. 서버에 `MINIROOM_MINIATURE_UIDS`(미니어처를 쓸 회원 UID, 쉼표 구분)와 `MINIROOM_MINIATURE_KEY`(중계 프로그램 연결 키)를 넣고 재시작한다. 지정하지 않은 회원에게는 아무것도 바뀌지 않는다.
-2. 아두이노를 꽂은 노트북에서 `pip install pyserial` 후 같은 키를 `MINIROOM_MINIATURE_KEY`에 넣고 `python tools/miniature_bridge.py --server https://서버주소 --port COM3`을 실행한다. 자체 서명 인증서 서버면 `--insecure`를 붙인다. 포트를 열면 보드가 재시작하므로 `READY`를 받은 뒤 명령을 보낸다. 명령어는 회로팀 스케치 `miniroom_v2.ino`(12/9)에 맞췄다(TV `TV ON/OFF`, 에어컨 `FAN HIGH/OFF`, 공기청정기 `AIR BLUE/OFF`). 스케치가 바뀌면 [중계 프로그램](./tools/miniature_bridge.py) 맨 위의 표를 고친다.
+2. 아두이노를 꽂은 노트북에서 `pip install pyserial` 후 같은 키를 `MINIROOM_MINIATURE_KEY`에 넣고 `python tools/miniature_bridge.py --server https://서버주소 --port COM3`을 실행한다. 자체 서명 인증서 서버면 `--insecure`를 붙인다. 포트를 열면 보드가 재시작하므로 `READY`를 받은 뒤 명령을 보낸다. 명령어는 회로팀 스케치 `miniroom_v2.ino` 최신판(12/9, 버튼 5개)에 맞췄다(TV `TV ON/OFF`, 에어컨 `FAN HIGH/OFF`, 공기청정기 `AIR GREEN/OFF`). 스케치가 바뀌면 [중계 프로그램](./tools/miniature_bridge.py) 맨 위의 표를 고친다.
 3. 아두이노 없이 확인하려면 로그인한 상태로 `/miniature`를 연다. '이 화면을 가짜 미니어처로 쓰기'를 켜 두면 이 화면이 보드처럼 명령에 답한다. 실제 보드를 쓸 때는 끄고 상태 확인용으로만 쓴다.
 
 보드가 `EVT TV ON`처럼 알린 변경(택트 스위치, 23시 이후 취침 루틴)은 마이룸에 반영된다. 에어컨 `LOW`·`MID`, 공기청정기 `SLEEP`도 켜짐으로 본다. 조명(`EVT LIGHT …`)은 아직 앱에 연결하지 않았다. 23시 이후의 `TV OFF`는 보드가 취침 루틴 전체를 실행하므로 답이 오기까지 최대 약 4초 걸린다.
