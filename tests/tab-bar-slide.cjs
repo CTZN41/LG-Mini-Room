@@ -36,25 +36,33 @@ withServer(async base=>{
         const status=page.locator('.phone-status');
         assert.equal(await status.count(),1,url);
         assert.ok(await status.isHidden(),url+' mobile uses the operating-system status bar');
-        const top=await page.evaluate(()=>({
-          theme:document.querySelector('meta[name="theme-color"]').content,
-          surface:getComputedStyle(document.documentElement).backgroundColor
-        }));
+        const top=await page.evaluate(()=>{
+          const strip=document.querySelector('.thinq-status-strip, .sky-top, #roomHud');
+          const bounds=strip.getBoundingClientRect(),style=getComputedStyle(strip);
+          return {theme:document.querySelector('meta[name="theme-color"]').content,
+            nativeStyle:document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
+            surface:getComputedStyle(document.documentElement).backgroundColor,strip:style.backgroundColor,
+            gradient:style.backgroundImage,position:style.position,bounds:[bounds.x,bounds.y,bounds.width,bounds.height]};
+        });
         const expected=url==='/?tab=home'?['#151d42','rgb(21, 29, 66)']:
           url.startsWith('/?tab=')?['#000000','rgb(0, 0, 0)']:['#505589','rgb(80, 85, 137)'];
         assert.deepEqual([top.theme,top.surface],expected,url+' browser chrome follows the page background');
+        assert.equal(top.nativeStyle,'default',url);
+        assert.equal(top.strip,top.surface,url+' opaque status edge');
+        assert.equal(top.gradient,'none',url);
+        assert.equal(top.position,'sticky',url);
+        assert.deepEqual(top.bounds.slice(0,3),[0,0,width],url);
+        assert.ok(top.bounds[3]>=12,url);
         if(url.startsWith('/?tab=')){
           const bodyFonts=await page.locator('.screen:not([hidden])').evaluate(el=>
             [...el.querySelectorAll('h1,h2,strong,a,button')].map(n=>getComputedStyle(n).fontFamily));
           assert.ok(bodyFonts.length && bodyFonts.every(font=>font.startsWith('"Apple SD Gothic Neo"')),url+' ThinQ text');
           const home=url==='/?tab=home';
           const background=await page.evaluate(()=>({
-            strip:getComputedStyle(document.querySelector('.thinq-status-strip')).backgroundColor,
             screen:getComputedStyle(document.querySelector('.screen:not([hidden])')).backgroundImage,
             canvas:getComputedStyle(document.body).backgroundImage,
             base:getComputedStyle(document.body).backgroundColor
           }));
-          assert.equal(background.strip,'rgba(0, 0, 0, 0)',url);
           assert.equal(background.base,'rgb(0, 0, 0)',url);
           if(home){
             assert.match(background.canvas,/radial-gradient/);

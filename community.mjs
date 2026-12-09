@@ -32,7 +32,7 @@ export function setupCommunity(db){
       PRIMARY KEY(owner,friend), CHECK(owner<>friend));
     CREATE TABLE IF NOT EXISTS imports(
       id INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES members(id), source TEXT NOT NULL REFERENCES members(id),
-      share TEXT NOT NULL, recipe TEXT NOT NULL, UNIQUE(owner,source,share));`);
+      share TEXT NOT NULL, recipe TEXT NOT NULL, removed INTEGER NOT NULL DEFAULT 0, UNIQUE(owner,source,share));`);
 }
 // Called inside the member schema transaction. Mutual legacy additions already carry both consents.
 export function setupFriendRequests(db){
@@ -48,7 +48,7 @@ export function setupFriendRequests(db){
 }
 
 export const operations={
-  'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],'curtain-close':['curtain','커튼 닫기'],
+  'tv-on':['tv','TV 켜기'],'light-dim':['light','조명 30%'],'light-off':['light','조명 끄기'],
   'air-cool':['air','에어컨 냉방'],'air-clean':['purifier','자동 청정'],'air-quiet':['purifier','저소음 청정'],'wash-normal':['washer','표준 세탁'],
   'style-refresh':['styler','의류 리프레시'],'robot-clean':['robot_vacuum','바닥 청소']
 };
@@ -94,6 +94,9 @@ function sharedLabel(operation,label){
 function sharedIcon(record){
   return validRoutineIcon(record.icon)?{icon:record.icon}:{};
 }
+function sharedRoutineTitle(steps){
+  return [...new Set(steps.map(step=>step.label).filter(Boolean))].slice(0,2).join(' · ');
+}
 export function publicRecipes(saves){
   const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
@@ -120,7 +123,7 @@ export function publicRecipes(saves){
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
     const weatherHint=publicWeather(r.condition);
     if(recipes.some(recipe=>recipe.share===share))continue;
-    recipes.push({share,...sharedIcon(r),...(r.personal===true?{personal:true}:{}),name:'사용자 루틴',timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+    recipes.push({share,...sharedIcon(r),...(r.personal===true?{personal:true}:{}),name:sharedRoutineTitle(steps),timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
       ...(weatherHint?{weatherHint}:{}),steps});
   }
   return recipes;
@@ -147,12 +150,13 @@ function readImport(row){
     actions.every(step=>preset.ops.includes(step.operation))?preset.id:undefined;
   if(legacyId===null)return null;
   // Update named preset snapshots without exposing custom names from old copies.
-  const title=lookupPlan(legacyId)?.name||'사용자 루틴';
   const weatherHint=importWeather(copy);
-  return {id:row.id,sourceNickname:row.nickname,share:row.share,...sharedIcon(copy),...(copy.personal===true?{personal:true}:{}),name:title,
+  const steps=actions.map(s=>{const step=publicStep(s.operation,s.required!==false);return step&&{...step,label:sharedLabel(step.operation,step.label)}}).filter(Boolean);
+  if(!steps.length)return null;
+  return {id:row.id,sourceNickname:row.nickname,share:row.share,...sharedIcon(copy),...(copy.personal===true?{personal:true}:{}),name:lookupPlan(legacyId)?.name||sharedRoutineTitle(steps),
     timeBand:periods.includes(copy.timeBand)||copy.timeBand==='시간 제한 없음'?copy.timeBand:'시간대 미공유',
     ...(weatherHint?{weatherHint}:{}),
-    steps:(copy.steps||[]).map(s=>{const step=publicStep(s.operation,s.required!==false);return step&&{...step,label:sharedLabel(step.operation,step.label)}}).filter(Boolean)};
+    steps};
 }
 export function notes(db,owner,space){
   return db.prepare(`SELECT n.id,n.space,n.writer AS writerId,m.nickname,m.avatar,m.room_character AS character,m.frame_level AS frameLevel,n.message,n.created FROM guest_notes n JOIN members m ON m.id=n.writer
@@ -190,6 +194,6 @@ export function readComments(db,viewer,owner,last){
     DO UPDATE SET last_comment=max(last_comment,excluded.last_comment)`).run(viewer,owner,Math.min(last,newest));
 }
 export function listImports(db,owner){
-  return db.prepare('SELECT i.id,i.share,i.recipe,m.nickname FROM imports i LEFT JOIN members m ON m.id=i.source WHERE i.owner=? ORDER BY i.id DESC').all(owner)
+  return db.prepare('SELECT i.id,i.share,i.recipe,m.nickname FROM imports i LEFT JOIN members m ON m.id=i.source WHERE i.owner=? AND i.removed=0 ORDER BY i.id DESC').all(owner)
     .map(readImport).filter(Boolean);
 }

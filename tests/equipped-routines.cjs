@@ -122,7 +122,10 @@ withServer(async (base,file)=>{
       await role(row(0),'장착 해제').waitFor();
       const shelfCopy=page.locator('.shelf-row[data-import-id]');
       assert.ok(await role(shelfCopy,'장착').isDisabled());
-      assert.equal(await role(row(1),'장착').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(186, 40, 86)');
+      const color=button=>button.evaluate(b=>getComputedStyle(b).backgroundColor);
+      const primary=await color(role(page.locator('#routineTools'),'＋ 추가'));
+      assert.equal(await color(role(row(1),'장착')),primary);
+      assert.equal(await color(role(row(0),'장착 해제')),primary);
       const layout=await page.locator('#roomBelow').evaluate(list=>{
         const rows=[...list.querySelectorAll('.shelf-row')],bottom=list.getBoundingClientRect().bottom;
         return {visible:rows.every(row=>row.getBoundingClientRect().bottom<=bottom),

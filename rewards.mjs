@@ -8,7 +8,7 @@ import expansions from './public/room-expansion.js';
 import {operations} from './community.mjs';
 
 const families={tv:'TV',monitor:'모니터',washer:'세탁기',fridge:'냉장고',dryer:'건조기',purifier:'공기청정기',humid:'가습기',dehumid:'제습기',stick:'무선청소기',cleaner:'청소기',robot:'로봇청소기',ac:'에어컨',sensor:'센서',light:'조명',switch:'조명 스위치',hub:'AI 홈 허브'};
-const kinds={tv:'TV',light:'조명',curtain:'커튼',air:'에어컨',purifier:'공기청정기',washer:'세탁기',styler:'스타일러',robot_vacuum:'로봇청소기'};
+const kinds={tv:'TV',light:'조명',air:'에어컨',purifier:'공기청정기',washer:'세탁기',styler:'스타일러',robot_vacuum:'로봇청소기'};
 const cameraNames={'스탠바이미':'TV','벽걸이형 에어컨':'에어컨','시스템 에어컨':'에어컨','의류관리기':'스타일러','세탁 건조기':'세탁기','가습 공기청정기':'공기청정기'};
 let catalog;
 function products(){
@@ -235,7 +235,7 @@ export function walletSummary(db,id){
 export function wallet(db,id){
   const summary=walletSummary(db,id);
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
-  const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? ORDER BY created,family').all(id);
+  const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? AND family<>? ORDER BY created,family').all(id,'커튼');
   const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
   const usage=db.prepare('SELECT session,weight,elapsed_ms FROM dream_usage WHERE owner=?').get(id);
   return {...summary,counts,coupons:coupons.map(couponCard),history,

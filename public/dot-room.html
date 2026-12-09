@@ -4,7 +4,7 @@
   <meta charset="utf-8"><script defer src="/status-notice.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="camera-origin" content="https://lg-camera-lab.pages.dev">
-  <meta name="theme-color" content="#6fb8f7"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#6fb8f7"><meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>MY DOT ROOM · 도트 룸 에디터</title>
   <script>
     const entryParams=new URLSearchParams(location.search);
@@ -245,6 +245,12 @@
   <section></section>
   <footer hidden></footer>
 </dialog>
+<dialog id="removeRoutine" aria-labelledby="removeRoutineTitle">
+  <header><h2 id="removeRoutineTitle">루틴 삭제</h2></header>
+  <p id="removeRoutineMessage"></p>
+  <p id="removeRoutineError" role="status"></p>
+  <form method="dialog"><button value="cancel" autofocus>취소</button><button type="button" value="remove" class="room-primary-action">삭제</button></form>
+</dialog>
 <dialog id="routineBag" aria-labelledby="bagTitle">
   <header><h2 id="bagTitle">인벤토리</h2><button class="icon-cross close" aria-label="인벤토리 닫기">×</button></header>
   <p id="inventoryLoading" role="alert" hidden><span></span> <button type="button" onclick="location.reload()">다시 시도</button></p>
@@ -325,7 +331,7 @@
     view.inert=true;view.setAttribute('aria-busy','true');
     get('overviewTools').hidden=false;
     get('overviewSpace').textContent=target==='my'?'마이룸':'드림룸';
-    get('overviewLocation').textContent='A 롱 스튜디오 · 전체 보기';
+    get('overviewLocation').textContent='전체 보기';
     const close=get('overview');
     close.setAttribute('aria-pressed','true');close.setAttribute('aria-label','미니홈피로 돌아가기');
     close.onclick=()=>{

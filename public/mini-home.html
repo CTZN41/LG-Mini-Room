@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><script defer src="/status-notice.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#6fb8f7"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>미니홈피 홈 · LG 미니룸</title>
+<html lang="ko"><head><meta charset="utf-8"><script defer src="/status-notice.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#6fb8f7"><meta name="apple-mobile-web-app-status-bar-style" content="default"><title>미니홈피 홈 · LG 미니룸</title>
 <link rel="stylesheet" href="/thinq/shell.css"><link rel="stylesheet" href="/mini-home.css"><link rel="stylesheet" href="/slide-segment.css"><script defer src="/slide-segment.js"></script><link rel="stylesheet" href="/reward-fx.css"><script defer src="/reward-fx.js"></script>
-<script defer src="/mini-music.js"></script><script defer src="/device-status.js"></script><link rel="stylesheet" href="/room-environment.css"><script defer src="/room-environment.js"></script><script defer src="/profile-portrait.js"></script><script defer src="/profile-frame-picker.js"></script><script defer src="/mini-home.js"></script><script defer src="/thinq/shell.js"></script><link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"><link rel="stylesheet" href="/profile-frames.css"><link rel="stylesheet" href="/status-notice.css"><link rel="stylesheet" href="/typography.css"><link rel="stylesheet" href="/icon-cross.css">
+<script defer src="/mini-music.js"></script><link rel="stylesheet" href="/room-environment.css"><script defer src="/room-environment.js"></script><script defer src="/profile-portrait.js"></script><script defer src="/profile-frame-picker.js"></script><script defer src="/mini-home.js"></script><script defer src="/thinq/shell.js"></script><link rel="stylesheet" href="/mini-music.css"><link rel="stylesheet" href="/mini-shell.css"><link rel="stylesheet" href="/profile-frames.css"><link rel="stylesheet" href="/status-notice.css"><link rel="stylesheet" href="/typography.css"><link rel="stylesheet" href="/icon-cross.css">
 </head>
 <body class="hompy home-screen">
 <!-- notebook-hud -->
@@ -13,6 +13,10 @@
 <button id="homeRoutinePlay" type="button" hidden>루틴 미리보기</button>
 <a id="full" class="full" aria-label="방 전체 보기"><svg width="16" height="16" aria-hidden="true"><use href="/home-icons.svg#expand"></use></svg></a></div>
 <section class="list"><header><h2 id="listTitle"></h2><a id="all">전체 ›</a></header><div id="rows" aria-live="polite"></div></section>
+<dialog id="visitAppliances" aria-labelledby="visitAppliancesTitle">
+  <header><h2 id="visitAppliancesTitle">방 안의 가전</h2><small id="visitAppliancesCount"></small><form method="dialog"><button class="icon-cross" aria-label="가전 목록 닫기">×</button></form></header>
+  <ul id="visitAppliancesRows"></ul>
+</dialog>
 <button type="button" id="visitRoutines" aria-haspopup="dialog" hidden></button>
 <a class="guest" id="guest"><header><b>방명록</b><small id="noteTotal" title="읽지 않은 방명록">›</small></header><div id="notes"></div></a></main>
 <nav class="side" aria-label="미니홈피 메뉴"><a href="#sheet" aria-current="page">홈</a><a id="roomTab">미니룸</a><a id="bookTab" href="/inventory?space=dream&amp;app=thinq">인벤토리</a><a id="noteTab">방명록</a><a href="/members#search">친구</a><a class="settings-tab" href="/members#profile" aria-label="설정" title="설정"><svg width="20" height="20" aria-hidden="true"><use href="/home-icons.svg#settings"></use></svg></a></nav>

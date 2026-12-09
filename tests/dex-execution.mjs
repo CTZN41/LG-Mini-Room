@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {catalog,lookupPlan,reconcileSavedCards,migrateFurnitureLinks} from '../public/dream-dex.mjs';
 import {compileCard} from '../public/dex-personal.mjs';
 import {validateRule} from '../public/routine-conditions.mjs';
-import {operations} from '../community.mjs';
+import {operations,publicRecipes} from '../community.mjs';
 import {checkDemoStep,runDemoStep} from '../demo-run.mjs';
 import {setupSchedules,tickDexSchedules,lastScheduledRun} from '../demo-schedules.mjs';
 
@@ -88,7 +88,18 @@ const film=lookupPlan('B03'),units=[tv('my-tv-1'),tv('my-tv-2')];
 assert.deepEqual(compileCard(film,units).ambiguous,['TV']);
 assert.equal(compileCard(film,units.slice(1)).record.bindings.TV,'my-tv-2');
 assert.deepEqual(compileCard(film,units.slice(1),{copy:{id:42}}).record.bindings,{});
-assert.equal(compileCard(film,units,{picks:{TV:'my-tv-1'}}).record.exclusions['커튼'],'no_device');
+assert.equal(Object.hasOwn(compileCard(film,units,{picks:{TV:'my-tv-1'}}).record.exclusions,'커튼'),false);
+const oldSteps={templateId:'custom-legacy',anchorId:'my-room',custom:true,condition:{time:'22:00'},
+  bindings:{tv:'my-tv-1'},exclusions:{'curtain-close':'no_device'},omitted:['커튼 닫기'],
+  actions:[{actionId:'tv',operation:'tv-on',kind:'tv',label:'TV 켜기'},
+    {actionId:'curtain-close',operation:'curtain-close',kind:'curtain',label:'커튼 닫기'}]};
+const legacyState={savedRoutines:[structuredClone(oldSteps)]};
+assert.ok(reconcileSavedCards(legacyState));
+assert.deepEqual(legacyState.savedRoutines[0].actions,[oldSteps.actions[0]]);
+assert.deepEqual(legacyState.savedRoutines[0].condition,oldSteps.condition);
+assert.deepEqual(legacyState.savedRoutines[0].exclusions,{});
+assert.deepEqual(legacyState.savedRoutines[0].omitted,[]);
+assert.equal(publicRecipes({'lg-miniroom.state':JSON.stringify({savedRoutines:[oldSteps]})})[0].steps.length,1);
 
 const db=new DatabaseSync(':memory:');
 try{

@@ -22,7 +22,6 @@ const visitId=new URLSearchParams(location.search).get('visit');
 let relation='none',meId='',myLocked=false,questReady=Promise.resolve();
 const visitedSpaces=new Set();
 const spaceFromURL=()=>new URLSearchParams(location.search).get('space')==='my'?'my':'dream';
-let stopPower=()=>{};
 let statusMessage,space,requestedSpace,loadNumber=0;
 const previews=new Map(), readers=new Map();
 function editor(target,extras={}){
@@ -86,7 +85,7 @@ function previewFailure(target){
   byId('enter').removeAttribute('aria-busy');
   byId('roomPoster')?.remove();
   byId('roomStatus').textContent='방을 불러오지 못했어요. 눌러서 방을 열어 보세요.';
-  byId('rows').replaceChildren(textRow('목록을 불러오지 못했어요.'));
+  if(!visitId)byId('rows').replaceChildren(textRow('목록을 불러오지 못했어요.'));
 }
 window.addEventListener('message',event=>{
   const data=event.data;
@@ -188,12 +187,12 @@ function renderPreview(data){
   stopHomePlayback();
   byId('roomPoster')?.remove();
   byId('enter').removeAttribute('aria-busy');
-  homeWeatherPlace=data.weatherPlace;
-  stopPower();
-  const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+' '+data.room+'룸의 현재 배치';shot.hidden=false;
+  homeWeatherPlace=data.weatherPlace||'';
+  const shot=byId('roomImage');shot.src=data.image;shot.alt=roomName[space]+'의 현재 배치';shot.hidden=false;
   floorPictures=data.views||null;byId('floorViews').hidden=!floorPictures;showFloor('all');
   byId('roomStatus').textContent='';
-  const my=space==='my'&&!visitId;
+  if(visitId)return;
+  const my=space==='my';
   byId('badgeLabel').textContent='장착 루틴';
   byId('badgeLabel').parentElement.removeAttribute('aria-label');
   playButton.hidden=space!=='dream'||!!visitId||!data.equippedOptions?.some(r=>r.anchor==='dream-room')||requestedSpace!==space;
@@ -209,21 +208,25 @@ function renderPreview(data){
     byId('badgeLabel').parentElement.setAttribute('aria-label','장착 중 · '+(data.equippedOptions||[data.equipped]).map(r=>r.name).join(', '));
   }
   byId('all').textContent=data.unavailable?'전체 ›':'전체 '+data.count+' ›';
-  const powerLabels=new Map();
   const rows=data.rows.map(unit=>{
-    const a=document.createElement(visitId?'div':'a');a.className='unit';
-    if(!visitId)a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):inventory(space,{product:unit.key});
+    const a=document.createElement('a');a.className='unit';
+    a.href=my?editor(space,{homeAction:'device',deviceId:unit.deviceId}):inventory(space,{product:unit.key});
     const img=document.createElement('img');img.src=unit.image;img.alt='';
     const name=document.createElement('strong');name.textContent=unit.name;
     const tag=document.createElement('small');
-    if(my)powerLabels.set(unit.deviceId,tag);
-    else tag.textContent=unit.placed?'배치됨':'보관';
-    const detail=document.createElement('span');detail.className='unit-detail';detail.textContent=unit.detail;
-    if(!my&&Number.isFinite(unit.collectedAt))detail.textContent=new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeZone:'Asia/Seoul'}).format(unit.collectedAt)+' 수집';
-    a.classList.toggle('placed',!my&&unit.placed);a.append(img,name,detail);if(!visitId)a.append(tag);return a;
+    tag.textContent=unit.placed?(my?'배치':'배치됨'):(my?'미배치':'보관');
+    a.classList.toggle('placed',unit.placed);
+    a.append(img,name,tag);
+    if(!my){
+      const detail=document.createElement('span');
+      detail.className='unit-detail';
+      detail.textContent=Number.isFinite(unit.collectedAt)?
+        new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeZone:'Asia/Seoul'}).format(unit.collectedAt)+' 수집':unit.detail;
+      a.append(detail);
+    }
+    return a;
   });
-  if(my)stopPower=watchDevicePower(powerLabels,data.homeSource,data.owner);
-  byId('rows').replaceChildren(...(rows.length?rows:[textRow(data.unavailable?'등록 가전을 불러오지 못했어요.':visitId?'방에 놓인 가전이 없어요.':my?'등록된 가전이 없어요.':'아직 수집한 가전이 없어요.')]));
+  byId('rows').replaceChildren(...(rows.length?rows:[textRow(data.unavailable?'등록 가전을 불러오지 못했어요.':my?'등록된 가전이 없어요.':'아직 수집한 가전이 없어요.')]));
 }
 function showLastScene(target){
   const owner=byId('sheet').dataset.owner;
@@ -237,11 +240,10 @@ function showLastScene(target){
   }catch{/* The live preview also works without session storage. */}
 }
 async function showRoom(target,failed=false){
-  stopPower();
   const sequence=++loadNumber;
   space=target;const my=space==='my'&&!visitId;
   document.body.dataset.space=space;
-  byId('all').href=visitId?overviewHref(space):my?editor(space,{homeAction:'registered'}):inventory(space);
+  if(!visitId)byId('all').href=my?editor(space,{homeAction:'registered'}):inventory(space);
   if(my||visitId)byId('shoot')?.remove();
   else if(!byId('shoot')){
     const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
@@ -293,7 +295,11 @@ async function showRoom(target,failed=false){
 }
 function requestRoom(target){
   if(visitId&&target==='my'&&myLocked)target='dream';
-  if(visitId)byId('visitRoutines').hidden=visitedRoom?.space!==target;
+  if(visitId){
+    byId('visitRoutines').hidden=visitedRoom?.space!==target;
+    byId('all').disabled=visitorAppliances?.room.space!==target;
+    if(target!==requestedSpace&&byId('visitAppliances').open)byId('visitAppliances').close();
+  }
   const changed=target!==requestedSpace;
   if(changed){stopHomePlayback();playButton.hidden=true}
   requestedSpace=target;
@@ -317,7 +323,7 @@ function requestRoom(target){
   if(!previews.has(target))byId('enter').setAttribute('aria-busy','true');
   void showRoom(target);
 }
-for(const id of ['roomTab','enter','full','all'])byId(id).addEventListener('click',()=>{
+for(const id of ['roomTab','enter','full'])byId(id).addEventListener('click',()=>{
   const data=visitId&&requestedSpace==='dream'&&previews.get('dream')?.data;
   const account=byId('sheet').dataset.owner;
   if(!data||data.owner!==visitId||!account)return;
@@ -380,11 +386,71 @@ async function prepareVisitDevices(){
   }
   await (visitSprites??=DotScene.load().catch(error=>{visitSprites=null;throw error}));
 }
+function visitorApplianceRows(room){
+  const products=new Map();
+  for(const {k} of room.items){
+    if(!ProductCatalog.hasModel(k))continue;
+    const previous=products.get(k);
+    if(previous){previous.quantity++;continue}
+    const item=ProductCatalog.restore(DotScene.products,k);
+    if(item?.c==='가전')products.set(k,{item,quantity:1});
+  }
+  return [...products.values()];
+}
+function visitorApplianceRow(product,tone,fullList){
+  const {item,quantity}=product;
+  const row=document.createElement(fullList?'li':'div');row.className='unit';
+  const icon=document.createElement('canvas');
+  icon.width=48;icon.height=42;icon.setAttribute('aria-hidden','true');
+  DotScene.thumbnail(icon,item.k,tone);
+  const name=document.createElement('strong');name.textContent=ProductCatalog.unitTitle({k:item.k},item);
+  row.append(icon,name);
+  if(fullList&&item.modelCode){
+    const model=document.createElement('span');model.className='unit-detail';model.textContent=item.modelCode;
+    row.append(model);
+  }
+  if(quantity>1){const count=document.createElement('span');count.className='unit-count';count.textContent='×'+quantity;row.append(count)}
+  return row;
+}
+let visitorAppliances=null;
+async function showVisitorAppliances(room,sequence){
+  visitorAppliances=null;
+  const show=byId('all');
+  show.disabled=true;
+  show.textContent='전체 ›';
+  byId('rows').replaceChildren();
+  try{
+    await prepareVisitDevices();
+    await ProductCatalog.loadModels();
+    if(sequence!==loadNumber)return;
+    const rows=visitorApplianceRows(room),count=rows.reduce((sum,row)=>sum+row.quantity,0);
+    visitorAppliances={room,rows,count};
+    show.textContent='전체 '+count+' ›';
+    byId('rows').replaceChildren(...(rows.length?rows.slice(0,2).map(row=>visitorApplianceRow(row,room.theme,false)):
+      [textRow('방에 놓인 가전이 없어요.')]));
+    show.disabled=false;
+  }catch{
+    if(sequence===loadNumber)byId('rows').replaceChildren(textRow('목록을 불러오지 못했어요.'));
+  }
+}
+function openVisitorAppliances(){
+  if(!visitorAppliances||visitorAppliances.room.space!==requestedSpace)return;
+  const {room,rows,count}=visitorAppliances,dialog=byId('visitAppliances');
+  const list=byId('visitAppliancesRows');
+  const empty=document.createElement('li');empty.className='empty';empty.textContent='방에 놓인 가전이 없어요.';
+  byId('visitAppliancesCount').textContent=count+'대';
+  list.replaceChildren(...(rows.length?rows.map(row=>visitorApplianceRow(row,room.theme,true)):[empty]));
+  if(!dialog.open)dialog.showModal();
+  list.scrollTop=0;
+}
 function visitRoutineCount(target,count){
   byId('visitRoutines').textContent=(target==='dream'?'루틴 도감':'설정한 루틴')+' '+count+'개';
 }
 async function showVisitor(target,sequence){
-  visitedRoom=null;
+  visitedRoom=null;visitorAppliances=null;
+  byId('all').disabled=true;
+  byId('all').textContent='전체 ›';
+  byId('rows').replaceChildren();
   const routines=byId('visitRoutines');routines.hidden=true;
   for(const id of ['guest','noteTab'])byId(id).removeAttribute('href');
   byId('notes').replaceChildren();byId('noteTotal').textContent='›';
@@ -406,6 +472,7 @@ async function showVisitor(target,sequence){
     byId('guest').href=byId('noteTab').href=guest;
     const dream=target==='dream',entries=dream?room.discoveries:room.recipes;
     visitedRoom=room;visitRoutineCount(target,entries.length);
+    void showVisitorAppliances(room,sequence);
     routines.hidden=requestedSpace!==target;
     const link=new URL(location.href);
     if(!routines.hidden && link.searchParams.get('book')==='1'){
@@ -430,6 +497,11 @@ async function showVisitor(target,sequence){
 }
 async function startVisit(){
   document.body.classList.add('visiting');
+  const applianceButton=document.createElement('button');
+  applianceButton.id='all';applianceButton.type='button';applianceButton.textContent='전체 ›';applianceButton.disabled=true;
+  applianceButton.setAttribute('aria-haspopup','dialog');applianceButton.setAttribute('aria-controls','visitAppliances');
+  applianceButton.onclick=openVisitorAppliances;
+  byId('all').replaceWith(applianceButton);
   const home=document.querySelector('.side a');
   home.href='/miniroom/home';
   home.removeAttribute('aria-current');

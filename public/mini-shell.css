@@ -128,7 +128,10 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
   html:has(body.hompy,body.personal-browse) {background-color:var(--status-surface)}
   :is(.hompy,.personal-browse:not(.room-overview)) {background-position:center top}
   :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud) {
-    background:linear-gradient(var(--status-surface) max(0px,calc(env(safe-area-inset-top) * .65)),transparent);
+    /* An opaque top edge keeps iOS's scroll-edge effect above the HUD. */
+    position:sticky;
+    top:0;
+    background-color:var(--status-surface);
   }
 }
 

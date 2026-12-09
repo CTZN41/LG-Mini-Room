@@ -82,6 +82,10 @@ function replacePresets(state){
   });
   return true;
 }
+export const unsupportedRoutineStep=step=>step?.operation==='guide'||
+  step?.operation==='curtain-close'||step?.actionId==='curtain-close'||step?.kind==='curtain'||step?.family==='커튼';
+const obsoleteCurtainId=id=>id==='curtain-close'||id==='커튼';
+const obsoleteCurtainLabel=label=>label==='커튼'||label==='커튼 닫기';
 // Reconcile catalog recipes without touching personal device choices, schedules or rewards.
 export function reconcileSavedCards(state){
   if(!Array.isArray(state?.savedRoutines))return false;
@@ -95,11 +99,13 @@ export function reconcileSavedCards(state){
   }).reverse();
   if(latest.length!==refs.length){writeEquipment(state,'dream',latest);changed=true}
   state.savedRoutines=state.savedRoutines.filter(record=>{
-    const hasManual=record?.actions?.some(step=>step.operation==='guide');
-    if(!record?.dexId&&!hasManual)return true;
+    const hasManual=record?.actions?.some(step=>step?.operation==='guide');
+    const hasObsoleteStep=record?.actions?.some(unsupportedRoutineStep);
+    const hasObsoleteFields=[record?.bindings,record?.exclusions].some(map=>Object.keys(map||{}).some(obsoleteCurtainId))||
+      record?.omitted?.some(obsoleteCurtainLabel);
+    if(!record?.dexId&&!hasObsoleteStep&&!hasObsoleteFields)return true;
     const plan=lookupPlan(record.dexId);
-    let steps=plan?.steps;
-    if(!record.dexId)steps=record.actions.filter(step=>step.operation!=='guide');
+    const steps=record.dexId?plan?.steps:record.actions?.filter(step=>!unsupportedRoutineStep(step));
     if(!steps?.length){
       migrateEquipment(state,record,null);
       changed=true;
@@ -109,10 +115,11 @@ export function reconcileSavedCards(state){
     if(plan){
       record.name=plan.name;
       record.guidance=plan.guidance;
-    }else{
+    }else if(hasManual){
       delete record.guidance;
       delete record.omitted;
     }
+    if(record.omitted?.some(obsoleteCurtainLabel))record.omitted=record.omitted.filter(label=>!obsoleteCurtainLabel(label));
     const ids=new Set(steps.map(s=>s.actionId));
     for(const map of [record.bindings,record.exclusions]){
       for(const id of Object.keys(map||{}))if(!ids.has(id))delete map[id];
@@ -129,7 +136,6 @@ export function reconcileSavedCards(state){
 export function matchesProduct(unit,family){
   if(unit.kind==='light'&&!String(unit.k).startsWith('catalog:')&&family==='조명스위치')return true;
   if(unit.kind==='tv'&&family==='TV')return true;
-  if(unit.kind==='curtain')return family==='커튼';
   const [,kind,code]=String(stockKey(unit.k)).split(':');
   if(kind==='washer'&&family!=='세탁기'){
     const sub=(typeof ProductCatalog!=='undefined'?ProductCatalog.productType?.(unit.k):undefined)??unit.subtype;
@@ -140,12 +146,12 @@ export function matchesProduct(unit,family){
 const devices={
   조명:['light','light-on','조명 켜기'],TV:['tv','tv-on','TV 켜기'],조명스위치:['light','light-on','조명 켜기'],
   에어컨:['air','air-cool','냉방'],공기청정기:['purifier','air-clean','자동 청정'],
-  로봇청소기:['robot_vacuum','robot-clean','바닥 청소'],커튼:['curtain','curtain-close','커튼 닫기']
+  로봇청소기:['robot_vacuum','robot-clean','바닥 청소']
 };
 function planSteps(parent,detail){
   const id=detail?.id||parent.id;
   let families=[...(parent.actionProducts??parent.products),...(detail?.extra||[])];
-  if(id==='B03')families.push('조명스위치','커튼');
+  if(id==='B03')families.push('조명스위치');
   return [...new Set(families)].map(family=>{
     const when=detail?.when||[];
     let [kind,operation,label]=devices[family];
