@@ -91,6 +91,36 @@ class DetectorTests(unittest.TestCase):
             client.assert_not_called()
             fridge.verify_fridge.assert_not_called()
 
+    def test_dryer_uses_its_own_model_and_rejects_ineligible_photos(self):
+        dryer = SimpleNamespace(load_dryer=Mock(), verify_dryer=Mock(side_effect=[
+            {"accepted": False, "score": 0.13}, {"accepted": True, "score": 0.91},
+        ]))
+        with patch.dict(os.environ, {"MINIROOM_DRYER_MODEL_DIR": "dryer-model"}, clear=True), patch.dict(
+            "sys.modules", {"dryer_detector": dryer}
+        ), patch("worker.import_module") as generic:
+            photo = object()
+            with self.assertRaisesRegex(ValueError, "^detector_rejected$"):
+                worker.yolo_check(photo, "건조기")
+            self.assertEqual(worker.yolo_check(photo, "건조기"), {
+                "status": "verified", "score": 0.91, "detector": "yolo11n-dryer",
+            })
+            dryer.verify_dryer.assert_called_with(photo, "dryer-model")
+            generic.assert_not_called()
+
+    def test_missing_or_invalid_dryer_weights_keep_photo_in_review(self):
+        request = {"code": "QA-DRYER", "name": "건조기", "category": "건조기"}
+        for folder, error in (("", None), ("missing", FileNotFoundError()), ("invalid", ValueError())):
+            with self.subTest(folder=folder):
+                dryer = SimpleNamespace(load_dryer=Mock(side_effect=error), verify_dryer=Mock())
+                with patch.dict(os.environ, {"MINIROOM_DRYER_MODEL_DIR": folder}, clear=True), patch.dict(
+                    "sys.modules", {"dryer_detector": dryer}
+                ), patch("openai.OpenAI") as client, patch("worker.candidates") as search:
+                    with self.assertRaisesRegex(ValueError, "^detector_unavailable$"):
+                        self.run_request(request)
+                    dryer.verify_dryer.assert_not_called()
+                    client.assert_not_called()
+                    search.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
