@@ -45,7 +45,7 @@
 /* Level up: a full-screen celebration. */
 .fx-level{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;display:grid;place-items:center;
   background:radial-gradient(circle at 50% 40%,rgba(255,236,160,.35),rgba(30,16,44,.82) 62%);color:#fff;overflow:hidden;animation:fx-fade .3s ease both}
-.fx-level.leaving{animation:fx-fade-out .3s ease forwards}
+dialog.fx-level::backdrop{background:transparent}
 .fx-level .fx-rays{width:640px;height:640px;margin:-320px 0 0 -320px;top:42%;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,120,.42) 0 8deg,transparent 8deg 16deg)}
 .fx-card{position:relative;z-index:1;display:grid;justify-items:center;gap:8px;width:min(86vw,320px);box-sizing:border-box;padding:20px;max-height:calc(100dvh - 32px);overflow:auto;
   animation:fx-pop .6s cubic-bezier(.2,1.5,.4,1) both;text-align:center}

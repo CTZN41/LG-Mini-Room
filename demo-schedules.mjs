@@ -52,7 +52,7 @@ export function tickSchedules(db,now,contexts=null){
         // Recheck the saved snapshot while claiming this minute, including across two servers.
         if(!claim.run(record.templateId,slot,owner,value).changes)return;
         const actions=Array.isArray(record.actions)?record.actions:
-          record.templateId==='movie-night'?['tv-on','light-dim','curtain-close'].map(actionId=>({actionId,required:actionId==='tv-on'})):[];
+          [];
         const checks=[];
         let missingRequired=false;
         for(const action of actions){

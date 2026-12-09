@@ -56,44 +56,46 @@ withServer(async base=>{
       assert.match(await page.locator('.fx-collected').innerText(),/\+10 EXP/);
       await page.locator('.fx-collected').waitFor({state:'detached'});
 
-      // --- level up: a card, no frame to announce yet ---
-      const card=page.locator('.fx-level');
-      await card.waitFor();
-      assert.match(await card.locator('strong').innerText(),/Lv\.2/);
-      assert.match(await card.innerText(),/레벨이 올랐어요/);
-      assert.equal(await card.locator('.fx-unlock').count(),0);
-      assert.equal(await card.locator('.fx-go').isHidden(),true);
-      const sheet=await card.locator('.fx-card').boundingBox();
-      assert.ok(sheet.x>=0&&sheet.x+sheet.width<=width&&sheet.y>=0&&sheet.y+sheet.height<=height,'the level-up card fits the screen');
-      await card.locator('.fx-close').tap();
-      await card.waitFor({state:'detached'});
-
-      // --- level up that opens a profile frame (Lv.10): it is named and links to the frames ---
-      await hud(9,5,40);
-      await page.locator('.fx-level').waitFor();
-      await page.keyboard.press('Escape');
-      await page.locator('.fx-level').waitFor({state:'detached'});
-      await hud(10,1,40);
       const frameCard=page.locator('.fx-level');
+      await chip.waitFor({state:'detached'});
+      assert.equal(await frameCard.count(),0,'regular levels do not block the current screen');
+
+      // Open a real modal beneath the reward so both buttons must work by touch.
+      await page.evaluate(()=>{
+        const dex=document.createElement('dialog');dex.id='rewardTestDex';
+        const close=document.createElement('button');close.textContent='도감 닫기';
+        close.onclick=()=>dex.close();dex.append(close);document.body.append(dex);dex.showModal();
+      });
+      await hud(9,5,40);
+      await chip.waitFor({state:'visible'});await chip.waitFor({state:'detached'});
+      assert.equal(await frameCard.count(),0);
+      await hud(10,1,40);
       await frameCard.waitFor();
       assert.match(await frameCard.locator('strong').innerText(),/Lv\.10/);
-      assert.match(await frameCard.locator('.fx-unlock').innerText(),/새 프로필 테두리가 열렸어요 · 민트 전원등/);
-      assert.equal(await frameCard.locator('.fx-frame').isVisible(),true);
-      const go=frameCard.locator('.fx-go');
-      assert.equal(await go.innerText(),'새 테두리 확인하기');
-      assert.equal(await go.getAttribute('href'),'/members?edit=frames#profile');
-      // It sits above an open dialog too (top layer).
-      assert.equal(await frameCard.evaluate(el=>el.matches(':popover-open')),true);
+      assert.match(await frameCard.locator('.fx-unlock').innerText(),/민트 전원등/);
+      assert.equal(await frameCard.locator('.fx-go').getAttribute('href'),'/members?edit=frames#profile');
+      assert.equal(await frameCard.evaluate(el=>el.matches(':modal')),true);
+      const sheet=await frameCard.locator('.fx-card').boundingBox();
+      assert.ok(sheet.x>=0&&sheet.x+sheet.width<=width&&sheet.y>=0&&sheet.y+sheet.height<=height);
       await frameCard.locator('.fx-close').tap();
       await frameCard.waitFor({state:'detached'});
+      const dex=page.locator('#rewardTestDex[open]');
+      await dex.getByRole('button',{name:'도감 닫기'}).tap();
+      await dex.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>!document.querySelector('.fx-chip'));
 
       for(const [level,frame] of [[11,null],[20,'물방울 유리'],[98,'별빛 오르골'],[99,'불 켜진 미니룸']]){
         await hud(level,1,40);
+        if(!frame){
+          await chip.waitFor({state:'visible'});await chip.waitFor({state:'detached'});
+          assert.equal(await frameCard.count(),0);
+          continue;
+        }
         await frameCard.waitFor();
-        if(frame) assert.ok((await frameCard.locator('.fx-unlock').innerText()).includes(frame));
-        else assert.equal(await frameCard.locator('.fx-unlock').count(),0);
-        await frameCard.locator('.fx-close').tap();
+        assert.ok((await frameCard.locator('.fx-unlock').innerText()).includes(frame));
+        await page.keyboard.press('Escape');
         await frameCard.waitFor({state:'detached'});
+        await page.waitForFunction(()=>!document.querySelector('.fx-chip'));
       }
 
       // --- gains made while the page was closed are shown on arrival ---
@@ -105,9 +107,8 @@ withServer(async base=>{
       await page.goto(base+'/miniroom/home',{waitUntil:'domcontentloaded'});
       await page.locator('.fx-chip').waitFor();
       assert.match(await page.locator('.fx-chip').innerText(),/\+10 EXP/);
-      await page.locator('.fx-level').waitFor();   // and it is a level up
-      await page.locator('.fx-level .fx-close').tap();
-      await page.locator('.fx-level').waitFor({state:'detached'});
+      await chip.waitFor({state:'detached'});
+      assert.equal(await frameCard.count(),0);
 
       // --- the other pages with the HUD use the same effects ---
       await page.goto(base+'/members#quests');

@@ -107,9 +107,6 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #shelfChoices{display:grid;gap:8px}#shelfChoices button{text-align:left;min-height:42px}
 
 .tv-picker{display:inline-flex;align-items:center;gap:7px;font-size:13px}.tv-picker select{min-height:38px;font:inherit;padding:4px 8px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
-#living.appliance-panel{max-height:calc(var(--phone-h) * .38);overflow-y:auto;overscroll-behavior:contain}
-#living.appliance-panel .tv-picker{max-width:100%}
-#living.appliance-panel select{min-width:0;max-width:100%}
 #batch[open]{display:flex;flex-direction:column;width:min(460px,calc(var(--phone-w) - 24px));max-height:calc(var(--phone-h) * .88);overflow:hidden;gap:10px}
 #batch header{margin:0}
 #batchList{overflow:auto;overscroll-behavior:contain;min-height:0;padding:2px 4px}
@@ -546,7 +543,6 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .furniture-play small{display:block;font-weight:normal}.furniture-play::after{content:'▶';position:absolute;right:12px;top:30%;color:#804362}
 #living[data-panel="customPlaying"]:not(.routine-shelf),#living[data-panel="dreamSuggestion"]{max-height:32dvh;overflow:auto;border-radius:12px;padding:8px 10px;background:white;color:#302730}
 #routinePreviewBadge{position:absolute;bottom:10px;left:12px;pointer-events:none;background:#493449;color:white;padding:5px 10px;border:1px solid #fff;border-radius:12px;font-size:12px;font-weight:700}
-#composerOmissions{font-size:13px;color:#655965}
 #composer .composer-name{border:1px solid #f49bc2}
 #composer .batch-fields label,#previewChanges li{
   display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:10px;
@@ -557,7 +553,6 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .device-tile canvas{width:36px;height:36px;image-rendering:pixelated}
 #composer .batch-fields strong,#previewChanges strong{overflow-wrap:anywhere;line-height:1.25}
 #composer .batch-fields select{width:100%;min-height:44px;margin-top:3px}
-#composerOmissions{padding:9px 12px;border-radius:10px;background:#f2edf1}
 #previewChanges{grid-column:1/-1;color:#302730}
 #previewChanges h3{font-size:14px;margin:6px 0}
 #previewChanges ul{display:grid;gap:6px;list-style:none;padding:0;margin:0}

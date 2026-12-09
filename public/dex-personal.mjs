@@ -77,7 +77,8 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     function field(title,el){el.setAttribute('aria-label',title);const label=node('label',title);label.append(el);fields.append(label);return el}
     function select(title,options,value){const el=document.createElement('select');for(const [key,label] of options)el.add(new Option(label,key));el.value=value??'';return field(title,el)}
     function input(title,type,value,min,max){const el=document.createElement('input');el.type=type;el.value=value??'';if(min!=null){el.min=min;el.max=max}return field(title,el)}
-    const title=direct?input('루틴 이름','text',prior?.name||copy?.name||''):null;
+    const previousTitle=prior?.name==='사용자 루틴'&&copy?.name?copy.name:prior?.name;
+    const title=direct?input('루틴 이름','text',previousTitle||copy?.name||''):null;
     if(title){title.maxLength=32;title.required=true}
     const picker=node('fieldset','');picker.className='routine-icon-picker';
     picker.append(node('legend','루틴 아이콘'));

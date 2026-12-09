@@ -25,9 +25,6 @@ async function verify(width,height){
           return {c,id:(await res.json()).id};
         }
         const a=await join('visits-a',name,'woman',true),b=await join('visits-b','손님','cat'),c=await join('visits-c','다음집','man');
-        for(const template of ['movie-night','room-comfort','cleaning-time']){
-          assert.ok((await post(a.c,'save',{owner:a.id,key:'lg-miniroom.discovered.'+template,before:null,value:'collection'})).ok());
-        }
         const roomPath=(owner,space='dream')=>'room?id='+owner.id+'&space='+space;
         async function checkCounts(owner,today,total){
           const room=await (await b.c.request.get(prefix+roomPath(owner))).json();
@@ -40,7 +37,7 @@ async function verify(width,height){
         await checkCounts(a,0,0);
         await page.goto(url);await counts(1,1);
         // The room is shown in the home layout: the owner's name, avatar and no UID anywhere.
-        assert.equal(await page.locator('.avatar').textContent(),'👩');
+        assert.equal(await page.locator('.avatar img').getAttribute('src'),'/characters/woman.png');
         assert.ok(await page.locator('#nickname').evaluate(e=>e.scrollWidth>e.clientWidth||e.parentElement.scrollWidth>e.parentElement.clientWidth||e.getBoundingClientRect().right<=innerWidth));
         assert.ok(!(await page.locator('body').innerText()).includes(a.id));
         await page.locator('.switch [data-space=my]').tap();await page.locator('body[data-space=my]').waitFor();await counts(1,1);
@@ -90,7 +87,7 @@ async function verify(width,height){
         }finally{release()}
         await settled;
         assert.equal(await page.locator('#nickname').textContent(),'다음집의 방');
-        assert.equal(await page.locator('.avatar').textContent(),'👨');
+        assert.equal(await page.locator('.avatar img').getAttribute('src'),'/characters/man.png');
         assert.equal(await page.locator('#visits').textContent(),'TODAY 1 · TOTAL 1');
         fs.writeFileSync(clock,String(midnight));
         await checkCounts(a,0,2);

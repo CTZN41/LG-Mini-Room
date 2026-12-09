@@ -1,4 +1,5 @@
-import {observing,logObservation,exportObservation,movieTemplate,demoModels} from './state.js';
+import {lookupPlan} from './dream-dex.mjs';
+import {observing,logObservation,exportObservation,demoModels} from './state.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('scene'),ctx=canvas.getContext('2d'),room='B',tone='pink';
@@ -19,7 +20,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let panel='room',watchStart=null,drag=null,ready=false,animation=0,offerObserver;
 let selected=null,previewId=null,completedPreview=false;
 const record=(event,template=null,key)=>logObservation(event,'guest','qr',template,key);
-const movie=movieTemplate.id;
+const cinemaPlan=lookupPlan('B03'),movie=cinemaPlan.id;
 function projectLink(link){
   link.href='/';link.target='_blank';link.rel='noopener';
   link.textContent='미니룸 첫 화면 열기';
@@ -104,7 +105,7 @@ function render(){
     hint=items.length===1?'누르면 빈자리에, 끌면 원하는 곳에 놓을 수 있어요.':'방 안의 제품을 누르거나 카드를 다시 골라 살펴보세요.';
   }else if(panel==='tv'){
     title='포제 TV';hint=lamp()?'이 TV와 조명으로 영화 보기를 체험해 보세요.':'이 TV로 영화 보기를 체험할 수 있어요.';
-    offer(movieTemplate.name,movie);
+    offer(cinemaPlan.name,movie);
     action('제품 상세',()=>{record('product_detail_opened',null,tvKey);$('detail').showModal()});
     action('가전 놓기',()=>select(null));
   }else if(panel==='lamp'){
