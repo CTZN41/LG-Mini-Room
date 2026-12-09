@@ -1,5 +1,8 @@
 .social:has([data-view="profile"]:not([hidden])) #bgm{display:none}
 .social #sheet{display:block;padding:14px 12px 16px;scrollbar-width:thin}
+/* Opening a settings section changes scroll height without adding a gutter. */
+.social #sheet:has([data-view="profile"]:not([hidden])){scrollbar-width:none}
+.social #sheet:has([data-view="profile"]:not([hidden]))::-webkit-scrollbar{display:none}
 .social [data-view],.social form,.social #shared,.social #copies{display:grid;gap:11px}
 .social h1,.social h2{font-family:Jua,sans-serif;font-weight:400}.social h1{font-size:22px}.social h2{font-size:17px}
 .social #sheet input:not([type=checkbox]){width:100%;min-width:0;border:1px solid #b5a7b0;border-radius:8px;min-height:42px;padding:6px 9px;font:inherit}
@@ -278,7 +281,7 @@
 .pref-card [aria-pressed=true] i {outline:2px solid #685082;outline-offset:1px;}
 .social #sheet .setting-row {display:flex;justify-content:space-between;text-align:left;min-height:54px;}
 .pref-details {padding:0;}
-.pref-details summary {cursor:pointer;position:relative;padding:10px 30px 10px 12px;list-style:none;}
+.pref-details summary {cursor:pointer;touch-action:manipulation;position:relative;padding:10px 30px 10px 12px;list-style:none;}
 .pref-details summary::-webkit-details-marker {display:none}
 .pref-details summary::after {content:"〉";position:absolute;right:8px;top:16px;color:#718095;}
 .pref-details[open] summary::after {transform:rotate(90deg);}

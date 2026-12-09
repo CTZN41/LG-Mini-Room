@@ -96,7 +96,7 @@ async function checkChangingAccuracy(page){
 
 
 withServer(async base=>{
-  const browser=await chromium.launch({channel:'chrome'});
+  const browser=await chromium.launch({channel:'chrome',ignoreDefaultArgs:['--hide-scrollbars']});
   try{
     const context=await browser.newContext({viewport:{width:360,height:780},isMobile:true,hasTouch:true,
       permissions:['geolocation'],geolocation:{latitude:37.573456,longitude:126.979123,accuracy:18}});
@@ -107,6 +107,25 @@ withServer(async base=>{
     const joined=await post(context,'join',{...credentials,name:'테스트',nickname:'집 위치'});
     assert.equal(joined.status(),201);
     const {id}=await joined.json();
+    const frame=await browser.newContext({viewport:{width:390,height:844},storageState:await context.storageState()});
+    const framePage=await frame.newPage();
+    await framePage.goto(base+'/members#profile');
+    await framePage.locator('#chooseFrame').waitFor();
+    const measure=()=>framePage.locator('#sheet').evaluate(sheet=>({
+      width:sheet.clientWidth,card:sheet.querySelector('.pref-card').offsetWidth,outer:sheet.getBoundingClientRect().toJSON(),
+      scrollable:sheet.scrollHeight>sheet.clientHeight
+    }));
+    for(const id of ['homeLocation','accountDetails']){
+      const before=await measure(),summary=framePage.locator('#'+id+' > summary');
+      await summary.click();
+      await framePage.locator('#'+id+'[open]').waitFor();
+      if(id==='homeLocation')await framePage.locator('#locateHome').waitFor();
+      const {scrollable,...after}=await measure();
+      assert.equal(scrollable,true);
+      assert.deepEqual(after,{width:before.width,card:before.card,outer:before.outer});
+      await summary.click();
+    }
+    await frame.close();
     const page=await context.newPage();
     const settings=async()=>{
       await page.goto(base+'/members#profile');
