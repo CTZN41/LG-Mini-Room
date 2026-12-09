@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {spawn} = require('node:child_process');
+const {execFileSync,spawn} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {DatabaseSync} = require('node:sqlite');
 const {tmpdir} = require('node:os');
@@ -13,13 +13,67 @@ const python = process.env.MINIROOM_PYTHON || (process.platform==='win32'?'pytho
 function bridgeParsing() {
   const script = "import sys,json;sys.path.insert(0,'tools');import miniature_bridge as b;"+
     "print(json.dumps([b.parse_event(l) for l in sys.argv[1:7]]+[bool(b.REPLY.match(l)) for l in sys.argv[7:]]))";
-  const out = require('node:child_process').execFileSync(python, ['-c', script,
+  const out = execFileSync(python, ['-c', script,
     'EVT TV ON','EVT AIR SLEEP','EVT FAN LOW','EVT FAN OFF','EVT LIGHT MOOD 25','EVT AIR OFF',
     'OK TV OFF -> SLEEP ROUTINE','ERR FAN OFF/LOW/MID/HIGH','LCD OK (0x27)','OLED OK (0x3C)','READY'],
     {cwd:path.join(__dirname,'..'), encoding:'utf8', env:{...process.env, PYTHONDONTWRITEBYTECODE:'1'}});
   assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on'],['air','on'],['air','off'],null,['purifier','off'],
     true,true,false,false,false]);
   console.log('PASS 중계 프로그램: miniroom_v2.ino의 EVT·OK·ERR 줄 해석');
+}
+
+function bridgeStartup() {
+  const script = `
+import json, os, sys
+from types import SimpleNamespace
+from unittest.mock import patch
+sys.path.insert(0, "tools")
+import miniature_bridge as bridge
+
+def simulate(ready):
+    calls = []
+    fail_once = True
+    class Server:
+        def call(self, path, body=None, timeout=10):
+            nonlocal fail_once
+            if path.startswith("next"):
+                raise KeyboardInterrupt
+            if ready and body == {"device": "air", "power": "off"} and fail_once:
+                fail_once = False
+                raise OSError("temporary disconnect")
+            calls.append([body["device"], body["power"]])
+
+    server = Server()
+    board = SimpleNamespace(ready=SimpleNamespace(is_set=lambda: ready))
+    def forward(server, board):
+        device, power = bridge.parse_event("EVT FAN LOW")
+        server.call("event", {"device": device, "power": power})
+    def thread(target, args, daemon):
+        return SimpleNamespace(start=lambda: target(*args))
+
+    with patch.object(bridge, "Server", return_value=server), \\
+         patch.object(bridge, "Board", return_value=board), \\
+         patch.object(bridge, "forward_events", forward), \\
+         patch.object(bridge.threading, "Thread", thread), \\
+         patch.object(bridge.time, "sleep"), patch.object(bridge, "log"):
+        try:
+            bridge.main()
+        except KeyboardInterrupt:
+            return calls
+
+os.environ["MINIROOM_MINIATURE_KEY"] = "test-miniature-key"
+sys.argv = ["bridge", "--server", "http://127.0.0.1", "--port", "TEST"]
+bridge.COMMANDS["extra"] = {"on": "EXTRA ON"}
+print(json.dumps([simulate(True), simulate(False)]))
+`;
+  const out = execFileSync(python, ['-c', script], {
+    cwd:path.join(__dirname,'..'), encoding:'utf8', env:{...process.env, PYTHONDONTWRITEBYTECODE:'1'}
+  });
+  assert.deepEqual(JSON.parse(out), [
+    [['tv','off'],['tv','off'],['air','off'],['purifier','off'],['air','on']],
+    [['air','on']]
+  ]);
+  console.log('PASS bridge applies queued state after startup sync and preserves the board state without READY');
 }
 
 // My Room ↔ Arduino miniature: commands go out through the laptop program, the miniature's own changes come back.
@@ -273,6 +327,7 @@ async function main() {
     process.env.MINIROOM_MINIATURE_KEY = KEY;
     await fs.writeFile(process.env.MINIROOM_THINQ_TOKENS_FILE,'{}');
     bridgeParsing();
+    bridgeStartup();
     await withServer(async (base,file) => { await api(base,file); await browserFlow(base); });
   } finally { await fs.rm(dir,{recursive:true,force:true}); }
 }

@@ -142,18 +142,19 @@ def main():
 
     server = Server(args.server, key, args.insecure)
     board = FakeBoard() if args.fake else Board(args.port, args.baud)
-    threading.Thread(target=forward_events, args=(server, board), daemon=True).start()
     log("연결 시작:", args.server, "(가짜 미니어처)" if args.fake else args.port)
 
     synced = False
     while True:
         try:
             if not synced:
-                # 포트를 열면 보드가 재시작해 모두 꺼진 채 시작한다. 마이룸도 같은 상태로 맞춘다.
-                for device in COMMANDS:
-                    server.call("event", {"device": device, "power": "off"})
+                if args.fake or board.ready.is_set():
+                    for device in EVENT_DEVICES.values():
+                        server.call("event", {"device": device, "power": "off"})
+                    log("마이룸을 미니어처 상태(모두 꺼짐)로 맞춤")
+                # 초기 상태를 맞춘 뒤 시리얼 큐에 들어온 최신 상태를 순서대로 보낸다.
+                threading.Thread(target=forward_events, args=(server, board), daemon=True).start()
                 synced = True
-                log("마이룸을 미니어처 상태(모두 꺼짐)로 맞춤")
             for command in server.call("next?wait=20000", timeout=30)["commands"]:
                 line = COMMANDS.get(command["device"], {}).get(command["power"])
                 if not line:
