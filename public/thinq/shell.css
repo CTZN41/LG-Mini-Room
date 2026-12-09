@@ -53,7 +53,7 @@ body.thinq:has(#home:not([hidden])) { background-image:radial-gradient(ellipse 9
   html:has(.thinq) { min-height:100dvh; display:grid; align-items:center; }
 }
 /* The phone clock and signals use the same row on all five tabs. */
-:root {--phone-status-inset:max(7px,env(safe-area-inset-top))}
+:root {--phone-status-inset:max(7px,env(safe-area-inset-top));--phone-status-row:20px}
 @media (max-height:660px) {:root {--phone-status-inset:max(2px,env(safe-area-inset-top))}}
 html[data-skin="sunset"] {--notebook-sky:linear-gradient(#ffa98e,#ffdfb5 60%,#fff1df);}
 html[data-skin="night"] {--notebook-sky:radial-gradient(circle at 20% 10%,#fff8cc 0 1px,transparent 2px) 0 0/63px 91px,linear-gradient(#505589,#888db8);}
@@ -63,6 +63,13 @@ html[data-skin="blossom"] {--notebook-sky:linear-gradient(#f5accd,#ffecf1);}
 :is(.thinq,.hompy,.personal-browse) .phone-status img {width:62px;height:12px}
 .thinq-status-strip .phone-status {color:white}
 .thinq-status-strip .phone-status img {filter:brightness(0) invert(1)}
+/* Mobile browsers already display their own clock and signal indicators. */
+@media (hover:none) and (pointer:coarse) {
+  :root {--phone-status-row:0px;--phone-status-inset:max(4px,env(safe-area-inset-top,0px))}
+  body.thinq {border-radius:0 0 var(--phone-corner) var(--phone-corner);clip-path:inset(0 round 0 0 var(--phone-corner) var(--phone-corner))}
+  :is(.thinq,.hompy,.personal-browse) .phone-status {display:none}
+  .thinq-status-strip {padding:env(safe-area-inset-top,0px) 0 0}
+}
 /* First-run device tab */
 .thinq #devices {background:#000;padding:0 18px 12px}
 .thinq #devices header {margin:12px 0 14px;min-height:40px}

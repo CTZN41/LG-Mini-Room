@@ -283,7 +283,7 @@
     $('overviewLoft').hidden=!life?.editing()||!!bagDraft||!loftOffer();
     $('overviewLoft').textContent=roomLofts[room]?'복층 넓히기':'복층 만들기';
     $('loftViews').hidden=!roomLofts[room]||!M.loftOf(room)||!document.body.classList.contains('room-overview')||!!(loftPlan||loftGrow||expansionPlan||stairMove);
-    $('moveItemFloor').hidden=$('loftViews').hidden||!life?.editing()||readOnly||!!bagDraft||!selected||!!M.products[selected.k].wall;
+    $('moveItemFloor').hidden=$('loftViews').hidden||!life?.editing()||readOnly||!!bagDraft||!selected||M.isWall(selected);
     if(!$('moveItemFloor').hidden)$('moveItemFloor').textContent=selected.lv===2?'1층으로 옮기기':'복층으로 옮기기';
     if(stairMove&&(!life?.editing()||stairMove.room!==room))closeStairMove(true);
     if(loftGrow&&(!life?.editing()||loftGrow.room!==room))closeLoftGrow();
@@ -309,7 +309,7 @@
       $('editPhoto').src=source;
     }
     $('unknownEditModel').hidden=!selected||!life?.isAppliance(selected.k)||!!item?.modelCode;
-    const wall=selected&&M.products[selected.k].wall;
+    const wall=M.isWall(selected);
     // Wall pieces change walls by dragging them across the corner; only floor items turn.
     $('flip').hidden=!!wall;
     $('flip').textContent='↻ 90°';
@@ -330,7 +330,12 @@
     $('overlap').hidden=overlap.length<2;
     $('undo').disabled=!hist[room].length;
     $('remove').textContent=life&&!selected?.exhibit?'수납':'삭제';
-    const adjustable=M.adjustableHeight(item);
+    for(const [id,o] of [['mountBulb',selected],['bagMountBulb',bagDraft]]){
+      const button=$(id);
+      button.hidden=readOnly||!life?.editing()||(id==='mountBulb'&&!!bagDraft)||!M.isBulb(o);
+      if(!button.hidden)button.textContent=M.isWall(o)?'바닥에 놓기':'벽에 놓기';
+    }
+    const adjustable=M.isWall(selected)||M.adjustableHeight(item);
     $('up').hidden=$('down').hidden=!adjustable;
     if(adjustable){
       $('down').disabled=(selected.e??0)<=-item.elev;
@@ -532,7 +537,7 @@
       // The same product taken back by 줄이기 comes back with its own settings.
       const kept=stash.findLastIndex(s=>s.k===item.k&&(item.deviceId==null||s.deviceId==null||s.deviceId===item.deviceId));
       const back=kept>=0?stash.splice(kept,1)[0]:null;
-      if(back){const {id,x,y,f,turn,e,lv,deviceId,variant,...own}=back;Object.assign(item,own)}
+      if(back){const {id,x,y,f,turn,e,lv,deviceId,variant,mount,...own}=back;Object.assign(item,own)}
       list().push(item);
       if(!save({retryable:true,placed:true})){list().pop();if(back)stash.splice(kept,0,back);notice('배치를 저장하지 못했어요. 다시 시도해 주세요.');return}
       checkpoint(before,back);
@@ -668,7 +673,7 @@
       const {w,d}=M.dims(o),meets=o.x<cell.x1&&o.x+w>cell.x0&&o.y<cell.y1&&o.y+d>cell.y0;
       if(layer==='loft')return o.lv===2&&(demolish||meets);
       if(o.lv===2)return false;
-      if(p.wall)return o.f?o.y+d>rows*bd:o.x+w>cols*bw;
+      if(M.isWall(o))return o.f?o.y+d>rows*bd:o.x+w>cols*bw;
       return meets;
     });
   }
@@ -1103,13 +1108,14 @@
   bindTapButton($('expandCancel'),cancelExpansion);
   bindTapButton($('expandBuy'),()=>void (shrinkPlan?confirmShrink():buyExpansion()));
   function placementIssue(o,items){
+    if(o.mount==='wall'&&M.isBulb(o)&&(!M.fitsFloor(room,o)||o.lv===2&&!M.fitsLoft(room,o)))return '이 자리에는 벽 조명을 놓을 수 없어요.';
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
     if(M.loftObstacle(room,o))return '계단 자리에는 놓을 수 없어요';
     if(M.hitsLoftDeck(room,o))return '복층 아래에는 키 큰 가구를 놓을 수 없어요';
     const blocker=M.placementBlocker(o,items,room);
     return blocker?M.products[blocker.k].n+' · 겹쳐서 놓을 수 없어요':'';
   }
-  function findSpace(o){
+  function findSpace(o,report=true){
     M.clamp(room,o);
     const items=visibleItems();
     // A low open drawer can fit on the floor while its entire lid is hidden by a tower.
@@ -1131,28 +1137,31 @@
       return [0.38,0.5,0.62].every(fraction=>
         M.hits(room,tone,order,loc.x+loc.s.w*fraction,loc.y+loc.s.h*.42)[0]===candidate);
     }
+    M.settleOnFurniture(room,o,items);
     if(!placementIssue(o,items)&&(!checkView||visibleAt(o)))return true;
-    const {W,D}=M.roomData(room),{w,d}=M.dims(o),wall=M.products[o.k].wall;
+    const {W,D}=M.roomData(room),{w,d}=M.dims(o),wall=M.isWall(o);
     const probe={...o},viewSpots=[];let best=null,distance=Infinity;
     for(let y=0;y<=(wall&&!o.f?0:D-d);y++)for(let x=0;x<=(wall&&o.f?0:W-w);x++){
       const score=(x-o.x)**2+(y-o.y)**2;
       if(!checkView&&score>=distance)continue;
       probe.x=x;probe.y=y;M.clamp(room,probe);
-      if(probe.x!==x||probe.y!==y||placementIssue(probe,items))continue;
+      if(probe.x!==x||probe.y!==y)continue;
+      M.settleOnFurniture(room,probe,items);
+      if(placementIssue(probe,items))continue;
       if(checkView)viewSpots.push({x,y,score});
       if(score<distance){best={x,y};distance=score}
     }
-    if(!best){notice('자리가 부족해요. 다른 제품을 옮겨 공간을 만들어 주세요.');return false}
+    if(!best){if(report)notice('자리가 부족해요. 다른 제품을 옮겨 공간을 만들어 주세요.');return false}
     if(checkView){
       viewSpots.sort((a,b)=>a.score-b.score);
       for(const spot of viewSpots){
-        probe.x=spot.x;probe.y=spot.y;
+        probe.x=spot.x;probe.y=spot.y;M.settleOnFurniture(room,probe,items);
         if(visibleAt(probe)){best={x:spot.x,y:spot.y};break}
       }
     }
-    Object.assign(o,best);return true;
+    Object.assign(o,best);M.settleOnFurniture(room,o,items);return true;
   }
-  // Monitors and decor stay on the furniture under them, or drop to the floor when it is gone.
+  // Objects stay on the furniture under them, or drop to the floor when it is gone.
   function resettle(){
     const items=list();
     for(const o of items)if(M.restsOnFurniture(M.products[o.k]))M.settleOnFurniture(room,o,items);
@@ -1228,11 +1237,11 @@
   // Wall-mounted pieces, floor mats and items riding on the mover keep their own rules.
   function snapTargets(item){
     const product=M.products[item.k];
-    if(!product.layer||product.wall)return [];
+    if(!product.layer||M.isWall(item))return [];
     const riders=new Set(bagDraft?[]:M.restingOn(room,item,ordered));
     return ordered.filter(p=>{
       if(p===item||(item.id!=null&&p.id===item.id)||riders.has(p))return false;
-      if(M.products[p.k].wall||ProductCatalog.componentOnly(p.k))return false;
+      if(M.isWall(p)||ProductCatalog.componentOnly(p.k))return false;
       // Centre the mover on the other item: if they would clash there, the other item is a neighbour to close on.
       const a=M.dims(item),b=M.dims(p),probe={...item,x:p.x+Math.floor((b.w-a.w)/2),y:p.y+Math.floor((b.d-a.d)/2)};
       M.settleOnFurniture(room,probe,ordered);
@@ -1266,7 +1275,19 @@
     return found.sort((a,b)=>a.cost-b.cost);
   }
   function snapMove(g,dx,dy,wall=null){
-    const item=g.o,free=planMove(item,dx,dy,wall);
+    const item=g.o,free=planMove(item,Math.round(dx),Math.round(dy),wall);
+    const onTop=M.tabletopDrop(room,item,ordered,dx,dy);
+    const destination=free.positions.get(item);
+    if(onTop){
+      const move=M.surfaceUnder(room,destination,ordered)?.item===onTop.support&&!free.issue
+        ? free : planMove(item,onTop.x-item.x,onTop.y-item.y);
+      if(M.surfaceUnder(room,move.positions.get(item),ordered)?.item===onTop.support){
+        g.snap=null;return move;
+      }
+    }
+    if(!free.issue&&M.surfaceUnder(room,destination,ordered)){
+      g.snap=null;return free;
+    }
     const at={...item,x:item.x+dx,y:item.y+dy};M.clamp(room,at);
     const targets=g.snapTargets??=snapTargets(item);
     const from=g.lastValid?.positions.get(item)||item;
@@ -1290,6 +1311,7 @@
     for(const [item,original] of originals){
       if(!('e' in original))delete item.e;
       if(!('lv' in original))delete item.lv;
+      if(!('mount' in original))delete item.mount;
       Object.assign(item,original);
     }
     notice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -1304,7 +1326,28 @@
     if(!bagDraft)checkpoint();delete selected.rotationOrigin;Object.assign(selected,candidate);resettle();
     overlap=[];if(!bagDraft)save();refresh();reveal();
   }
-  const rotate=step=>edit(o=>M.turnTo(room,o,M.products[o.k].wall?(o.f?0:3):M.heading(o)+step));
+  const rotate=step=>edit(o=>M.turnTo(room,o,M.isWall(o)?(o.f?0:3):M.heading(o)+step));
+  function toggleBulbMount(){
+    const bulb=bagDraft||selected;
+    if(readOnly||!life?.editing()||gesture||!M.isBulb(bulb))return;
+    const next={...bulb};
+    if(M.isWall(bulb)){
+      next.mount=undefined;next.e=0;
+      if(bulb.f)next.x=4;else next.y=4;
+      if(!findSpace(next))return;
+    }else{
+      next.mount='wall';next.e=24;
+      next.f=Number(bulb.x<bulb.y);next.turn=next.f?3:0;
+      if(!findSpace(next,false)){
+        next.f=1-next.f;next.turn=next.f?3:0;next.x=bulb.x;next.y=bulb.y;next.e=24;
+        if(!findSpace(next))return;
+      }
+    }
+    commitMove({positions:new Map([[bulb,next]])});
+    refresh();reveal();
+  }
+  bindTapButton($('mountBulb'),toggleBulbMount);
+  bindTapButton($('bagMountBulb'),toggleBulbMount);
   $('selectedVariant').onchange=event=>{
     const color=event.target.value;
     if(readOnly||!life?.editing()||!selected||bagDraft||!Object.hasOwn(RoomShop.goods[selected.k]?.variants||{},color))return;
@@ -1338,7 +1381,7 @@
   };
   $('aim').onclick=()=>edit(o=>{const next=M.facingScreen(o,ordered);if(next!=null)M.turnTo(room,o,next)});
   function height(n){
-    if(M.adjustableHeight(selected&&M.products[selected.k]))edit(o=>o.e=Math.max(-M.products[o.k].elev,(o.e??0)+n));
+    if(M.isWall(selected)||M.adjustableHeight(selected&&M.products[selected.k]))edit(o=>o.e=Math.max(-M.products[o.k].elev,(o.e??0)+n));
   }
   function remove(){
     if(!selected||bagDraft||readOnly)return;
@@ -1452,7 +1495,7 @@
   function previewMove(g,dx,dy){
     const mx=dx/g.k,my=dy/g.k;
     let wx=(mx/2+my)/2,wy=(my-mx/2)/2,wall=null;
-    if(M.products[g.o.k].wall){
+    if(M.isWall(g.o)){
       // A wall piece follows the finger along its wall. Where the finger passes the corner it lands on the other
       // wall: screen x runs right along the back wall (f 0) and left along the side wall (f 1).
       const o=g.o,here=M.dims(o),length=M.products[o.k].w;
@@ -1465,7 +1508,7 @@
         wall={f:side,turn:side?3:0};
       }
     }
-    g.move=snapMove(g,Math.round(wx),Math.round(wy),wall);
+    g.move=snapMove(g,wx,wy,wall);
     const near=g.snap&&M.products[g.snap.target.k];
     const message=g.move.issue||(near?(near.catalogFamily||near.n)+'에 붙여요':'');
     if(!g.move.issue)g.lastValid=g.move;
@@ -1503,7 +1546,7 @@
     else if(g?.type==='move'){
       if(!cancelled&&g.moved){
         const end=g.lastValid?.positions.get(g.o);
-        if(end&&(end.x!==g.o.x||end.y!==g.o.y))commitMove(g.lastValid);
+        if(end&&(end.x!==g.o.x||end.y!==g.o.y||end.f!==g.o.f||end.e!==g.o.e))commitMove(g.lastValid);
         if(g.move.issue)notice('마지막으로 놓을 수 있던 자리에 두었어요.');
         select(g.o);
       }else if(!cancelled&&!bagDraft)select(g.stack[0],g.stack);
@@ -1696,7 +1739,7 @@
     if(mv){
       e.preventDefault();
       let [dx,dy]=mv;
-      if(M.products[selected.k].wall){
+      if(M.isWall(selected)){
         const step=dx+dy;dx=selected.f?0:step;dy=selected.f?step:0;
       }
       const move=planMove(selected,dx,dy),end=move.positions.get(selected);
@@ -2138,7 +2181,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   };
   let recipeEffects={};
   async function earnRoutineExperience(action,templateId,{details,product}={}){
-    if(space!=='dream'||!accountSnapshot||readOnly||params.has('homePreview'))return;
+    if(space!=='dream'||!accountSnapshot||readOnly||params.has('homePreview'))return false;
     try{
       await roomStorage.whenSynced();
       const res=await fetch('/api/members/routine-experience',{method:'POST',
@@ -2146,13 +2189,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         body:JSON.stringify({owner:accountSnapshot.user.id,action,templateId,space,product})});
       if(!res.ok)throw Error();
       const {xp}=await res.json();
-      if(!xp)return;
+      if(!xp)return true;
       window.dispatchEvent(new Event('miniroom-wallet-changed'));
       const message=(action==='read'?'도감 첫 열람':'오늘 첫 루틴 실행')+' +'+xp+' EXP';
       if(details?.isConnected){
         const line=document.createElement('p');line.setAttribute('role','status');line.textContent=message;details.append(line);
       }else if(!details)notice(message);
-    }catch{notice('경험치 적립을 확인하지 못했어요. 연결 후 다시 시도해 주세요.')}
+      return true;
+    }catch{notice('경험치 적립을 확인하지 못했어요. 연결 후 다시 시도해 주세요.');return false}
   }
   const humanUse={
     tv:'리모컨을 들어 TV를 보고 자리에 머물러요.',fridge:'냉장고 문을 열고 물을 꺼내요.',
@@ -2199,7 +2243,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function loftStandingPoint(item,screenSpot){
     const L=M.loftOf(room()),{w:bw,d:bd}=M.blockSize(room()),{w,d}=M.dims(item),[nx,ny]=M.frontStep(M.heading(item));
     const fx=item.x+w/2+nx*(w/2+5),fy=item.y+d/2+ny*(d/2+5);
-    const others=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>({x:o.x,y:o.y,...M.dims(o)}));
+    const others=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>({x:o.x,y:o.y,...M.dims(o)}));
     let best=null,score=Infinity;
     for(const [cx,cy] of L.list)for(let x=cx*bw+3;x<=(cx+1)*bw-3;x+=2)for(let y=cy*bd+3;y<=(cy+1)*bd-3;y+=2){
       if(others.some(o=>x>o.x-2&&x<o.x+o.w+2&&y>o.y-2&&y<o.y+o.d+2))continue;
@@ -2258,7 +2302,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   // On the loft deck the cat walks around what stands there as well (a bed, a chair…), on a 2-unit grid of the deck.
   function deckRoute(a,b){
     const L=M.loftOf(room()),z=L.z,{w:bw,d:bd}=M.blockSize(room());
-    const blocks=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+    const blocks=list().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     }).filter(block=>!insideBlock(block,a.gx,a.gy)&&!insideBlock(block,b.gx,b.gy));
     const free=(x,y)=>L.cells.has(Math.floor(x/bw)+','+Math.floor(y/bd))&&!blocks.some(block=>insideBlock(block,x,y));
@@ -2315,7 +2359,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function insideBlock([x1,y1,x2,y2],x,y){return x>x1&&x<x2&&y>y1&&y<y2}
   function groundFurnitureBlocks(){
-    return list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall).map(o=>{
+    return list().filter(o=>o.lv!==2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>{
       const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin];
     });
   }
@@ -2529,7 +2573,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const robots=list().filter(o=>baseKey(o.k)==='robot_vacuum'&&visible(o));
       if(robots.length)clearForCat=cleanerClearance([],robots);
     }
-    const obstacles=list().filter(o=>visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall)
+    const obstacles=list().filter(o=>visible(o)&&M.products[o.k].layer&&!M.isWall(o))
       .map(o=>({x:o.x,y:o.y,...M.dims(o),loc:kind&&M.place(room(),tone(),o),flipped:o.f}));
     const margin=catMargin;
     const seatApproaches=[];
@@ -2619,7 +2663,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function robotPath(item,resting=standing,reserved=[]){
     const {w,d}=M.dims(item),level=M.zone(room(),item);
     const [dx,dy]=M.frontStep(M.heading(item));
-    const blocks=list().filter(o=>o!==item&&visible(o)&&M.products[o.k].layer&&!M.products[o.k].wall);
+    const blocks=list().filter(o=>o!==item&&visible(o)&&M.products[o.k].layer&&!M.isWall(o));
     let length=0;
     for(let n=1;n<=M.robotTravel;n++){
       const x=item.x+dx*n,y=item.y+dy*n,probe={...item,x,y};
@@ -2645,7 +2689,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(!M.fitsLoft(r,probe))return false;
     }else if(!M.fitsFloor(r,probe)||M.loftObstacle(r,probe)||M.robotCrossesStep(r,probe,0)||M.zone(r,probe)!==M.zone(r,item))return false;
     return !list().some(o=>{
-      if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.products[o.k].wall||(o.lv===2)!==(item.lv===2))return false;
+      if(o.id===item.id||!visible(o)||!M.products[o.k].layer||M.isWall(o)||(o.lv===2)!==(item.lv===2))return false;
       const s=M.dims(o);return x<o.x+s.w&&x+w>o.x&&y<o.y+s.d&&y+d>o.y;
     });
   }
@@ -3113,7 +3157,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   const kindName=kind=>groups[kind]?.label||({tv:'TV',light:'조명',curtain:'커튼'})[kind]||'기기';
   function supportsSavedStep(unit,step){
-    return step.family?matchFamily?.(unit,step.family):model.customOptions(unit).some(op=>op.actionId===(step.operation||step.actionId));
+    if(step.family)return matchFamily?.(unit,step.family)||(step.family==='조명스위치'&&unit.registeredLight);
+    return model.customOptions(unit).some(op=>op.actionId===(step.operation||step.actionId));
   }
   // Custom actions can run without a sprite. Built-in routines need their required unit in this room.
   function shelfState(record,devices){
@@ -3275,14 +3320,16 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const row=document.createElement(tag),title=document.createElement('strong');
     row.className='pending-copy';
     row.dataset.importId=copy.id;title.textContent=copy.name;
+    row.append(title);host.append(row);
+    action('설정 후 장착',()=>configureCopy(copy),false,row).disabled=!canConfigureCopy(copy,units);
+  }
+  function canConfigureCopy(copy,units){
     const available=units.slice();
-    const ready=copy.steps.filter(s=>s.required).every(step=>{
+    return copy.steps.filter(s=>s.required).every(step=>{
       const index=available.findIndex(d=>supportsSavedStep(d,step));
       if(index<0)return false;
       available.splice(index,1);return true;
     })&&copy.steps.some(step=>units.some(d=>supportsSavedStep(d,step)));
-    row.append(title);host.append(row);
-    action('설정 후 장착',()=>configureCopy(copy),false,row).disabled=!ready;
   }
   function editDex(record,equip=false){
     const copy=importedCopies.find(c=>c.id===record.importId);
@@ -4110,9 +4157,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       const content=document.createElement('button');content.type='button';content.className='bag-unit';
       content.append(pic,label);
       const place=document.createElement('span');place.className='bag-placement-action';
-      place.textContent=basicFurniture?'배치':'배치 완료';
       const otherSpace=d.from&&d.from!==space;
       content.disabled=otherSpace?(d.from==='my'?!!location:(dreamPlaced.get(model.stockKey(d.k))||0)>=dreamOwned(dreamState,d.k)):!canAdd(d.k,d.id);
+      place.textContent=content.disabled&&(count||location)?'배치됨':'배치';
       content.setAttribute('aria-label',ProductCatalog.unitTitle(d,item)+' '+place.textContent);
       content.setAttribute('aria-description','보유 '+owned+(basicFurniture?'개':'대'));
       content.onclick=()=>{
@@ -4133,29 +4180,72 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const url=inventoryUrl(d.from,{product:d.k,...(d.id?{deviceId:d.id}:{})});
     url.pathname='/editor';url.searchParams.set('placeItem',d.k);location.assign(url);
   }
-  function savedRoutineRows(records,registered,unknown,openDetails,placed){
+  const routineDetail=$('inventoryRoutineDetail');
+  routineDetail.querySelector('.close').onclick=()=>routineDetail.close();
+  async function showRoutineDetails(title,record,registered,placed,copy){
+    const {routineProduct,friendSettings}=await import('./routine-templates.mjs');
+    if(!$('routineBag').open)return;
+    const section=routineDetail.querySelector('section');
+    section.replaceChildren();$('inventoryRoutineTitle').textContent=title;
+    const append=(parent,tag,text)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.append(node);
+      return node;
+    };
+    if(copy&&!record){
+      section.append(friendSettings(copy));
+    }else{
+      const {describeRule}=await import('./routine-conditions.mjs');
+      if(!$('routineBag').open)return;
+      append(section,'h3','시작 조건');
+      append(section,'p',record.condition&&describeRule(record.condition)||'직접 시작');
+    }
+    append(section,'h3','가전과 동작');
+    const rows=append(section,'ul','');
+    for(const step of (record?.actions||copy.steps)){
+      const li=append(rows,'li','');
+      const bound=record?.bindings?.[step.actionId];
+      const unit=registered.find(d=>d.id===bound);
+      const family=routineProduct({...step,kind:step.kind||unit?.kind});
+      append(li,'strong',family+' · '+(step.label||step.operation||step.actionId));
+      if(unit)append(li,'small',unit.name+' · '+(placed.some(d=>d.id===unit.id)?'마이룸에 배치됨':'미배치'));
+      else append(li,'small',step.required?'필수 · 연결할 가전 선택':'선택');
+      if(record&&Number.isFinite(step.value)){
+        const suffix={ 'air-cool':'°C','light-dim':'%' }[step.operation];
+        if(suffix)append(li,'small',step.value+suffix);
+      }
+    }
+    if(!routineDetail.open)routineDetail.showModal();
+  }
+  function savedRoutineRows(records,registered,placed,unknown){
     const host=$('savedRoutineList');host.replaceChildren();
-    const pending=unconfiguredCopies(records);
-    for(const copy of pending)pendingCopyRow(copy,placed,'li',host);
-    if(!records.length&&!pending.length){
+    const items=[
+      ...unconfiguredCopies(records).map(copy=>({copy,title:copy.name})),
+      ...records.map(record=>({record,title:routineName(record,records)}))
+    ];
+    if(!items.length){
       const empty=document.createElement('li');empty.className='inventory-empty';
       empty.textContent=unknown?'내 루틴을 불러오지 못했어요.':'아직 저장한 루틴이 없어요.';
       if(!unknown)action('도감 둘러보기',()=>chooseRoutineMode('book'),false,empty);
       host.append(empty);return;
     }
-    for(const record of records){
-      const li=document.createElement('li');li.dataset.routineId=record.templateId;
-      const title=document.createElement('strong');
-      title.textContent=routineName(record,records);
-      li.append(title);
-      const status=my?shelfState(record,registered):null;
-      const label=my?({play:'실행',visit:'방에서 보기',place:'배치하기',repair:'다시 연결'}[status.next]):'마이룸';
-      action(label,()=>{
+    for(const {copy,record,title} of items){
+      const row=document.createElement('li');row.className='inventory-routine-row';
+      if(copy)row.dataset.importId=copy.id;else row.dataset.routineId=record.templateId;
+      const heading=document.createElement('strong');heading.textContent=title;row.append(heading);
+      const ready=copy?canConfigureCopy(copy,placed):record.actions.some(step=>record.bindings?.[step.actionId])&&
+        record.actions.every(step=>{
+          const id=record.bindings?.[step.actionId];
+          return !id&&!step.required||placed.some(unit=>unit.id===id&&supportsSavedStep(unit,step));
+        });
+      const go=action('마이룸',()=>{
+        if(copy){configureCopy(copy);return}
         if(!my){location.assign(inventoryUrl('my',{inventory:'1',savedRoutine:record.templateId}));return}
-        $('routineBag').close();if(editMode)toggleEdit();useShelfRoutine(record,status);
-      },false,li).classList.add('routine-main-action');
-      action('상세',()=>openDetails(record.templateId),false,li);
-      host.append(li);
+        $('routineBag').close();if(editMode)toggleEdit();useShelfRoutine(record,shelfState(record,placed));
+      },false,row);
+      go.classList.add('routine-main-action');go.disabled=!ready;
+      if(!ready)go.title='루틴에 필요한 가전을 마이룸에 놓아 주세요.';
+      action('상세',()=>showRoutineDetails(title,record,registered,placed,copy).catch(error=>notice(error.message)),false,row);
+      host.append(row);
     }
   }
   function chooseRoutineMode(mode){
@@ -4198,17 +4288,12 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           inventorySnapshot=snapshot;records=snapshot.records;
           registered=snapshot.registered||[];
           const ids=new Set((snapshot.placed||[]).map(o=>o.deviceId));placed=registered.filter(d=>ids.has(d.id));
-          if(importedCopies.length&&!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
+          if(!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
         }
       }catch{records=[];unknown=true}
       if(request!==bagRequest||!dialog.open)return;
       homeLookupFailed=unknown;
-      savedRoutineRows(records,registered,unknown,id=>{
-        const record=records.find(r=>r.templateId===id);
-        if(!my){location.assign(inventoryUrl('my',{inventory:'1',savedRoutine:id}));return}
-        if(record?.dexId||record?.personal)editDex(record);
-        else{dialog.close();setPanel('manageRoutines')}
-      },placed);
+      savedRoutineRows(records,registered,placed,unknown);
       if(!my&&bagFilter==='appliance'&&applianceScope!=='dream')showBagItems(bagFilter,bagGroup);
       if(bagFilter==='routine'&&routineMode==='mine'){
         bookProgress(null,0,'저장한 루틴 '+(records.length+unconfiguredCopies(records).length)+'개');
@@ -5054,7 +5139,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       ({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
       if(accountSnapshot&&!params.has('homePreview')&&location.pathname==='/editor'){
         const {watchHome}=await import('./routine-location.mjs');
-        syncHomeWatch=watchHome({owner:accountSnapshot.user.id,records:()=>model.state.savedRoutines,notice,
+        syncHomeWatch=watchHome({owner:accountSnapshot.user.id,records:()=>model.state.savedRoutines,
           onPause:()=>{pendingLocationRuns=[]},onCrossing:event=>{
             pendingLocationRuns=model.state.savedRoutines.filter(r=>r.condition?.event===event)
               .map(({templateId,anchorId})=>({templateId,anchorId,event}));
@@ -5072,7 +5157,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(!compareWashers){
         dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
           id=>location.assign(inventoryUrl('my',{dexCard:id})),
-          (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,renderRoomChrome);
+          (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,()=>{
+            renderRoomChrome();window.dispatchEvent(new Event('miniroom-wallet-changed'));
+          });
         renderRoomChrome();
       }
       // A placement deep link can be confirmed before the first weather check finishes.
@@ -5109,6 +5196,17 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
           if(space==='dream'&&dexView)offerFirstRoutine();
         });
         refreshWallet();
+        if(space==='dream'){
+          const refreshEquippedXp=()=>{
+            const refs=model.state.equippedRoutines?.dream;
+            if(!document.hidden&&(Array.isArray(refs)?refs.length:refs))refreshWallet();
+          };
+          const timer=setInterval(refreshEquippedXp,60000);
+          document.addEventListener('visibilitychange',refreshEquippedXp);
+          window.addEventListener('pagehide',()=>{
+            clearInterval(timer);document.removeEventListener('visibilitychange',refreshEquippedXp);
+          },{once:true});
+        }
       }
     }
     $('washerComparison').hidden=compareWashers;
@@ -5118,7 +5216,6 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(menu)$('dreamLink').addEventListener('click',()=>log('miniroom_open'));
       $('observationFile').hidden=false;
       $('observationFile').onclick=()=>{try{model.exportObservation()}catch{notice('관찰 기록을 내려받을 수 없어요.')}};
-      document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!offeredTarget&&(panel==='product'||(friend&&panel==='idle')))render()});
     }
     reducedMotion.addEventListener('change',()=>{
       if(reducedMotion.matches)walking=false;

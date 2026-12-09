@@ -62,7 +62,10 @@ withServer(async(base,file)=>{
   assert.equal(await save(my,lamp(9)),409);
   assert.equal(await save(dream,lamp(5)),200);assert.equal(await save(my,lamp(9)),200);
   setDevices([['c',three]]);await inventory('my');assert.equal(await badge('floor_lamp').innerText(),'×3');
-  setDevices([]);await inventory('my');assert.equal(await badge('floor_lamp').count(),0);
+  setDevices([['b',two]]);await inventory('my');assert.equal(await badge('floor_lamp').innerText(),'×3');
+  setDevices([]);await inventory('my');assert.equal(await badge('floor_lamp').innerText(),'×3');
+  assert.equal(await save(my,sprites('floor_lamp',3)),200);
+  assert.equal(await save(my,sprites('floor_lamp',4)),409);
   assert.equal(await save(my,lamp(10)),409);
   for(const code of [two,three]){
     assert.equal(await save(dream,sprites('catalog:switch:'+code,1)),200);
@@ -78,13 +81,39 @@ withServer(async(base,file)=>{
   const rows=page.locator('#bagItems [data-unit]');
   assert.equal(await rows.count(),2);
   const placed=rows.filter({hasText:'거실 조명'}).locator('.bag-unit');
-  await placed.tap();await page.locator('#bagPlaceConfirm').tap();
+  assert.equal(await placed.locator('.bag-placement-action').innerText(),'배치');
+  await placed.tap();
+  await page.locator('#bagMountBulb').tap();
+  assert.equal(await page.locator('#bagMountBulb').innerText(),'바닥에 놓기');
+  await page.locator('#bagPlaceConfirm').tap();
   await page.evaluate(()=>roomStorage.whenSynced());
   await openLights();
   assert.equal(await placed.isDisabled(),true);
+  assert.equal(await placed.locator('.bag-placement-action').innerText(),'배치됨');
   assert.equal(await rows.filter({hasText:'침실 조명'}).locator('.bag-unit').isEnabled(),true);
   const savedLights=JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,my).value).layouts.A.filter(o=>o.deviceId==='lamp-0');
   assert.deepEqual(savedLights.map(o=>o.k),['catalog:light:LKW-LB032-W']);
+  assert.equal(savedLights[0].mount,'wall');
+  assert.ok(savedLights[0].e>0&&(savedLights[0].x===0||savedLights[0].y===0));
+  const color='catalog:light:LKW-LB032-R';
+  const state=await post('save',{key:'lg-miniroom.state',before:null,
+    value:JSON.stringify({schemaVersion:1,revision:1,collection:[color],myLayout:{},dreamLayout:{},savedRoutines:[]})});
+  assert.ok(state.ok(),await state.text());
+  await page.goto(base+'/inventory?space=dream&app=thinq&product='+encodeURIComponent(color));
+  await page.locator('html[data-inventory-entry=ready]').waitFor();
+  await page.locator('#bagItems [data-item="'+color+'"] .bag-unit').tap();
+  await page.locator('#bagMountBulb').tap();
+  await page.locator('#bagPlaceConfirm').tap();
+  await page.evaluate(()=>roomStorage.whenSynced());
+  const preview=await (await other.request.get(base+'/api/members/room?id='+owner+'&space=dream')).json();
+  const mounted=preview.items.find(o=>o.k===color);
+  assert.equal(mounted.mount,'wall');
+  assert.ok(mounted.e>0&&(mounted.x===0||mounted.y===0));
+  await page.locator('#mountBulb').tap();
+  await page.evaluate(()=>roomStorage.whenSynced());
+  const floor=JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,dream).value).layouts.A.find(o=>o.k===color);
+  assert.equal(floor.mount,undefined);
+  assert.equal(floor.e,0);
   for(const model of ['LKW-LB032-W','LKW-LB032-R','GKW-MD082']){
     const scan=await (await page.request.get(base+'/api/catalog/scan?code='+model)).json();
     assert.equal(scan.status,'collectible');
@@ -96,7 +125,7 @@ withServer(async(base,file)=>{
     }
   }
   console.log('PASS registered ThinQ lamps · two aliases, duplicate ID, placement, reload, one placement per device');
-  console.log('PASS Chrome 390×844 · account isolation, new dream switch stock, grants 2+2+3, deduplication, disconnect, paid stock shared across rooms, limits and retry');
+  console.log('PASS Chrome 390×844 · account isolation, wall and floor bulb placement, minimum 3 My Room lamps, new dream switch stock, grants 2+2+3, deduplication, disconnect, paid stock shared across rooms, limits and retry');
  }finally{await browser.close();db.close()}
 },{nodeArgs:['--import','data:text/javascript;base64,'+Buffer.from(preload).toString('base64')]})
 .catch(error=>{console.error(error);process.exitCode=1}).finally(()=>rmSync(dir,{recursive:true,force:true}));

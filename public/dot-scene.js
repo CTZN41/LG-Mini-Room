@@ -8,6 +8,9 @@ const DotScene = (() => {
     if(g.base)products[k]={...products[g.base],k,n:g.name};
     else if(g.w)products[k]={k,n:g.name,c:'가구',w:g.w,d:g.d,wall:0,elev:0,layer:g.category==='러그'?0:1};
   }
+  const bulbModels=new Set(['LKW-LB032-W','LKW-LB032-R']);
+  const isBulb=o=>bulbModels.has(products[o?.k]?.modelCode);
+  const isWall=o=>Boolean(products[o?.k]?.wall||o?.mount==='wall'&&isBulb(o));
   let furnitureAtlas;
   const furnitureSprites=new Map(),surfaceTextures=new Map(),roomFinishes=new Map();
   function cropFurniture(rect,mirror=false){
@@ -226,13 +229,17 @@ const DotScene = (() => {
     while(cells.has(cellKey(cols,0)))cols++;
     return {rows,cols};
   }
+  const wallHeights=new Map();
   function wallHeight(room){
+    if(wallHeights.has(room))return wallHeights.get(room);
     const R=data.rooms[room].pink,im=roomSources.get(room).tones.pink;
     const read=canvas(im.width,im.height).getContext('2d');read.drawImage(im,0,0);
     const x=R.ox-2*R.D+3,floor=R.oy+R.D+(x-R.ox+2*R.D)/2,px=read.getImageData(x,0,1,im.height).data;
     const matte=[px[0],px[1],px[2]];let top=Math.floor(floor);
     while(top>0&&Math.abs(px[(top-1)*4]-matte[0])+Math.abs(px[(top-1)*4+1]-matte[1])+Math.abs(px[(top-1)*4+2]-matte[2])>12)top--;
-    return (floor-top)/data.zf;
+    const height=(floor-top)/data.zf;
+    wallHeights.set(room,height);
+    return height;
   }
   // For each pixel of the larger canvas: the source pixel index in the original art, -1 for the backdrop,
   // or OUTLINE for an open edge that faces away (no wall and no matching edge in the original art).
@@ -376,7 +383,7 @@ const DotScene = (() => {
     if(x<0||y<0||x+w>R.W||y+d>R.D)return false;
     for(let cx=Math.floor(x/bw);cx*bw<x+w;cx++)for(let cy=Math.floor(y/bd);cy*bd<y+d;cy++)
       if(!R.cells.has(cellKey(cx,cy)))return false;
-    if(products[o.k].wall)return o.f?y+d<=R.walls.left:x+w<=R.walls.back;
+    if(isWall(o))return o.f?y+d<=R.walls.left:x+w<=R.walls.back;
     return true;
   }
   // ── Loft (복층) ─────────────────────────────────────────────────────────────────────────────────────
@@ -437,7 +444,7 @@ const DotScene = (() => {
   function stairIssue(room,cells,stair,items){
     const loftCells=new Set(cells.map(([x,y])=>cellKey(x,y))),box=stairBox(room,stair);
     if(!rectOnGround(room,box,loftCells))return '계단이 바닥 밖이나 복층 아래로 들어가요.';
-    const blocking=r=>items.find(o=>products[o.k]&&products[o.k].layer&&!products[o.k].wall&&rectsMeet(itemRect(o),r));
+    const blocking=r=>items.find(o=>products[o.k]&&products[o.k].layer&&!isWall(o)&&rectsMeet(itemRect(o),r));
     const hit=blocking(box);
     if(hit)return (products[hit.k].catalogFamily||products[hit.k].n)+'이(가) 계단 자리를 막고 있어요.';
     if(!stairEntries(room,stair).some(r=>rectOnGround(room,r,loftCells)&&!blocking(r)))return '계단 입구 앞에 설 자리가 없어요.';
@@ -446,7 +453,7 @@ const DotScene = (() => {
   // Is a block free for a loft deck above it: nothing on the ground floor under it reaches the deck height?
   function deckClear(room,cx,cy,items=[]){
     const {w:bw,d:bd}=blockSize(room),r={x0:cx*bw,x1:(cx+1)*bw,y0:cy*bd,y1:(cy+1)*bd},z=loftHeight(room);
-    return !items.some(o=>o.lv!==2&&products[o.k]?.layer&&!products[o.k].wall&&rectsMeet(itemRect(o),r)&&topElevation(room,o)>z-LOFT_SLAB);
+    return !items.some(o=>o.lv!==2&&products[o.k]?.layer&&!isWall(o)&&rectsMeet(itemRect(o),r)&&topElevation(room,o)>z-LOFT_SLAB);
   }
   // 복층 만들기: every 2평 block along the walls (the left wall runs down the first column, the back wall along the
   // first row) where a stair can come down onto open ground. Each start keeps its stair spots; the free one comes first.
@@ -470,7 +477,7 @@ const DotScene = (() => {
   }
   // Does a ground item reach up into the loft deck above it?
   function hitsLoftDeck(room,o){
-    const L=lofts.get(room);if(!L||o.lv===2||!products[o.k].layer||products[o.k].wall)return false;
+    const L=lofts.get(room);if(!L||o.lv===2||!products[o.k].layer||isWall(o))return false;
     const r=itemRect(o),{w:bw,d:bd}=blockSize(room);
     let under=false;
     for(const [cx,cy] of L.list)if(rectsMeet(r,{x0:cx*bw,x1:(cx+1)*bw,y0:cy*bd,y1:(cy+1)*bd}))under=true;
@@ -502,7 +509,7 @@ const DotScene = (() => {
   // Ground pieces the loft adds, for placement: the stair blocks the floor it stands on.
   function loftObstacle(room,o){
     const L=lofts.get(room);
-    if(!L?.stair||!products[o.k]?.layer||products[o.k].wall)return '';
+    if(!L?.stair||!products[o.k]?.layer||isWall(o))return '';
     return rectsMeet(itemRect(o),L.stair)?'계단':'';
   }
   async function load(rooms=Object.keys(data.rooms)) {
@@ -642,12 +649,12 @@ const DotScene = (() => {
     delete o.rotationOrigin;
     o.turn=(turn+4)%4;o.f=o.turn%2;
     const next=dims(o);
-    if(products[o.k].wall&&Boolean(wasFlipped)!==Boolean(o.f)){
+    if(isWall(o)&&Boolean(wasFlipped)!==Boolean(o.f)){
       // Carry the mounting point to the same relative position on the other wall.
       const {W,D}=roomData(room);
       if(o.f){o.y=Math.round(o.x/Math.max(1,W-old.w)*(D-next.d));o.x=0}
       else{o.x=Math.round(o.y/Math.max(1,D-old.d)*(W-next.w));o.y=0}
-    }else if(!products[o.k].wall){
+    }else if(!isWall(o)){
       o.x=cx-Math.floor(next.w/2);o.y=cy-Math.floor(next.d/2);
       const wantedX=o.x,wantedY=o.y;
       clamp(room,o);
@@ -730,7 +737,7 @@ const DotScene = (() => {
     return 0;
   }
   // Items on the loft (lv: 2) stand on its deck.
-  const elevation=(r,o)=>products[o.k].elev+(o.e??0)+(products[o.k].wall?0:zone(r,o))+(o.lv===2?lofts.get(r)?.z||0:0);
+  const elevation=(r,o)=>products[o.k].elev+(o.e??0)+(isWall(o)?0:zone(r,o))+(o.lv===2?lofts.get(r)?.z||0:0);
   // Small decor, monitors and TVs rest on furniture. Every standing piece of furniture has a top: a few older pieces
   // have a measured flat top (desk and table props are left out of it); seats and beds hold things on the seat or the
   // mattress, about half their drawn height; everything else on its drawn top.
@@ -744,7 +751,10 @@ const DotScene = (() => {
     if(['floor_lamp','wall_light','shower'].includes(p.k)||shopKind(p.k)==='러그'||shopKind(p.k)==='조명')return false;
     return true;
   }
-  function restsOnFurniture(item){return Boolean(item&&!item.wall&&(item.c==='소품'||item.catalogFamily==='모니터'||item.catalogFamily==='TV'))}
+  const tabletopFamilies=new Set(['모니터','TV','AI 홈 허브','센서']);
+  function restsOnFurniture(item){
+    return Boolean(item&&!item.wall&&(item.c==='소품'||tabletopFamilies.has(item.catalogFamily)||item.modelCode==='GKW-MD082'));
+  }
   function surfaceHeight(room,p){
     if(Object.hasOwn(surfaceTops,p.k))return surfaceTops[p.k];
     const drawn=topElevation(room,p)-elevation(room,p);
@@ -765,6 +775,23 @@ const DotScene = (() => {
       if(!best||top>best.top)best={item:p,top};
     }
     return best;
+  }
+  // Map the dragged base to a visible tabletop plane before interpreting it as a floor position.
+  function tabletopDrop(room,o,items,dx,dy){
+    if(!restsOnFurniture(products[o.k]))return null;
+    const [cx,cy]=centerOf(o),start=elevation(room,o);
+    const {w,d}=dims(o);
+    for(let i=items.length-1;i>=0;i--){
+      const p=items[i];
+      if(!sameFloor(o,p)||!isSurface(p))continue;
+      const top=elevation(room,p)+surfaceHeight(room,p);
+      const lift=(top-start)*data.zf/2;
+      const x=cx+dx+lift,y=cy+dy+lift;
+      if(!footprintHolds(p,x,y))continue;
+      const position={x:Math.round(x-w/2),y:Math.round(y-d/2)};
+      if(surfaceUnder(room,{...o,...position},items)?.item===p)return {...position,support:p};
+    }
+    return null;
   }
   // Put a resting item on the furniture under it (or back on the floor). Returns true if raised.
   function settleOnFurniture(room,o,items){
@@ -800,13 +827,19 @@ const DotScene = (() => {
     const {W,D}=roomData(room), {w,d}=dims(o);
     o.x=Math.max(0,Math.min(W-w,Math.round(o.x)));
     o.y=Math.max(0,Math.min(D-d,Math.round(o.y)));
-    if(products[o.k].wall){if(o.f)o.x=0;else o.y=0}
+    if(isWall(o)){if(o.f)o.x=0;else o.y=0}
+    if(o.mount==='wall'&&isBulb(o)){
+      const ceiling=roomData(room).wall??wallHeight(room);
+      const maxHeight=ceiling-(o.lv===2?lofts.get(room)?.z||0:0);
+      const bulbHeight=topElevation(room,o)-elevation(room,o);
+      o.e=Math.max(0,Math.min(o.e??0,Math.floor(maxHeight-bulbHeight)));
+    }
     // An enlarged room can be an L: the footprint stays on floor that exists under all of it.
     // An enlarged room can have notches: move to the nearest spot whose whole footprint is on floor.
     // Items on the loft stay wholly on its deck.
     const fits=o.lv===2?(x,y)=>fitsLoft(room,o,x,y):roomData(room).cells?(x,y)=>fitsFloor(room,o,x,y):null;
     if(fits&&!fits(o.x,o.y)){
-      const R=roomData(room),wall=products[o.k].wall;let best=null,dist=Infinity;
+      const R=roomData(room),wall=isWall(o);let best=null,dist=Infinity;
       for(let r=1;r<=Math.max(R.W,R.D)&&!best;r++)for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
         if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
         const x=o.x+(wall&&o.f?0:dx),y=o.y+(wall&&!o.f?0:dy),dd=dx*dx+dy*dy;
@@ -823,7 +856,7 @@ const DotScene = (() => {
     list=list.filter(o=>!ProductCatalog.componentOnly(o.k));
     const floors=list.filter(o=>!products[o.k].layer).sort((a,b)=>a.x+a.y-b.x-b.y);
     const rest=list.filter(o=>products[o.k].layer)
-      .sort((a,b)=>Number(products[b.k].wall)-Number(products[a.k].wall)||a.x+a.y-b.x-b.y||elevation(room,a)-elevation(room,b));
+      .sort((a,b)=>Number(isWall(b))-Number(isWall(a))||a.x+a.y-b.x-b.y||elevation(room,a)-elevation(room,b));
     const behind=(a,b)=>{
       if(restsOn(room,b,a))return true;
       if(restsOn(room,a,b))return false;
@@ -831,7 +864,7 @@ const DotScene = (() => {
         if(elevation(room,a)<elevation(room,b)&&topElevation(room,a)<=elevation(room,b))return true;
         if(elevation(room,b)<elevation(room,a)&&topElevation(room,b)<=elevation(room,a))return false;
       }
-      if(products[a.k].wall!==products[b.k].wall)return Boolean(products[a.k].wall);
+      if(isWall(a)!==isWall(b))return isWall(a);
       const {w,d}=dims(a);return a.x+w<=b.x||a.y+d<=b.y;
     };
     const seen=new Set(), result=[];
@@ -885,7 +918,7 @@ const DotScene = (() => {
     if(o.f){ctx.translate(x+s.w+3,y-3);ctx.scale(-1,1);ctx.drawImage(s.ring,0,0)}
     else ctx.drawImage(s.ring,x-3,y-3);
     ctx.restore();
-    const z=products[o.k].wall?elevation(room,o):zone(room,o)+o.e;
+    const z=isWall(o)?elevation(room,o):zone(room,o)+o.e;
     const {w,d}=dims(o);
     const corners=[[0,0],[w,0],[w,d],[0,d]].map(([a,b])=>project(room,o.x+a,o.y+b,z));
     ctx.beginPath();
@@ -1348,7 +1381,7 @@ const curledCat=catRaster(23,27,c=>{
     }
     if((o.k==='floor_lamp'||o.k==='wall_light'||products[o.k]?.catalogFamily==='조명')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
-      const sconce=o.k==='wall_light',x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
+      const sconce=o.k==='wall_light'||isBulb(o)&&isWall(o),x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);
       glow.addColorStop(0,fx.dim?'rgba(255,209,108,.65)':'rgba(255,225,166,.95)');glow.addColorStop(1,'rgba(255,210,115,0)');
       ctx.fillStyle=glow;ctx.fillRect(x-24,y-24,48,48);
@@ -2182,7 +2215,7 @@ const curledCat=catRaster(23,27,c=>{
       let at=0;
       merged.forEach((e,i)=>{
         const f=footprint(e);
-        if((!e.loft&&products[e.k]?.wall)||rectsMeet(f,piece)||f.x1<=piece.x0||f.y1<=piece.y0)at=i+1;
+        if((!e.loft&&isWall(e))||rectsMeet(f,piece)||f.x1<=piece.x0||f.y1<=piece.y0)at=i+1;
       });
       merged.splice(at,0,piece);
     }
@@ -2290,7 +2323,7 @@ const curledCat=catRaster(23,27,c=>{
         continue;
       }
       const {s,x,y}=place(room,tone,o);
-      if(fx && !catPainted && !catHeld && !fx.rest && perchId==null && products[o.k].layer && !products[o.k].wall && o.x+o.y>fx.depth){
+      if(fx && !catPainted && !catHeld && !fx.rest && perchId==null && products[o.k].layer && !isWall(o) && o.x+o.y>fx.depth){
         drawCat(ctx,fx.cat,fx);catPainted=true;
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
@@ -2322,5 +2355,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

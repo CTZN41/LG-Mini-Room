@@ -79,8 +79,10 @@ RoomShop.lightUse=(sku,rooms,registered={})=>{
   return used;
 };
 RoomShop.demoLightIds=state=>state?.myFixtureId==='sample-light-v1'||(state?.myFixtureId==='sample-home-v1'&&state?.myLayout?.['light-slot']==='my-light-1')?['my-light-1']:[];
-RoomShop.lightCapacity=(my,purchased,myGrant,usedElsewhere)=>
-  (my?myGrant:5)+Math.max(0,purchased-Math.max(0,usedElsewhere-(my?5:myGrant)));
+RoomShop.lightCapacity=(my,purchased,myGrant,usedElsewhere)=>{
+  const myIncluded=Math.max(3,myGrant),dreamIncluded=5;
+  return (my?myIncluded:dreamIncluded)+Math.max(0,purchased-Math.max(0,usedElsewhere-(my?dreamIncluded:myIncluded)));
+};
 // Only freestanding shop furniture consumes a copy. Finishes and blankets are reusable.
 RoomShop.placedFurniture=function(layouts){
   const counts={};

@@ -20,7 +20,7 @@ import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from '
 import {checkDreamScenes,tickDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {hasPlacedBindings} from './public/routine-templates.mjs';
 import {lookupPlan,equippedRefs,dreamCategory,dreamEquipWeight,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
-import {dexStatus,placedDexProducts} from './dream-dex-history.mjs';
+import {dexStatus,placedDexProducts,readDexCards} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function memberHomePoint(request){
   const owner=memberFor(request)?.id;
@@ -281,6 +281,7 @@ function roomPreview(id,space,viewer,room='A'){
   const items=shown.map((o,index)=>({
     id:index+1,k:o.k,x:o.x,y:o.y,e:o.e||0,f:o.f||0,turn:o.turn||0,...(o.lv===2?{lv:2}:{}),
     ...(Array.isArray(o.links)&&o.links.length&&o.links.every(link=>renumbered.has(link))?{links:o.links.map(link=>renumbered.get(link))}:{}),
+    ...(o.mount==='wall'&&/^catalog:light:LKW-LB032-[WR]$/.test(o.k)?{mount:'wall'}:{}),
     // A bed shows the bedding its owner bought; anything else falls back to the plain blanket.
     ...(shop.goods[o.k]?.variants&&Object.hasOwn(shop.goods[o.k].variants,o.variant)?{variant:o.variant}:{}),
     ...(o.k==='bed'&&Object.hasOwn(shop.bedding,o.bedding)&&owned.has(o.bedding)?{bedding:o.bedding}:{})
@@ -316,7 +317,7 @@ export async function serveMembers(request,response,url){
         const home=conn.prepare('SELECT latitude,longitude,label FROM member_home_locations WHERE owner=?').get(user.id);
         return send(200,{owner:user.id,home:home??null});
       }
-      if(path==='dream-discoveries')return send(200,{dex:dexStatus(conn,user.id)});
+      if(path==='dream-discoveries')return send(200,{dex:{...dexStatus(conn,user.id),read:readDexCards(conn,user.id)}});
       if(path==='profile-frames')return send(200,{equipped:user.frame_level,level:walletSummary(conn,user.id).level,people:[...people].map(([id,name])=>({id,name})),characters:[...characters].map(([id,name])=>({id,name})),frames:[...frames].map(([level,name])=>({level,name}))});
       if(path==='schedule-result')return send(200,{run:lastScheduledRun(conn,user.id,url.searchParams.get('routine')||'')});
       if(path==='device-status'){
@@ -626,7 +627,7 @@ export async function serveMembers(request,response,url){
     }
     if(path==='dream-discoveries'){
       await checkDreamScenes(conn,user.id,lookupSceneWeather);
-      return send(200,{dex:dexStatus(conn,user.id)});
+      return send(200,{dex:{...dexStatus(conn,user.id),read:readDexCards(conn,user.id)}});
     }
     if(path==='save'){
       if(typeof data.key==='string'&&data.key.startsWith('lg-miniroom.discovered.'))

@@ -6,6 +6,8 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
   const byId=new Map(catalog.map(p=>[p.id,p]));
   let cache=member?null:JSON.parse(localStorage.getItem(localDexKey)||'null');
   let earned=member?new Set():localDexAwards(cache),products=cache?.products||[],selected=null,filterItem=null,ready=!member;
+  let read=new Set(cache?.read||[]);
+  const reading=new Set();
   const dialog=document.getElementById('dreamDex'),roomButton=document.getElementById('dreamDexOpen');
   const content=dialog.querySelector('section'),title=dialog.querySelector('h2');
   function usesItem(p,item){return p.products.some(f=>matchesProduct(item,f))}
@@ -87,6 +89,19 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     if(b.disabled)b.title=missing.map(f=>familyName(f)+' 놓기').join(' / ');
     return b;
   }
+  const unread=id=>earned.has(id)&&!read.has(id);
+  async function seeCard(id,target){
+    if(!unread(id)||reading.has(id))return;
+    reading.add(id);
+    try{
+      if(member&&!await onRead(id,target))return;
+      read.add(id);
+      if(!member&&cache){
+        cache.read=[...read];localStorage.setItem(localDexKey,JSON.stringify(cache));
+      }
+      target.closest('details')?.querySelector('.dex-unread')?.remove();
+    }finally{reading.delete(id)}
+  }
   function render(){
     if(equipmentList){
       title.textContent='장착 루틴';content.replaceChildren();
@@ -111,6 +126,8 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     title.textContent=selected?.name||(filterItem?'이 제품과 함께 쓰는 루틴':'드림룸 루틴 도감');content.replaceChildren();
     if(!ready){content.append(node('p','수집 기록을 확인하고 있어요.'));return}
     if(!selected){
+      const hasUnread=card=>unread(card.id)||card.variants.some(v=>unread(v.id));
+      const priority=card=>hasUnread(card)?2:earned.has(card.id)?1:0;
       const missing=p=>p.products.filter(family=>!products.includes(family)).length;
       const choices=filterItem?catalog.filter(p=>usesItem(p,filterItem)):catalog;
       if(filterItem)content.append(button('전체 도감',()=>open()));
@@ -132,10 +149,10 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       }
       const grid=node('div','');grid.className='dex-stamps';content.append(grid);
       const symbols={TV:'📺',에어컨:'❄️',공기청정기:'🌀',조명:'💡',조명스위치:'💡',로봇청소기:'🧹',가습기:'💧',제습기:'💧',독립형건조기:'🧺',세탁기:'🧺'};
-      for(const p of [...choices].sort((a,b)=>Number(equipped(b.id))-Number(equipped(a.id))||Number(earned.has(b.id))-Number(earned.has(a.id))||missing(a)-missing(b))){
+      for(const p of [...choices].sort((a,b)=>priority(b)-priority(a)||Number(equipped(b.id))-Number(equipped(a.id))||missing(a)-missing(b))){
         const unlocked=earned.has(p.id),b=button('',()=>show(p.id));
         const stamp=node('span',p.products.map(f=>symbols[f]).find(Boolean)||'✨');stamp.setAttribute('aria-hidden','true');
-        b.append(stamp,node('strong',p.name),node('small',unlocked?(equipped(p.id)?'장착 중 · ':'발견 · ')+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
+        b.append(stamp,node('strong',p.name),node('small',unlocked?(hasUnread(p)?'미확인 · ':equipped(p.id)?'장착 중 · ':'발견 · ')+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
         b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);
         if(unlocked){
           const slot=node('div','');slot.className='dream-stamp-slot';
@@ -151,25 +168,29 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     content.append(equipButton(p.id,p.products.filter(f=>!products.includes(f))),registration(p.id));
     if(pendingRead===p.id){
       pendingRead=null;
-      const feedback=node('div','');content.append(feedback);onRead(p.id,feedback);
+      const feedback=node('div','');content.append(feedback);void seeCard(p.id,feedback);
     }
-    const groups=[[],[],[]];
+    const groups=[[],[],[],[]];
     for(const v of p.variants){
       const missing=missingProducts(p,v);
-      const index=earned.has(v.id)?2:missing.length?1:0;
+      const index=unread(v.id)?0:earned.has(v.id)?1:missing.length?3:2;
       groups[index].push({v,missing});
     }
     for(const [i,group] of groups.entries()){
-      const label=['지금 배치로 발견 가능','제품을 더 놓으면 발견 가능','발견한 세부 도감'][i];
+      if(!group.length)continue;
+      const label=['발견 · 미확인','발견한 세부 도감','지금 배치로 발견 가능','제품을 더 놓으면 발견 가능'][i];
       content.append(node('h3',label+' · '+group.length));
       for(const {v,missing} of group){
         const row=node('details','');row.dataset.card=v.id;
-        row.append(node('summary',v.name));
-        const hint=discoveryHint(v,i===2?v.extra:missing);
+        const summary=node('summary',v.name);row.append(summary);
+        if(unread(v.id)){
+          const badge=node('small','미확인');badge.className='dex-unread';summary.append(badge);
+        }
+        const hint=discoveryHint(v,earned.has(v.id)?v.extra:missing);
         if(hint)row.append(node('p',hint));
-        if(i===2){
+        if(earned.has(v.id)){
           row.append(equipButton(v.id,missing),registration(v.id));
-          row.addEventListener('toggle',()=>{if(row.open)onRead(v.id,row)});
+          row.addEventListener('toggle',()=>{if(row.open)void seeCard(v.id,row)});
         }
         content.append(row);
       }
@@ -197,6 +218,7 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       if(!status)return;
       const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
       earned=new Set(status.earned.filter(activeCard));products=status.products;ready=true;
+      for(const id of status.read||[])read.add(id);
       if(dialog.open&&changed)render();
     },
     local(items,env){
@@ -210,7 +232,7 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
         humidity:env.humidity?Number(env.humidity):null,precipitation:env.precipitation,raining:env.weather==='rain'}]:[];
       evaluateSpan(next,Math.max(start,same?cache.checked-90*60000:start),now,samples,earned);
       const changed=!cache||cache.earned.length!==earned.size||!same;
-      products=next;cache={products:next,start,checked:now,place,earned:[...earned]};
+      products=next;cache={products:next,start,checked:now,place,earned:[...earned],read:[...read]};
       localStorage.setItem(localDexKey,JSON.stringify(cache));
       if(dialog.open&&changed)render();
     }};
