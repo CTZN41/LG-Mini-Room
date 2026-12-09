@@ -201,7 +201,7 @@ const pages = new Map([
 const server = createServer(async (request, response) => {
   if(!visitorOnly&&request.url==='/api/product-submissions')return serveSubmission(request,response,memberFor(request));
   if(!visitorOnly&&request.url?.startsWith('/api/members/'))
-    return serveMembers(request,response,new URL(request.url,'http://localhost'));
+    return serveMembers(request,response,new URL(request.url,'http://localhost'),routineContext);
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.writeHead(405, { Allow: "GET, HEAD" }).end();
     return;

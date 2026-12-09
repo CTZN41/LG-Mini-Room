@@ -60,11 +60,18 @@ export function homeWeatherGrid(home){
   return {id:'home',lat,lon,nx,ny};
 }
 
+export function currentWeatherGrid(point){
+  const {latitude,longitude}=point||{};
+  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<32||latitude>40||longitude<123||longitude>133)return null;
+  const grid=homeWeatherGrid({latitude:Number(latitude.toFixed(2)),longitude:Number(longitude.toFixed(2))});
+  return {...grid,id:'current'};
+}
+
 export function weatherService({key=process.env.MINIROOM_KMA_KEY,provider=process.env.MINIROOM_WEATHER_PROVIDER,request=fetch,clock=Date.now}={}){
   const cache=new Map(),pending=new Map();
   const source=provider==='open-meteo'?'open-meteo':key?'kma':'unconfigured';
   return async function context(placeId){
-    const place=placeId?.id==='home'?placeId:places.find(p=>p.id===placeId);
+    const place=['home','current'].includes(placeId?.id)?placeId:places.find(p=>p.id===placeId);
     if(placeId&&!place)throw Error('지원 지역을 선택해 주세요.');
     const now=clock();
     let weather=null;

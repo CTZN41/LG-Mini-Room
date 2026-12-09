@@ -1,5 +1,6 @@
 import {characters,people,sceneCharacter} from './room-characters.mjs';
 import {lookupHomeAddress,validPoint} from './home-address.mjs';
+import {currentWeatherGrid} from './weather.mjs';
 import {frames} from './profile-frames.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes, createHash, timingSafeEqual, scrypt} from 'node:crypto';
@@ -305,7 +306,7 @@ function roomPreview(id,space,viewer,room='A'){
 }
 const guestbook=(conn,owner,viewer)=>allNotes(conn,owner.id,viewer===owner.id||!!owner.my_public,viewer);
 
-export async function serveMembers(request,response,url){
+export async function serveMembers(request,response,url,weatherContext){
   const send=(status,body)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(body));
   try{
     const path=url.pathname.slice('/api/members/'.length),method=request.method;
@@ -408,6 +409,11 @@ export async function serveMembers(request,response,url){
     if(!user)fail(401,'다시 로그인하세요.');
     if(data.owner!==user.id && !(path==='note-delete' && data.owner===undefined))fail(409,'로그인한 계정이 변경됐어요.');
     if(path==='home-address')return send(200,await lookupHomeAddress(data));
+    if(path==='current-weather'){
+      const grid=currentWeatherGrid(data.point);
+      if(!grid)fail(400,'현재 위치의 날씨를 확인할 수 없어요.');
+      return send(200,await weatherContext(grid));
+    }
     if(path==='home-location'){
       if(data.home===null){
         conn.prepare('DELETE FROM member_home_locations WHERE owner=?').run(user.id);

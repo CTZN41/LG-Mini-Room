@@ -2021,7 +2021,8 @@
     delete document.documentElement.dataset.visitEntry;view.removeAttribute('aria-busy');
     new ResizeObserver(fit).observe(view);
   }
-  if(!homePreview)void startRoomEnvironment(view,()=>getWeatherPlace?.(),online,$('environmentLabel'));
+  if(!homePreview)void startRoomEnvironment(view,()=>getWeatherPlace?.(),online,$('environmentLabel'),
+    ()=>personalRoom&&!visitSpace?accountData?.user.id:null);
   init().catch(e=>{console.error(e);entryError('방을 불러오지 못했어요. 다시 시도해 주세요.')});
 })();
 
