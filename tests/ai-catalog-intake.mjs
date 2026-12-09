@@ -106,6 +106,20 @@ try{
       ProductCatalog.restore(definitions,'catalog:'+family+':QATEST123').behaviorKey);
   });
   assert.deepEqual(artFamilies,['monitor','humidifier','dryer','vacuum']);
+  const contactOffsets=await page.evaluate(k=>{
+    DotScene.setLoft('A',{cells:[[0,0]]});
+    try{
+      return [1,2].flatMap(lv=>[0,1,2,3].map(turn=>{
+        const item={k,x:6,y:6,e:0,lv,turn,f:turn%2};
+        const {w,d}=DotScene.dims(item),{s,y}=DotScene.place('A','pink',item);
+        const [,centerY]=DotScene.project('A',item.x+w/2,item.y+d/2,DotScene.elevation('A',item));
+        let last=s.pixels.length-4;
+        while(last>=0&&s.pixels[last+3]<128)last-=4;
+        return y+Math.floor(last/4/s.w)-centerY;
+      }));
+    }finally{DotScene.setLoft('A',null);}
+  },'catalog:cleaner:'+code);
+  assert.ok(contactOffsets.every(offset=>Math.abs(offset)<=1),'cleaner wheels land at the placement center on both floors: '+contactOffsets);
 
   const read=()=>call('/ai/status',{code}).then(r=>r.json());
   assert.equal((await read()).status,'pending_review');
