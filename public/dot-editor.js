@@ -2085,8 +2085,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const productKind=o=>model.applianceKind({k:o.k,category:M.products[o.k]?.catalogFamily||(M.products[o.k]?.washerStyle?'세탁기':undefined)});
   const powerKey=o=>o.k+'#'+(o.deviceId||o.id);
   const savedPower=o=>readOnly?undefined:model.roomPower(space,powerKey(o));
-  function changePower(changes){
-    if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]));
+  const savedMode=o=>readOnly?undefined:model.roomMode(space,powerKey(o));
+  const savedOffAt=o=>readOnly?undefined:model.roomOffAt(space,powerKey(o));
+  function changePower(changes,mode){
+    if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]),mode);
     for(const [item,on] of changes)if(isLamp(item)){
       if(on)litLamps.add(item.id);else litLamps.delete(item.id);
     }
@@ -2895,7 +2897,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const appliances={};
     for(const item of list()){
       const on=savedPower(item),kind=productKind(item);
-      if(on!==undefined&&model.powerToggleKinds.has(kind))appliances[item.id]=model.powerEffect(kind,on);
+      if(on!==undefined&&model.powerToggleKinds.has(kind)){
+        const mode=model.commonModes[savedMode(item)];
+        appliances[item.id]=on&&mode?.kind===kind?mode.actionId:model.powerEffect(kind,on);
+      }
     }
     return {cat,rest,actorTap:!!reaction?.directTap||!!resting||(walking&&!target),reaction:pose,mist,movingRobot,movingUnits,
       focusedProduct:panel==='scanPlaced'?placedFromScan?.id:panel==='product'?target?.id:null,
@@ -2929,17 +2934,145 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function show(title,detail=''){$('lifeTitle').textContent=title;$('lifeDetail').textContent=detail}
   const persistentPowerOn=()=>list().some(o=>!isLamp(o)&&savedPower(o)===true);
+  let offAlarm;
+  function syncOffAlarm(){
+    clearTimeout(offAlarm);
+    const now=Date.now(),deadlines=list().map(savedOffAt).filter(at=>Number.isFinite(at)&&at>now);
+    if(!deadlines.length)return;
+    offAlarm=setTimeout(()=>{
+      if(panel==='product'&&target&&savedOffAt(target)<=Date.now())stopReaction();
+      render();draw();
+    },Math.min(...deadlines)-now);
+  }
   function powerButton(item,kind){
     const on=deviceOn(item);
-    $('lifeDetail').textContent=on?'켜짐':'꺼짐';
+    const offAt=savedOffAt(item),pending=offAt>Date.now();
+    const clockTime=pending?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hourCycle:'h23'}).format(offAt):'';
+    $('lifeDetail').textContent=(on?'켜짐':'꺼짐')+(pending?' · '+clockTime+' 꺼짐 예약':'');
     const label=kind==='tv'?'TV ':kind==='light'?'조명 ':'';
     action(label+(on?'끄기':'켜기'),()=>{
+      const channel=miniatureChannel(item);
+      if(channel){powerMiniature(item,channel);return}
       changePower([[item,!on]]);
       if(isTV(item))poweredTV=on?null:item;
       if(on)stopReaction();
       else if(!isLamp(item))approachAppliance(item,isTV(item)?'tv':tapKind(item.k)||'inspect',true);
       setPanel('product');
     },true);
+    const modes=model.commonModesFor(kind);
+    if(!modes.length)return;
+    const select=document.createElement('select');
+    select.className='appliance-mode';
+    select.setAttribute('aria-label','운전 모드');
+    select.add(new Option('운전 모드 선택',''));
+    select.options[0].disabled=true;
+    for(const mode of modes)select.add(new Option(mode.label,mode.actionId));
+    const timer=model.airOffTimer;
+    if(kind===timer.kind){
+      const option=new Option(timer.label,timer.actionId);option.disabled=!on;
+      select.add(option);
+    }
+    const saved=savedMode(item);
+    select.value=modes.some(mode=>mode.actionId===saved)?saved:'';
+    select.onchange=()=>{
+      if(select.value===timer.actionId){
+        const group=document.createElement('span'),hours=document.createElement('select');
+        group.className='appliance-timer';hours.className='appliance-mode';
+        hours.setAttribute('aria-label','꺼짐 예약 시간');
+        for(let hour=timer.min;hour<=timer.max;hour++)hours.add(new Option(hour+'시간 후',String(hour)));
+        group.append(hours);
+        action('예약',()=>{
+          model.setRoomOffAt(space,powerKey(item),Date.now()+Number(hours.value)*3600000);
+          setPanel('product');
+        },true,group);
+        action('취소',()=>setPanel('product'),false,group);
+        $('lifeActions').append(group);select.disabled=true;hours.focus();return;
+      }
+      try{
+        changePower([[item,true]],select.value);
+        if(!on)approachAppliance(item,tapKind(item.k)||'inspect',true);
+        setPanel('product');
+        $('lifeActions').querySelector('.appliance-mode')?.focus({preventScroll:true});
+      }catch(error){notice(error.message)}
+    };
+    $('lifeActions').append(select);
+    if(pending)action('예약 해제',()=>{
+      model.setRoomOffAt(space,powerKey(item),null);
+      setPanel('product');
+    });
+  }
+  // ---- Arduino miniature (demo accounts only) ----
+  // In My Room a tap powers a registered TV, air conditioner or purifier and the miniature on the
+  // presenter's desk follows through the server. A change made on the miniature comes back the same way.
+  let miniature=null,miniatureTimer=0;
+  const sentCommands=new Map(),reported=new Set();
+  const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
+    Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
+  const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
+  const miniatureName=device=>{
+    const item=miniatureItem(device);
+    return model.registeredAppliances().find(d=>d.id===item?.deviceId)?.name||(device==='tv'?'TV':groups[device].label);
+  };
+  function miniatureNotice(text,duration=2600){
+    showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),text,duration);
+  }
+  // The miniature's state is kept in the same saved power as the room's own power buttons.
+  function setMiniaturePower(item,on){
+    changePower([[item,on]]);
+    if(isTV(item)&&on)poweredTV=item;
+    if(!on&&poweredTV?.id===item.id)poweredTV=null;
+  }
+  function applyMiniature(state){
+    const before=miniature?.devices;
+    miniature=state;
+    let moved=false;
+    for(const [device,power] of Object.entries(state.devices)){
+      if(before?.[device]===power)continue;
+      const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+      // The miniature's own change (not the answer to this page's command) is announced too.
+      if(before&&mine?.power!==power&&miniatureItem(device))miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
+      const item=miniatureItem(device);
+      if(item){setMiniaturePower(item,power==='on');moved=true}
+    }
+    for(const [device,id] of sentCommands){
+      const command=state.commands.find(c=>c.id===id);
+      if(!command||reported.has(id)||command.status==='pending'||command.status==='sent')continue;
+      reported.add(id);
+      const name=miniatureName(device);
+      miniatureNotice(command.status==='ok'?name+(command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
+        command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
+    }
+    if(moved){draw();if(persistentPowerOn()&&!still())animate()}
+  }
+  async function readMiniature(){
+    clearTimeout(miniatureTimer);miniatureTimer=0;
+    try{
+      const response=await fetch('/api/miniature/status',{cache:'no-store'});
+      if(response.status===404){miniature=null;return}
+      if(response.ok)applyMiniature(await response.json());
+    }catch{}
+    if(!document.hidden)miniatureTimer=setTimeout(readMiniature,1000);
+  }
+  function watchMiniature(){
+    readMiniature();
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&miniature&&!miniatureTimer)readMiniature()});
+  }
+  async function powerMiniature(item,device){
+    const power=deviceOn(item)?'off':'on',name=miniatureName(device);
+    stopReaction();setMiniaturePower(item,power==='on');
+    if(power==='on')approachAppliance(item,device,directInteractions);
+    setPanel('product');if(persistentPowerOn()&&!still())animate();
+    if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
+    miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
+    try{
+      await roomStorage.whenSynced();
+      const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
+        body:JSON.stringify({device,deviceId:item.deviceId,power})});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      sentCommands.set(device,data.command.id);applyMiniature(data);
+    }catch{miniatureNotice('미니어처에 보내지 못했어요. 다시 눌러 주세요.',3600)}
+    setTimeout(readMiniature,300);
   }
   // ---- smart switch ----
   function linkedLights(sw){
@@ -3127,6 +3260,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const directTap=directInteractions;
     if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directTap&&isLamp(o)))return;
     productTapTime=performance.now();
+    const channel=miniatureChannel(o);
+    if(channel){powerMiniature(o,channel);return}
     if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
     stopReaction();
     if(isSwitch(o)){
@@ -3264,10 +3399,15 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         if(result.status==='confirmed'){
           const item=list().find(o=>o.deviceId===deviceId&&visible(o));
           if(item){
+            if(operation===model.airOffTimer.actionId){
+              if(Number.isFinite(result.offAt))model.setRoomOffAt(space,powerKey(item),result.offAt);
+              syncOffAlarm();return;
+            }
             const affected=['switch','hub'].includes(productKind(item))?
               model.controlledLights(item,list().filter(o=>visible(o))):[item];
             const on=model.powerOperations[operation]?.value??true;
-            changePower(affected.filter(o=>model.powerToggleKinds.has(productKind(o))).map(o=>[o,on]));
+            changePower(affected.filter(o=>model.powerToggleKinds.has(productKind(o))).map(o=>[o,on]),
+              model.commonModes[operation]?.actionId);
             if(operation==='robot-pause')stopCleaning(item.id);
             draw();
           }
@@ -3279,7 +3419,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     let pending=Promise.resolve();
     for(const step of run.actions){
       const id=run.bindings[step.actionId],unit=units.find(d=>d.id===id);
-      const label=step.label||step.actionId;
+      const label=step.operation===model.airOffTimer.actionId&&Number.isInteger(step.value)?
+        step.label+' · '+step.value+'시간 후':step.label||step.actionId;
       if(!id)continue;
       const status=row(label,resultFamily(unit,step));
       if(!accountSnapshot||model.homeSource==='unavailable')continue;
@@ -3864,6 +4005,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function applySceneEffect(effects,item,step){
     const operation=step.operation||step.actionId;
+    if(operation===model.airOffTimer.actionId)return;
     const control=model.powerOperations[operation];
     if(isSwitch(item)||productKind(item)==='hub'){
       const lights=model.controlledLights(item,list().filter(o=>visible(o)));
@@ -3871,8 +4013,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       for(const light of lights)effects[light.id]=operation==='light-dim'?'light-dim':model.powerEffect('light',value);
       return;
     }
+    if(model.commonModes[operation]?.kind===productKind(item)){effects[item.id]=operation;return}
+    if(operation==='robot-pause'){
+      stopCleaning(item.id);
+      effects[item.id]=operation;
+      return;
+    }
     effects[item.id]=control&&control.kind!=='robot_vacuum'?model.powerEffect(control.kind,control.value):
-      operation==='robot-pause'?operation:groups[step.kind]?step.kind:operation;
+      groups[step.kind]?step.kind:operation;
   }
   async function previewEquipped(record){
     if(my||record?.anchorId!=='dream-room')return false;
@@ -4310,7 +4458,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(unit)append(li,'small',unit.name+' · '+(placed.some(d=>d.id===unit.id)?'마이룸에 배치됨':'미배치'));
       else append(li,'small',step.required?'필수 · 연결할 가전 선택':'선택');
       if(record&&Number.isFinite(step.value)){
-        const suffix={ 'air-cool':'°C','light-dim':'%' }[step.operation];
+        const suffix={ 'air-cool':'°C','light-dim':'%','air-timer-off':'시간 후' }[step.operation];
         if(suffix)append(li,'small',step.value+suffix);
       }
     }
@@ -5071,6 +5219,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     context.hidden=!browse||(panel!=='scanPlaced'&&(space==='dream'||!context.textContent));
   }
   function render(){
+    syncOffAlarm();
     if(syncHomeWatch){void syncHomeWatch();if(pendingLocationRuns.length)queueMicrotask(runNextLocationRoutine)}
     if(resultPlayback!==playback){resultPlayback=null;$('runResults').hidden=true}
     const placementComplete=panel==='scanPlaced';
@@ -5245,8 +5394,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }else if(!readOnly&&kind==='robot_vacuum'){
         const cleaning=robotCleaning(item);
         $('lifeDetail').textContent=cleaning?'청소 중':'대기';
-        action(cleaning?'청소 중지':'청소 시작',()=>{
-          if(cleaning)stopCleaning(item.id);else approachAppliance(item,'robot_vacuum',true);
+        action(cleaning?'충전대로 복귀':'자동 청소',()=>{
+          if(cleaning)stopCleaning(item.id);
+          else approachAppliance(item,'robot_vacuum',true);
           setPanel('product');
         },true);
       }else if(!readOnly&&kind==='hub'){
@@ -5272,6 +5422,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   async function enter(){
     if(my&&!readOnly){
+      if(accountSnapshot&&!params.has('homePreview'))watchMiniature();
       ({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
       if(accountSnapshot&&!params.has('homePreview')&&location.pathname==='/editor'){
         const {watchHome}=await import('./routine-location.mjs');

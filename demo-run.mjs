@@ -1,7 +1,7 @@
 import {operations} from './community.mjs';
 import {demoModels} from './public/demo-models.mjs';
 import {cameraUnitId} from './public/registered-units.mjs';
-import {applianceKind,controlledLights,localPreparationOperation,powerOperations} from './public/appliance-controls.mjs';
+import {airOffTimer,applianceKind,controlledLights,localPreparationOperation,powerOperations,validTimerHours} from './public/appliance-controls.mjs';
 import {stockKey} from './public/dream-stock.mjs';
 
 function home(db,owner,suffix=''){
@@ -59,6 +59,10 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation},ite
   if(localPreparationOperation(operation)||!Object.hasOwn(operations,operation)||(kind!==operations[operation][0]&&!linkedSwitch)||
       switchLights&&!switchLights.length)
     return {...result,reason:'이 기기의 동작을 확인할 수 없어요'};
+  if(operation===airOffTimer.actionId){
+    if(!validTimerHours(action?.value))return {...result,reason:'꺼짐 예약 시간을 확인해 주세요'};
+    return {...result,status:'ready',value:action.value};
+  }
   if((routine.personal||routine.dexId)&&['air-cool','light-dim'].includes(operation)){
     const cool=operation==='air-cool',value=action.value;
     if(!Number.isInteger(value)||value<(cool?18:1)||value>(cool?30:100))return {...result,reason:'기기 설정값을 확인해 주세요'};
@@ -69,6 +73,7 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation},ite
 export function applyDemoStep(db,owner,result){
   if(result.status!=='ready')return result;
   const {deviceId,operation,lights}=result;
+  if(operation===airOffTimer.actionId)return {...result,status:'confirmed',offAt:Date.now()+result.value*3600000};
   const put=db.prepare('INSERT INTO demo_power VALUES(?,?,?) ON CONFLICT(owner,device_id) DO UPDATE SET power=excluded.power');
   for(const id of lights||[deviceId])put.run(owner,id,powerOperations[operation]?.value===false?'off':'on');
   return {...result,status:'confirmed'};

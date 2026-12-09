@@ -3,6 +3,7 @@ import {lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
 import {accountHome,confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
+import {airOffTimer} from './appliance-controls.mjs';
 
 function supportsFamily(unit,family){
   return matchesProduct(unit,family)||(family==='조명스위치'&&unit.registeredLight);
@@ -108,11 +109,12 @@ export function createPersonalEditor({model,afterSave,notice,member}){
         const operation=select('동작',[],'');
         const value=input('설정값','number','');
         function setValue(){
-          const cool=operation.value==='air-cool',dim=operation.value==='light-dim';
-          value.parentNode.hidden=!cool&&!dim;value.disabled=!cool&&!dim;
-          value.parentNode.firstChild.textContent=cool?'냉방 목표 온도 (℃)':'조명 밝기 (%)';
-          value.setAttribute('aria-label',value.parentNode.firstChild.textContent);value.min=cool?18:1;value.max=cool?30:100;
-          value.value=typeof old?.value==='number'&&old.operation===operation.value?old.value:copy?'':cool?24:30;
+          const cool=operation.value==='air-cool',dim=operation.value==='light-dim',timer=operation.value===airOffTimer.actionId;
+          value.parentNode.hidden=!cool&&!dim&&!timer;value.disabled=!cool&&!dim&&!timer;
+          const label=cool?'냉방 목표 온도 (℃)':timer?'꺼짐 예약 (시간 후)':'조명 밝기 (%)';
+          value.parentNode.firstChild.textContent=label;
+          value.setAttribute('aria-label',label);value.min=cool?18:timer?airOffTimer.min:1;value.max=cool?30:timer?airOffTimer.max:100;
+          value.value=typeof old?.value==='number'&&old.operation===operation.value?old.value:copy?'':cool?24:timer?1:30;
         }
         function refresh(){
           const selected=compatible.find(d=>d.id===unit.value);
