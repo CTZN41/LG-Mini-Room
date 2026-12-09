@@ -15,6 +15,26 @@ setTime(start);
 fs.writeFileSync(loader,'Date.now=()=>Number(require("node:fs").readFileSync('+JSON.stringify(clock)+',"utf8"));');
 
 withServer(async (base,file)=>{
+  const {setupRewards,setDreamEquipmentWeight}=await import('../rewards.mjs');
+  const migrated=new DatabaseSync(':memory:');
+  try{
+    migrated.exec(`CREATE TABLE members(id TEXT PRIMARY KEY);
+      INSERT INTO members VALUES('legacy');
+      CREATE TABLE dream_usage(owner TEXT PRIMARY KEY,session TEXT,last_ms INTEGER,weight INTEGER NOT NULL,weighted_ms INTEGER NOT NULL);`);
+    const minute=60000;
+    migrated.prepare('INSERT INTO dream_usage VALUES(?,?,?,?,?)').run('legacy','@equipped',start,2,64*minute);
+    setupRewards(migrated);
+    assert.equal(migrated.prepare('SELECT elapsed_ms FROM dream_usage').get().elapsed_ms,0,'weighted history is never shown as real minutes');
+    migrated.prepare('INSERT INTO rewards VALUES(?,?,?,?,?,?)').run('legacy','dream-time','1',0,1,start);
+    migrated.prepare('UPDATE dream_usage SET elapsed_ms=? WHERE owner=?').run(32*minute,'legacy');
+    const paid=()=>migrated.prepare("SELECT SUM(half_xp) n FROM rewards WHERE owner='legacy' AND kind='dream-time'").get().n;
+    setDreamEquipmentWeight(migrated,'legacy',null,start+27*minute);
+    assert.equal(paid(),1);
+    setDreamEquipmentWeight(migrated,'legacy',null,start+28*minute);
+    assert.equal(paid(),2,'the first full hour credits only the remaining half EXP after migration');
+    setDreamEquipmentWeight(migrated,'legacy',null,start+28*minute);
+    assert.equal(paid(),2);
+  }finally{migrated.close()}
   const browser=await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[360,780],[390,844]]){
@@ -119,9 +139,11 @@ withServer(async (base,file)=>{
       assert.equal(await first.getAttribute('aria-pressed'),'true');
       const oneRoutine=await wallet(),equippedAt=now;
       assert.equal(oneRoutine.dreamHourlyXp,1);
-      for(const [minute,delta] of [[0,0],[29,0],[30,.5],[59,.5],[60,1]]){
+      for(const [minute,delta] of [[0,0],[29,0],[30,0],[59,0],[60,1]]){
         now=equippedAt+minute*60000;setTime(now);
-        assert.equal((await wallet()).xp-oneRoutine.xp,delta,'one equipped routine after '+minute+' minutes');
+        const current=await wallet();
+        assert.equal(current.xp-oneRoutine.xp,delta,'one equipped routine after '+minute+' minutes');
+        assert.equal(current.dreamMinutes,minute,'actual minutes are independent of EXP weighting');
       }
       assert.equal((await wallet()).xp-oneRoutine.xp,1,'refresh does not pay the first hour again');
       const second=await dex('B05');await second.tap();await sync();
@@ -138,6 +160,7 @@ withServer(async (base,file)=>{
         const tick=await (await refresh).json(),after=await wallet();
         assert.equal(tick.xp-before.xp,rate,'the open Dream Room refreshes EXP after server time advances');
         assert.equal(after.xp,before.xp+rate,'reading wallet repeatedly never pays twice');
+        assert.equal(after.dreamMinutes,before.dreamMinutes+60,'extra routines do not accelerate the clock');
         await page.waitForFunction(expected=>document.querySelector('#roomXp')?.value===expected,after.xp%10);
       }
       await verifyOneHour(1.5);
@@ -154,12 +177,14 @@ withServer(async (base,file)=>{
       try{
         const {setDreamEquipmentWeight,dreamUsage}=await import('../rewards.mjs');
         // Settle the old half-EXP rate at the changeover, then advance the one- and two-routine rates.
-        const usage=()=>timingDb.prepare('SELECT last_ms,weight,weighted_ms FROM dream_usage WHERE owner=?').get(user.id);
+        const usage=()=>timingDb.prepare('SELECT last_ms,weight,weighted_ms,elapsed_ms FROM dream_usage WHERE owner=?').get(user.id);
         const xp=()=>timingDb.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(user.id).n;
-        const {last_ms:t,weighted_ms:baseline}=usage(),initialXp=xp(),minute=60000;
+        const {last_ms:t,weighted_ms:baseline,elapsed_ms:baseElapsed}=usage(),initialXp=xp(),minute=60000;
         setDreamEquipmentWeight(timingDb,user.id,1,t);
         setDreamEquipmentWeight(timingDb,user.id,2,t+30*minute);
         assert.equal(usage().weighted_ms,baseline+30*minute);
+        assert.equal(usage().elapsed_ms,baseElapsed+30*minute);
+        assert.equal(xp(),initialXp);
         const beforePulse=usage();
         assert.equal(dreamUsage(timingDb,user.id,{session:'foreground-test-session',weight:8}).active,true);
         assert.deepEqual(usage(),beforePulse);
@@ -168,11 +193,18 @@ withServer(async (base,file)=>{
         setDreamEquipmentWeight(timingDb,user.id,0,t+150*minute);
         const settled=usage().weighted_ms;
         assert.equal(settled,baseline+330*minute);
-        assert.equal(xp()-initialXp,Math.floor(settled/(60*minute))-Math.floor(baseline/(60*minute)));
+        assert.equal(usage().elapsed_ms,baseElapsed+150*minute);
+        assert.equal(xp()-initialXp,4,'only the first two full hours settle at their actual weights');
         const settledXp=xp();
         setDreamEquipmentWeight(timingDb,user.id,null,t+210*minute);
         assert.equal(usage().weighted_ms,settled);
+        assert.equal(usage().elapsed_ms,baseElapsed+150*minute);
         assert.equal(xp(),settledXp);
+        setDreamEquipmentWeight(timingDb,user.id,2,t+210*minute);
+        setDreamEquipmentWeight(timingDb,user.id,null,t+240*minute);
+        assert.equal(usage().elapsed_ms,baseElapsed+180*minute);
+        assert.equal(xp()-settledXp,2,'resume completes the previous partial hour without counting the pause');
+        now=t+240*minute;setTime(now);
       }finally{timingDb.close()}
       await dex('B01');
       const variant=page.locator('#dreamDex [data-card="B01-01"]');
@@ -218,9 +250,15 @@ withServer(async (base,file)=>{
       await page.goto(base+'/members#balance');
       await page.getByRole('heading',{name:'내 레벨',exact:true}).waitFor();
       assert.ok(await page.locator('#dreamHourlyXp').getByText('시간당 1 EXP',{exact:true}).isVisible());
+      assert.match(await page.locator('#dreamMinutes').innerText(),/^누적 장착 시간 \d+시간 \d+분$/);
       assert.equal(await page.locator('.way').getByText('마이룸',{exact:true}).count(),0);
+      const minutesAtEntry=(await wallet()).dreamMinutes;
+      now+=60000;setTime(now);
+      await page.clock.fastForward(60000);
+      const nextMinutes=minutesAtEntry+1;
+      await page.locator('#dreamMinutes').getByText('누적 장착 시간 '+Math.floor(nextMinutes/60)+'시간 '+nextMinutes%60+'분',{exact:true}).waitFor();
       await page.close();
-      console.log('PASS',width,height,'인벤토리 상세와 배치 확인, 장착 1개 30분 0.5 EXP·60분 1 EXP / 2개 1.5 EXP / 3개 2 EXP, 도감 읽기 순서, 복수 장착·해제');
+      console.log('PASS',width,height,'인벤토리 상세와 배치 확인, 장착 1개 30분 0 EXP·60분 1 EXP / 2개 1.5 EXP / 3개 2 EXP, 도감 읽기 순서, 복수 장착·해제');
     }
   }finally{await browser.close()}
 },{nodeArgs:['--require',loader]}).catch(e=>{console.error(e);process.exitCode=1})

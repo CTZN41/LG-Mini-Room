@@ -63,7 +63,8 @@ function showWallet(data){
   $('claimDaily').disabled=$('claimDaily').hidden=!claimable;
   $('tutorialClaim').hidden=!!data.counts.tutorial;
   $('dreamHourlyXp').textContent='시간당 '+data.dreamHourlyXp+' EXP';
-  $('dreamMinutes').textContent='경험치로 환산한 누적 시간 '+data.dreamMinutes+'분';
+  const minutes=data.dreamMinutes||0,hours=Math.floor(minutes/60);
+  $('dreamMinutes').textContent='누적 장착 시간 '+(hours?hours+'시간 ':'')+minutes%60+'분';
   $('coupons').replaceChildren(...data.coupons.map(c=>{
     const row=element('li','');
     row.append(element('strong',c.family+' · 할인 쿠폰'),element('small',date(c.created)+' 발급'));
@@ -738,6 +739,16 @@ form('profileForm',async data=>{
   toast('설정을 저장했어요.');
 });
 $('logout').onclick=async()=>{try{await api('logout',{});location.replace('/members')}catch(e){report(e)}};
+async function refreshElapsedTime(){
+  if(!current||document.hidden||requestedView()!=='balance')return;
+  const request=version;
+  try{
+    const latest=await api('wallet');
+    if(request===version)showWallet(latest);
+  }catch{/* The next visible update can retry without interrupting the reader. */}
+}
+setInterval(()=>{if(wallet?.dreamHourlyXp)void refreshElapsedTime()},60000);
+document.addEventListener('visibilitychange',refreshElapsedTime);
 addEventListener('hashchange',()=>void route());
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function init(){

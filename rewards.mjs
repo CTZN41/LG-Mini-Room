@@ -33,12 +33,16 @@ export function setupRewards(db){
     CREATE TABLE IF NOT EXISTS room_lofts(owner TEXT NOT NULL REFERENCES members(id),room TEXT NOT NULL,cells TEXT NOT NULL,stair TEXT NOT NULL,PRIMARY KEY(owner,room));
     CREATE TABLE IF NOT EXISTS room_refunds(owner TEXT NOT NULL REFERENCES members(id),source TEXT NOT NULL,cell TEXT NOT NULL,shrink TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,source,cell));
     CREATE TABLE IF NOT EXISTS daily_activity(owner TEXT NOT NULL REFERENCES members(id),day TEXT NOT NULL,task TEXT NOT NULL,PRIMARY KEY(owner,day,task));
-    CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS dream_usage(owner TEXT PRIMARY KEY REFERENCES members(id),session TEXT,last_ms INTEGER,weight INTEGER NOT NULL DEFAULT 0,weighted_ms INTEGER NOT NULL DEFAULT 0,elapsed_ms INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS rewards(
     owner TEXT NOT NULL REFERENCES members(id),kind TEXT NOT NULL,event TEXT NOT NULL,points INTEGER NOT NULL,half_xp INTEGER NOT NULL,
     created INTEGER NOT NULL,PRIMARY KEY(owner,kind,event));
     CREATE TABLE IF NOT EXISTS coupons(owner TEXT NOT NULL REFERENCES members(id),family TEXT NOT NULL,import_id INTEGER NOT NULL REFERENCES imports(id),
     created INTEGER NOT NULL,PRIMARY KEY(owner,family));`);
+  if(!db.prepare('PRAGMA table_info(dream_usage)').all().some(column=>column.name==='elapsed_ms')){
+    // Weighted history cannot tell how much real time passed when equipment changed.
+    db.exec('ALTER TABLE dream_usage ADD COLUMN elapsed_ms INTEGER NOT NULL DEFAULT 0');
+  }
   if(!db.prepare('PRAGMA table_info(shop_receipts)').all().some(column=>column.name==='quantity')){
     db.exec('ALTER TABLE shop_receipts ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1)');
   }
@@ -233,9 +237,9 @@ export function wallet(db,id){
   const counts=Object.fromEntries(db.prepare('SELECT kind,count(*) n FROM rewards WHERE owner=? GROUP BY kind').all(id).map(r=>[r.kind,r.n]));
   const coupons=db.prepare('SELECT family,import_id AS importId,created FROM coupons WHERE owner=? ORDER BY created,family').all(id);
   const history=db.prepare('SELECT kind,points,created FROM rewards WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT 30').all(id);
-  const usage=db.prepare('SELECT session,weight,weighted_ms FROM dream_usage WHERE owner=?').get(id);
+  const usage=db.prepare('SELECT session,weight,elapsed_ms FROM dream_usage WHERE owner=?').get(id);
   return {...summary,counts,coupons:coupons.map(couponCard),history,
-    daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((usage?.weighted_ms||0)/60000),
+    daily:dailyStatus(db,id),decor:ownedDecor(db,id),dreamMinutes:Math.floor((usage?.elapsed_ms||0)/60000),
     dreamHourlyXp:usage?.session===equipSession?usage.weight/2:0};
 }
 
@@ -628,7 +632,7 @@ export function shrinkRoom(db,id,{ticket,room,layer,cell,from,loftFrom,before,la
     layout:db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id)?.value??null};
 }
 // The server owns this clock. Legacy foreground pulses cannot overwrite it.
-const equipSession='@equipped';
+const equipSession='@equipped',dreamHourMs=3600000;
 export function setDreamEquipmentWeight(db,id,weight,now=Date.now()){
   const last=db.prepare('SELECT * FROM dream_usage WHERE owner=?').get(id);
   const equipped=last?.session===equipSession;
@@ -636,11 +640,19 @@ export function setDreamEquipmentWeight(db,id,weight,now=Date.now()){
   if(weight!==null&&(equipped?weight===last.weight:!weight))return;
   const next=weight??last.weight;
   const stamp=Math.max(now,last?.last_ms??now);
-  const before=last?.weighted_ms||0;
-  const total=before+(equipped?(stamp-last.last_ms)*last.weight:0);
-  const hours=Math.floor(total/3600000),earned=hours-Math.floor(before/3600000);
-  if(earned)grant(db,id,'dream-time',String(hours),0,earned);
-  db.prepare('INSERT OR REPLACE INTO dream_usage(owner,session,last_ms,weight,weighted_ms) VALUES(?,?,?,?,?)').run(id,equipSession,stamp,next,total);
+  const stretch=equipped&&last.weight>0?stamp-last.last_ms:0;
+  const previousElapsed=last?.elapsed_ms||0,elapsed=previousElapsed+stretch;
+  const total=(last?.weighted_ms||0)+stretch*(last?.weight||0);
+  const completedHours=Math.floor(elapsed/dreamHourMs);
+  if(completedHours>Math.floor(previousElapsed/dreamHourMs)){
+    // Rate changes affect only the time they were active. Keep the incomplete hour and any fractional EXP for later.
+    const completedWeight=total-elapsed%dreamHourMs*last.weight;
+    const paid=db.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(id).n;
+    const earned=Math.floor(completedWeight/dreamHourMs)-paid;
+    if(earned>0)grant(db,id,'dream-time','elapsed-hour:'+completedHours,0,earned);
+  }
+  db.prepare('INSERT OR REPLACE INTO dream_usage(owner,session,last_ms,weight,weighted_ms,elapsed_ms) VALUES(?,?,?,?,?,?)')
+    .run(id,equipSession,stamp,next,total,elapsed);
 }
 // Older tabs still send foreground pulses. The saved equipment is the only source of timed EXP.
 export function dreamUsage(db,id,{session,weight}){
