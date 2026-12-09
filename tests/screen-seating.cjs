@@ -78,20 +78,28 @@ withServer(async (base,file)=>{
           const below=reference.getContext('2d');
           paint(below,room,tone,items,null,{...fx,cat:null,rest:null},...args.slice(6));
           const x=Math.round(point.x)-11,y=Math.round(point.y)-24;
-          const actual=context.getImageData(x,y,23,24).data,empty=below.getImageData(x,y,23,24).data;
-          let overlap=0,clipped=0,visible=0;
-          for(let j=0;j<24;j++)for(let i=0;i<23;i++){
+          const actual=context.getImageData(x,y,23,28).data,empty=below.getImageData(x,y,23,28).data;
+          let foreground=0,covered=0,armrest=0,cushion=0,under=0;
+          for(let j=0;j<28;j++)for(let i=0;i<23;i++){
             const a=x+i-loc.x,b=y+j-loc.y,k=(j*23+i)*4;
             const ink=a>=0&&a<loc.s.w&&b>=0&&b<loc.s.h&&loc.s.pixels[(b*loc.s.w+(item.f?loc.s.w-1-a:a))*4+3]===255;
             const different=actual.slice(k,k+4).some((v,c)=>v!==empty[k+c]);
-            if(ink){overlap++;if(different)clipped++}
-            else if(different)visible++;
+            if(j>=24&&different)under++;
+            // Sample the facing backrest. The desk chair also has a near armrest beside the body.
+            const nearArm=seat===3&&a>=40&&a<=45&&b>=41&&b<=46;
+            const inFront=seat===3?(a<=27&&b>=30&&b<=49)||nearArm:a<=37&&b>=25&&b<=43;
+            if(ink&&inFront){foreground++;if(!different)covered++}
+            if(ink&&nearArm)armrest++;
+            if(ink&&different&&j>=18&&j<24)cushion++;
           }
-          return {overlap,clipped,visible};
+          return {anchor:[point.x-loc.x,point.y-loc.y],foreground,covered,armrest,cushion,under};
         },seat);
-        assert.ok(pixels.overlap>0,JSON.stringify(pixels));
-        assert.equal(pixels.clipped,0,'chair or sofa pixels remain in front of the avatar');
-        assert.ok(pixels.visible>0,'part of the seated avatar remains visible');
+        assert.deepEqual(pixels.anchor,seat===3?[34,51]:[48,42],'pose meets the measured cushion in this view');
+        assert.ok(pixels.foreground>0,JSON.stringify(pixels));
+        if(seat===3)assert.ok(pixels.armrest>0,'near armrest is part of the rendered comparison');
+        assert.equal(pixels.covered,pixels.foreground,'backrest and near armrest remain in front');
+        assert.ok(pixels.cushion>0,'visible body touches the cushion');
+        assert.equal(pixels.under,0,'seated pose never extends below the cushion anchor');
         if(process.env.SCREEN_SEAT_SHOTS){
           const detail=await page.evaluate(()=>{
             const [ctx]=screenPaint.args,{x,y}=screenFrame.rest.point;
