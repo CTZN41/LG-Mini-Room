@@ -1113,7 +1113,7 @@
   bindTapButton($('expandCancel'),cancelExpansion);
   bindTapButton($('expandBuy'),()=>void (shrinkPlan?confirmShrink():buyExpansion()));
   function placementIssue(o,items){
-    if(o.mount==='wall'&&M.isBulb(o)&&(!M.fitsFloor(room,o)||o.lv===2&&!M.fitsLoft(room,o)))return '이 자리에는 벽 조명을 놓을 수 없어요.';
+    if(M.isWallLight(o)&&(!M.fitsFloor(room,o)||o.lv===2&&!M.fitsLoft(room,o)))return '이 자리에는 벽 조명을 놓을 수 없어요.';
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
     if(M.loftObstacle(room,o))return '계단 자리에는 놓을 수 없어요';
     if(M.hitsLoftDeck(room,o))return '복층 아래에는 키 큰 가구를 놓을 수 없어요';
@@ -1499,8 +1499,11 @@
   };
   function previewMove(g,dx,dy){
     const mx=dx/g.k,my=dy/g.k;
+    const movingLight=M.isWallLight(g.o);
     let wx=(mx/2+my)/2,wy=(my-mx/2)/2,wall=null;
-    if(M.isWall(g.o)){
+    if(movingLight){
+      wall=M.wallLightPosition(room,g.o,mx,my);
+    }else if(M.isWall(g.o)){
       // A wall piece follows the finger along its wall. Where the finger passes the corner it lands on the other
       // wall: screen x runs right along the back wall (f 0) and left along the side wall (f 1).
       const o=g.o,here=M.dims(o),length=M.products[o.k].w;
@@ -1513,7 +1516,7 @@
         wall={f:side,turn:side?3:0};
       }
     }
-    g.move=snapMove(g,wx,wy,wall);
+    g.move=movingLight?planMove(g.o,0,0,wall):snapMove(g,wx,wy,wall);
     const near=g.snap&&M.products[g.snap.target.k];
     const message=g.move.issue||(near?(near.catalogFamily||near.n)+'에 붙여요':'');
     if(!g.move.issue)g.lastValid=g.move;

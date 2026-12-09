@@ -11,6 +11,7 @@ const DotScene = (() => {
   const bulbModels=new Set(['LKW-LB032-W','LKW-LB032-R']);
   const isBulb=o=>bulbModels.has(products[o?.k]?.modelCode);
   const isWall=o=>Boolean(products[o?.k]?.wall||o?.mount==='wall'&&isBulb(o));
+  const isWallLight=o=>isWall(o)&&(o.k==='wall_light'||isBulb(o));
   let furnitureAtlas;
   const furnitureSprites=new Map(),surfaceTextures=new Map(),roomFinishes=new Map();
   function cropFurniture(rect,mirror=false){
@@ -828,11 +829,11 @@ const DotScene = (() => {
     o.x=Math.max(0,Math.min(W-w,Math.round(o.x)));
     o.y=Math.max(0,Math.min(D-d,Math.round(o.y)));
     if(isWall(o)){if(o.f)o.x=0;else o.y=0}
-    if(o.mount==='wall'&&isBulb(o)){
+    if(isWallLight(o)){
       const ceiling=roomData(room).wall??wallHeight(room);
-      const maxHeight=ceiling-(o.lv===2?lofts.get(room)?.z||0:0);
+      const base=products[o.k].elev,deck=o.lv===2?lofts.get(room)?.z||0:0;
       const bulbHeight=topElevation(room,o)-elevation(room,o);
-      o.e=Math.max(0,Math.min(o.e??0,Math.floor(maxHeight-bulbHeight)));
+      o.e=Math.max(-base,Math.min(o.e??0,Math.floor(ceiling-deck-base-bulbHeight)));
     }
     // An enlarged room can be an L: the footprint stays on floor that exists under all of it.
     // An enlarged room can have notches: move to the nearest spot whose whole footprint is on floor.
@@ -851,6 +852,19 @@ const DotScene = (() => {
     if(room==='B'&&o.x+w>52&&o.y+d>48){
       if(o.x+w-52<o.y+d-48) o.x=52-w; else o.y=48-d;
     }
+  }
+  function wallLightPosition(room,o,dx,dy){
+    const {w,d}=dims(o);
+    const horizontal=(o.f?-(o.y+d/2):o.x+w/2)+dx/2;
+    const f=horizontal<0?1:0;
+    const next={...o,f,turn:f?3:0};
+    const size=dims(next);
+    next.x=f?0:horizontal-size.w/2;
+    next.y=f?-horizontal-size.d/2:0;
+    clamp(room,next);
+    // Subtract the wall's projected slope so a vertical drag changes only the height.
+    const height=Math.round(((next.x+next.y)-(o.x+o.y)-dy)/data.zf)+(o.e??0);
+    return {x:next.x,y:next.y,e:height,f,turn:next.turn};
   }
   function sorted(room,list) {
     list=list.filter(o=>!ProductCatalog.componentOnly(o.k));
@@ -2355,5 +2369,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,isWallLight,wallLightPosition,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

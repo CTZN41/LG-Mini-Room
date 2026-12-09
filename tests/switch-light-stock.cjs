@@ -29,6 +29,7 @@ withServer(async(base,file)=>{
  const browser=await chromium.launch({channel:'chrome'}),db=new DatabaseSync(file);
  try{
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(12000);
   const other=await browser.newPage();
   const join=async(p,username)=>(await (await p.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{name:'검수',nickname:'검수',username,password:'123456'}})).json()).id;
   const owner=await join(page,'switch-owner');await join(other,'no-switch');
@@ -52,6 +53,56 @@ withServer(async(base,file)=>{
     return response.status();
   }
   const dream='dotroom',my='lg-miniroom.dot.my.thinq',lamp=n=>sprites('wall_light',n);
+  const cdp=await page.context().newCDPSession(page);
+  const browserItems=key=>page.evaluate(key=>JSON.parse(roomStorage.getItem(key)).layouts.A,key);
+  const storedItems=key=>JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,key).value).layouts.A;
+  async function dragLight(key,id,dx,dy){
+    const hand=await page.evaluate(({key,id})=>{
+      const {layouts,theme}=JSON.parse(roomStorage.getItem(key));
+      const items=DotScene.sorted('A',layouts.A),item=items.find(o=>o.id===id);
+      const sprite=DotScene.place('A',theme,item);
+      const canvas=document.querySelector('#scene'),rect=canvas.getBoundingClientRect(),scale=rect.width/canvas.width;
+      for(let y=sprite.y;y<sprite.y+sprite.s.h;y++)for(let x=sprite.x;x<sprite.x+sprite.s.w;x++){
+        if(DotScene.hits('A',theme,items,x+.5,y+.5)[0]===item)
+          return {x:rect.left+(x+.5)*scale,y:rect.top+(y+.5)*scale,scale};
+      }
+      throw Error('Wall light is not visible');
+    },{key,id});
+    const send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+    const point=t=>({id:1,x:hand.x+dx*t*hand.scale,y:hand.y+dy*t*hand.scale});
+    await send('touchStart',[point(0)]);
+    for(let i=1;i<=8;i++)await send('touchMove',[point(i/8)]);
+    await send('touchEnd',[]);
+    await page.evaluate(()=>roomStorage.whenSynced());
+    return (await browserItems(key)).find(o=>o.id===id);
+  }
+  async function verifyWallDrag(space,key,item){
+    await page.goto(base+'/editor?space='+space+'&app=thinq');
+    await page.locator('#view:not([aria-busy])').waitFor();
+    if(!await page.locator('body.room-overview').count())await page.locator('#overview').tap();
+    await page.locator('#overviewEdit').tap();
+    await page.locator('body.personal-edit').waitFor();
+    const up=await dragLight(key,item.id,0,-20);
+    assert.deepEqual([up.x,up.y,up.f],[item.x,item.y,item.f],'dragging up keeps the wall position');
+    assert.ok(up.e>item.e,'dragging straight up raises the light');
+    const down=await dragLight(key,item.id,0,10);
+    assert.deepEqual([down.x,down.y,down.f],[up.x,up.y,up.f]);
+    assert.ok(down.e<up.e&&down.e>item.e,'dragging down adjusts the same light');
+    const axis=down.f?'y':'x',step=down[axis]>20?-10:10;
+    const side=await dragLight(key,item.id,(down.f?-2:2)*step,step);
+    assert.ok(Math.abs(side[axis]-down[axis]-step)<=1,'light slides along the same wall');
+    assert.ok(Math.abs(side.e-down.e)<=1,'sliding parallel to the wall keeps the height');
+    const center=await page.evaluate(o=>{const {w,d}=DotScene.dims(o);return o.f?-(o.y+d/2):o.x+w/2},side);
+    const across=await dragLight(key,item.id,2*((side.f?14:-14)-center),0);
+    assert.equal(across.f,1-side.f,'dragging across the corner switches walls');
+    assert.equal(across[across.f?'x':'y'],0);
+    assert.deepEqual(storedItems(key).find(o=>o.id===item.id),across);
+    await page.locator('#overviewEdit').tap();
+    await page.locator('body:not(.personal-edit)').waitFor();
+    await page.reload();
+    await page.locator('#view:not([aria-busy])').waitFor();
+    assert.deepEqual((await browserItems(key)).find(o=>o.id===item.id),across,'the edit survives reload');
+  }
   assert.equal(await save(my,lamp(7)),200);assert.equal(await save(my,lamp(8)),409);
   assert.equal(await save(dream,lamp(5)),200);assert.equal(await save(dream,lamp(6)),409);
   db.prepare("INSERT INTO rewards VALUES(?,'test','coins',1000,0,?)").run(owner,Date.now());
@@ -95,6 +146,7 @@ withServer(async(base,file)=>{
   assert.deepEqual(savedLights.map(o=>o.k),['catalog:light:LKW-LB032-W']);
   assert.equal(savedLights[0].mount,'wall');
   assert.ok(savedLights[0].e>0&&(savedLights[0].x===0||savedLights[0].y===0));
+  await verifyWallDrag('my',my,savedLights[0]);
   const color='catalog:light:LKW-LB032-R';
   const state=await post('save',{key:'lg-miniroom.state',before:null,
     value:JSON.stringify({schemaVersion:1,revision:1,collection:[color],myLayout:{},dreamLayout:{},savedRoutines:[]})});
@@ -109,11 +161,19 @@ withServer(async(base,file)=>{
   const mounted=preview.items.find(o=>o.k===color);
   assert.equal(mounted.mount,'wall');
   assert.ok(mounted.e>0&&(mounted.x===0||mounted.y===0));
+  const colorBulb=storedItems(dream).find(o=>o.k===color);
   await page.locator('#mountBulb').tap();
   await page.evaluate(()=>roomStorage.whenSynced());
   const floor=JSON.parse(db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,dream).value).layouts.A.find(o=>o.k===color);
   assert.equal(floor.mount,undefined);
   assert.equal(floor.e,0);
+  await post('save',{key:dream,before:db.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(owner,dream).value,
+    value:JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:[
+      {...colorBulb,x:24,y:0,f:0,turn:0,e:24},
+      {id:colorBulb.id+1,k:'wall_light',x:0,y:37,f:1,turn:3,e:0}
+    ]}})}).then(async response=>assert.ok(response.ok(),await response.text()));
+  await verifyWallDrag('dream',dream,storedItems(dream).find(o=>o.k===color));
+  await verifyWallDrag('dream',dream,storedItems(dream).find(o=>o.k==='wall_light'));
   for(const model of ['LKW-LB032-W','LKW-LB032-R','GKW-MD082']){
     const scan=await (await page.request.get(base+'/api/catalog/scan?code='+model)).json();
     assert.equal(scan.status,'collectible');
