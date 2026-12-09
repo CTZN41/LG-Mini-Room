@@ -112,6 +112,10 @@ def load_yolo(module_name):
     return adapter.verify
 
 
+def humidifier_model_dir():
+    return os.getenv("MINIROOM_HUMIDIFIER_MODEL_DIR", "").strip()
+
+
 def fridge_model_dir(category):
     if category == "냉장고":
         return os.getenv("MINIROOM_FRIDGE_MODEL_DIR", "").strip()
@@ -166,6 +170,20 @@ def require_yolo(category=None):
             raise ValueError("detector_unavailable") from error
         return lambda image, _category: verify_fridge(image, fridge_dir)
 
+    if category == "가습기":
+        folder = humidifier_model_dir()
+        if not folder:
+            trace("yolo_unavailable", step="humidifier_configuration")
+            raise ValueError("detector_unavailable")
+        try:
+            from humidifier_detector import load_humidifier, verify_humidifier
+
+            load_humidifier(folder)
+        except Exception as error:
+            trace("yolo_unavailable", step="humidifier_load", kind=type(error).__name__)
+            raise ValueError("detector_unavailable") from error
+        return lambda image, _category: verify_humidifier(image, folder)
+
     module_name = os.getenv("MINIROOM_YOLO_ADAPTER", "").strip()
     if not module_name:
         trace("yolo_unavailable", step="configuration")
@@ -197,6 +215,8 @@ def yolo_check(image, category, candidate=None):
     verified = {"status": "verified", "score": result.get("score")}
     if use_display:
         verified["detector"] = "yolo11m-display"
+    elif category == "가습기":
+        verified["detector"] = "yolo11n-humidifier"
     elif fridge_model_dir(category):
         verified["detector"] = "yolo11n-refrigerator"
     elif category == "건조기":
@@ -343,6 +363,8 @@ if __name__ == "__main__":
                     require_yolo("제습기")
                 if os.getenv("MINIROOM_DISPLAY_WEIGHTS"):
                     load_display_model(os.environ["MINIROOM_DISPLAY_WEIGHTS"])
+                if humidifier_model_dir():
+                    require_yolo("가습기")
                 result = {"status": "ready"}
             else:
                 result = main()
