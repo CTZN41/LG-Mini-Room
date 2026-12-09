@@ -43,7 +43,9 @@ withServer(async base=>{
       assert.equal(await tv.locator('option').count(),3);
       await tv.selectOption('unit-two');await settings.getByRole('button',{name:'내 루틴에 저장'}).tap();
       await settings.waitFor({state:'hidden'});await page.reload();await page.locator('#roomListAll').tap();
-      await page.getByRole('button',{name:'내 설정',exact:true}).tap();
+      const saved=page.locator('#lifeActions .shelf-row[data-routine-id]');
+      await saved.getByRole('button',{name:'상세',exact:true}).tap();
+      await page.locator('#inventoryRoutineDetail:modal').getByRole('button',{name:'내 설정',exact:true}).tap();
       assert.equal(await tv.inputValue(),'unit-two');await page.context().close();
       console.log('PASS',viewport,'inventory discovery, owned TV instances, reload and personal settings');
     }

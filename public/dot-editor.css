@@ -510,11 +510,6 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse:not(.room-overview) #roomBelow{display:block;flex:1;min-height:min(115px,23dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:4px}
 .personal-browse #living.routine-shelf{padding:4px 0;max-height:none;overflow:visible}
 .personal-browse .routine-shelf #lifeActions{max-height:none;overflow:visible}
-.personal-browse #routineTools button,.personal-browse #lifeActions .shelf-row button{border:1px solid #cdbac7;border-radius:8px;box-shadow:none;background:#fff;font-size:12px;min-height:32px}
-.personal-browse #lifeActions .shelf-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px 0 7px}
-.personal-browse #lifeActions .shelf-row .routine-card{grid-column:1/-1;border:0;font:14px Jua,sans-serif;min-height:36px;text-align:left;padding:1px 4px}
-.personal-browse #lifeActions .shelf-row button+button{max-width:none}
-.personal-browse #lifeActions .shelf-row small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .personal-browse #lifeTitle{font-size:12px}.personal-browse #lifeDetail{font-size:11px}
 .personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5;background:#101014}
 .personal-browse .thinq-tabs a[aria-current=page]{background:#ff79a9}
@@ -879,6 +874,8 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #inventoryRoutineDetail section{min-height:0;overflow:auto;overscroll-behavior:contain;word-break:keep-all;overflow-wrap:anywhere}
 #inventoryRoutineDetail ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 #inventoryRoutineDetail li{display:grid;gap:4px;border:1px solid #e1d7e6;border-radius:12px;padding:10px 12px}
+#inventoryRoutineDetail footer:not([hidden]){display:flex;gap:8px;margin-top:10px}
+#inventoryRoutineDetail footer button{flex:1;min-height:44px;border:1px solid #cbbccf;border-radius:999px;background:#fff;color:#49384f;box-shadow:none}
 #savedRoutineList .inventory-empty{flex-direction:column;text-align:center;justify-content:center;min-height:140px;color:#66556c}
 #importRoutineDialog{background:#fff;color:#35273b;width:min(340px,90vw);border:2px solid #493a49;border-radius:16px;padding:16px;max-height:85dvh;overflow:auto}
 #importRoutineDialog header{display:flex;align-items:center;justify-content:space-between}
@@ -1233,19 +1230,31 @@ body.visit-room #roomEntryError{position:absolute;inset:70px 18px auto;z-index:1
 #dreamDex [data-dex-id] small{display:block;font-weight:500}
 #dreamDex header .close{width:44px;padding:0}
 
-/* Saved and imported routines share the notebook's card and pill controls. */
-.personal-browse #lifeActions :is(.shelf-row,.pending-copy){
-  margin:4px 0;padding:7px 9px;border:1px solid #ded4df;border-radius:10px;background:#fff;
+/* Give the expanded list the space it needs, with one scroller for longer lists. */
+.personal-browse:not(.room-overview) .room-stage:has(~ #roomBelow #living[data-panel="manageRoutines"]){
+  flex:1 1 auto;min-height:clamp(96px,20dvh,180px);height:auto;max-height:none;
 }
-#lifeActions .pending-copy{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
+.personal-browse:not(.room-overview) #roomBelow:has(#living[data-panel="manageRoutines"]){
+  flex:0 1 auto;min-height:0;padding-bottom:2px;
 }
-.pending-copy strong{min-width:0;overflow-wrap:anywhere}
-.personal-browse #lifeActions .pending-copy button button,
-.personal-browse #lifeActions .shelf-row button:not(.routine-card),.personal-browse #routineTools button:not(.room-primary-action){
+.personal-browse:not(.room-overview) .studio:has(#living[data-panel="manageRoutines"]) .room-actions{display:none}
+#lifeActions .shelf-row{
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;
+  margin:4px 0 0;padding:4px 6px;border:1px solid #ded4df;border-radius:10px;background:#fff;
+}
+#lifeActions .shelf-row :is(.routine-card,strong){
+  min-width:0;padding:2px 3px;font:14px/1.25 Jua,sans-serif;word-break:keep-all;overflow-wrap:anywhere;
+}
+#lifeActions .shelf-row button:not(.routine-card){
+  min-width:48px;max-width:none;min-height:44px;padding:4px 7px;white-space:nowrap;font:13px/1.2 Jua,sans-serif;
+}
+#lifeActions .shelf-row .shelf-equip{background:#ba2856;color:#fff}
+#lifeActions .shelf-row .shelf-equip:disabled{
+  opacity:1;background:#f0edf1;color:#68616d;border-color:#d4ccd8;box-shadow:none;
+}
+#lifeActions .shelf-row .shelf-detail,.personal-browse #routineTools button:not(.room-primary-action){
   border:1px solid #cbbccf;border-radius:999px;padding:5px 10px;min-height:34px;background:white;color:#49384f;box-shadow:none;
 }
-.pending-copy button:disabled{opacity:.55}
 .personal-browse #routineTools{display:flex;gap:5px;align-items:center}
 .personal-browse #routineTools .room-primary-action{min-height:34px;padding:5px 12px}
 #firstRoutineHint:not([hidden]){position:fixed;z-index:45;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:min(360px,calc(100% - 24px));padding:12px 14px;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;background:#fff8fb;color:#302638;border:2px solid #392c40;border-radius:14px;box-shadow:0 3px 0 #392c40}
