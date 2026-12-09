@@ -54,7 +54,7 @@ withServer(async base=>{
         assert.notEqual(bars[0].color,bars[1].color);
       }
       const shot=p.locator('#roomImage');
-      await shot.waitFor();assert.match(await shot.getAttribute('alt'),/드림룸 A/);
+      await shot.waitFor();assert.match(await shot.getAttribute('alt'),/드림룸의 현재 배치/);
       await p.getByText('구름의 방',{exact:true}).waitFor();
       await p.locator('#notes').getByText('드림룸 방명록 시험',{exact:false}).waitFor();
       const visibleProducts=await p.locator('#rows .unit').evaluateAll(rows=>rows.map(a=>new URL(a.href).searchParams.get('product')));
@@ -134,13 +134,13 @@ withServer(async base=>{
       await p.goBack();await p.locator('#music').waitFor({state:'hidden'});assert.equal(p.url(),homeUrl);
       await p.getByRole('button',{name:'마이룸'}).tap();await p.locator('#roomImage[alt^="마이룸"]').waitFor();
       await checkHomeLayout('my');
-      assert.match(await shot.getAttribute('alt'),/마이룸 A/);assert.notEqual(await shot.getAttribute('src'),dream);
+      assert.match(await shot.getAttribute('alt'),/마이룸의 현재 배치/);assert.notEqual(await shot.getAttribute('src'),dream);
       await p.locator('.unit small').first().waitFor();
-      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['켜짐','확인할 수 없음'].includes(t)));
+      assert.ok((await p.locator('.unit small').allTextContents()).every(t=>['배치','미배치'].includes(t)));
       await p.locator('#notes').getByText(width===390?'아직 남겨진 글이 없어요.':'마이룸 구경 왔어요.',{exact:false}).waitFor();
       assert.equal(await p.locator('#rows .unit').count(),2);
       assert.equal(await p.locator('#all').innerText(),'전체 3 ›');
-      assert.ok((await p.locator('#rows .unit-detail').allTextContents()).every(text=>/미배치|룸에 배치됨/.test(text)));
+      assert.equal(await p.locator('#rows .unit-detail').count(),0);
       const sheetBounds=await p.locator('#sheet').boundingBox(), notesBounds=await p.locator('#notes').boundingBox();
       assert.equal(await p.locator('#sheet').evaluate(el=>el.scrollTop),0);
       assert.ok(notesBounds.y+notesBounds.height<=sheetBounds.y+sheetBounds.height,'방명록 내용까지 첫 화면에 표시 '+width+' '+JSON.stringify({notesBounds,sheetBounds}));
@@ -220,7 +220,7 @@ withServer(async base=>{
       // The TV saved in the old C room is no longer placed: saving keeps only room A.
       assert.equal(await p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.dot.my')).layouts.C),undefined);
       await p.goto(base+'/miniroom/home?space=my');await shot.waitFor();
-      assert.match(await shot.getAttribute('alt'),/마이룸 A/);
+      assert.match(await shot.getAttribute('alt'),/마이룸의 현재 배치/);
       await p.locator('#all').tap();await p.locator('#library[open]').waitFor();await p.goBack();
       await p.locator('#noteTab[href]').tap();await p.locator('#notes li').first().waitFor();
       assert.equal(await p.locator('#guestbook').isVisible(),false,'owner does not write on their own guestbook');
@@ -284,7 +284,7 @@ withServer(async base=>{
         assert.equal(restored.room,'A');assert.equal(restored.layouts.C,undefined);
       }
       // Home always shows room A; there is no 대표 방 choice on home or on the room page.
-      const image=(page,space)=>page.getByRole('img',{name:space+' A룸의 현재 배치'}).waitFor();
+      const image=(page,space)=>page.getByRole('img',{name:space+'의 현재 배치'}).waitFor();
       await p.goto(base+'/miniroom/home?space=dream');await image(p,'드림룸');
       assert.equal(await p.getByRole('combobox',{name:'홈에 표시할 대표 방'}).count(),0);
       await p.goto(base+'/editor?space=dream&app=thinq');await p.locator('body.personal-browse').waitFor();

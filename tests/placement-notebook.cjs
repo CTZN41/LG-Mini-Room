@@ -15,7 +15,7 @@ async function check(browser,base,file,width,height){
     await page.locator('body.room-overview:not(.personal-edit) #shareRoom').waitFor();
     assert.equal(await page.locator('#overviewEdit').innerText(),'배치 편집');
     assert.equal(await page.locator('#overviewSpace').innerText(),space);
-    assert.match(await page.locator('#overviewLocation').innerText(),/A 롱 스튜디오/);
+    assert.equal(await page.locator('#overviewLocation').innerText(),'전체 보기');
     assert.ok(await page.locator('#overviewHint').isHidden()&&await page.locator('#overviewAdd').isHidden());
     assert.ok(await page.locator('#in').isVisible()&&await page.locator('#out').isVisible());
   };
@@ -41,7 +41,7 @@ async function check(browser,base,file,width,height){
     await page.locator('#roomListItems').getByRole('button',{name:'모니터',exact:true}).tap();
     await tap(monitorRow+' .bag-unit');
     await edit();await page.locator('#bagPlaceConfirm').waitFor();
-    assert.match(await page.locator('#overviewLocation').innerText(),/A 롱 스튜디오/);
+    assert.equal(await page.locator('#overviewLocation').innerText(),'전체 보기');
     assert.ok(await page.locator('#drawer').isHidden());
     assert.equal(await page.locator('#placementFooter').count(),0);
     assert.deepEqual(await monitors(),[]);

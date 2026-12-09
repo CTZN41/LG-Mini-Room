@@ -94,7 +94,9 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
     acceptSnapshot(key,before,value){
       if(Object.hasOwn(draft,key)||(entries[key]??null)!==before)throw Error('다른 변경을 저장 중이에요. 새로고침해 수량을 확인해 주세요.');
       entries[key]=value;
-      notifyCollection(key,before,value);
+      if((key==='lg-miniroom.state'||key==='lg-miniroom.state.thinq')&&
+        JSON.stringify(JSON.parse(before)?.collection)!==JSON.stringify(JSON.parse(value)?.collection))
+        notifyCollection(key,before,value);
     },
     async whenSynced(){const error=await flush();if(error)throw error}
   };

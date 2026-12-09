@@ -61,7 +61,7 @@ withServer(async (base,file)=>{
       assert.equal(await rows.count(),2);assert.equal(await rows.evaluateAll(list=>list.every(row=>row.tagName==='DIV')),true,'the friend\'s appliances are only shown');
       assert.match(await page.locator('#rows').innerText(),/냉장고/);
       assert.equal(await page.locator('#all').innerText(),'전체 2 ›');
-      assert.deepEqual(await rows.locator('.unit-detail').allTextContents(),['A룸에 배치됨','A룸에 배치됨']);
+      assert.equal(await rows.locator('.unit-detail').count(),0);
       const notes=await page.locator('#notes').boundingBox(),book=await page.locator('#sheet').boundingBox();
       assert.ok(notes.y+notes.height<=book.y+book.height,'친구 홈에서도 방명록을 바로 읽을 수 있음 '+JSON.stringify({width,notes,book}));
       assert.equal(await page.locator('.switch [data-space=my]').isDisabled(),true,'a private 마이룸 is dimmed');

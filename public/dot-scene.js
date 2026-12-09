@@ -1418,12 +1418,6 @@ const curledCat=catRaster(23,27,c=>{
       ctx.fillStyle='#ffe59e';
       if(sconce)ctx.fillRect(x-3,y-1,6,4);else ctx.fillRect(4,3,12,3);
     }
-    if(o.k==='window'&&fx.curtain){
-      ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
-      ctx.transform(1,.5,0,1,2,2);ctx.fillStyle='#be98ae';ctx.fillRect(0,0,50,52);
-      for(let j=3;j<50;j+=7){ctx.fillStyle='#926e8c';ctx.fillRect(j,0,2,52)}
-      ctx.restore();
-    }
   }
   // Every pose uses the same foot anchor as the original cat (11, 24).
   const catPoses={front:catImage,back:catBack,side:catWatching,walkFront:walkingFront,walkBack:walkingBack,walkSide:walkingSide,

@@ -20,7 +20,7 @@ import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStoc
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
 import {hasPlacedBindings} from './public/routine-templates.mjs';
-import {lookupPlan,equippedRefs,dreamCategory,dreamEquipWeight,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks} from './public/dream-dex.mjs';
+import {lookupPlan,equippedRefs,dreamCategory,dreamEquipWeight,sameRoutine,reconcileSavedCards,isPrototypeRecipe,migrateFurnitureLinks,unsupportedRoutineStep,writeEquipment} from './public/dream-dex.mjs';
 import {dexStatus,placedDexProducts,readDexCards} from './dream-dex-history.mjs';
 let db,lookupSceneWeather;
 export function memberHomePoint(request){
@@ -82,6 +82,8 @@ function database(){
       if(migrateFurnitureLinks(layout))saveRoutineState.run(JSON.stringify(layout),row.owner,row.key);
     }
     setupFriendRequests(conn);
+    if(!conn.prepare('PRAGMA table_info(imports)').all().some(col=>col.name==='removed'))
+      conn.exec('ALTER TABLE imports ADD COLUMN removed INTEGER NOT NULL DEFAULT 0');
     setupCollectionBackfill(conn);
     setupDreamStock(conn);
     setupFurnitureStock(conn);
@@ -588,6 +590,58 @@ export async function serveMembers(request,response,url,weatherContext){
       conn.prepare('DELETE FROM note_comments WHERE id=?').run(comment.id);
       return send(200,{guestbook:guestbook(conn,owner,user.id)});
     }
+    if(path==='routine-delete'){
+      const id=data.importId;
+      const key=data.key;
+      const ref={templateId:data.templateId,anchorId:data.anchorId};
+      if((id!==undefined&&(!Number.isSafeInteger(id)||id<1))||
+        (id===undefined&&(!['lg-miniroom.state','lg-miniroom.state.thinq'].includes(key)||
+        typeof ref.templateId!=='string'||typeof ref.anchorId!=='string')))
+        fail(400,'삭제할 루틴을 확인해 주세요.');
+      const changes=atomic(conn,()=>{
+        const keys=['lg-miniroom.state','lg-miniroom.state.thinq'];
+        if(id!==undefined&&!conn.prepare('UPDATE imports SET removed=1 WHERE owner=? AND id=?').run(user.id,id).changes)
+          fail(404,'가져온 루틴을 찾을 수 없어요.');
+        const updates=[];
+        for(const stateKey of id===undefined?[key]:keys){
+          const before=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,stateKey)?.value;
+          if(!before)continue;
+          const state=JSON.parse(before);
+          const removed=state.savedRoutines.filter(r=>id===undefined?sameRoutine(r,ref):
+            r.importId===id||r.templateId==='friend-import-'+id||r.templateId==='dex-import-'+id);
+          if(!removed.length)continue;
+          state.savedRoutines=state.savedRoutines.filter(r=>!removed.includes(r));
+          for(const space of ['my','dream']){
+            const refs=equippedRefs(state,space);
+            const kept=refs.filter(item=>!removed.some(record=>sameRoutine(item,record)));
+            if(kept.length!==refs.length)writeEquipment(state,space,kept);
+          }
+          state.revision++;
+          const value=JSON.stringify(state);
+          conn.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(value,user.id,stateKey);
+          if(stateKey==='lg-miniroom.state')setDreamEquipmentWeight(conn,user.id,dreamEquipWeight(state));
+          updates.push({key:stateKey,before,value});
+          const layoutKey=stateKey.replace('.state','.dot.my');
+          const layoutBefore=conn.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,layoutKey)?.value;
+          if(!layoutBefore)continue;
+          const layout=JSON.parse(layoutBefore);
+          const unlink=new Set(removed.map(record=>record.templateId).filter(templateId=>!state.savedRoutines.some(r=>r.templateId===templateId)));
+          let changed=false;
+          for(const items of Object.values(layout?.layouts||{}))for(const item of Array.isArray(items)?items:[]){
+            if(!Array.isArray(item?.routineIds)||!item.routineIds.some(routineId=>unlink.has(routineId)))continue;
+            item.routineIds=item.routineIds.filter(routineId=>!unlink.has(routineId));
+            changed=true;
+          }
+          if(changed){
+            const layoutValue=JSON.stringify(layout);
+            conn.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(layoutValue,user.id,layoutKey);
+            updates.push({key:layoutKey,before:layoutBefore,value:layoutValue});
+          }
+        }
+        return updates;
+      });
+      return send(200,{changes,imports:listImports(conn,user.id)});
+    }
     if(path==='import'){
       if(data.space&&data.space!=='my')fail(400,'친구 마이룸의 설정한 루틴만 가져올 수 있어요.');
       if(data.source===user.id)fail(400,'친구의 방에서 루틴을 가져오세요.');
@@ -599,6 +653,7 @@ export async function serveMembers(request,response,url,weatherContext){
         const inserted=conn.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
           .run(user.id,data.source,recipe.share,JSON.stringify(recipe));
         const copy=conn.prepare('SELECT id,recipe FROM imports WHERE owner=? AND source=? AND share=?').get(user.id,data.source,recipe.share);
+        conn.prepare('UPDATE imports SET removed=0 WHERE owner=? AND id=? AND removed=1').run(user.id,copy.id);
         const quest=inserted.changes&&conn.prepare('SELECT 1 FROM member_friends WHERE owner=? AND friend=?').get(user.id,data.source)?markDaily(conn,user.id,'import'):null;
         rewardImport(conn,user.id,copy.id,JSON.parse(copy.recipe));
         conn.exec('COMMIT');return send(200,{id:copy.id,quest});
@@ -657,7 +712,7 @@ export async function serveMembers(request,response,url,weatherContext){
           }
           if(collectionState&&data.value){
             const next=JSON.parse(data.value),previous=JSON.parse(prior);
-            if(next.savedRoutines?.some(r=>r?.actions?.some(s=>s.operation==='guide')))fail(409,'루틴 목록이 변경됐어요. 새로고침해 주세요.');
+            if(next.savedRoutines?.some(r=>r?.actions?.some(unsupportedRoutineStep)))fail(409,'루틴 목록이 변경됐어요. 새로고침해 주세요.');
             verifyRoutineEdits(conn,user.id,data.key,previous,next);
             if(next.savedRoutines.some(isPrototypeRecipe))fail(409,'루틴 도감에서 사용할 루틴을 선택해 주세요.');
             const cards=next.savedRoutines.filter(r=>r?.dexId);

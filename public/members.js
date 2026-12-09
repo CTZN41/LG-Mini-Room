@@ -310,7 +310,7 @@ async function loadRoom(view,request){
   showBookCount(space,space==='my'?room.recipes.length:room.discoveries.length);
   $('nextRandomRoom').hidden=params.get('random')!=='1';
   $('visitUid').textContent='#'+room.owner.id;
-  $('visitLayout').textContent=layout?room.room+' '+DotScene.names[room.room]:'';
+  $('visitLayout').textContent=layout?DotScene.names[room.room]:'';
   $('visitorStatus').textContent=room.owner.statusMessage;
   renderVisitFriend(room);
   const visibility=$('visibility');

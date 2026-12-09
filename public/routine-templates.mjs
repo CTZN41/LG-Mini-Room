@@ -16,7 +16,7 @@ export function hasPlacedBindings(record, placedIds, steps=record.actions){
 
 // Render only the coarse, public recipe snapshot in a friend's room and the import editor.
 const productKinds={air:'에어컨',purifier:'공기청정기',tv:'TV',light:'조명',washer:'세탁기',dryer:'건조기',
-  robot_vacuum:'로봇청소기',styler:'스타일러',curtain:'커튼'};
+  robot_vacuum:'로봇청소기',styler:'스타일러'};
 export function routineProduct(step){
   const family=step.family||productKinds[step.kind]||'가전';
   return ({AI홈허브:'AI 홈 허브',조명스위치:'조명 스위치'})[family]||family;
