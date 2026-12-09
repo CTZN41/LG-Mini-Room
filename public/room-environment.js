@@ -1,14 +1,19 @@
 'use strict';
-async function startRoomEnvironment(view,getPlace,online,label){
+async function startRoomEnvironment(view,getPlace,online,label,getOwner=()=>null){
   const showPrecipitation=roomPrecipitation(view);
   const refreshIntervalMs=60_000;
   let places=[];
-  let result=null,lastPlace='',lastAttempt=0,busy=false;
+  let result=null,lastRequest='',lastAttempt=0,busy=false;
+  const currentPlace={id:'current',label:'현재 위치'};
+  function savedPlace(){
+    const id=getPlace();
+    if(id==null)return null;
+    return id==='home'?{id,label:'우리 집'}:places.find(place=>place.id===id)||places[0];
+  }
   function apply(){
     const now=Date.now(),local=new Date(now+9*3600000),hour=local.getUTCHours();
     const period=hour<6||hour>=20?'night':hour<9?'dawn':hour<17?'day':'dusk';
-    const placeId=getPlace();
-    const place=placeId==null?null:(places.find(p=>p.id===placeId)||places[0]);
+    const place=result?.placeId==='current'?currentPlace:savedPlace();
     const sample=result?.placeId===place?.id?result?.weather:null;
     const age=now-Date.parse(sample?.observedAt),fresh=age>=0&&age<=90*60000;
     const rain=fresh&&typeof sample.raining==='boolean'?(sample.raining?'rain':'dry'):'unknown';
@@ -17,22 +22,41 @@ async function startRoomEnvironment(view,getPlace,online,label){
     const temperature=fresh&&Number.isFinite(sample.temperature)?String(sample.temperature):'';
     const humidity=fresh&&Number.isFinite(sample.humidity)?String(sample.humidity):'';
     const observedAt=fresh?sample.observedAt:'';
-    const changed=view.dataset.humidity!==humidity||view.dataset.observedAt!==observedAt||view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature;
+    const location=sample&&place?.id||'';
+    const changed=view.dataset.humidity!==humidity||view.dataset.observedAt!==observedAt||view.dataset.period!==period||view.dataset.weather!==rain||view.dataset.temperature!==temperature||view.dataset.weatherPlace!==location;
     view.dataset.humidity=humidity;view.dataset.observedAt=observedAt;view.dataset.period=period;view.dataset.weather=rain;view.dataset.temperature=temperature;
+    view.dataset.weatherPlace=location;
     if(changed)queueMicrotask(()=>view.dispatchEvent(new Event('room-environment')));
-    if(!label)return place?.id;
+    if(!label)return;
     const time=local.toISOString().slice(11,16);
     if(label.textContent!==time)label.textContent=time;
     label.title=(place?.label||'한국')+' · '+({dawn:'아침',day:'낮',dusk:'저녁',night:'밤'})[period]+
       (rain==='unknown'?' · 날씨 확인 대기':precipitation==='mixed'?' · 비와 눈':precipitation==='snow'?' · 눈':rain==='rain'?' · 비':' · 비 없음');
     label.setAttribute('aria-label',label.title+' · '+time);
-    return place?.id;
+  }
+  async function localWeather(owner){
+    if(!owner)return null;
+    try{
+      const {currentWeatherPoint}=await import('./routine-location.mjs');
+      const point=await currentWeatherPoint();
+      if(!point||document.hidden||getOwner()!==owner)return null;
+      const response=await fetch('/api/members/current-weather',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
+        body:JSON.stringify({owner,point}),signal:AbortSignal.timeout(10000)});
+      if(!response.ok)return null;
+      const sample=await response.json(),age=Date.now()-Date.parse(sample.weather?.observedAt);
+      return sample.placeId==='current'&&age>=0&&age<=90*60000?sample:null;
+    }catch{return null}
   }
   async function update(){
-    const place=apply();
-    if(!online||document.hidden||busy||!place||(lastPlace===place&&Date.now()-lastAttempt<refreshIntervalMs))return;
-    lastAttempt=Date.now();lastPlace=place;busy=true;
+    apply();
+    const place=savedPlace()?.id,owner=getOwner(),key=(owner||'')+'|'+(place||'');
+    if(!online||document.hidden||busy||(!place&&!owner)||(lastRequest===key&&Date.now()-lastAttempt<refreshIntervalMs))return;
+    lastAttempt=Date.now();lastRequest=key;busy=true;
     try{
+      const current=await localWeather(owner);
+      if(getOwner()!==owner)return;
+      if(current){result=current;return}
+      if(!place){result=null;return}
       const response=await fetch('/api/routine-context?'+new URLSearchParams({place}),{cache:'no-store',signal:AbortSignal.timeout(15000)});
       if(!response.ok)throw Error();
       const data=await response.json();

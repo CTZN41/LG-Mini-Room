@@ -174,7 +174,7 @@ window.addEventListener('message',event=>{
   draw(performance.now());
 });
 let homeWeatherPlace;
-void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true);
+void startRoomEnvironment(byId('enter'),()=>homeWeatherPlace,true,null,()=>visitId?null:meId);
 // 전체 / 1층 / 복층 on the room card when the room has a loft: the picture changes, the room stays as it is.
 let floorPictures=null;
 function showFloor(view){
@@ -272,7 +272,7 @@ async function showRoom(target,failed=false){
     const res=await fetch('/api/members/home?space='+space,{cache:'no-store'});
     if(!res.ok)throw Error();
     const {user,wallet,notes,visits,unread}=await res.json();if(sequence!==loadNumber)return;
-    statusMessage=user.statusMessage;
+    meId=user.id;statusMessage=user.statusMessage;
     byId('editMessage').disabled=false;byId('editMessage').textContent=statusMessage||'상태 메시지';
     byId('visits').textContent='TODAY '+visits.today+' · TOTAL '+visits.total;
     const portrait=document.querySelector('.avatar');

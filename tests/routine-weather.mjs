@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {weatherService,homeWeatherGrid} from '../weather.mjs';
+import {weatherService,homeWeatherGrid,currentWeatherGrid} from '../weather.mjs';
 const clock=()=>Date.parse('2026-11-27T15:07:00Z');
 const none=weatherService({clock,key:'',provider:'kma',request:()=>{throw Error('unexpected request')}});
 assert.equal((await none('seoul-jongno')).source,'unconfigured');
@@ -57,4 +57,9 @@ const homes=weatherService({clock,provider:'open-meteo',request:async url=>{
 }});
 await Promise.all(grids.map(homes));assert.equal(requests.length,2);
 assert.notEqual((await homes(grids[0])).weather.temperature,(await homes(grids[1])).weather.temperature);
+const local=currentWeatherGrid({latitude:35.179714,longitude:129.076253});
+assert.deepEqual([local.id,local.lat,local.lon,local.nx,local.ny],['current',35.18,129.08,98,76]);
+assert.equal((await homes(local)).placeId,'current');
+for(const point of [null,{latitude:'35.18',longitude:129.08},{latitude:51.5,longitude:-.1}])
+ assert.equal(currentWeatherGrid(point),null);
 console.log('PASS API key absence, concurrent requests, cache, previous day fallback, rain/snow, missing data and provider failure');
