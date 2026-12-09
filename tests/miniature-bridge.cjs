@@ -102,6 +102,10 @@ async function api(base,file) {
 }
 
 async function browserFlow(base) {
+  // My Room still shows the TV on from before, but the board restarts with everything off when the program opens its port.
+  const keyed = (route, body) => fetch(base+'/api/miniature/'+route, {method:body?'POST':'GET',
+    headers:{Authorization:'Bearer '+KEY,'Content-Type':'application/json'}, body:body&&JSON.stringify(body)});
+  assert.equal((await (await keyed('event',{device:'tv',power:'on'})).json()).devices.tv, 'on');
   // The laptop program in fake mode stands in for the USB board.
   const bridge = spawn(python,
     [path.join(__dirname,'..','tools','miniature_bridge.py'), '--server', base, '--fake'],
@@ -109,6 +113,8 @@ async function browserFlow(base) {
   let bridgeLog = '';
   bridge.stdout.on('data', chunk => bridgeLog += chunk);
   bridge.stderr.on('data', chunk => bridgeLog += chunk);
+  for (let i = 0; !bridgeLog.includes('모두 꺼짐'); i++) { assert.ok(i < 100, '시작 동기화 없음: '+bridgeLog); await wait(100); }
+  assert.equal((await (await keyed('event',{device:'air',power:'off'})).json()).devices.tv, 'off', '중계 프로그램 시작 시 모두 꺼짐');
   const browser = await chromium.launch({channel:'chrome'});
   try {
     const ctx = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});

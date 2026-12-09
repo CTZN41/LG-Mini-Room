@@ -145,8 +145,15 @@ def main():
     threading.Thread(target=forward_events, args=(server, board), daemon=True).start()
     log("연결 시작:", args.server, "(가짜 미니어처)" if args.fake else args.port)
 
+    synced = False
     while True:
         try:
+            if not synced:
+                # 포트를 열면 보드가 재시작해 모두 꺼진 채 시작한다. 마이룸도 같은 상태로 맞춘다.
+                for device in COMMANDS:
+                    server.call("event", {"device": device, "power": "off"})
+                synced = True
+                log("마이룸을 미니어처 상태(모두 꺼짐)로 맞춤")
             for command in server.call("next?wait=20000", timeout=30)["commands"]:
                 line = COMMANDS.get(command["device"], {}).get(command["power"])
                 if not line:
