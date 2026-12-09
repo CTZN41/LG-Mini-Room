@@ -195,8 +195,30 @@ def require_yolo(category=None):
         raise ValueError("detector_unavailable") from error
 
 
+def top_loader_model_dir():
+    return os.getenv("MINIROOM_TOP_LOADER_MODEL_DIR", "").strip()
+
+
+def require_top_loader():
+    folder = top_loader_model_dir()
+    if not folder:
+        trace("yolo_unavailable", step="top_loader_configuration")
+        raise ValueError("detector_unavailable")
+    try:
+        from top_loader_detector import load_top_loader, verify_top_loader
+
+        load_top_loader(folder)
+    except Exception as error:
+        trace("yolo_unavailable", step="top_loader_load", kind=type(error).__name__)
+        raise ValueError("detector_unavailable") from error
+    return lambda image, _category: verify_top_loader(image, folder)
+
+
 def yolo_check(image, category, candidate=None):
-    verify = require_yolo(category)
+    top_loader = bool(category == "세탁기" and candidate and candidate.get("washerStyle") == "top_load"
+                      and candidate.get("sourceType") == "official" and official(candidate.get("page", ""))
+                      and official(candidate.get("downloadedImage", "")))
+    verify = require_top_loader() if top_loader else require_yolo(category)
     display_weights = os.getenv("MINIROOM_DISPLAY_WEIGHTS")
     use_display = bool(display_weights and candidate and candidate.get("sourceType") == "official"
                        and official(candidate["downloadedImage"])
@@ -215,6 +237,8 @@ def yolo_check(image, category, candidate=None):
     verified = {"status": "verified", "score": result.get("score")}
     if use_display:
         verified["detector"] = "yolo11m-display"
+    elif top_loader:
+        verified["detector"] = "yolo11n-top-loader"
     elif category == "가습기":
         verified["detector"] = "yolo11n-humidifier"
     elif fridge_model_dir(category):
@@ -355,6 +379,8 @@ if __name__ == "__main__":
         with contextlib.redirect_stdout(sys.stderr):
             if sys.argv[1:] == ["--check-yolo"]:
                 require_yolo()
+                if top_loader_model_dir():
+                    require_top_loader()
                 if fridge_model_dir("냉장고"):
                     require_yolo("냉장고")
                 if dryer_model_dir():
