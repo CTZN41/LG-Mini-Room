@@ -112,6 +112,10 @@ def load_yolo(module_name):
     return adapter.verify
 
 
+def air_purifier_model_dir():
+    return os.getenv("MINIROOM_AIR_PURIFIER_MODEL_DIR", "").strip()
+
+
 def humidifier_model_dir():
     return os.getenv("MINIROOM_HUMIDIFIER_MODEL_DIR", "").strip()
 
@@ -202,6 +206,20 @@ def require_yolo(category=None):
             raise ValueError("detector_unavailable") from error
         return lambda image, _category: verify_humidifier(image, folder)
 
+    if category == "공기청정기":
+        folder = air_purifier_model_dir()
+        if not folder:
+            trace("yolo_unavailable", step="air_purifier_configuration")
+            raise ValueError("detector_unavailable")
+        try:
+            from air_purifier_detector import load_air_purifier, verify_air_purifier
+
+            load_air_purifier(folder)
+        except Exception as error:
+            trace("yolo_unavailable", step="air_purifier_load", kind=type(error).__name__)
+            raise ValueError("detector_unavailable") from error
+        return lambda image, _category: verify_air_purifier(image, folder)
+
     module_name = os.getenv("MINIROOM_YOLO_ADAPTER", "").strip()
     if not module_name:
         trace("yolo_unavailable", step="configuration")
@@ -259,6 +277,8 @@ def yolo_check(image, category, candidate=None):
         verified["detector"] = "yolo11n-top-loader"
     elif category == "가습기":
         verified["detector"] = "yolo11n-humidifier"
+    elif category == "공기청정기":
+        verified["detector"] = "yolo11n-air-purifier"
     elif fridge_model_dir(category):
         verified["detector"] = "yolo11n-refrigerator"
     elif category == "건조기":
@@ -403,6 +423,8 @@ if __name__ == "__main__":
                     require_top_loader()
                 if fridge_model_dir("냉장고"):
                     require_yolo("냉장고")
+                if air_purifier_model_dir():
+                    require_yolo("공기청정기")
                 if dryer_model_dir():
                     require_yolo("건조기")
                 if dehumidifier_model_dir():
