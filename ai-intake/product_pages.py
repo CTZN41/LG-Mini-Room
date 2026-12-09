@@ -22,6 +22,15 @@ PART_ONLY = re.compile(
     r"brush[\s_-]*head|packaging|box[\s_-]*only|bundle|노즐|부속품|액세서리|교체용|리모컨|패키지", re.I
 )
 MODEL_TOKEN = re.compile(r"(?<![a-z0-9])[a-z0-9]+(?:[-.][a-z0-9]+)*(?![a-z0-9])", re.I)
+TOP_LOAD = re.compile(r"통돌이|\btop[\s-]+load(?:ing)?\b", re.I)
+OTHER_WASHER = re.compile(
+    r"드럼|워시타워|워시콤보|트윈워시|세트|패키지|front[\s-]+load|wash[\s-]*tower|laundry center|"
+    r"washer\s*(?:and|&)\s*dryer|bundle", re.I
+)
+
+
+def top_load_title(text):
+    return bool(TOP_LOAD.search(text) and not OTHER_WASHER.search(text))
 
 
 def conflicts_with_model(text, code, *, filename=False):
@@ -152,6 +161,11 @@ def page_photos(html, page, code):
     views, rejected = regional_views(soup, page, code, exact) if regional else ({}, set())
     detail_title = soup.select_one("h1")
     heading = detail_title.get_text(" ", strip=True) if detail_title else ""
+    title_tag = soup.select_one('meta[property="og:title"]')
+    product_title = title_tag.get("content", "") if title_tag else ""
+    if regional and (top_load_title(heading) or top_load_title(product_title)):
+        for candidate in views.values():
+            candidate["washerStyle"] = "top_load"
     for script in soup.select('script[type="application/ld+json"]'):
         try:
             tree = json.loads(script.get_text())
@@ -189,6 +203,8 @@ def page_photos(html, page, code):
                         continue
                     if key in views:
                         candidate = views[key]
+                        if official(page) and top_load_title(name):
+                            candidate["washerStyle"] = "top_load"
                         urls = candidate["renditions"]
                         if url not in urls:
                             urls.append(url)
@@ -198,6 +214,8 @@ def page_photos(html, page, code):
                     candidate = {"page":page,"image":url,"name":name or code,"model":code,
                                  "sourceType":"official" if official(page) else "external",
                                  "match":"manufacturer_id" if ident else "product_and_page_title"}
+                    if official(page) and top_load_title(name):
+                        candidate["washerStyle"] = "top_load"
                     yield candidate
                     # The Korean LG storefront puts alternate views in the exact
                     # product-specific gallery directory named by its Product record.

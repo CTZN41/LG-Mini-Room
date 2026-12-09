@@ -1,0 +1,48 @@
+"""Shared scorer for classifiers trained on the full photo."""
+
+import json
+import math
+from hashlib import sha256
+from pathlib import Path
+
+import torch
+from PIL import Image
+
+from fridge_detector import Backbone, encoded_image, head
+
+
+def load_full_photo(folder, filename):
+    root = Path(folder)
+    policy = json.loads((root / "policy.json").read_text(encoding="utf-8"))
+    weights_path = root / filename
+    if sha256(weights_path.read_bytes()).hexdigest() != policy["weights_sha256"]:
+        raise ValueError("invalid photo classifier weights checksum")
+    threshold = float(policy["quality_threshold"])
+    weights = torch.load(weights_path, map_location="cpu", weights_only=True)
+    if not 0 < threshold < 1 or abs(float(weights["threshold"]) - threshold) > 1e-9:
+        raise ValueError("invalid photo classifier threshold")
+    decoder, = weights["heads"]
+    if decoder["columns"] != [0] or decoder["pooled"] or weights["blend"] != [1.0]:
+        raise ValueError("invalid photo classifier model definition")
+    mean, std = decoder["mean"][0], decoder["std"][0]
+    if mean.shape != (2560,) or std.shape != mean.shape:
+        raise ValueError("invalid photo classifier features")
+    if not torch.isfinite(mean).all() or not torch.isfinite(std).all() or not (std > 0).all():
+        raise ValueError("invalid photo classifier feature normalization")
+    backbone = Backbone().eval()
+    backbone.blocks.load_state_dict(weights["backbone"])
+    layer = head(mean.numel()).eval()
+    layer.load_state_dict(decoder["state"])
+    return backbone, layer, mean, std, threshold
+
+
+@torch.inference_mode()
+def verify_full_photo(image, model):
+    backbone, layer, mean, std, threshold = model
+    photo = image.convert("RGB")
+    photo.thumbnail((1000, 1000), Image.Resampling.LANCZOS)
+    features = backbone(encoded_image(photo).unsqueeze(0))
+    score = float(layer((features - mean) / std).softmax(-1)[0, 0])
+    if not math.isfinite(score):
+        return {"accepted": False, "score": None}
+    return {"accepted": score >= threshold, "score": score}
