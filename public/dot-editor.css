@@ -515,8 +515,7 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 .personal-browse #living.routine-shelf{padding:4px 0;max-height:none;overflow:visible}
 .personal-browse .routine-shelf #lifeActions{max-height:none;overflow:visible}
 .personal-browse #lifeTitle{font-size:12px}.personal-browse #lifeDetail{font-size:11px}
-.personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5;background:#101014}
-.personal-browse .thinq-tabs a[aria-current=page]{background:#ff79a9}
+.personal-browse #bgm{order:4}.personal-browse .thinq-footer{order:5}
 @media(max-height:660px){.personal-browse:not(.room-overview) #roomHud{height:57px;padding-block:3px}.room-status{height:20px}.room-wallet{height:30px}.personal-browse #living.browse-card{max-height:85px}}
 
 /* Smart routines share the collection book's white sheets and pink action color. */
@@ -941,6 +940,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #dexPersonal form{display:flex;flex-direction:column;max-height:min(86dvh,calc(var(--phone-h) - 38px));min-width:0}
 #dexPersonal header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 6px 16px;border-bottom:1px solid #e7dfeb}
 #dexPersonal h2{margin:0;font-size:17px}
+#dreamDexTitle:focus{outline:none}
 #dexPersonal .close{width:44px;height:44px;border:0;box-shadow:none;background:none;color:inherit;font-size:22px}
 #dexPersonal section{min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 16px 12px}
 #dexPersonal section p{font-size:13px;color:#645968;margin:6px 0 12px}

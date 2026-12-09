@@ -1,5 +1,9 @@
 body.thinq { --app-font: "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
-.thinq-footer { font-family: "Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
+:root {--notebook-tone:#ff79ab}
+html[data-tone="blue"] {--notebook-tone:#76b2ed}
+html[data-tone="purple"] {--notebook-tone:#b299e2}
+html[data-tone="gold"] {--notebook-tone:#ffcf78}
+html[data-tone="green"] {--notebook-tone:#77cba5}
 html:has(.thinq) { background:#24232b; }
 html[data-thinq-tab] {--status-surface:#000000}
 html[data-thinq-tab="home"] {--status-surface:#151d42}
@@ -43,14 +47,14 @@ html[data-thinq-tab="home"] body.thinq {
 .group > * + *::before { content:""; position:absolute; left:38px; right:0; top:0; height:1px; background:#45484f; }
 .group i { color:#a79afa; }.group i[data-icon=diagnose],.group i[data-icon=play] { color:#ff665e; }.group i[data-icon=book] { color:#48bfba; }
 .group a b { margin-left:auto; color:#c9c8d4; }
-.thinq-footer { box-sizing:border-box; flex:none; height:max(80px,calc(70px + env(safe-area-inset-bottom))); background:#0e0e10; color:#fff; padding:10px 12px max(10px,env(safe-area-inset-bottom)); }
-.thinq-tabs { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:0; height:100%; padding:4px; margin:0; border:1px solid #383a3c; border-radius:40px; background:#1f1f22; }
+.thinq-footer { box-sizing:border-box; flex:none; height:max(80px,calc(70px + env(safe-area-inset-bottom))); background:#101013; color:#fff; padding:10px 12px max(10px,env(safe-area-inset-bottom)); }
+.thinq-tabs { --app-font:Jua,sans-serif; position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:0; height:100%; padding:4px; margin:0; border:1px solid #383a3c; border-radius:40px; background:#1f1f22; }
 .thinq-tabs a { position:relative; z-index:1; transition:color .2s; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:0; border-radius:32px; color:#8e8e93; font:11px/1.15 Jua,sans-serif; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
 /* Every tab uses the room tab's artwork. The icon is a mask, so it takes the tab's text color (gray, white when current). */
 .thinq-tabs .tab-icon { display:block; flex:none; width:22px; height:22px; background:currentColor; -webkit-mask:var(--icon) center/contain no-repeat; mask:var(--icon) center/contain no-repeat; }
-.thinq-tabs a[aria-current=page] { background:#3c3e40; color:#fff; }
+.thinq-tabs a[aria-current=page] { background:var(--notebook-tone); color:#fff; }
 /* The highlight is its own element so it can slide to the tapped tab (see thinq/shell.js). */
-.tab-pill { position:absolute; z-index:0; pointer-events:none; border-radius:999px; transition:left .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),background-color .24s; }
+.tab-pill { position:absolute; z-index:0; pointer-events:none; border-radius:999px; background:var(--notebook-tone); transition:left .24s cubic-bezier(.32,.72,0,1),width .24s cubic-bezier(.32,.72,0,1),background-color .24s; }
 .thinq-tabs a.on-pill { background:transparent!important; }
 @media (prefers-reduced-motion:reduce) { .tab-pill,.thinq-tabs a { transition:none; } }
 @media (max-height:660px) { .thinq-footer { height:max(63px,calc(54px + env(safe-area-inset-bottom))); padding:4px 12px max(5px,env(safe-area-inset-bottom)); } }

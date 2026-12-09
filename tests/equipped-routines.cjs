@@ -57,9 +57,27 @@ withServer(async (base,file)=>{
         assert.ok(res.ok(),await res.text());
       }
       await page.goto(base+'/editor?space=dream&app=thinq');
-      await page.getByRole('button',{name:'장착 루틴',exact:true}).tap();
-      await page.locator('#dreamDex:modal').getByText('아직 장착한 루틴이 없어요.').waitFor();
-      await page.locator('#dreamDex .close').tap();
+      const equippedOpen=page.getByRole('button',{name:'장착 루틴',exact:true});
+      const equippedDialog=page.locator('#dreamDex:modal');
+      const equippedClose=page.locator('#dreamDex .close');
+      await equippedOpen.tap();
+      await equippedDialog.getByText('아직 장착한 루틴이 없어요.').waitFor();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'dreamDexTitle');
+      assert.equal(await equippedClose.evaluate(b=>getComputedStyle(b).textDecorationLine),'none');
+      await equippedClose.tap();
+      await equippedOpen.press('Enter');
+      await equippedDialog.waitFor();
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'dreamDexTitle');
+      const closeAppearance=()=>equippedClose.evaluate(b=>{
+        const style=getComputedStyle(b);
+        return [style.color,style.textShadow,style.textDecorationLine,style.outlineStyle];
+      });
+      const idleAppearance=await closeAppearance();
+      await page.keyboard.press('Tab');
+      assert.ok(await equippedClose.evaluate(b=>b===document.activeElement&&b.matches(':focus-visible')));
+      assert.deepEqual(await closeAppearance(),[idleAppearance[0],'none','none','none']);
+      await page.keyboard.press('Enter');
+      await equippedDialog.waitFor({state:'hidden'});
       const my=await placeDevices(base,page.context(),user.id,[['tv','TV','55LX1QKNA']]);
       const names=['아침 TV','저녁 TV'];
       my.savedRoutines=names.map((name,i)=>({templateId:'custom-tv-'+i,anchorId:'my-room',personal:true,custom:true,name,
