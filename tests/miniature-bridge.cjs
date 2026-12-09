@@ -145,7 +145,8 @@ async function browserFlow(base) {
     const saying = (text,timeout=8000) => page.waitForFunction(text => document.querySelector('#placementSaved').textContent.includes(text), text, {timeout})
       .catch(async error => { throw Error('알림 "'+text+'" 대신 "'+await page.locator('#placementSaved').innerText()+'" · '+error.message); });
     const effect = (id,kind) => page.waitForFunction(([id,kind]) => (window.liveFx||{})[id]===kind, [id,kind], {timeout:8000});
-    const noEffect = id => page.waitForFunction(id => !(window.liveFx||{})[id], id, {timeout:8000});
+    // An appliance turned off keeps its saved power, drawn as the 'power-off' effect.
+    const noEffect = id => page.waitForFunction(id => ['power-off',undefined].includes((window.liveFx||{})[id]), id, {timeout:8000});
 
     // My Room → miniature: a tap turns the TV on in the room and the miniature confirms it.
     await tap(ids.tv);
