@@ -121,6 +121,36 @@ class DetectorTests(unittest.TestCase):
                     client.assert_not_called()
                     search.assert_not_called()
 
+    def test_dehumidifier_uses_its_own_photo_verification(self):
+        detector = SimpleNamespace(load_dehumidifier=Mock(), verify_dehumidifier=Mock(side_effect=[
+            {"accepted": False, "score": .18}, {"accepted": True, "score": .94},
+        ]))
+        with patch.dict(os.environ, {"MINIROOM_DEHUMIDIFIER_MODEL_DIR": "dehumidifier-model"}, clear=True), patch.dict(
+            "sys.modules", {"dehumidifier_detector": detector}
+        ), patch("worker.import_module") as generic:
+            photo = object()
+            with self.assertRaisesRegex(ValueError, "^detector_rejected$"):
+                worker.yolo_check(photo, "제습기")
+            self.assertEqual(worker.yolo_check(photo, "제습기"), {
+                "status": "verified", "score": .94, "detector": "yolo11n-dehumidifier",
+            })
+            detector.verify_dehumidifier.assert_called_with(photo, "dehumidifier-model")
+            generic.assert_not_called()
+
+    def test_missing_or_invalid_dehumidifier_weights_stop_before_automation(self):
+        request = {"code": "QA-DEHUMIDIFIER", "name": "제습기", "category": "제습기"}
+        for folder, error in (("", None), ("missing", FileNotFoundError()), ("invalid", ValueError())):
+            with self.subTest(folder=folder):
+                detector = SimpleNamespace(load_dehumidifier=Mock(side_effect=error), verify_dehumidifier=Mock())
+                with patch.dict(os.environ, {"MINIROOM_DEHUMIDIFIER_MODEL_DIR": folder}, clear=True), patch.dict(
+                    "sys.modules", {"dehumidifier_detector": detector}
+                ), patch("openai.OpenAI") as client, patch("worker.candidates") as search:
+                    with self.assertRaisesRegex(ValueError, "^detector_unavailable$"):
+                        self.run_request(request)
+                    detector.verify_dehumidifier.assert_not_called()
+                    client.assert_not_called()
+                    search.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
