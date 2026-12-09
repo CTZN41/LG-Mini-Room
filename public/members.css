@@ -63,7 +63,7 @@
 .social #steps li small{display:block}.social #steps li span{padding:4px 6px;border-radius:8px;background:#ffb4d4;font-size:11px}
 .social #steps li[data-available=no]{background:#f3f0f3;color:#6a636b}.social #steps li:not([data-available=yes]) span{background:#dfdbe0}
 .social #steps canvas{width:38px;height:38px;object-fit:contain;image-rendering:pixelated}
-.social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:#ff85b7}.social #detailActions button:last-child{background:white}
+.social #detailCount{float:right;color:#965273}.social #detailActions button:first-child{background:white}.social #detailActions button:last-child{background:#ff85b7}
 .social .card small{display:block;margin-top:4px;color:#655c68}
 
 .social #sheet:has([data-view=search]:not([hidden])){padding-bottom:65px}

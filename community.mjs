@@ -99,7 +99,16 @@ function sharedIcon(record){
 function sharedRoutineTitle(steps){
   return [...new Set(steps.map(step=>step.label).filter(Boolean))].slice(0,2).join(' · ');
 }
-export function publicRecipes(saves,{equippedOnly=false}={}){
+function sharedActions(record,placedDevices){
+  if(!placedDevices)return {};
+  const previewActions=record.actions.flatMap(action=>{
+    const item=action&&placedDevices.get(record.bindings[action.actionId]);
+    const step=item&&publicStep(action.operation||action.actionId,action.required!==false);
+    return step?[{...step,label:sharedLabel(step.operation,step.label),itemId:item.id,key:item.k}]:[];
+  });
+  return {previewActions};
+}
+export function publicRecipes(saves,{equippedOnly=false,placedDevices}={}){
   const homes=['lg-miniroom.state.thinq','lg-miniroom.state'].map(k=>JSON.parse(saves[k]||'{}'));
   const recipes=[];
   for(const r of homes.flatMap(home=>equippedOnly?(home.savedRoutines||[]).filter(r=>equippedRefs(home,'my').some(ref=>sameRoutine(ref,r))):home.savedRoutines||[])){
@@ -111,7 +120,7 @@ export function publicRecipes(saves,{equippedOnly=false}={}){
       if(recipes.some(recipe=>recipe.share===share))continue;
       const c=r.condition||{};
       const weatherHint=publicWeather(c);
-      recipes.push({share,...sharedIcon(r),dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
+      recipes.push({share,...sharedIcon(r),...sharedActions(r,placedDevices),dexId:card.id,name:card.name,timeBand:periods.includes(c.band)?c.band:publicPeriod(c.time),weatherHint,
         steps:card.steps.map(({family,kind,operation,label,required})=>({family,kind,operation,label:sharedLabel(operation,label),required}))});
       continue;
     }
@@ -125,7 +134,7 @@ export function publicRecipes(saves,{equippedOnly=false}={}){
     const share=createHash('sha256').update(JSON.stringify([r.templateId,r.anchorId])).digest('hex');
     const weatherHint=publicWeather(r.condition);
     if(recipes.some(recipe=>recipe.share===share))continue;
-    recipes.push({share,...sharedIcon(r),...(r.personal===true?{personal:true}:{}),name:sharedRoutineTitle(steps),timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
+    recipes.push({share,...sharedIcon(r),...sharedActions(r,placedDevices),...(r.personal===true?{personal:true}:{}),name:sharedRoutineTitle(steps),timeBand:periods.includes(r.condition?.band)?r.condition.band:publicPeriod(r.condition?.time),
       ...(weatherHint?{weatherHint}:{}),steps});
   }
   return recipes;
