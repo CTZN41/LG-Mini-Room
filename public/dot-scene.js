@@ -1408,14 +1408,17 @@ const curledCat=catRaster(23,27,c=>{
   }
   function drawEffects(ctx,o,s,fx,originX,originY) {
     if(o.robotPart==='station')return;
-    if(fx.mist?.itemId===o.id){
+    const kind=fx.appliances?.[o.id];
+    const mistPhase=fx.mist?.itemId===o.id?fx.mist.phase:
+      ['humidify','humidifier'].includes(kind)?(fx.time%2800)/2800:null;
+    if(mistPhase!==null){
       const [x,y]=s.mistOutlet||[s.ax,3],vent=o.f?s.w-1-x:x;
       ctx.save();
-      const sway=Math.sin(2*Math.PI*fx.mist.phase);
+      const sway=Math.sin(2*Math.PI*mistPhase);
       ctx.globalAlpha=.62;
       rect(ctx,vent-1,y-3,2,3,'#e2f3f4');rect(ctx,vent-1+Math.round(sway),y-5,2,2,'#daeff1');
       for(const offset of [0,1/3,2/3]){
-        const rise=(fx.mist.phase+offset)%1;
+        const rise=(mistPhase+offset)%1;
         const px=vent+Math.round(2*Math.sin(rise*Math.PI*2));
         const py=y-1-Math.round(rise*19);
         ctx.globalAlpha=.85*Math.sin(rise*Math.PI);
@@ -1424,7 +1427,6 @@ const curledCat=catRaster(23,27,c=>{
       }
       ctx.restore();
     }
-    const kind=fx.appliances?.[o.id];
     if(fx.reaction?.itemId===o.id&&!['monitor-off','tv-off','power-off','light-off'].includes(kind))drawTapEffect(ctx,o,s,fx,originX,originY);
     const robotAlreadyLit=kind==='robot_vacuum'&&fx.reaction?.itemId===o.id;
     if(kind&&!robotAlreadyLit&&!['light-on','light-off','light-dim','tv-on','tv-off','air-off','robot-pause'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);

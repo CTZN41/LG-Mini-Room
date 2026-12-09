@@ -21,9 +21,17 @@ withServer(async (base,file)=>{
       await join(page,base,'room-power-'+width);
       const {user}=await (await page.request.get(base+'/api/members/me')).json();
       const cameras=products.map(([,modelCode,category])=>({id:modelCode,modelCode,category,displayName:category}));
+      const additional=[
+        ['purifier','AS206NGHA','공기청정기',14,40,'air-clean'],
+        ['humid','AW141YBW','가습기',30,45,'humidify'],
+        ['dehumid','DQ203PCCA','제습기',48,31,'dehumid-auto'],
+        ['robot','R560BL1','로봇청소기',18,50,'robot-pause']
+      ];
+      cameras.push(...additional.map(([,modelCode,category])=>({id:modelCode,modelCode,category,displayName:category})));
       const items=products.map(([family,code,,x,y,key],i)=>({id:i+1,k:key||'catalog:'+family+':'+code,
         deviceId:'camera-unit:'+code,x,y,f:0,e:0,...(family==='switch'?{links:[7,8]}:{})}));
       items.push({id:7,k:'wall_light',x:14,y:0,f:0,e:18},{id:8,k:'wall_light',x:49,y:0,f:0,e:18});
+      items.push(...additional.map(([family,code,,x,y],i)=>({id:i+9,k:'catalog:'+family+':'+code,deviceId:'camera-unit:'+code,x,y,f:0,e:0})));
       const state={schemaVersion:1,revision:1,collection:items.slice(0,5).map(o=>o.k),cameraAppliances:cameras,dreamLayout:{},myLayout:{},savedRoutines:[]};
       const db=new DatabaseSync(file);
       try{
@@ -57,7 +65,7 @@ withServer(async (base,file)=>{
           await page.touchscreen.tap(x,y);
           if(await panel.isVisible())return;
         }
-        throw Error('Product panel did not open for '+id+' at '+width+'px');
+        throw Error('Product panel did not open for '+id+' at '+width+'px ('+points.length+' tap points)');
       }
       const controls=page.locator('#lifeActions'),detail=page.locator('#lifeDetail');
       const button=name=>controls.getByRole('button',{name,exact:true});
@@ -80,6 +88,17 @@ withServer(async (base,file)=>{
         assert.equal(await button('켜기').count()+await button('끄기').count(),0);
         assert.equal(await sceneMode.count(),0);
       }
+      for(const [index,device] of additional.slice(0,3).entries()){
+        await button('닫기').tap();await tapItem(index+9);
+        assert.deepEqual(await sceneMode.locator('option').evaluateAll(list=>list.slice(1).map(o=>o.value)),[device[5]]);
+        await sceneMode.selectOption(device[5]);
+        assert.equal(await detail.innerText(),'켜짐');
+        assert.equal(await sceneMode.inputValue(),device[5]);
+      }
+      await button('닫기').tap();await tapItem(12);
+      if(await button('자동 청소').isVisible())await button('자동 청소').tap();
+      await button('충전대로 복귀').tap();
+      await button('자동 청소').waitFor();
       await button('닫기').tap();
       await tapItem(6);
       assert.match(await detail.innerText(),/1번 켜짐 · 2번 꺼짐/);
@@ -108,6 +127,11 @@ withServer(async (base,file)=>{
       await device.last().selectOption('camera-unit:FQ16ET4HSN');
       await op.last().selectOption('air-timer-off');
       await editor.getByLabel('꺼짐 예약 (시간 후)').fill('2');
+      for(const [,code,,,,operation] of additional){
+        await editor.getByRole('button',{name:'동작 추가'}).tap();
+        await device.last().selectOption('camera-unit:'+code);
+        await op.last().selectOption(operation);
+      }
       await editor.getByLabel('루틴 이름').fill('조명 동작 확인');
       await editor.getByLabel('시작 방식').selectOption('context');
       await editor.getByRole('button',{name:/정확한 한국 시각/}).tap();
@@ -117,7 +141,7 @@ withServer(async (base,file)=>{
         throw Error(await editor.locator('output').innerText()||error.message);
       });
       const {savedRoutines}=await page.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')));
-      assert.deepEqual(savedRoutines[0].actions.map(a=>a.operation),['hub-lights-off','switch-on','air-fan','air-timer-off']);
+      assert.deepEqual(savedRoutines[0].actions.map(a=>a.operation),['hub-lights-off','switch-on','air-fan','air-timer-off',...additional.map(x=>x[5])]);
       await page.evaluate(()=>roomStorage.whenSynced());
       const dispatch=(step,deviceId,operation)=>page.request.post(base+'/api/members/demo-routine-step',{
         headers:{'X-Miniroom':'1'},data:{owner:user.id,templateId:savedRoutines[0].templateId,actionId:step.actionId,deviceId,operation}

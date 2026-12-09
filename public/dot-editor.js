@@ -3937,8 +3937,13 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       return;
     }
     if(model.commonModes[operation]?.kind===productKind(item)){effects[item.id]=operation;return}
+    if(operation==='robot-pause'){
+      stopCleaning(item.id);
+      effects[item.id]=operation;
+      return;
+    }
     effects[item.id]=control&&control.kind!=='robot_vacuum'?model.powerEffect(control.kind,control.value):
-      operation==='robot-pause'?operation:groups[step.kind]?step.kind:operation;
+      groups[step.kind]?step.kind:operation;
   }
   async function previewEquipped(record){
     if(my||record?.anchorId!=='dream-room')return false;
@@ -5312,8 +5317,9 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }else if(!readOnly&&kind==='robot_vacuum'){
         const cleaning=robotCleaning(item);
         $('lifeDetail').textContent=cleaning?'청소 중':'대기';
-        action(cleaning?'청소 중지':'청소 시작',()=>{
-          if(cleaning)stopCleaning(item.id);else approachAppliance(item,'robot_vacuum',true);
+        action(cleaning?'충전대로 복귀':'자동 청소',()=>{
+          if(cleaning)stopCleaning(item.id);
+          else approachAppliance(item,'robot_vacuum',true);
           setPanel('product');
         },true);
       }else if(!readOnly&&kind==='hub'){
