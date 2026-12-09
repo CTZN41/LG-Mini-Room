@@ -36,6 +36,13 @@ withServer(async base=>{
         const status=page.locator('.phone-status');
         assert.equal(await status.count(),1,url);
         assert.ok(await status.isHidden(),url+' mobile uses the operating-system status bar');
+        const top=await page.evaluate(()=>({
+          theme:document.querySelector('meta[name="theme-color"]').content,
+          surface:getComputedStyle(document.documentElement).backgroundColor
+        }));
+        const expected=url==='/?tab=home'?['#151d42','rgb(21, 29, 66)']:
+          url.startsWith('/?tab=')?['#000000','rgb(0, 0, 0)']:['#505589','rgb(80, 85, 137)'];
+        assert.deepEqual([top.theme,top.surface],expected,url+' browser chrome follows the page background');
         if(url.startsWith('/?tab=')){
           const bodyFonts=await page.locator('.screen:not([hidden])').evaluate(el=>
             [...el.querySelectorAll('h1,h2,strong,a,button')].map(n=>getComputedStyle(n).fontFamily));
@@ -92,7 +99,9 @@ withServer(async base=>{
       // Changing the notebook theme in settings updates the visible highlight on the current page.
       await page.goto(base+'/members#profile');
       await page.locator('.tab-pill').waitFor();
-      await page.evaluate(()=>document.documentElement.dataset.tone='blue');
+      await page.evaluate(()=>Object.assign(document.documentElement.dataset,{tone:'blue',skin:'blossom'}));
+      await page.waitForFunction(()=>document.querySelector('meta[name="theme-color"]').content==='#f5accd'&&
+        getComputedStyle(document.documentElement).backgroundColor==='rgb(245, 172, 205)');
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.tab-pill')).backgroundColor==='rgb(118, 178, 237)');
 
       // --- the highlight slides, then the page changes ---

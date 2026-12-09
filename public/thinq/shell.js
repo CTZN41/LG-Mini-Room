@@ -2,6 +2,16 @@
   const query = new URLSearchParams(location.search);
   const inRoom = !document.body.classList.contains('thinq');
   const hompy = document.body.classList.contains('hompy');
+  const root = document.documentElement;
+  const theme = document.querySelector('meta[name="theme-color"]');
+  if (theme && inRoom) {
+    const syncTheme = () => {
+      const color = getComputedStyle(root).getPropertyValue('--status-surface').trim();
+      if (color) theme.content = color;
+    };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(root, {attributes:true, attributeFilter:['data-skin']});
+  }
   if (inRoom && !hompy && query.get('app') !== 'thinq') return;
 
   const tabs = [

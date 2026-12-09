@@ -726,20 +726,6 @@ function setupHomeLocation(){
   window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close('cancel')});
 }
 setupHomeLocation();
-$('useCurrentWeather').onclick=async()=>{
-  const button=$('useCurrentWeather'),status=$('currentWeatherStatus');
-  button.disabled=true;status.textContent='현재 위치 날씨를 확인하고 있어요.';
-  try{
-    const {currentWeatherPoint}=await import('./routine-location.mjs');
-    const point=await currentWeatherPoint({ask:true});
-    if(!point)throw Error();
-    const sample=await api('current-weather',{point});
-    if(!sample.weather)throw Error();
-    status.textContent='미니룸에 현재 위치 날씨를 표시해요.';
-  }catch(error){
-    status.textContent=error.code===1?'브라우저에서 위치 권한을 허용해 주세요.':'현재 위치 날씨를 확인하지 못했어요. 다시 시도해 주세요.';
-  }finally{button.disabled=false}
-};
 $('chooseFrame').onclick=()=>openProfileFrames(user=>{
   Object.assign(current,user);
   toast('프로필을 적용했어요.');

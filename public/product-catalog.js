@@ -102,12 +102,12 @@ const ProductCatalog=(()=>{
   };
   const families=[
     ['tv','TV','55LX1QKNA',22,6,'tvset'],['fridge','냉장고','M876GBC472',15,11,'fridge_bm'],
-    ['washer','세탁기','FG19WNR',12,10,'wash_m'],['dryer','건조기','RD20WNR',12,11],
+    ['washer','세탁기','FG19WNR',12,10,'wash_m'],['dryer','건조기','RD20WNR',12,11,'dryer'],
     ['purifier','공기청정기','AS235DWSA',8,8,'puri_p'],['humid','가습기','AW141YBW',9,9,'humidifier'],
     ['dehumid','제습기','DQ203PCCA',10,9,'dehumidifier'],['robot','로봇청소기','R560BL1',8,8,'robot_vacuum'],
-    ['stick','무선청소기','A912PM',6,6,'vacuum'],['cleaner','청소기',null,8,8],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
+    ['stick','무선청소기','A912PM',6,6,'vacuum'],['cleaner','청소기',null,8,8,'vacuum'],['ac','에어컨','FQ16ET4HSN',8,8,'tower_ac'],
     ['sensor','센서','TMSA2A4W',4,4],['switch','조명 스위치','TMCS2W4W',5,1],
-    ['light','조명','LKW-LB032-W',4,4,'floor_lamp'],['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5]
+    ['light','조명','LKW-LB032-W',4,4,'floor_lamp'],['hub','AI 홈 허브','HMAK4W',7,7],['monitor','모니터','27U411A',12,5,'monitor']
   ].map(([slug,name,model,w,d,behavior])=>({slug,name,model,w,d,behavior}));
   function keyFor(family,model){
     if(family.slug==='washer'){
@@ -238,7 +238,7 @@ const ProductCatalog=(()=>{
     else if(Object.hasOwn(native,family))art=products[native[family]];
     else if(f?.model && f.slug!=='cleaner')art=restore(products,keyFor(f,f.model));
     const item={...(art||{w:7,d:7,wall:0,elev:0,layer:1}),k:key,c:'가전',cameraArt:true,
-      spriteKey:art?(art.spriteKey||art.k):'camera_generic',behaviorKey:art&&(art.behaviorKey||art.k),
+      spriteKey:art?(art.spriteKey||art.k):'camera_generic',behaviorKey:art?.behaviorKey||f?.behavior||art?.k,
       modelCode,n:displayName,salesName:displayName,catalogFamily:category,photoUrl:record.imageUrl||''};
     products[key]=item;
     return item;

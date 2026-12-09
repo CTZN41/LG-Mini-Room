@@ -4,7 +4,7 @@
   <meta charset="utf-8"><script defer src="/status-notice.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="camera-origin" content="https://lg-camera-lab.pages.dev">
-  <meta name="theme-color" content="#293638">
+  <meta name="theme-color" content="#6fb8f7"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>MY DOT ROOM · 도트 룸 에디터</title>
   <script>
     const entryParams=new URLSearchParams(location.search);
@@ -69,10 +69,6 @@
         <div id="roomStatusTools">
           <nav id="loftViews" hidden aria-label="층 보기"><button data-view="all" aria-pressed="true">전체</button><button data-view="ground" aria-pressed="false">1층</button><button data-view="loft" aria-pressed="false">복층</button></nav>
           <button type="button" id="moveItemFloor" hidden>복층으로 옮기기</button>
-          <div id="robotCleaning" hidden>
-            <span id="robotCleaningText" role="status"><span class="cleaning-detail" aria-hidden="true">🧹 </span><span id="robotCleaningStatus"></span><span id="robotCleaningRemaining" class="cleaning-detail" hidden> 남음</span></span>
-            <button type="button" id="robotCleaningStop" aria-label="청소 멈추기"><span class="cleaning-detail">청소 </span>멈추기</button>
-          </div>
         </div>
         <output id="stowNotice" class="mini-notice" role="status" hidden></output>
         <span id="placementHint" class="mini-notice" role="status"></span>

@@ -205,13 +205,20 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     const id=[...earned].find(key=>!previous.has(key));
     if(!id)return;
     const parent=id.split('-')[0];
-    open(parent);
-    if(parent!==id){
-      const row=content.querySelector('[data-card="'+id+'"]');
-      if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
-    }
+    openVariant(parent,id);
   }
-  return {snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:dexTotal,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
+  function openVariant(parent,id){
+    open(parent);
+    if(parent===id)return;
+    const row=content.querySelector('[data-card="'+id+'"]');
+    if(row){row.open=true;row.scrollIntoView({block:'nearest'})}
+  }
+  function previewVariants(id){
+    const category=byId.get(id);
+    return (category?.variants||[]).filter(v=>earned.has(v.id)).sort((a,b)=>Number(unread(b.id))-Number(unread(a.id)))
+      .map(v=>({id:v.id,name:v.name,hint:discoveryHint(v,v.extra)}));
+  }
+  return {previewVariants,openVariant,snapshot:()=>ready?new Set(earned):null,openNew,openEquipped,total:dexTotal,open,canSuggest:item=>catalog.some(p=>usesItem(p,item)),
     firstRoutine:item=>catalog.find(p=>usesItem(p,item)),
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){

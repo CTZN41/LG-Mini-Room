@@ -536,6 +536,13 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 #living[data-panel="furniture"] #lifeActions{display:flex;flex-wrap:wrap;gap:6px}
 #lifeActions .furniture-play{position:relative;text-align:left;flex:1 1 100%;padding:8px 40px 8px 10px;border-radius:10px;background:#fcecf3}
 .furniture-play small{display:block;font-weight:normal}.furniture-play::after{content:'▶';position:absolute;right:12px;top:30%;color:#804362}
+#living[data-panel="dreamPreview"]{max-height:clamp(96px,25dvh,204px);overflow:auto;padding:8px 0}
+#living[data-panel="dreamPreview"] #lifeActions{display:grid;gap:8px;min-width:0}
+.preview-variants{display:grid;gap:6px;color:#302730}
+.preview-variants > div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(112px,1fr);gap:6px;overflow-x:auto;padding:1px 1px 4px}
+#lifeActions .preview-variants button{display:grid;gap:4px;align-content:center;min-width:0;min-height:44px;padding:7px;background:#fff;border:1px solid #dcd0e3;border-radius:12px;box-shadow:none;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere}
+.preview-variants button small{color:#665c6c;font-size:11px}
+#living[data-panel="dreamPreview"] #lifeActions > .room-primary-action{justify-self:start}
 #living[data-panel="customPlaying"]:not(.routine-shelf),#living[data-panel="dreamSuggestion"]{max-height:32dvh;overflow:auto;border-radius:12px;padding:8px 10px;background:white;color:#302730}
 #routinePreviewBadge{position:absolute;bottom:10px;left:12px;pointer-events:none;background:#493449;color:white;padding:5px 10px;border:1px solid #fff;border-radius:12px;font-size:12px;font-weight:700}
 #composer .composer-name{border:1px solid #f49bc2}
@@ -1088,22 +1095,14 @@ dialog.camera-ask button.primary{border:0;background:#ff77a8;color:#1a1c2c}
 #loftGrowNote,#loftGrowWallet{font-size:12px;color:#5f5566}#loftGrowNote.bad,#loftGrowWallet.short{color:#b3264f;font-weight:700}
 .room-overview #loftGrowPanel>div{display:flex;gap:6px}
 .room-overview #overviewTools #loftGrowBuy{background:#ff9ec5}
-/* Keep the floor controls and the cleaning status on one row at the edge of the room. */
+/* Keep the floor controls at the edge of the room. */
 #roomFeedback{position:absolute;z-index:2;inset:8px 8px auto;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-body:not(.room-overview) #roomFeedback:has(#robotCleaning:not([hidden])){top:40px}
 .room-overview .room-stage:has(#overviewHint:not([hidden])) #roomFeedback{top:38px}
-#roomStatusTools{display:flex;align-items:center;gap:6px;container:room-status / inline-size}
+#roomStatusTools{display:flex;align-items:center;gap:6px}
 #roomStatusTools:not(:has(> :not([hidden]))){display:none}
 #roomStatusTools button{pointer-events:auto}
 #roomStatusTools{flex-wrap:wrap}
 #moveItemFloor{min-height:36px;padding:4px 10px;font-size:12px;border:1px solid #302735;border-radius:10px;background:#ff9ec5;color:#302735;box-shadow:0 2px #302735;white-space:nowrap}
-#robotCleaning:not([hidden]){display:flex;align-items:center;gap:6px;padding:2px 3px 2px 8px;border:1.5px solid #302735;border-radius:10px;background:#fff;box-shadow:0 2px #302735;font-size:11px;color:#302735;white-space:nowrap}
-.room-overview #robotCleaning{margin-left:auto}
-#robotCleaning button{min-height:28px;padding:0 8px;border:1.5px solid #302735;border-radius:8px;background:#ff9ec5;font-size:11px;box-shadow:none}
-@container room-status (max-width:365px){
-  #loftViews:not([hidden]) ~ #robotCleaning .cleaning-detail{display:none}
-  #roomStatusTools:has(#robotCleaning:not([hidden])) #loftViews button{min-width:40px;padding-inline:6px}
-}
 /* A friend's room opens as a read-only full view: no editing, sharing or gesture hint. */
 body.visit-room :is(#overviewEdit,#shareRoom,#overviewHint,#editMode,#overviewAdd,#overviewExpand){display:none!important}
 body.visit-room #roomEntryError{position:absolute;inset:70px 18px auto;z-index:1;padding:12px;background:white;border-radius:10px}

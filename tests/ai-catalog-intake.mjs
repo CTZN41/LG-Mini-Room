@@ -95,6 +95,13 @@ try{
   assert.equal(calls,1);
   const scan=async()=>(await fetch(base+'/api/catalog/scan?code='+code)).json();
   const first=await scan();assert.equal(first.status,'collectible');assert.equal(first.category,'청소기');
+  const artFamilies=await page.evaluate(()=>{
+    const definitions=DotScene.products;
+    return ['monitor','humid','dryer','cleaner'].map(family=>
+      ProductCatalog.restore(definitions,'catalog:'+family+':QATEST123').behaviorKey);
+  });
+  assert.deepEqual(artFamilies,['monitor','humidifier','dryer','vacuum']);
+
   const read=()=>call('/ai/status',{code}).then(r=>r.json());
   assert.equal((await read()).status,'pending_review');
   const readPng=async()=>{const rows=await fetch(base+'/api/catalog/models?labels=1').then(r=>r.json());return rows.find(r=>r[1]===code)[7]};

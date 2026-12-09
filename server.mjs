@@ -282,7 +282,12 @@ const server = createServer(async (request, response) => {
     if(file==='shop-catalog.js')
       body=Buffer.from('const furnitureCatalog='+JSON.stringify(furniture.collection)+';\n'+body);
     if(file==='index.html'){
-      body=Buffer.from(body.toString().replace('<!-- phone-status -->',()=>phoneStatus('status','data-thinq-clock')).replace('data-member="false"', 'data-member="'+Boolean(isMember)+'"'));
+      const tab=['devices','care','menu'].includes(params.get('tab'))?params.get('tab'):'home';
+      body=Buffer.from(body.toString()
+        .replace('<html ','<html data-thinq-tab="'+tab+'" ')
+        .replace('<!-- phone-status -->',()=>phoneStatus('status','data-thinq-clock'))
+        .replace('data-member="false"', 'data-member="'+Boolean(isMember)+'"'));
+      if(tab==='home')body=Buffer.from(body.toString().replace('name="theme-color" content="#000000"','name="theme-color" content="#151d42"'));
     }
     if(file==='index.html' && isMember?.intro_seen){
       body=Buffer.from(body.toString().replaceAll('href="/miniroom/start"','href="/miniroom/home?space=dream"'));
@@ -308,6 +313,11 @@ const server = createServer(async (request, response) => {
     if(isMember && ['index.html','members.html','mini-home.html','dot-room.html'].includes(file)){
       const attrs=['skin','tone','note_alert'].map(key=>'data-'+key.replace('_','-')+'="'+String(isMember[key]).replace(/[^a-z]/g,'')+'"').join(' ');
       body=Buffer.from(body.toString().replace('<html ', '<html '+attrs+' '));
+    }
+    if(['members.html','mini-home.html','dot-room.html'].includes(file)){
+      const statusColors={sky:'#6fb8f7',sunset:'#ffa98e',night:'#505589',blossom:'#f5accd'};
+      const statusColor=Object.hasOwn(statusColors,isMember?.skin)?statusColors[isMember.skin]:statusColors.sky;
+      body=Buffer.from(body.toString().replace('name="theme-color" content="#6fb8f7"','name="theme-color" content="'+statusColor+'"'));
     }
     if(file==='onboarding.html'&&isMember)body=Buffer.from(body.toString().replace('id="journey"','id="journey" data-owner="'+isMember.id+'"'));
     if(file==='experience.html'&&visitorOnly)

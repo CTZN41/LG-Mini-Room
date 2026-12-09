@@ -7,9 +7,12 @@ from bs4 import BeautifulSoup
 from public_sources import product_url
 
 
+LG_DOMAINS = ("lge.co.kr", "lg.com", "lge.com")
+
+
 def official(page):
     host = urlsplit(page).hostname or ""
-    return any(host == root or host.endswith("." + root) for root in ("lge.co.kr", "lge.com", "lg.com"))
+    return any(host == root or host.endswith("." + root) for root in LG_DOMAINS)
 
 
 # Match model-like identifiers, while allowing LG's asset IDs alongside an

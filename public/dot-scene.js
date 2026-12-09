@@ -469,11 +469,11 @@ const DotScene = (() => {
     return out;
   }
   // Does a footprint lie wholly on the loft deck?
-  function fitsLoft(room,o,x=o.x,y=o.y){
+  function fitsLoft(room,o,x=o.x,y=o.y,padding=0){
     const L=lofts.get(room);if(!L)return false;
     const {w,d}=dims(o),{w:bw,d:bd}=blockSize(room);
-    if(x<0||y<0)return false;
-    for(let cx=Math.floor(x/bw);cx*bw<x+w;cx++)for(let cy=Math.floor(y/bd);cy*bd<y+d;cy++)if(!L.cells.has(cellKey(cx,cy)))return false;
+    if(x-padding<0||y-padding<0)return false;
+    for(let cx=Math.floor((x-padding)/bw);cx*bw<x+w+padding;cx++)for(let cy=Math.floor((y-padding)/bd);cy*bd<y+d+padding;cy++)if(!L.cells.has(cellKey(cx,cy)))return false;
     return true;
   }
   // Does a ground item reach up into the loft deck above it?
@@ -932,7 +932,7 @@ const DotScene = (() => {
     if(o.f){ctx.translate(x+s.w+3,y-3);ctx.scale(-1,1);ctx.drawImage(s.ring,0,0)}
     else ctx.drawImage(s.ring,x-3,y-3);
     ctx.restore();
-    const z=isWall(o)?elevation(room,o):zone(room,o)+o.e;
+    const z=elevation(room,o);
     const {w,d}=dims(o);
     const corners=[[0,0],[w,0],[w,d],[0,d]].map(([a,b])=>project(room,o.x+a,o.y+b,z));
     ctx.beginPath();
@@ -966,13 +966,18 @@ const frontArrow=raster(21,14,c=>{
 function markFront(ctx,room,o){
   const {w,d}=dims(o),[dx,dy]=frontStep(heading(o)),{W,D}=roomData(room);
   const cx=o.x+w/2,cy=o.y+d/2;
-  // Pull the tip inside the room if the appliance faces a wall or the L-shaped cutout.
+  const loft=o.lv===2?lofts.get(room):null;
+  const {w:bw,d:bd}=blockSize(room);
+  const onLevel=loft
+    ?(x,y)=>loft.cells.has(cellKey(Math.floor(x/bw),Math.floor(y/bd)))
+    :(x,y)=>x>=1&&x<=W-1&&y>=1&&y<=D-1&&onFloor(room,x,y)&&!(room==='B'&&x>51&&y>47);
+  // Keep the tip on the same floor when it points toward an edge.
   let gx=cx,gy=cy;
   for(let reach=(dx?w:d)/2+9;reach>0;reach--){
     const x=cx+dx*reach,y=cy+dy*reach;
-    if(x>=1&&x<=W-1&&y>=1&&y<=D-1&&!(room==='B'&&x>51&&y>47)){gx=x;gy=y;break}
+    if(onLevel(x,y)){gx=x;gy=y;break}
   }
-  const [x,y]=project(room,gx,gy,zone(room,o));
+  const [x,y]=project(room,gx,gy,loft?.z??zone(room,o));
   ctx.save();ctx.translate(x,y);ctx.scale(dx-dy,dx+dy);
   ctx.drawImage(frontArrow,1-frontArrow.width,1-frontArrow.height);ctx.restore();
 }
@@ -1296,7 +1301,18 @@ const curledCat=catRaster(23,27,c=>{
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
     if(['lamp','humidifier','tv','switch','inspect'].includes(kind))return; // These effects also apply during the approach.
-    if(kind==='monitor'){if(!rear(o)&&s.glass)drawMonitorGame(ctx,s,o.f,fx.time);return}
+    if(kind==='monitor'){
+      if(!rear(o)){
+        if(s.glass)drawMonitorGame(ctx,s,o.f,fx.time);
+        else{
+          // Generated art has no screen polygon. Keep the game cue off the bezel.
+          const x=o.f?s.w-1-s.ax:s.ax,y=-5-Math.round(2*Math.sin(progress*Math.PI));
+          rect(ctx,x-2,y,6,1,'#ffde88');
+          rect(ctx,x,y-2,2,5,'#fff2bc');
+        }
+      }
+      return;
+    }
     const localX=x=>o.f?s.w-x:x;
     if(fx.reaction.perchPose)return;
     if(kind==='dehumidifier'){
@@ -1347,7 +1363,7 @@ const curledCat=catRaster(23,27,c=>{
     }else if(!rear(o)){
       const angle=washerAngle(progress);
       const item=products[o.k];
-      const [cx,cy]=s.drumCenter||[item.modelCode?12:10,item.drumY??96];
+      const [cx,cy]=s.drumCenter||[Math.min(s.w-5,item.modelCode?12:10),item.drumY??Math.round(s.h*.58)];
       const x=Math.round(localX(cx+4*Math.cos(angle))),y=Math.round(cy-5*Math.sin(angle));
       rect(ctx,x-1,y-2,3,5,'#f7c8ad');rect(ctx,x-2,y+1,3,2,'#eea0a5');
       rect(ctx,x-1,y-2,3,1,'#fff3cf');
@@ -1360,7 +1376,7 @@ const curledCat=catRaster(23,27,c=>{
   function drawEffects(ctx,o,s,fx,originX,originY) {
     if(o.robotPart==='station')return;
     if(fx.mist?.itemId===o.id){
-      const [x,y]=s.mistOutlet,vent=o.f?s.w-1-x:x;
+      const [x,y]=s.mistOutlet||[s.ax,3],vent=o.f?s.w-1-x:x;
       ctx.save();
       const sway=Math.sin(2*Math.PI*fx.mist.phase);
       ctx.globalAlpha=.62;
@@ -2034,12 +2050,20 @@ const curledCat=catRaster(23,27,c=>{
       if(t>0.01&&t<0.99&&Math.abs((y1-y0)*(x-x0)-(x1-x0)*(y-y0))<.01)drawBeam(ctx,room,x,y,z,z+LOFT_RAIL+1,3);
     }
   }
+  const loftRailGaps=stair=>!stair?[]:[stair.dir==='front'
+    ?{x0:stair.x0,x1:stair.x1,y0:stair.y0,y1:stair.y0}
+    :{x0:stair.x0,x1:stair.x0,y0:stair.y0,y1:stair.y1}];
+  function drawLoftFrontRails(ctx,room,c,loft){
+    const {cx,cy,x0,x1,y0,y1}=c,{cells,z,stair}=loft,gaps=loftRailGaps(stair);
+    if(!cells.has(cellKey(cx,cy+1)))drawRail(ctx,room,[x0,y1],[x1,y1],z,gaps);
+    if(!cells.has(cellKey(cx+1,cy)))drawRail(ctx,room,[x1,y0],[x1,y1],z,gaps);
+  }
   // One loft block: the deck edge faces, the deck (floor art lifted), and railings on the open sides only, so two
   // joined blocks share a floor with no railing between them. No posts reach down to the ground floor.
   function drawLoftCell(ctx,room,c,floorArt){
     const L=lofts.get(room),z=L.z,p=(x,y,zz)=>project(room,x,y,zz),{x0,y0,x1,y1,cx,cy}=c;
     const has=(a,b)=>L.cells.has(cellKey(a,b)),openFront=!has(cx,cy+1),openRight=!has(cx+1,cy);
-    const gaps=L.stair?[L.stair.dir==='front'?{x0:L.stair.x0,x1:L.stair.x1,y0:L.stair.y0,y1:L.stair.y0}:{x0:L.stair.x0,x1:L.stair.x0,y0:L.stair.y0,y1:L.stair.y1}]:[];
+    const gaps=loftRailGaps(L.stair);
     if(openFront){
       fillPoly(ctx,[p(x0,y1,z),p(x1,y1,z),p(x1,y1,z-LOFT_SLAB),p(x0,y1,z-LOFT_SLAB)],WOOD.front);
       pxLine(ctx,p(x0,y1,z-.5),p(x1,y1,z-.5),WOOD.frontLight);
@@ -2055,8 +2079,6 @@ const curledCat=catRaster(23,27,c=>{
     const openLeft=cx>0&&!has(cx-1,cy),openBack=cy>0&&!has(cx,cy-1);
     if(openLeft){pxLine(ctx,p(x0,y0,z),p(x0,y1,z),WOOD.edge);drawRail(ctx,room,[x0,y0],[x0,y1],z,gaps)}
     if(openBack){pxLine(ctx,p(x0,y0,z),p(x1,y0,z),WOOD.edge);drawRail(ctx,room,[x0,y0],[x1,y0],z,gaps)}
-    if(openFront)drawRail(ctx,room,[x0,y1],[x1,y1],z,gaps);
-    if(openRight)drawRail(ctx,room,[x1,y0],[x1,y1],z,gaps);
   }
   // The stair: every step is a box standing on the ground floor, the top one level with the loft.
   function drawStair(ctx,room){
@@ -2242,6 +2264,14 @@ const curledCat=catRaster(23,27,c=>{
       const at=merged.indexOf(o);
       if(last>at){merged.splice(at,1);merged.splice(last,0,o)}
     }
+    // Front rails sit in front of the objects on their deck cell, including moving cleaners.
+    for(const cell of pieces.filter(piece=>piece.loft==='cell')){
+      let after=merged.indexOf(cell);
+      merged.forEach((o,i)=>{
+        if(!o.loft&&o.lv===2&&rectsMeet(cell,itemRect(o)))after=Math.max(after,i);
+      });
+      merged.splice(after+1,0,{...cell,loft:'rail'});
+    }
     return merged;
   }
   const finishedBackgrounds=new WeakMap();
@@ -2331,7 +2361,14 @@ const curledCat=catRaster(23,27,c=>{
       if(loft?.view==='loft'&&!o.loft&&o.lv!==2){ctx.save();ctx.globalAlpha=.35;const {s:sp,x,y}=place(room,tone,o);ctx.drawImage(o.f?sp.flipped:sp.im,x,y);ctx.restore();continue}
       if(o.loft){
         ctx.save();if(loft.preview)ctx.globalAlpha=.85;
-        if(o.loft==='cell')drawLoftCell(ctx,room,o,background);else drawStair(ctx,room);
+        if(o.loft==='cell')drawLoftCell(ctx,room,o,background);
+        else if(o.loft==='rail'){
+          if(!catPainted&&catHeld===false&&fx?.cat.gz===loft.z&&!fx.rest&&perchId==null&&
+            fx.cat.gx>=o.x0&&fx.cat.gx<o.x1&&fx.cat.gy>=o.y0&&fx.cat.gy<o.y1){
+            drawCat(ctx,fx.cat,fx);catPainted=true;
+          }
+          drawLoftFrontRails(ctx,room,o,loft);
+        }else drawStair(ctx,room);
         ctx.restore();
         if(catHeld&&fx.cat.gx>=o.x0-1&&fx.cat.gx<=o.x1+1&&fx.cat.gy>=o.y0-1&&fx.cat.gy<=o.y1+1)catHeld=false;
         continue;

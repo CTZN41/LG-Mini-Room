@@ -54,6 +54,23 @@ withServer(async base=>{
     await page.reload();await page.locator('#dreamDexOpen').tap();await dex.locator('[data-dex-id=B03]').tap();
     await dex.locator('[data-card="B03-01"] summary').tap();assert.match(await dex.locator('[data-card="B03-01"]').innerText(),/비 오는 날/);
     assert.equal((await found()).filter(id=>id==='B03-01').length,1);assert.deepEqual(issues,[]);
+    await dex.locator('[data-equip="B03"]').tap();
+    await dex.locator('.close').tap();
+    await page.locator('#dreamEquippedOpen').tap();
+    await dex.getByRole('button',{name:'실행',exact:true}).tap();
+    const preview=page.locator('#living[data-panel="dreamPreview"]');
+    await preview.getByText('발견한 세부 루틴',{exact:true}).waitFor();
+    const variant=preview.locator('[data-preview-variant]').first();
+    const variantId=await variant.getAttribute('data-preview-variant');
+    assert.ok((await found()).includes(variantId));
+    await variant.tap();
+    await dex.locator('[data-card="'+variantId+'"][open]').waitFor();
+    await dex.locator('.close').tap();
+    const finish=preview.getByRole('button',{name:'미리보기 종료',exact:true});
+    assert.equal(await finish.evaluate(el=>el.className),'room-primary-action');
+    await finish.tap();
+    await preview.waitFor({state:'hidden'});
+
     console.log('PASS 390x844 Chrome touch: TV → matching routines → detail hint, no hint equipment, evening rain, reload detail');
     const member=await browser.newContext({viewport:{width:360,height:780},hasTouch:true,isMobile:true});
     const user=await member.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},data:{username:'dex-owner',name:'도감',password:'012345',nickname:'도감'}});
