@@ -1,16 +1,28 @@
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {DatabaseSync}=require('node:sqlite');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 const join=require('./support/join.cjs');
 const placeDevices=require('./support/placed-routine-devices.cjs');
+
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'miniroom-equipment-clock-'));
+const clock=path.join(dir,'now'),loader=path.join(dir,'clock.cjs');
+const hour=3600000,start=Date.parse('2026-12-09T12:00:00+09:00');
+const setTime=ms=>fs.writeFileSync(clock,String(ms));
+setTime(start);
+fs.writeFileSync(loader,'Date.now=()=>Number(require("node:fs").readFileSync('+JSON.stringify(clock)+',"utf8"));');
 
 withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     for(const [width,height] of [[360,780],[390,844]]){
       const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
-      page.setDefaultTimeout(9000);
+      page.setDefaultTimeout(12000);
+      let now=start+(width===390?24*hour:0);
+      setTime(now);
+      await page.clock.install({time:new Date(now)});
       await join(page,base,'equip-'+width);
       const {user}=await (await page.request.get(base+'/api/members/me')).json();
       const post=(path,body)=>page.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data:{owner:user.id,...body}});
@@ -42,6 +54,42 @@ withServer(async (base,file)=>{
         assert.ok(res.ok(),await res.text());
       }
       await save('dotroom',{room:'A',theme:'pink',layouts:{A:products.map((k,i)=>({k,id:i+1,x:10+i*9,y:10,f:0,e:0}))}});
+      const db=new DatabaseSync(file);
+      db.exec('PRAGMA busy_timeout=2000');
+      try{
+        db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(user.id,'B01-01');
+        const other=db.prepare("SELECT id FROM members WHERE id<>? LIMIT 1").get(user.id)?.id||user.id;
+        db.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?)')
+          .run(user.id,other,'inventory-copy',JSON.stringify({dexId:'B01',name:'거실 공기 맞추기'}));
+      }finally{db.close()}
+
+      async function verifyInventory(placed){
+        await page.goto(base+'/inventory?space=dream&app=thinq');
+        await page.locator('#bagFilters [data-bag=routine]').tap();
+        const rows=page.locator('#savedRoutineList .inventory-routine-row');
+        await rows.last().getByRole('button',{name:'상세',exact:true}).waitFor();
+        assert.equal(await rows.count(),3);
+        const columns=await rows.evaluateAll(list=>list.map(row=>[...row.querySelectorAll('button')].map(b=>Math.round(b.getBoundingClientRect().x))));
+        assert.ok(columns.every(pair=>String(pair)===String(columns[0])),'my room and detail line up');
+        const copy=rows.filter({hasText:'거실 공기 맞추기'});
+        assert.ok(await copy.getByRole('button',{name:'마이룸',exact:true}).isDisabled());
+        const saved=rows.filter({hasText:names[0]});
+        assert.equal(await saved.getByRole('button',{name:'마이룸',exact:true}).isEnabled(),placed);
+        for(const [row,title,clue] of [[copy,'거실 공기 맞추기','공기청정기'],[saved,names[0],'08:00']]){
+          await row.getByRole('button',{name:'상세',exact:true}).tap();
+          const detail=page.locator('#inventoryRoutineDetail:modal');
+          await detail.getByRole('heading',{name:title,exact:true}).waitFor();
+          assert.ok((await detail.innerText()).includes(clue));
+          await detail.getByRole('button',{name:'상세 닫기'}).tap();
+        }
+      }
+      await verifyInventory(true);
+      const myKey='lg-miniroom.dot.my';
+      const placedLayout=JSON.parse((await entries())[myKey]);
+      await save(myKey,{...placedLayout,layouts:{...placedLayout.layouts,A:[]}});
+      await verifyInventory(false);
+      await save(myKey,placedLayout);
+
       const shelf=async()=>{
         await page.goto(base+'/editor?space=my&app=thinq&homeAction=equipped');
         await page.locator('.shelf-row').first().waitFor();
@@ -72,38 +120,62 @@ withServer(async (base,file)=>{
         assert.equal(await b.getAttribute('aria-pressed'),'true');
         assert.equal((await wallet()).dreamHourlyXp,rate);
       }
+      async function verifyOneHour(rate){
+        const before=await wallet();
+        assert.equal(before.dreamHourlyXp,rate);
+        const room=await page.request.get(base+'/api/members/dream-discoveries');
+        assert.ok(room.ok());
+        now+=hour;setTime(now);
+        const refresh=page.waitForResponse(response=>response.url().endsWith('/api/members/wallet'));
+        await page.clock.fastForward(60000);
+        const tick=await (await refresh).json(),after=await wallet();
+        assert.equal(tick.xp-before.xp,rate,'the open Dream Room refreshes EXP after server time advances');
+        assert.equal(after.xp,before.xp+rate,'reading wallet repeatedly never pays twice');
+        await page.waitForFunction(expected=>document.querySelector('#roomXp')?.value===expected,after.xp%10);
+      }
+      await verifyOneHour(1.5);
+      const third=await dex('B04');await third.tap();await sync();
+      await verifyOneHour(2);
+      await third.tap();await sync();
       const {dreamEquipWeight,catalog}=await import('../public/dream-dex.mjs');
       const ref=card=>({anchorId:'dream-room',templateId:'dex-'+card.id});
       assert.equal(dreamEquipWeight({equippedRoutines:{dream:catalog.slice(0,3).map(ref)}}),4);
       assert.equal(dreamEquipWeight({equippedRoutines:{dream:[ref(catalog[0]),ref(catalog[0].variants[0])]}}),2);
       assert.equal(dreamEquipWeight({equippedRoutines:{dream:catalog.map(ref)}}),catalog.length+1);
-      const db=new (require('node:sqlite').DatabaseSync)(file);
-      db.prepare('INSERT OR IGNORE INTO dex_award(owner,card) VALUES(?,?)').run(user.id,'B01-01');
-      const {setDreamEquipmentWeight,dreamUsage}=await import('../rewards.mjs');
-      // Settle the old half-EXP rate at the changeover, then advance the one- and two-routine rates.
-      const usage=()=>db.prepare('SELECT last_ms,weight,weighted_ms FROM dream_usage WHERE owner=?').get(user.id);
-      const xp=()=>db.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(user.id).n;
-      const {last_ms:t,weighted_ms:baseline}=usage(),initialXp=xp(),minute=60000;
-      setDreamEquipmentWeight(db,user.id,1,t);
-      setDreamEquipmentWeight(db,user.id,2,t+30*minute);
-      assert.equal(usage().weighted_ms,baseline+30*minute);
-      const beforePulse=usage();
-      assert.equal(dreamUsage(db,user.id,{session:'foreground-test-session',weight:8}).active,true);
-      assert.deepEqual(usage(),beforePulse);
-      setDreamEquipmentWeight(db,user.id,3,t+90*minute);
-      assert.equal(usage().weighted_ms,baseline+150*minute);
-      setDreamEquipmentWeight(db,user.id,0,t+150*minute);
-      const settled=usage().weighted_ms;
-      assert.equal(settled,baseline+330*minute);
-      assert.equal(xp()-initialXp,Math.floor(settled/(60*minute))-Math.floor(baseline/(60*minute)));
-      const settledXp=xp();
-      setDreamEquipmentWeight(db,user.id,null,t+210*minute);
-      assert.equal(usage().weighted_ms,settled);
-      assert.equal(xp(),settledXp);
-      db.close();
+      const timingDb=new DatabaseSync(file);
+      timingDb.exec('PRAGMA busy_timeout=2000');
+      try{
+        const {setDreamEquipmentWeight,dreamUsage}=await import('../rewards.mjs');
+        // Settle the old half-EXP rate at the changeover, then advance the one- and two-routine rates.
+        const usage=()=>timingDb.prepare('SELECT last_ms,weight,weighted_ms FROM dream_usage WHERE owner=?').get(user.id);
+        const xp=()=>timingDb.prepare("SELECT COALESCE(SUM(half_xp),0) n FROM rewards WHERE owner=? AND kind='dream-time'").get(user.id).n;
+        const {last_ms:t,weighted_ms:baseline}=usage(),initialXp=xp(),minute=60000;
+        setDreamEquipmentWeight(timingDb,user.id,1,t);
+        setDreamEquipmentWeight(timingDb,user.id,2,t+30*minute);
+        assert.equal(usage().weighted_ms,baseline+30*minute);
+        const beforePulse=usage();
+        assert.equal(dreamUsage(timingDb,user.id,{session:'foreground-test-session',weight:8}).active,true);
+        assert.deepEqual(usage(),beforePulse);
+        setDreamEquipmentWeight(timingDb,user.id,3,t+90*minute);
+        assert.equal(usage().weighted_ms,baseline+150*minute);
+        setDreamEquipmentWeight(timingDb,user.id,0,t+150*minute);
+        const settled=usage().weighted_ms;
+        assert.equal(settled,baseline+330*minute);
+        assert.equal(xp()-initialXp,Math.floor(settled/(60*minute))-Math.floor(baseline/(60*minute)));
+        const settledXp=xp();
+        setDreamEquipmentWeight(timingDb,user.id,null,t+210*minute);
+        assert.equal(usage().weighted_ms,settled);
+        assert.equal(xp(),settledXp);
+      }finally{timingDb.close()}
       await dex('B01');
       const variant=page.locator('#dreamDex [data-card="B01-01"]');
+      const headings=page.locator('#dreamDex section h3');
+      await headings.first().getByText(/발견 · 미확인/).waitFor();
+      await variant.locator('.dex-unread').waitFor();
       await variant.locator('summary').tap();
+      await variant.locator('.dex-unread').waitFor({state:'detached'});
+      const dexStatus=await (await page.request.get(base+'/api/members/dream-discoveries')).json();
+      assert.ok(dexStatus.dex.read.includes('B01-01'));
       await variant.locator('[data-equip]').tap();await sync();
       assert.equal(await page.locator('#dreamDex [data-equip="B01"]').getAttribute('aria-pressed'),'false');
       const conflicting=JSON.parse((await entries())[key]);
@@ -122,6 +194,8 @@ withServer(async (base,file)=>{
       await page.locator('#dreamEquippedOpen').tap();
       const list=page.locator('#dreamDex .equipped-dream-row');
       assert.equal(await list.count(),2);
+      const sizes=await list.first().locator('button').evaluateAll(buttons=>buttons.map(b=>b.getBoundingClientRect().width));
+      assert.ok(Math.abs(sizes[0]-sizes[1])<1,'equipped actions have matching widths');
       await role(list.first(),'실행').tap();
       await page.locator('#living[data-panel="dreamPreview"]').waitFor();
       await role(page,'미리보기 종료').tap();
@@ -139,7 +213,8 @@ withServer(async (base,file)=>{
       assert.ok(await page.locator('#dreamHourlyXp').getByText('시간당 1 EXP',{exact:true}).isVisible());
       assert.equal(await page.locator('.way').getByText('마이룸',{exact:true}).count(),0);
       await page.close();
-      console.log('PASS',width,height,'기존 장착 복원, 두 방 복수 장착·개별 해제, 홈 미리보기 선택, 서버 재조회');
+      console.log('PASS',width,height,'인벤토리 상세와 배치 확인, 장착 2개 1.5 EXP / 3개 2 EXP, 도감 읽기 순서, 복수 장착·해제');
     }
   }finally{await browser.close()}
-}).catch(e=>{console.error(e);process.exitCode=1});
+},{nodeArgs:['--require',loader]}).catch(e=>{console.error(e);process.exitCode=1})
+  .finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

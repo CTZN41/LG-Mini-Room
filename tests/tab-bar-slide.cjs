@@ -35,10 +35,7 @@ withServer(async base=>{
         await page.evaluate(()=>document.fonts.ready);
         const status=page.locator('.phone-status');
         assert.equal(await status.count(),1,url);
-        assert.match(await status.innerText(),/^\d{2}:\d{2}$/);
-        const signals=await status.locator('img').boundingBox();
-        const clock=await status.locator('time,#environmentLabel').boundingBox();
-        assert.equal(await status.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)',url);
+        assert.ok(await status.isHidden(),url+' mobile uses the operating-system status bar');
         if(url.startsWith('/?tab=')){
           const bodyFonts=await page.locator('.screen:not([hidden])').evaluate(el=>
             [...el.querySelectorAll('h1,h2,strong,a,button')].map(n=>getComputedStyle(n).fontFamily));
@@ -69,14 +66,12 @@ withServer(async base=>{
           assert.ok(body.y+body.height<=box.y && box.y+box.height+8<footer.y,'tip and pointer clear the content and footer');
           assert.equal(await tip.evaluate(el=>getComputedStyle(el).fontSize),'13px');
         }
-        seen.push({url,signals,clock:[clock.x, Math.round(clock.y+clock.height/2)],...await geometry()});
+        seen.push({url,...await geometry()});
       }
       for(const entry of seen){
-        assert.deepEqual(entry.signals,seen[0].signals,entry.url+' signal position');
-        assert.deepEqual(entry.clock,seen[0].clock,entry.url+' clock position');
         assert.deepEqual(entry.footer,seen[0].footer,entry.url+' footer');
         assert.deepEqual(entry.nav,seen[0].nav,entry.url+' tab bar');
-        assert.equal(entry.radius,'28px',entry.url+' rounded corners');
+        assert.equal(entry.radius,'0px 0px 28px 28px',entry.url+' flat top and rounded bottom');
         assert.deepEqual(entry.pill,entry.active,entry.url+' highlight sits under the current tab');
         assert.ok(entry.pillCorners.every(radius=>radius>=entry.pill[3]/2),entry.url+' fully rounded highlight');
         const font=entry.url.startsWith('/?tab=')?'Apple SD Gothic Neo':'Jua';
@@ -86,6 +81,14 @@ withServer(async base=>{
       const {footer,nav:bar}=seen[0];
       assert.ok(Math.abs((bar[1]-footer[1])-(footer[1]+footer[3]-bar[1]-bar[3]))<=1,'equal space above and below the bar');
 
+      if(width===390){
+        const desktop=await browser.newPage({viewport:{width:1024,height:844},storageState:await context.storageState()});
+        await desktop.goto(base+'/?tab=care');
+        assert.match(await desktop.locator('.phone-status').innerText(),/^\d{2}:\d{2}$/);
+        assert.ok(await desktop.locator('.phone-status img').isVisible());
+        assert.equal(await desktop.locator('body').evaluate(el=>getComputedStyle(el).borderRadius),'28px');
+        await desktop.close();
+      }
       // Changing the notebook theme in settings updates the visible highlight on the current page.
       await page.goto(base+'/members#profile');
       await page.locator('.tab-pill').waitFor();

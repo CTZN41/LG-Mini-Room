@@ -17,10 +17,22 @@ withServer(async base=>{
     const errors=[];p.on('pageerror',e=>errors.push(e.message));
     await p.addInitScript(()=>{
       window.locationSamples=[];
-      const geo=navigator.geolocation,watch=geo.watchPosition.bind(geo);
-      geo.watchPosition=(success,error,options)=>watch(position=>{
-        window.locationSamples.push(position.coords.latitude);success(position);
-      },error,options);
+      window.locationCalls={query:0,watch:0,location:0};
+      const permissions=navigator.permissions,query=permissions.query.bind(permissions);
+      permissions.query=descriptor=>{
+        if(descriptor.name!=='geolocation')return query(descriptor);
+        window.locationCalls.query++;
+        const mode=sessionStorage.getItem('test-location-permission');
+        return mode==='unsupported'?Promise.reject(new Error('not supported')):mode?Promise.resolve({state:mode}):query(descriptor);
+      };
+      const geo=navigator.geolocation,watch=geo.watchPosition.bind(geo),locate=geo.getCurrentPosition.bind(geo);
+      geo.getCurrentPosition=(...args)=>{window.locationCalls.location++;return locate(...args)};
+      geo.watchPosition=(success,error,options)=>{
+        window.locationCalls.watch++;
+        return watch(position=>{
+          window.locationSamples.push(position.coords.latitude);success(position);
+        },error,options);
+      };
     });
     await join(p,base,'location-test');
     const api=base+'/api/members/';
@@ -74,7 +86,14 @@ withServer(async base=>{
       await p.waitForTimeout(350);
       assert(await results.isHidden(),event+' 위치 반복으로 중복 실행');
     }
+    for(const permission of ['prompt','denied','unsupported','prompt']){
+      await p.evaluate(state=>sessionStorage.setItem('test-location-permission',state),permission);
+      await p.reload();
+      await p.waitForFunction(()=>window.locationCalls.query>0);
+      await p.locator('#roomListAll').tap();
+      assert.deepEqual(await p.evaluate(({locationCalls:{watch,location}}=window)=>({watch,location})),{watch:0,location:0});
+    }
     assert.deepEqual(errors,[]);
-    console.log('PASS 360×780 집 미등록, 귀가·외출 저장/복원, 첫 위치 대기, 양방향 경계 통과 및 중복 방지');
+    console.log('PASS 360×780 집 미등록, 귀가·외출 저장/복원, 첫 위치 대기, 양방향 경계 통과, 중복 방지, 미허용 브라우저의 입장 팝업 없음');
   } finally {await browser.close();}
 }).catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,6 @@
 export const homeRadius = 500;
 export const locationNames = Object.freeze({arrival:'귀가', departure:'외출'});
-export const locationHelp = `내 마이룸 화면을 보는 동안, 집 반경 ${homeRadius}m에 들어오거나 나가면 실행해요.`;
+export const locationHelp = `위치 권한이 허용되어 있고 마이룸을 보는 동안, 집 반경 ${homeRadius}m에 들어오거나 나가면 실행해요.`;
 
 export async function accountHome(owner) {
   const response = await fetch('/api/members/home-location', {cache:'no-store'});
@@ -31,7 +31,7 @@ export function zone(home, {latitude,longitude,accuracy}) {
 }
 
 // Each foreground session establishes its own baseline. Live coordinates stay on the phone.
-export function watchHome({owner,records,onCrossing,onPause,notice}) {
+export function watchHome({owner,records,onCrossing,onPause}) {
   let active=false,version=0,watch=null;
   function stop() {
     active=false;version++;
@@ -47,9 +47,11 @@ export function watchHome({owner,records,onCrossing,onPause,notice}) {
     active=true;
     const token=++version;
     try {
+      // Auto-start only when the browser can confirm an existing grant.
+      const permission=await navigator.permissions?.query({name:'geolocation'});
+      if (token!==version || permission?.state!=='granted' || !navigator.geolocation) return;
       const home=await accountHome(owner);
-      if (token!==version) return;
-      if (!navigator.geolocation) throw Error('이 브라우저에서 위치를 사용할 수 없어요.');
+      if (token!==version || permission.state!=='granted') return;
       let previous=null;
       watch=navigator.geolocation.watchPosition(({coords,timestamp})=>{
         if (token!==version || document.hidden || Date.now()-timestamp>60000) return;
@@ -61,12 +63,12 @@ export function watchHome({owner,records,onCrossing,onPause,notice}) {
       },error=>{
         if (token!==version) return;
         // A transient unavailable sample is common while GPS changes providers.
-        if (error.code===1) {
-          previous=null;onPause();
-          notice('귀가·외출을 사용하려면 위치 권한을 허용해 주세요.');
-        }
+        if (error.code===1) stop();
       },{enableHighAccuracy:true,maximumAge:0,timeout:60000});
-    } catch(error) { if(token===version) notice(error.message); }
+    } catch { /* Automatic entry never asks for location. */ }
+    finally {
+      if(token===version&&watch===null)active=false;
+    }
   }
   document.addEventListener('visibilitychange',sync);
   window.addEventListener('pagehide',stop);

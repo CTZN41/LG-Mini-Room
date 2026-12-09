@@ -6,7 +6,7 @@
   --notebook-tone: #ff79ab;
   --bgm-background: #442639;
   --dream-accent: #8dd6b1;
-  --notebook-header-height: calc(var(--phone-status-inset) + 63px);
+  --notebook-header-height: calc(var(--phone-status-inset) + 43px + var(--phone-status-row,20px));
   --notebook-tab-offset: 40px;
   --notebook-tab-gap: 5px;
   --notebook-tab-height: 52px;
@@ -15,7 +15,7 @@
 
 @media (max-height: 660px) {
   :root {
-    --notebook-header-height: calc(var(--phone-status-inset) + 54px);
+    --notebook-header-height: calc(var(--phone-status-inset) + 34px + var(--phone-status-row,20px));
     --notebook-bottom-gap: 5px;
     --notebook-tab-offset: 6px;
     --notebook-tab-gap: 2px;
@@ -111,6 +111,12 @@ html > body{
   --phone-corner:28px;
   border-radius:var(--phone-corner);
   clip-path:inset(0 round var(--phone-corner));
+}
+@media (hover:none) and (pointer:coarse) {
+  body:is(.hompy,.personal-browse) {
+    border-radius:0 0 var(--phone-corner) var(--phone-corner);
+    clip-path:inset(0 round 0 0 var(--phone-corner) var(--phone-corner));
+  }
 }
 
 /* Fit the room notebook to the same phone frame as the home, including short VS Code previews. */
