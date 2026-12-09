@@ -606,22 +606,24 @@ const DotScene = (() => {
     if(o.k==='bed')return bedSprite(o,t);
     const stored=storedSprite(o);
     if(stored)return stored;
-    const base=familySprite(o,t);
-    const art=(!rear(o)||products[o.k]?.spriteKey==='camera_generic'||products[o.k]?.catalogFamily==='조명')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
+    const base=familySprite(o,t), item=products[o.k];
+    const art=(!rear(o)||item.spriteKey==='camera_generic'||item.catalogFamily==='조명')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
     if(!art||!base)return base;
     const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
     if(!images.has(key)){
-      // A camera placeholder is only an icon. A collected canister gets a room-scale
-      // body comparable in width to the robot vacuum, with the same floor contact.
-      const generic=products[o.k].spriteKey==='camera_generic';
-      const light=products[o.k].catalogFamily==='조명';
+      const generic=item.spriteKey==='camera_generic';
+      const light=item.catalogFamily==='조명';
       const c=light?canvas(art.width,art.height):generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
       const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
       const left=Math.floor((c.width-w)/2),top=c.height-h;
       ctx.imageSmoothingEnabled=false;ctx.drawImage(art,left,top,w,h);
       const scaleEdge=edge=>edge.map(([x,y])=>[left+x*w/art.width,top+y*h/art.height]);
       const glass=art.glass?{top:scaleEdge(art.glass.top),bottom:scaleEdge(art.glass.bottom)}:null;
-      const anchor=light?{ax:Math.floor(c.width/2),ay:c.height-1}:generic?{ax:Math.round(c.width/2),ay:c.height-(base.h-base.ay)}:base;
+      let anchor=base;
+      if(light)anchor={ax:Math.floor(c.width/2),ay:c.height-1};
+      // The reviewed cleaner's wheels meet the center of the floor tile.
+      // Legacy atlas origins sit at the tile's back corner.
+      if(generic)anchor={ax:Math.round(c.width/2),ay:c.height-1-(item.w+item.d)/2};
       images.set(key,prepareSprite(c,{...anchor,glass,reviewed:true},false));
     }
     return images.get(key);
