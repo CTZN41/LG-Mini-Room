@@ -96,9 +96,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 .home-screen:has(#shoot) .guest #notes{padding-right:22px}
 .home-screen .guest p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.55}
 .home-screen .guest p b{font-size:13px}
-.hompy.home-screen .thinq-footer{background:#0e0e10}
-.home-screen .thinq-tabs{background:#1f1f22}
-.home-screen .thinq-tabs a{color:#8e8e93}
 @media(max-height:660px){
   .home-screen .who{height:52px}
   .home-screen.visiting .profile{height:54px}
@@ -112,7 +109,6 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
   .home-screen .guest{min-height:64px;margin-bottom:4px;padding-block:5px}
 
 
-  .hompy.home-screen .thinq-footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
 }
 
 .home-screen .message{width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:clip}
