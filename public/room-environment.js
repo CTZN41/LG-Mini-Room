@@ -3,7 +3,7 @@ async function startRoomEnvironment(view,getPlace,online,label,getOwner=()=>null
   const showPrecipitation=roomPrecipitation(view);
   const refreshIntervalMs=60_000;
   let places=[];
-  let result=null,lastRequest='',lastAttempt=0,busy=false;
+  let result=null,lastRequest='',lastAttempt=0,busy=false,foreground=0;
   const currentPlace={id:'current',label:'현재 위치'};
   function savedPlace(){
     const id=getPlace();
@@ -34,12 +34,12 @@ async function startRoomEnvironment(view,getPlace,online,label,getOwner=()=>null
       (rain==='unknown'?' · 날씨 확인 대기':precipitation==='mixed'?' · 비와 눈':precipitation==='snow'?' · 눈':rain==='rain'?' · 비':' · 비 없음');
     label.setAttribute('aria-label',label.title+' · '+time);
   }
-  async function localWeather(owner){
+  async function localWeather(owner,started){
     if(!owner)return null;
     try{
       const {currentWeatherPoint}=await import('./routine-location.mjs');
       const point=await currentWeatherPoint();
-      if(!point||document.hidden||getOwner()!==owner)return null;
+      if(!point||document.hidden||foreground!==started||getOwner()!==owner)return null;
       const response=await fetch('/api/members/current-weather',{method:'POST',headers:{'Content-Type':'application/json','X-Miniroom':'1'},
         body:JSON.stringify({owner,point}),signal:AbortSignal.timeout(10000)});
       if(!response.ok)return null;
@@ -51,19 +51,21 @@ async function startRoomEnvironment(view,getPlace,online,label,getOwner=()=>null
     apply();
     const place=savedPlace()?.id,owner=getOwner(),key=(owner||'')+'|'+(place||'');
     if(!online||document.hidden||busy||(!place&&!owner)||(lastRequest===key&&Date.now()-lastAttempt<refreshIntervalMs))return;
+    const started=foreground;
     lastAttempt=Date.now();lastRequest=key;busy=true;
     try{
-      const current=await localWeather(owner);
-      if(getOwner()!==owner)return;
+      const current=await localWeather(owner,started);
+      if(document.hidden||foreground!==started||getOwner()!==owner)return;
       if(current){result=current;return}
       if(!place){result=null;return}
       const response=await fetch('/api/routine-context?'+new URLSearchParams({place}),{cache:'no-store',signal:AbortSignal.timeout(15000)});
       if(!response.ok)throw Error();
       const data=await response.json();
+      if(document.hidden||foreground!==started||getOwner()!==owner)return;
       if(data.placeId!==place)throw Error();
       result=data;
-    }catch{result=null}
-    finally{busy=false;apply()}
+    }catch{if(foreground===started)result=null}
+    finally{busy=false;apply();if(foreground!==started&&!document.hidden)void update()}
   }
   let timer;
   function tick(){
@@ -73,9 +75,17 @@ async function startRoomEnvironment(view,getPlace,online,label,getOwner=()=>null
     timer=setTimeout(tick,1000-Date.now()%1000);
   }
   tick();
-  document.addEventListener('visibilitychange',tick);
-  window.addEventListener('pagehide',()=>clearTimeout(timer));
-  window.addEventListener('pageshow',tick);
+  function resume(){
+    foreground++;
+    lastRequest='';
+    tick();
+  }
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pagehide',()=>{
+    foreground++;
+    clearTimeout(timer);
+  });
+  window.addEventListener('pageshow',event=>{if(event.persisted)resume()});
   if(online){
     try{({places}=await import('./routine-places.mjs'))}
     catch{return} // The clock and time-of-day sky still work offline.

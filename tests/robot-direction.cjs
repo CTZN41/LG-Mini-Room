@@ -37,9 +37,7 @@ async function check(browser,base,space,width,height){
       const n=(x-o.x)*dx+(y-o.y)*dy;
       return n>=0&&n<=3&&x===o.x+n*dx&&y===o.y+n*dy;
     }),'leaves along the placement arrow as far as the chair');
-    await p.waitForFunction(()=>window.track.length>2&&document.querySelector('#robotCleaningStop')?.offsetWidth);
-    await p.locator('#robotCleaningStop').tap();
-    await p.locator('#robotCleaning').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#robotCleaning').count(),0);
     assert.deepEqual(await p.evaluate(key=>JSON.parse(roomStorage.getItem(key)).layouts.A.find(o=>o.id===1),key),o);
   }
   const flat=await p.evaluate(k=>{

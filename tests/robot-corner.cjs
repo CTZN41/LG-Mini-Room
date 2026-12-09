@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict');
+const {randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
-const {login,arrange}=require('./support/robot-room.cjs');
+const {login}=require('./support/robot-room.cjs');
 const tapItem=require('./support/tap-room-item.cjs');
 const dock='catalog:robot:B95AWBH';
 
@@ -11,6 +12,25 @@ async function check(browser,base,width,height){
 
   const errors=[];p.on('pageerror',e=>errors.push(e.message));
   await login(p,base,'corner-'+width,'dream');
+  const owner=(await (await p.request.get(base+'/api/members/me')).json()).user.id;
+  for(const key of [dock,'catalog:robot:R585WKA','catalog:humid:HY705RWUA']){
+    const response=await p.request.post(base+'/api/members/dream-photo',{headers:{'X-Miniroom':'1'},data:{
+      owner,key,code:key.split(':')[2],ticket:randomUUID()
+    }});
+    assert.ok(response.ok(),await response.text());
+  }
+  async function arrange(items){
+    const before=await p.evaluate(()=>roomStorage.getItem('dotroom'));
+    const value=JSON.stringify({layoutVersion:1,room:'A',theme:'pink',layouts:{A:items}});
+    const response=await p.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{owner,key:'dotroom',before,value}});
+    assert.ok(response.ok(),await response.text());
+    await p.reload();
+    await p.locator('#view:not([aria-busy])').waitFor();
+    await p.locator('#overview').tap();
+    await p.locator('#overviewEdit').tap();
+  }
+  await p.reload();
+  await p.locator('#view:not([aria-busy])').waitFor();
   for(const turn of [0,1,2,3]){
     const room='A';
     const {W,D}=await p.evaluate(()=>DotScene.roomData('A'));
@@ -20,9 +40,9 @@ async function check(browser,base,width,height){
       {id:2,k:'catalog:robot:R585WKA',x:x-13,y,turn:0,f:0,e:0},
       {id:3,k:'catalog:humid:HY705RWUA',x:x-8,y:y-19,turn:0,f:0,e:0}
     ];
-    await arrange(p,'dotroom',items);
+    await arrange(items);
     await p.locator('#overviewEdit').tap();await p.locator('#overview').tap();
-    await p.locator('body.personal-browse:not(.room-overview)').waitFor();
+    await p.locator('body.personal-browse:not(.room-overview) #view:not([aria-busy])').waitFor();
     const saved=await p.evaluate(()=>roomStorage.getItem('dotroom'));
     await p.evaluate(()=>{
       const draw=DotScene.paint;
@@ -45,7 +65,7 @@ async function check(browser,base,width,height){
       };
     });
     await tapItem(p,1,'dotroom');
-    await p.locator('#robotCleaning').waitFor();
+    await p.waitForFunction(()=>measures.length>0);
     await p.waitForFunction(()=>measures.some(f=>!f.walk&&f.progress>.3));
     const frames=await p.evaluate(()=>measures);
     const settled=frames.filter(f=>!f.walk);
@@ -53,16 +73,10 @@ async function check(browser,base,width,height){
     const walking=frames.filter(f=>f.walk);
     assert.ok(walking.length);
     assert.equal(Math.max(...walking.map(f=>f.overlap)),0,room+' '+turn+' approach');
-    await p.locator('#robotCleaningStop').tap();await p.locator('#robotCleaning').waitFor({state:'hidden'});
-    await p.getByRole('button',{name:'청소 시간',exact:true}).tap();
-    await p.evaluate(()=>{measures.length=0});
-    await p.getByRole('button',{name:'미리보기',exact:true}).tap();
-    await p.waitForFunction(()=>measures.some(f=>!f.walk&&f.progress>.3));
-    assert.ok(await p.evaluate(()=>measures.every(f=>f.overlap===0)),'routine preview: cat clears the corner dock');
-    await p.getByRole('button',{name:'재생 종료',exact:true}).tap();
+    assert.equal(await p.locator('#robotCleaning').count(),0);
     assert.equal(await p.evaluate(()=>roomStorage.getItem('dotroom')),saved);
   }
-  await arrange(p,'dotroom',[{id:1,k:dock,x:24,y:39,turn:0,f:0,e:0}]);
+  await arrange([{id:1,k:dock,x:24,y:39,turn:0,f:0,e:0}]);
   await p.evaluate(()=>{
     const draw=DotScene.paint;
     DotScene.paint=function(...args){

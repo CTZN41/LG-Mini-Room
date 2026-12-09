@@ -124,6 +124,14 @@ body.personal-browse:not(.room-overview){--phone-w:min(100vw,440px);--phone-h:10
 @media(min-width:501px){
   body.personal-browse:not(.room-overview){--phone-w:390px;--phone-h:min(100dvh,844px)}
 }
+@media (hover:none) and (pointer:coarse) {
+  html:has(body.hompy,body.personal-browse) {background-color:var(--status-surface)}
+  :is(.hompy,.personal-browse:not(.room-overview)) {background-position:center top}
+  :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud) {
+    background:linear-gradient(var(--status-surface) max(0px,calc(env(safe-area-inset-top) * .65)),transparent);
+  }
+}
+
 /* Home and room browsing share the same two header rows at every viewport size. */
 :is(.hompy .sky-top,.personal-browse:not(.room-overview) #roomHud){height:var(--notebook-header-height);padding:var(--phone-status-inset) 14px 0}
 .personal-browse .room-status #environmentLabel{position:static;margin:0;color:inherit;font:inherit}

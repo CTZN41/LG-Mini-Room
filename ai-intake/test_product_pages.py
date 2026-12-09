@@ -4,8 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 from worker import candidates, find_photo, prepare_photo, select_photo
 from PIL import Image
-from product_pages import page_photos
-from public_sources import product_url, public_ips
+from product_pages import official, page_photos
+from public_sources import download, product_url, public_ips
 
 
 class SourceTests(unittest.TestCase):
@@ -66,7 +66,7 @@ class SourceTests(unittest.TestCase):
             "worker.page_photos", return_value=[match]
         ):
             llm.return_value.bind_tools.return_value.invoke.return_value.content = []
-            self.assertEqual(candidates("55UH5C", "LG", "모니터", "lg"), [match])
+            self.assertEqual(candidates("55UH5C", "LG", "모니터"), [match])
             self.assertEqual(fetch.call_args.args[0], page)
 
     def test_other_model_and_bundle(self):
@@ -79,17 +79,30 @@ class SourceTests(unittest.TestCase):
         self.assertFalse(self.photos(self.product(),heading="LG RD21GSGR"))
         self.assertFalse(self.photos(self.product(image=["https://encrypted-tbn0.gstatic.com/image"])))
 
-    def test_lg_first_then_danawa(self):
-        req = {"code": "RD21GSG", "category": "건조기", "name": "트롬"}
-        selected = ({"status": "deferred"}, {"image": "verified"}, b"photo")
-        for replies, expected in [([selected], ["lg"]),
-                                  ([ValueError("no_single_product"), selected], ["lg", "danawa"])]:
-            with patch("worker.candidates", return_value=[]) as search, patch("worker.select_photo", side_effect=replies):
-                self.assertEqual(find_photo(req, None)[1:], selected)
-                self.assertEqual([c.args[-1] for c in search.call_args_list], expected)
-        with patch("worker.candidates", return_value=[]), patch("worker.select_photo", side_effect=ValueError("insufficient_candidates")):
+    def test_search_passes_lg_domains_and_discards_non_lg_citations(self):
+        page = "https://www.lg.com/kr/support/product"
+        valid = {"image": "https://www.lg.com/gallery/image.jpg"}
+        with patch.dict("os.environ", MINIROOM_OPENAI_IMAGE_KEY="test"), patch(
+            "langchain_openai.ChatOpenAI"
+        ) as llm, patch("worker.download", return_value=(b"html", page)) as fetch, patch(
+            "worker.page_photos", return_value=[valid, {"image": "https://img.danawa.com/foreign.jpg"}]
+        ):
+            llm.return_value.bind_tools.return_value.invoke.return_value.content = [{"annotations": [
+                {"url": "https://prod.danawa.com/info/?pcode=123"}, {"url": page}
+            ]}]
+            self.assertEqual(candidates("RD21GSG", "트롬", "건조기"), [valid])
+            self.assertEqual(fetch.call_count, 1)
+            self.assertEqual(fetch.call_args.args[0], page)
+            self.assertEqual(llm.return_value.bind_tools.call_args.args[0][0]["filters"]["allowed_domains"],
+                             ["lge.co.kr", "lg.com", "lge.com"])
+
+    def test_no_official_candidate_is_reviewed_without_selection(self):
+        request = {"code": "RD21GSG", "category": "건조기", "name": "트롬"}
+        with patch("worker.candidates", return_value=[]) as search, patch("worker.select_photo") as select:
             with self.assertRaisesRegex(ValueError, "insufficient_candidates"):
-                find_photo(req, None)
+                find_photo(request, None)
+            search.assert_called_once()
+            select.assert_not_called()
 
     def test_regional_gallery_accepts_generic_caption_for_exact_model_only(self):
         page = "https://www.lg.com/au/vacuum-cleaners/handstick-vacuum-cleaners/a9x-auto2/"
@@ -149,7 +162,7 @@ class SourceTests(unittest.TestCase):
         reply.message.content = '{"index":0}'
         client.chat.completions.create.return_value.choices = [reply]
         for original_available in (True, False):
-            def download(url, limit):
+            def download(url, limit, *, allowed=None):
                 if url == asset and not original_available:
                     raise OSError("unavailable")
                 buf = io.BytesIO()
@@ -163,13 +176,13 @@ class SourceTests(unittest.TestCase):
     def test_retries_later_views_and_retains_yolo_rejection(self):
         request = {"code": "RD21GSG", "category": "건조기", "name": "트롬"}
         photos = [{"image": str(i)} for i in range(4)]
-        with patch("worker.candidates", side_effect=[photos, []]), patch(
+        with patch("worker.candidates", return_value=photos), patch(
             "worker.select_photo",
-            side_effect=[ValueError("no_single_product"), ValueError("detector_rejected"), ValueError("insufficient_candidates")],
+            side_effect=[ValueError("no_single_product"), ValueError("detector_rejected")],
         ) as select:
             with self.assertRaisesRegex(ValueError, "detector_rejected"):
                 find_photo(request, None)
-            self.assertEqual([call.args[0] for call in select.call_args_list], [photos[:3], photos[3:], []])
+            self.assertEqual([call.args[0] for call in select.call_args_list], [photos[:3], photos[3:]])
 
     def test_only_reviewed_photo_panel_is_prepared(self):
         from hashlib import sha256
@@ -190,6 +203,14 @@ class SourceTests(unittest.TestCase):
                 self.assertIs(prepare_photo(image, data, source, "모니터")[0], image)
 
     def test_network(self):
+        with patch("public_sources.public_ips") as lookup, patch("urllib3.HTTPSConnectionPool") as connection:
+            lookup.return_value = ["192.0.2.1"]
+            response = connection.return_value.__enter__.return_value.urlopen.return_value
+            response.status = 302
+            response.headers = {"Location": "https://prod.danawa.com/info/"}
+            with self.assertRaisesRegex(ValueError, "source_url"):
+                download("https://www.lge.co.kr/gallery/photo.jpg", 1000, allowed=official)
+            lookup.assert_called_once_with("www.lge.co.kr")
         self.assertFalse(product_url("http://example.org"))
         self.assertFalse(product_url("https://user:pw@example.org"))
         for addr in ("127.0.0.1","169.254.169.254","10.0.0.3","::1","::ffff:127.0.0.1"):

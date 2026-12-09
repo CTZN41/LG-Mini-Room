@@ -19,11 +19,11 @@ export async function confirmLocation(owner) {
     {enableHighAccuracy:true,maximumAge:30000,timeout:12000}));
 }
 
-export async function currentWeatherPoint({ask=false}={}) {
+export async function currentWeatherPoint() {
   if (!navigator.geolocation) return null;
-  if (!ask && (await navigator.permissions?.query({name:'geolocation'}))?.state!=='granted') return null;
+  if ((await navigator.permissions?.query({name:'geolocation'}))?.state!=='granted') return null;
   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,
-    {enableHighAccuracy:false,maximumAge:60000,timeout:5000}));
+    {enableHighAccuracy:false,maximumAge:0,timeout:5000}));
   const {latitude,longitude,accuracy}=position.coords;
   if (Date.now()-position.timestamp>60000 || ![latitude,longitude,accuracy].every(Number.isFinite) ||
     accuracy<0 || accuracy>5000) return null;

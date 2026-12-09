@@ -27,7 +27,10 @@ withServer(async base=>{
     await page.addInitScript(()=>{
       window.weatherPositionReads=0;
       const get=navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
-      navigator.geolocation.getCurrentPosition=(...args)=>{window.weatherPositionReads++;return get(...args)};
+      navigator.geolocation.getCurrentPosition=(success,error,options)=>{
+        window.weatherPositionReads++;
+        return get(position=>success({coords:position.coords,timestamp:Date.now()}),error,options);
+      };
     });
     await join(page,base,'mobile-weather');
     const {user}=await (await page.request.get(base+'/api/members/me')).json();
@@ -44,8 +47,8 @@ withServer(async base=>{
     await context.grantPermissions(['geolocation']);
 
     await page.goto(base+'/members#profile');
-    await page.getByRole('button',{name:'현재 위치 날씨 사용'}).tap();
-    await page.locator('#currentWeatherStatus').getByText('미니룸에 현재 위치 날씨를 표시해요.').waitFor();
+    assert.equal(await page.locator('#useCurrentWeather').count(),0);
+    await page.clock.install();
     const locations=[];
     page.on('request',r=>{
       if(r.url()===base+'/api/members/current-weather')locations.push(r.postDataJSON().point);
@@ -60,11 +63,29 @@ withServer(async base=>{
     await page.locator('#overview').tap();
     await page.locator('body.room-overview #view[data-weather-place="current"]').waitFor();
 
+    await context.setGeolocation({latitude:37.573,longitude:126.979,accuracy:20});
+    await page.clock.fastForward(61_000);
+    await page.locator('#view[data-weather-place="current"][data-precipitation="snow"]').waitFor();
+    const reads=locations.length;
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await context.setGeolocation({latitude:35.179714,longitude:129.076253,accuracy:20});
+    await page.clock.fastForward(15_000);
+    assert.equal(locations.length,reads,'a hidden room stops polling');
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:false});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.locator('#view[data-weather-place="current"][data-precipitation="rain"]').waitFor();
+    assert.equal(locations.length,reads+1,'returning to the room refreshes without waiting a minute');
+
     await page.route('**/api/members/current-weather',r=>r.fulfill({json:{placeId:'current',weather:null}}));
     await page.reload();
     await page.locator('#view[data-weather-place="seoul-jongno"][data-precipitation="snow"]').waitFor();
     assert.deepEqual(await home(),savedHome);
-    console.log('PASS 390×844 · settings opt-in, no entry prompt, current weather in home and both rooms, provider fallback, home coordinates preserved');
+    console.log('PASS 390×844 · automatic GPS after grant, foreground refresh and minute updates, no entry prompt, current weather in home and both rooms, provider fallback, home coordinates preserved');
   }finally{await browser.close()}
 },{nodeArgs:['--import','data:text/javascript;base64,'+Buffer.from(forecast).toString('base64')]})
 .catch(error=>{console.error(error);process.exitCode=1});

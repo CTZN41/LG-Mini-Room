@@ -32,9 +32,9 @@ def public_ips(host):
     return list(dict.fromkeys(str(a) for a in ips))
 
 
-def download(url, limit):
+def download(url, limit, *, allowed=None):
     for _ in range(5):
-        if not product_url(url):
+        if not product_url(url) or (allowed is not None and not allowed(url)):
             raise ValueError("source_url")
         u = urlsplit(url)
         host = u.hostname.encode("idna").decode("ascii")
