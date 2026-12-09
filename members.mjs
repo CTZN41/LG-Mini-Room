@@ -17,6 +17,7 @@ import {knownTrack} from './bgm.mjs';
 import {limitStatusMessage,statusMessageLimit,statusMessagePreviewLimit} from './public/status-message.mjs';
 import {demoReadings, runDemoStep} from './demo-run.mjs';
 import {stockKey} from './public/dream-stock.mjs';
+import {applianceKind,controlledLights,powerOperations} from './public/appliance-controls.mjs';
 import {setupFurnitureStock,decorQuantities,verifyFurnitureLayout,setupDreamStock,verifyDreamLayout,receiveDreamPhoto,routineExperience,creditFirstPlacement,setupRewards,setupCollectionBackfill,creditCollection,settleOldCollection,rewardImport,claim,wallet,walletSummary,trade,ownedDecor,claimDaily,markDaily,dreamUsage,setDreamEquipmentWeight,atomic,migrateSquareFloors,expandRoom,roomFloors,shrinkRoom,buildLoft,moveLoftStair,expandLoft,roomLofts} from './rewards.mjs';
 import {setupSchedules, tickSchedules,tickDexSchedules, lastScheduledRun} from './demo-schedules.mjs';
 import {checkDreamScenes,tickDreamScenes,setupSceneHistory,syncPlacementWindows,recordObservation} from './dream-discoveries.mjs';
@@ -213,13 +214,15 @@ function verifyRoutineEdits(conn,owner,stateKey,previous,next){
     for(const unit of JSON.parse(grant?.devices||'[]'))units.set(unit.id,unit);
   }
   for(const unit of next.cameraAppliances||[])if(unit?.modelCode)units.set('camera-unit:'+unit.modelCode,unit);
-  const placedIds=new Set();
-  for(const item of JSON.parse(layout?.value||'null')?.layouts?.A||[]){
+  const items=JSON.parse(layout?.value||'null')?.layouts?.A||[];
+  const placed=new Map();
+  for(const item of items){
     const unit=units.get(item?.deviceId);
     if(!unit||item.bundleId!=null||item.exhibit)continue;
     const code=stockKey(item.k)?.split(':').at(-1);
-    if(code===unit.modelCode||code===encodeURIComponent(unit.modelCode)||item.k==='floor_lamp'&&unit.category==='조명')placedIds.add(item.deviceId);
+    if(code===unit.modelCode||code===encodeURIComponent(unit.modelCode)||item.k==='floor_lamp'&&unit.category==='조명')placed.set(item.deviceId,item);
   }
+  const placedIds=new Set(placed.keys());
   for(const record of changed){
     if(record?.importId&&!record.dexId){
       const source=listImports(conn,owner).find(copy=>copy.id===record.importId);
@@ -233,6 +236,14 @@ function verifyRoutineEdits(conn,owner,stateKey,previous,next){
     const steps=record?.dexId?lookupPlan(record.dexId)?.steps:record?.actions;
     if(!record||!steps||!hasPlacedBindings(record,placedIds,steps))
       fail(409,'루틴에 사용할 가전을 마이룸에 먼저 배치해 주세요.','routine_device_not_placed');
+    for(const step of steps){
+      const kind=powerOperations[step.operation]?.kind;
+      const deviceId=record.bindings?.[step.actionId];
+      if(!deviceId||!['hub','switch'].includes(kind))continue;
+      const item=placed.get(deviceId);
+      if(applianceKind(item)!==kind||!controlledLights(item,items).length)
+        fail(409,'연결한 조명과 스위치를 확인해 주세요.','routine_device_not_linked');
+    }
   }
 }
 export const notebookBalance=id=>walletSummary(database(),id);

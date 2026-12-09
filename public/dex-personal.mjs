@@ -7,9 +7,14 @@ import {places} from './routine-places.mjs';
 function supportsFamily(unit,family){
   return matchesProduct(unit,family)||(family==='조명스위치'&&unit.registeredLight);
 }
+function supportsStep(unit,step){
+  if(step.kind==='switch'||step.kind==='hub')return supportsFamily(unit,step.family)&&unit.linkedLighting===true;
+  if(step.family==='조명스위치'&&unit.linkedLighting===false)return false;
+  return supportsFamily(unit,step.family);
+}
 
 export function missingCardFamilies(plan, units){
-  return plan.steps.filter(step=>step.required&&!units.some(unit=>supportsFamily(unit,step.family)))
+  return plan.steps.filter(step=>step.required&&!units.some(unit=>supportsStep(unit,step)))
     .map(step=>step.family);
 }
 
@@ -17,9 +22,9 @@ export function compileCard(plan, units, {prior, copy, picks={}, values={}, cond
   const templateId=copy?'dex-import-'+copy.id:'dex-'+plan.id;
   const bindings={},exclusions={},actions=[],ambiguous=[];
   for(const step of plan.steps){
-    const options=units.filter(unit=>supportsFamily(unit,step.family));
+    const options=units.filter(unit=>supportsStep(unit,step));
     let selected=picks[step.actionId]??prior?.bindings[step.actionId];
-    if(selected===undefined&&!copy&&!prior&&options.length===1)selected=options[0].id;
+    if(selected===undefined&&!copy&&!prior&&options.length===1&&!['switch','hub'].includes(step.kind))selected=options[0].id;
     if(!options.some(unit=>unit.id===selected))selected='';
     if(selected)bindings[step.actionId]=selected;
     else{
@@ -133,7 +138,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     const picks={},values={};
     for(const step of initial.record.actions){
-      const options=units.filter(d=>supportsFamily(d,step.family));
+      const options=units.filter(d=>supportsStep(d,step));
       const label=step.label+(step.required?' · 필수':' · 선택');
       picks[step.actionId]=select(label,[['',options.length?(step.required?'기기 선택':'제외'):'연결할 기기 없음'],...options.map(d=>[d.id,d.name||d.modelCode||d.k])],initial.record.bindings[step.actionId]);
       picks[step.actionId].disabled=!options.length;

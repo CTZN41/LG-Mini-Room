@@ -2,6 +2,8 @@ export {validRoutineIcon} from './routine-templates.mjs';
 import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,dreamCategory,writeEquipment,lookupPlan} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings} from './routine-templates.mjs';
+import {applianceKind,controlledLights,powerOperations} from './appliance-controls.mjs';
+export {applianceKind,connectedLights,controlledLights,powerOperations,powerToggleKinds,laundryKinds,powerEffect} from './appliance-controls.mjs';
 export {ownedCount,placedCounts,stockKey} from './dream-stock.mjs';
 export function reloadCollection(){readState()}
 import {demoModels} from './demo-models.mjs';
@@ -141,11 +143,28 @@ export function registeredAppliances(){
   return uniqueDevices(base.concat(cameraDevices(state)));
 }
 export function placedRoutineAppliances(){
+  const items=myRoomItems();
+  return registeredAppliances().flatMap(unit=>{
+    const item=items.find(item=>item&&item.bundleId==null&&!item.exhibit&&item.deviceId===unit.id&&
+      (item.k===unit.k||(item.k==='floor_lamp'&&unit.registeredLight)));
+    if(!item)return [];
+    const kind=applianceKind(unit);
+    return ['switch','hub'].includes(kind)?[{...unit,linkedLighting:controlledLights(item,items).length>0}]:[unit];
+  });
+}
+function myRoomItems(){
   const suffix=homeSource==='thinq'?'.thinq':'';
-  const layout=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'+suffix)||'null');
-  const items=layout?.layouts?.A||[];
-  return registeredAppliances().filter(unit=>items.some(item=>item&&item.bundleId==null&&!item.exhibit&&
-    item.deviceId===unit.id&&(item.k===unit.k||(item.k==='floor_lamp'&&unit.registeredLight))));
+  return JSON.parse(roomStorage.getItem('lg-miniroom.dot.my'+suffix)||'null')?.layouts?.A||[];
+}
+export function roomPower(space,id){
+  return state.appliancePower?.[space]?.[id];
+}
+export function setRoomPower(space,changes){
+  if(changes.every(([id,on])=>roomPower(space,id)===on))return;
+  update(draft=>{
+    const map=((draft.appliancePower??={})[space]??={});
+    for(const [id,on] of changes)map[id]=on;
+  });
 }
 export function inventoryAppliances(units=registeredAppliances()){
   return units.filter(d=>d.k!=='floor_lamp'||d.registeredLight);
@@ -156,7 +175,8 @@ function cameraDevices(home){
   if(cameraDeviceCache.has(rows))return cameraDeviceCache.get(rows);
   const result=rows.map(record=>{
     const item=ProductCatalog.cameraProduct(DotScene.products,record);
-    return {id:cameraUnitId(record.modelCode),k:item.k,name:record.displayName,modelCode:record.modelCode,camera:true,
+    return {id:cameraUnitId(record.modelCode),k:item.k,name:record.displayName,modelCode:record.modelCode,
+      category:item.catalogFamily||record.category,camera:true,
       ...(item.catalogFamily==='TV'||['tvset','standbyme'].includes(item.behaviorKey)?{kind:'tv',capability:'power.set'}:{})};
   });
   cameraDeviceCache.set(rows,result);return result;
@@ -308,21 +328,17 @@ function routine(bindings,template,deviceOptions){
 
 // These actions simulate the room sprites. The inventory supplies the individual unit IDs.
 const customActions=[
-  {actionId:'tv-on',kind:'tv',capability:'power.set',value:true,label:'TV 켜기'},
+  ...Object.values(powerOperations),
   {actionId:'light-dim',kind:'light',capability:'brightness.set',value:30,label:'조명 밝기 조절'},
-  {actionId:'light-off',kind:'light',capability:'brightness.set',value:0,label:'조명 끄기'},
-  ...['air','purifier'].map(kind=>({actionId:kind+'-on',kind,capability:'power.set',value:true,label:kind==='air'?'에어컨 켜기':'공기청정기 켜기'})),
   {actionId:'air-cool',kind:'air',capability:'mode.set',value:'cool',label:'냉방'},
-  {actionId:'air-clean',kind:'purifier',capability:'mode.set',value:'auto',label:'자동 청정'},
-  {actionId:'wash-normal',kind:'washer',capability:'cycle.set',value:'normal',label:'표준 세탁'},
-  {actionId:'style-refresh',kind:'styler',capability:'cycle.set',value:'refresh',label:'리프레시'},
-  {actionId:'robot-clean',kind:'robot_vacuum',capability:'operation.set',value:'start',label:'바닥 청소'}
+  {actionId:'air-clean',kind:'purifier',capability:'mode.set',value:'auto',label:'자동 청정'}
 ];
 export function customOptions(device){
-  const key=typeof DotScene!=='undefined'?(DotScene.products[device.k]?.behaviorKey||device.k):device.k;
-  const kind=device.kind||(key==='floor_lamp'?'light':['tvset','standbyme'].includes(key)?'tv':
-    Object.keys(applianceGroups).find(group=>applianceGroups[group].keys.includes(key)));
-  return customActions.filter(a=>a.kind===kind&&(!device.capability||device.capability===a.capability));
+  const kind=applianceKind(device);
+  if(kind==='switch'||kind==='hub'){
+    if(!(device.linkedLighting??placedRoutineAppliances().find(unit=>unit.id===device.id)?.linkedLighting))return [];
+  }
+  return customActions.filter(a=>a.kind===kind&&(!a.capability||!device.capability||device.capability===a.capability));
 }
 export function customRoutine(name,steps,recordId){
   name=name.trim();
