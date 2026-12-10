@@ -94,7 +94,7 @@ withServer(async (base,file)=>{
     await form.locator('[type=submit]').tap();
     await form.waitFor({state:'hidden'});
     await page.reload();
-    await page.locator('#roomList').getByText('배치한 TV 켜기',{exact:true}).waitFor();
+    await page.locator('#roomList').getByRole('button',{name:'배치한 TV 켜기',exact:true}).waitFor();
     const final=readEntries();
     const state=JSON.parse(final[key]);
     assert.equal(state.savedRoutines[0].icon,'🧹');

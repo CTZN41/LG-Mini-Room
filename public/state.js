@@ -1,4 +1,4 @@
-export {validRoutineIcon} from './routine-templates.mjs';
+export {validRoutineIcon,routineDisplayIcon} from './routine-templates.mjs';
 import {isPrototypeRecipe,reconcileSavedCards,equippedRefs,sameRoutine,dreamCategory,writeEquipment,lookupPlan} from './dream-dex.mjs';
 import {cameraUnitId,uniqueDevices} from './registered-units.mjs';
 import {hasPlacedBindings} from './routine-templates.mjs';
