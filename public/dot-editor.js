@@ -5173,7 +5173,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function reviewCameraProduct(unit){
     const dialog=$('scanReview'),photo=$('scanReviewPhoto');
     $('library').close();
-    $('scanReviewName').textContent=unit.displayName;
+    const name=unit.displayName.endsWith(' '+unit.modelCode)
+      ?unit.displayName.slice(0,-unit.modelCode.length).trimEnd():unit.displayName;
+    $('scanReviewName').textContent=name;
+    $('scanReviewCode').hidden=name===unit.modelCode;
     $('scanReviewCode').textContent=unit.modelCode;
     const confirm=dialog.querySelector('button[value="confirm"]');
     confirm.disabled=true;photo.hidden=false;$('scanPhotoStatus').textContent='';

@@ -222,13 +222,17 @@
     <button type="submit" name="manual" hidden>사진 없이 검수 요청</button>
   </form>
 </dialog>
-<dialog id="scanReview" aria-labelledby="scanReviewTitle">
-  <header><h2 id="scanReviewTitle">이 제품이 맞나요?</h2></header>
-  <p>모델명은 일치해요. 전체 코드는 아직 등록되어 있지 않아요.</p>
-  <img id="scanReviewPhoto" alt="후보 제품 사진" width="128" height="128">
-  <span id="scanPhotoStatus" role="status"></span>
-  <p><strong id="scanReviewName"></strong><br><span id="scanReviewCode"></span></p>
-  <form method="dialog"><button value="retry">다시 촬영</button><button value="confirm" class="primary">이 제품이 맞아요</button></form>
+<dialog id="scanReview" aria-labelledby="scanReviewTitle" aria-describedby="scanReviewHint">
+  <h2 id="scanReviewTitle" tabindex="-1" autofocus>이 제품이 맞나요?</h2>
+  <p id="scanReviewHint">모델명은 일치해요. 라벨의 전체 코드는 처음 보는 코드라 제품 사진을 확인해 주세요.</p>
+  <figure>
+    <div class="review-photo">
+      <img id="scanReviewPhoto" alt="후보 제품 사진" width="160" height="160">
+      <span id="scanPhotoStatus" role="status"></span>
+    </div>
+    <figcaption><strong id="scanReviewName"></strong><span id="scanReviewCode"></span></figcaption>
+  </figure>
+  <form method="dialog"><button value="retry">다시 촬영</button><button value="confirm" class="room-primary-action">이 제품이 맞아요</button></form>
 </dialog>
 <dialog id="registeredDetail" aria-labelledby="registeredTitle">
   <header><h2 id="registeredTitle">등록 가전</h2><button class="icon-cross close" aria-label="가전 상세 닫기">×</button></header>
