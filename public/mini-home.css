@@ -159,3 +159,7 @@ dialog{color:var(--edge);padding:16px 18px;border:2px solid var(--edge);border-r
 #previewRoutines{width:min(320px,90vw);max-height:70dvh;border:1px solid #cdbdd5;border-radius:16px;padding:14px;color:#30263a}#previewRoutines header{display:flex;align-items:center;justify-content:space-between}#previewRoutines section{display:grid;gap:6px}#previewRoutines section button{min-height:40px;border:1px solid #d8cddd;border-radius:10px;background:white;color:inherit;font:inherit}
 
 #homePlayingDevices{margin:8px 0 0;padding:7px 10px;border-radius:9px;background:#f6f1f8;color:#46344d;font-size:.81rem;line-height:1.35;overflow-wrap:anywhere}
+
+.preview-hud{position:absolute;top:8px;left:8px;z-index:5;display:grid;gap:2px;max-width:calc(100% - 16px);padding:6px 9px;border:2px solid #6f5a78;border-radius:6px;background:rgba(255,255,255,.88);color:#665c6c;font:12px/1.35 system-ui,"Malgun Gothic",sans-serif;white-space:nowrap;pointer-events:none}
+#enter{position:relative}
+

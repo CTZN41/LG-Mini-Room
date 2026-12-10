@@ -540,12 +540,23 @@ body.personal-browse .top #rooms button[aria-pressed=true]{background:var(--room
 #living[data-panel="furniture"] #lifeActions{display:flex;flex-wrap:wrap;gap:6px}
 #lifeActions .furniture-play{position:relative;text-align:left;flex:1 1 100%;padding:8px 40px 8px 10px;border-radius:10px;background:#fcecf3}
 .furniture-play small{display:block;font-weight:normal}.furniture-play::after{content:'▶';position:absolute;right:12px;top:30%;color:#804362}
-#living[data-panel="dreamPreview"]{max-height:clamp(96px,25dvh,204px);overflow:auto;padding:8px 0}
+#living[data-panel="dreamPreview"]{max-height:clamp(140px,62dvh,560px);overflow:auto;padding:8px 0}
 #living[data-panel="dreamPreview"] #lifeActions{display:grid;gap:8px;min-width:0}
+.preview-steps{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;counter-reset:step}
+.preview-steps li{counter-increment:step;display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid transparent;border-radius:9px;background:#f6f1f8;color:#665c6c;font-size:13px;line-height:1.3}
+.preview-steps li::before{content:counter(step);flex:none;display:grid;place-items:center;width:20px;height:20px;border:1px solid #dcd0e3;border-radius:50%;background:#fff;font-size:11px}
+.preview-steps li[data-state=active]{border-color:var(--notebook-tone,#ff8fb8);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 12%,white);color:#302730;font-weight:700}
+.preview-steps li[data-state=active]::before{border-color:var(--notebook-tone,#ff8fb8);background:var(--notebook-tone,#ff8fb8);color:#fff}
+.preview-steps li[data-state=done]{color:#302730}
+.preview-steps li[data-state=done]::before{content:'✓';border-color:#7cc68f;background:#e3f6e8;color:#2f7a45}
 .preview-variants{display:grid;gap:6px;color:#302730}
 .preview-variants > div{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(112px,1fr);gap:6px;overflow-x:auto;padding:1px 1px 4px}
 #lifeActions .preview-variants button{display:grid;gap:4px;align-content:center;min-width:0;min-height:44px;padding:7px;background:#fff;border:1px solid #dcd0e3;border-radius:12px;box-shadow:none;text-align:left;color:inherit;white-space:normal;overflow-wrap:anywhere}
 .preview-variants button small{color:#665c6c;font-size:11px}
+.preview-variant{display:grid;gap:4px;align-content:start}
+#lifeActions .preview-variants .preview-variant>button:first-child{min-height:68px;text-align:left}
+#lifeActions .preview-variants .preview-variant[data-current] > button:first-child{border-color:var(--notebook-tone,#ff8fb8);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 12%,white)}
+#lifeActions .preview-variants .preview-variant-detail{min-height:28px;padding:3px 6px;font-size:11px;color:#665c6c;background:#f6f1f8}
 #living[data-panel="dreamPreview"] #lifeActions > .room-primary-action{justify-self:start}
 #living[data-panel="customPlaying"]:not(.routine-shelf),#living[data-panel="dreamSuggestion"]{max-height:32dvh;overflow:auto;border-radius:12px;padding:8px 10px;background:white;color:#302730}
 #routinePreviewBadge{position:absolute;bottom:10px;left:12px;pointer-events:none;background:#493449;color:white;padding:5px 10px;border:1px solid #fff;border-radius:12px;font-size:12px;font-weight:700}
@@ -1227,7 +1238,7 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #dreamDex [data-register-card],
 #living:is(.model-card,[data-panel="switchLink"]) #lifeActions button.primary{
   min-height:44px;padding:8px 14px;border:1.5px solid #302735;border-radius:10px;
-  background:#ff89b5;color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
+  background:var(--notebook-tone,#ff89b5);color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
 }
 .routine-location-hint:not([hidden]){display:grid;justify-items:start;gap:8px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
 .routine-location-hint .room-primary-action{display:inline-flex;align-items:center}
@@ -1277,6 +1288,8 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
   flex:0 1 auto;min-height:0;padding-bottom:2px;
 }
 .personal-browse:not(.room-overview) .studio:has(#living[data-panel="manageRoutines"]) .room-actions{display:none}
+/* The preview has no capture button, so give its blank strip to the step list. */
+.personal-browse:not(.room-overview) .studio:has(#living[data-panel="dreamPreview"]) .room-actions{display:none}
 #lifeActions .shelf-row{
   display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;
   margin:4px 0 0;padding:4px 6px;border:1px solid #ded4df;border-radius:10px;background:#fff;
@@ -1316,8 +1329,8 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #dreamDex .dex-stamps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #dreamDex .dex-stamps [data-dex-id]{display:grid;align-content:start;justify-items:center;gap:4px;text-align:center;margin:0;padding:9px 4px;border-radius:12px;background:#f6f4f7;color:#544c5b}
 #dreamDex .dex-stamps span{display:grid;place-items:center;height:36px;width:36px;border-radius:50%;background:#e7e4ea;filter:grayscale(1);font-size:19px}
-#dreamDex .dex-stamps [data-unlocked=true]{background:#fff3f8;border-color:#d783a7}
-#dreamDex .dex-stamps [data-unlocked=true] span{background:#ffc6df;filter:none}
+#dreamDex .dex-stamps [data-unlocked=true]{background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 9%,white);border-color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 60%,#6c5a6c)}
+#dreamDex .dex-stamps [data-unlocked=true] span{background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 38%,white);filter:none}
 
 #dexPersonal .routine-time{display:grid;gap:5px;padding:4px 0}
 #dexPersonal .routine-time>button{min-height:44px;text-align:left;padding:8px 12px;color:var(--ink)}
@@ -1342,4 +1355,12 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #dreamDex .equipped-dream-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;padding:10px 0;border-bottom:1px solid #e2d9e7}
 #dreamDex .equipped-dream-row :is(strong,small){grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 #dreamDex .equipped-dream-row button{margin:0;text-align:center;min-width:0;padding:7px 5px}
-#dreamDex .equipped-dream-row button:first-of-type{background:#ff93bf}
+#dreamDex .equipped-dream-row button:first-of-type{background:var(--notebook-tone,#ff93bf)}
+
+.preview-hud{position:absolute;top:8px;left:8px;z-index:5;display:grid;gap:2px;max-width:calc(100% - 16px);padding:6px 9px;border:2px solid #6f5a78;border-radius:6px;background:rgba(255,255,255,.88);color:#665c6c;font:12px/1.35 system-ui,"Malgun Gothic",sans-serif;white-space:nowrap;pointer-events:none}
+
+/* Dex equip toggle: pale theme pink to equip, grey once it is already equipped. */
+#dreamDex section button[data-equip]{display:flex;align-items:center;justify-content:center;text-align:center}
+#dreamDex section button[data-equip][aria-pressed=false]{border-color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 75%,white);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 20%,white);color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 35%,#251d2c);font-weight:700}
+#dreamDex section button[data-equip][aria-pressed=true]{border-color:#cfc9d3;background:#e9e7ec;color:#6f6776;font-weight:600}
+#dreamDex section button[data-equip]:disabled{opacity:.55}

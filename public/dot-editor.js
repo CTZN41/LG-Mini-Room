@@ -255,8 +255,15 @@
     const items=visibleItems();if(bagDraft)items.push(bagDraft);
     ordered=M.sorted(room,items);paintFrame();
   }
+  let renderHud=null,hudLoading=false;
   function paintFrame(){
     const frame=life?.frame();
+    // The home card reads this and shows the panel itself; in the editor it sits over the room's viewport.
+    window.previewHud=frame?.hud||null;
+    if(!homePreview){
+      if(frame?.hud&&!renderHud&&!hudLoading){hudLoading=true;import('./preview-hud.mjs').then(m=>{renderHud=m.renderPreviewHud})}
+      renderHud?.(view,frame?.hud||null);
+    }
     if(gesture?.move){
       const {positions,issue}=gesture.move;
       displayed=M.sorted(room,ordered.map(item=>positions.get(item)??item));
@@ -1866,7 +1873,7 @@
         if(ProductCatalog.hasModel(k))ProductCatalog.restore(M.products,k);
       }
       const conditions=space==='my'?await import('./routine-condition-editor.mjs'):null;
-      life=createLivingRoom({model,applyFinish,currentFinish:group=>finishes[room]?.[group],getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,activeRooms,id,room:()=>room,tone:()=>tone,notice,
+      life=createLivingRoom({roomBounds,model,applyFinish,currentFinish:group=>finishes[room]?.[group],getLayouts:()=>layouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer:()=>{cat='가전';sync();inventory()},space,compareWashers,M,$,list,placedRoom,activeRooms,id,room:()=>room,tone:()=>tone,notice,
         draw:paintFrame,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive:()=>!!gesture});
     }
     try{
@@ -2047,7 +2054,7 @@ function pageNavigation(page,select){
   }
   nav.append(button('이전',page.index-1),status,button('다음',page.index+1));return nav;
 }
-function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,activeRooms,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
+function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts,enterEditOverview,leaveEditOverview,conditions,showApplianceDrawer,space,compareWashers,M,$,list,placedRoom,activeRooms,id,room,tone,notice,draw,refresh,inventory,changeRoom,focusPlacement,placeCollected,startBagPlacement,save,checkpoint,home,findSpace,select,drawerOpen,gestureActive}){
   const my=space==='my',params=new URLSearchParams(location.search);
   const inventoryLanding=location.pathname==='/inventory';
   let inventoryRedirect=params.get('homeAction')==='products'||params.get('inventory')==='1'||params.has('inventoryImport');
@@ -2230,6 +2237,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     monitor:'캐릭터가 모니터 앞에 앉아 게임을 해요.'
   };
   let recipeEffects={};
+  // Dream-room preview choreography: cleaners finish their round and dock first, then the character walks to
+  // the lead appliance and every other appliance switches on as it arrives.
+  let dreamStage=null,dreamSignals=null,dreamPreview=null,dreamTrail=[],previewScript=null;
+  const PREVIEW_ROUND_MS=4000,PREVIEW_STAGE_LIMIT_MS=16000,PREVIEW_SENSE_MS=2400,PREVIEW_LINK_MS=2600,PREVIEW_STEP_MS=1100,PREVIEW_HUD_MS=3000,PREVIEW_TRAIL_MS=5000;
   async function earnRoutineExperience(action,templateId,{details,product}={}){
     if(space!=='dream'||!accountSnapshot||readOnly||params.has('homePreview'))return false;
     try{
@@ -2878,6 +2889,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     const waiting=walking&&robotWait?.from===start;
     lastCat=cat;
+    stepDreamStage(now);
     let pose=null;
     const active=cleaningRuns[0]||reaction;
     if(perchDescent){
@@ -2902,6 +2914,15 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(!body){wanders.delete(itemId);continue}
       if(w.leftDock)movingUnits.set(itemId,body);
     }
+    if(playback?.dreamPreview){
+      // The cleaner's path stays on the floor as a pale trail.
+      for(const body of movingUnits.values()){
+        const {w,d}=M.dims(body),point=[body.x+w/2,body.y+d/2],last=dreamTrail.at(-1);
+        if(!last||Math.hypot(point[0]-last[0],point[1]-last[1])>=2)dreamTrail.push([...point,now]);
+      }
+    }
+    // The trail fades away a few seconds after the cleaner has passed.
+    while(dreamTrail.length&&now-dreamTrail[0][2]>PREVIEW_TRAIL_MS)dreamTrail.shift();
     if(reaction?.kind==='robot_vacuum'&&now>reaction.arrives+ROBOT_WATCH_MS){stopReaction();pose=null}
     const movingRobot=movingUnits.get(target?.id)||null;
     const tvLoc=target&&M.place(room(),tone(),movingRobot||reaction?.focus||target);
@@ -2943,6 +2964,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       facingAway:screenGaze?screenGaze[0]+screenGaze[1]>0:dy<0,facingLeft,
       facingSide:walking?Math.abs(dx)>Math.abs(dy)*.65:Math.abs(dx)>12,tv:tv?.id,
       appliances:{...appliances,...recipeEffects},playing:!!customTV||!!poweredTV,
+      signals:dreamSignals?{sources:dreamSignals.sources,links:dreamSignals.links,time:still()?0:now}:null,
+      trail:playback?.dreamPreview&&dreamTrail.length?dreamTrail.map(([x,y,at])=>[x,y,1-(now-at)/PREVIEW_TRAIL_MS]):null,
+      ambient:dreamPreview?.ambient.any?{...dreamPreview.ambient,box:roomBounds(room()),time:still()?0:now}:null,
+      hud:dreamPreview?{box:roomBounds(room()),clock:dreamPreview.clock,weather:dreamPreview.weather,
+        rows:dreamPreview.rows.map(row=>{
+          const at=dreamPreview.rowStart[row.id];
+          return {...row,progress:at==null?0:still()?1:(now-at)/PREVIEW_HUD_MS};
+        })}:null,
       dim:!!playback?.bindings['light-dim']||(playback?.custom&&Object.values(recipeEffects).some(op=>op==='light-off'||op==='light-dim')),
       litLamps,dimmedLight:my?playback?.bindings['light-dim']:null,
       switchLinks:linking?{from:linking.sw.id,to:[...linking.chosen],
@@ -2952,7 +2981,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function clearScene(){
     perchDescent=null;
     furniture=composerFurniture=null;
-    cleaningRuns=[];wanders.clear();lastCat=null;robotWait=null;
+    cleaningRuns=[];wanders.clear();lastCat=null;robotWait=null;dreamStage=null;dreamSignals=null;dreamPreview=null;dreamTrail=[];
     if(raf)cancelAnimationFrame(raf);raf=0;walking=false;standing=start=target=playback=reaction=resting=null;
     poweredTV=null;
     sceneBeforeMovie=null;
@@ -3206,7 +3235,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function leaveMovie(destination=previousPanel){
     const draft=destination==='composer'&&playback?.custom?playback:null;
     for(const run of cleaningRuns)stopCleaning(run.itemId);
-    if(playback?.dreamPreview){stopReaction();if(target&&wanders.has(target.id))stopCleaning(target.id)}
+    if(playback?.dreamPreview){stopReaction();dreamStage=null;dreamSignals=null;dreamPreview=null;dreamTrail=[];for(const id of wanders.keys())stopCleaning(id)}
     playback=null;recipeEffects={};cleaningRuns=[];reaction=null;
     restorePreviewPosition(destination===previousPanel&&!returnToBag);
     const backToBag=returnToBag&&destination===previousPanel;
@@ -4053,12 +4082,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   async function previewEquipped(record){
     if(my||record?.anchorId!=='dream-room')return false;
     const {lookupPlan,dreamCategory,matchesProduct}=await import('./dream-dex.mjs');
+    previewScript??=await import('./dream-preview-script.mjs');
     const category=dreamCategory(record);
     return !!category&&previewDreamRoutine(lookupPlan(record.templateId.slice(4)),category,matchesProduct,true);
   }
-  function previewDreamRoutine(plan,category,match,embedded=false){
+  // `replay` swaps the running preview for another condition of the same routine without a second history entry.
+  function previewDreamRoutine(plan,category,match,embedded=false,replay=false){
     const friendPreview=embedded&&visitSpace==='dream'&&params.get('homePreview')==='1';
-    if(my||(readOnly&&!friendPreview)||editMode||playback)return false;
+    if(my||(readOnly&&!friendPreview)||editMode||(playback&&!replay)||!previewScript)return false;
     const items=list().filter(o=>!o.exhibit&&o.bundleId==null&&visible(o));
     if(!plan.discover.products.every(f=>items.some(o=>match(o,f))))return false;
     const actions=plan.steps.map(step=>({step,item:items.find(o=>match(o,step.family))})).filter(action=>action.item);
@@ -4068,19 +4099,134 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     const focus=actions.find(a=>a.step.family===family)||actions[0];
     const {item,step}=focus;
     previousPanel='idle';
-    if(!embedded)history.pushState({...history.state,dotMovie:true},'');
+    if(!embedded&&!replay)history.pushState({...history.state,dotMovie:true},'');
     const now=performance.now();
-    sceneBeforeMovie={target,standing,start,walking,resting,elapsed:now-started};
+    if(!replay)sceneBeforeMovie={target,standing,start,walking,resting,elapsed:now-started};
     resting=null;stopReaction();
-    recipeEffects={};
-    for(const {item,step} of actions)applySceneEffect(recipeEffects,item,step);
-    playback={templateId:'dex-'+plan.id,name:plan.name,dexCategory:category.id,dreamPreview:true,custom:true,bindings:{},actions:plan.steps};
-    panel='dreamPreview';
+    recipeEffects={};dreamTrail=[];
     const kind=['robot-pause','air-off','tv-off'].includes(step.operation)?'inspect':
       isTV(item)?'tv':isSwitch(item)?'switch':isLamp(item)?'lamp':tapKind(item.k)||'inspect';
-    approachAppliance(item,kind,true);
+    const P=previewScript;
+    const stepFamilies=new Set(plan.steps.map(s=>s.family));
+    // Situation: sensors that read the room and appliances that are already running.
+    const triggers=P.triggerLines(plan.discover.products,stepFamilies)
+      .map(line=>({...line,item:items.find(o=>match(o,line.family))})).filter(line=>line.item);
+    for(const line of triggers)if(line.context&&P.contextEffect[line.family])recipeEffects[line.item.id]=P.contextEffect[line.family];
+    // "Turn off" routines start from the appliances being on.
+    const off=P.isOffRoutine(plan.steps);
+    if(off)for(const {item:target,step:offStep} of actions){
+      const on=P.onOperationFor(offStep.operation);
+      if(on)applySceneEffect(recipeEffects,target,{...offStep,operation:on});
+    }
+    const ordered=P.stageOrder(plan.steps).map(s=>actions.find(a=>a.step===s)).filter(Boolean);
+    const dock=ordered.filter(a=>a.step.operation==='robot-pause'&&productKind(a.item)==='robot_vacuum');
+    const acts=ordered.filter(a=>a.step.operation!=='robot-pause').map((a,index)=>{
+      const effects={};
+      applySceneEffect(effects,a.item,a.step);
+      const lights=['switch','hub'].includes(productKind(a.item))||isSwitch(a.item)
+        ?model.controlledLights(a.item,list().filter(o=>visible(o))):[];
+      return {...a,id:'step-'+index,effects,links:lights.map(light=>[a.item.id,light.id]),text:stepCaption(a.step)};
+    });
+    const captions=[];
+    if(triggers.length)captions.push({id:'sense',lines:triggers.map(line=>line.text)});
+    if(dock.length)captions.push({id:'dock',lines:['로봇청소기가 청소를 멈추고 충전대로 돌아가요']});
+    for(const act of acts)captions.push({id:act.id,lines:[act.text]});
+    const when=plan.discover.when||[];
+    const rows=P.hudRows(plan);
+    playback={templateId:'dex-'+plan.id,name:plan.name,dexCategory:category.id,variantId:plan.id,dreamPreview:true,custom:true,bindings:{},
+      actions:plan.steps,captions};
+    panel='dreamPreview';
+    const targets=actions.map(a=>a.item.id);
+    dreamPreview={ambient:P.ambientFor(when),clock:P.clockLabel(when),weather:P.weatherLabel(when),rows,rowStart:{}};
+    for(const row of rows)if(row.start)dreamPreview.rowStart[row.id]=now;
+    dreamStage={phase:triggers.length&&!still()?'sense':'start',item,kind,embedded,dock,acts,actIndex:0,
+      senseUntil:now+PREVIEW_SENSE_MS,nextAt:0};
+    if(dreamStage.phase==='sense'){
+      dreamSignals={sources:triggers.map(line=>line.item.id),
+        links:triggers.flatMap(line=>targets.filter(id=>id!==line.item.id).slice(0,4).map(id=>[line.item.id,id]))};
+      setPreviewCaption('sense');
+    }else setPreviewCaption('none');
+    stepDreamStage(now);
     if(!embedded){render();draw();if(!still())animate()}
     return true;
+  }
+  // Another condition of the running routine: the same appliances, a different atmosphere and settings.
+  async function playPreviewVariant(id){
+    const {lookupPlan,catalog,matchesProduct}=await import('./dream-dex.mjs');
+    const plan=lookupPlan(id),category=catalog.find(c=>c.id===playback?.dexCategory);
+    if(!plan||!category||!playback?.dreamPreview)return;
+    stopReaction();
+    wanders.clear();cleaningRuns=[];dreamStage=null;dreamSignals=null;dreamTrail=[];recipeEffects={};
+    if(!previewDreamRoutine(plan,category,matchesProduct,false,true)){closeMovie('idle');return}
+    render();draw();if(!still())animate();
+  }
+  function stepCaption(step){
+    const family=step.family==='조명스위치'?'스위치':step.family==='AI홈허브'?'AI 홈 허브':step.family;
+    if(step.operation==='light-dim'&&step.value!=null)return '조명 밝기 '+step.value+'%';
+    if(step.operation==='air-cool'&&step.value!=null)return '에어컨 냉방 '+step.value+'℃';
+    return step.label.includes(family)||['조명스위치','AI홈허브'].includes(step.family)?step.label:family+' '+step.label;
+  }
+  // Highlight the group that is playing; earlier groups are done, later ones wait.
+  function setPreviewCaption(id){
+    const groups=playback?.captions;
+    if(!groups)return;
+    const index=groups.findIndex(group=>group.id===id);
+    groups.forEach((group,i)=>{group.state=i<index?'done':i===index?'active':'pending'});
+    for(const row of document.querySelectorAll('#living .preview-steps [data-group]')){
+      const state=groups.find(group=>group.id===row.dataset.group)?.state||'pending';
+      row.dataset.state=state;
+      if(state==='active')row.setAttribute('aria-current','step');else row.removeAttribute('aria-current');
+    }
+    const active=groups[index];
+    if(dreamStage?.embedded&&active&&parent!==window)
+      parent.postMessage({type:'miniroom-home-caption',text:active.lines.join(' · ')},location.origin);
+  }
+  function stepDreamStage(now){
+    if(dreamSignals?.until&&now>dreamSignals.until)dreamSignals=null;
+    const stage=dreamStage;
+    if(!stage)return;
+    if(stage.phase==='sense'){
+      if(now<stage.senseUntil)return;
+      dreamSignals=null;stage.phase='start';
+    }
+    if(stage.phase==='start'){
+      // A paused cleaner drives briefly and docks before anything else happens.
+      stage.rounds=[];
+      for(const {item:robot} of stage.dock){
+        startCleaning(robot,PREVIEW_ROUND_MS);
+        if(wanders.has(robot.id))stage.rounds.push(robot.id);
+      }
+      stage.limit=now+PREVIEW_ROUND_MS+PREVIEW_STAGE_LIMIT_MS;
+      stage.phase='rounds';
+      if(stage.rounds.length)setPreviewCaption('dock');
+    }
+    if(stage.phase==='rounds'){
+      if(stage.rounds.some(id=>wanders.has(id))&&now<stage.limit)return;
+      for(const id of stage.rounds)if(wanders.has(id))wanders.delete(id);
+      for(const {item:robot} of stage.dock)recipeEffects={...recipeEffects,[robot.id]:'robot-pause'};
+      // The moment the cleaner is back on its dock the routine starts, while the character heads for a seat.
+      stage.docked=stage.rounds.length>0;
+      approachAppliance(stage.item,stage.kind,true);
+      stage.walkAt=now;
+      stage.phase=stage.docked?'acting':'walk';
+    }
+    if(stage.phase==='walk'){
+      if(!still()&&walking&&now<stage.walkAt+PREVIEW_STAGE_LIMIT_MS)return;
+      stage.phase='acting';stage.nextAt=now;
+    }
+    if(stage.phase==='acting'){
+      while(stage.actIndex<stage.acts.length&&now>=stage.nextAt){
+        const act=stage.acts[stage.actIndex++];
+        recipeEffects={...recipeEffects,...act.effects};
+        if(productKind(act.item)==='robot_vacuum'&&act.step.operation!=='robot-pause')startCleaning(act.item,ROBOT_CLEAN_MS);
+        setPreviewCaption(act.id);
+        for(const row of dreamPreview?.rows||[])
+          if(!row.start&&row.family===act.step.family&&dreamPreview.rowStart[row.id]==null)dreamPreview.rowStart[row.id]=now;
+        if(act.links.length)dreamSignals={sources:[],links:act.links,until:now+PREVIEW_LINK_MS};
+        stage.nextAt=now+(still()?0:PREVIEW_STEP_MS);
+      }
+      if(stage.actIndex>=stage.acts.length)dreamStage=null;
+    }
   }
   function playCustom(record,from,replay=false){
     if(from!=='composer')composerFurniture=from==='furniture'?furniture:null;
@@ -5323,6 +5469,17 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(panel==='linkRetry'){renderLinkRetry();return}
     if(panel==='dreamPreview'){
       show(playback.name,'드림룸 루틴 미리보기');
+      if(playback.captions?.length){
+        const steps=document.createElement('ol');
+        steps.className='preview-steps';steps.setAttribute('aria-label','루틴 진행 순서');
+        for(const group of playback.captions)for(const line of group.lines){
+          const row=document.createElement('li');
+          row.dataset.group=group.id;row.dataset.state=group.state||'pending';
+          if(group.state==='active')row.setAttribute('aria-current','step');
+          row.textContent=line;steps.append(row);
+        }
+        actions.append(steps);
+      }
       const variantList=dexView?.previewVariants(playback.dexCategory)||[];
       if(variantList.length){
         const section=document.createElement('section');
@@ -5332,13 +5489,20 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
         section.append(label);
         const cards=document.createElement('div');
         for(const {id,name,hint} of variantList.slice(0,3)){
-          const card=action(name,()=>dexView.openVariant(playback.dexCategory,id),false,cards);
-          card.dataset.previewVariant=id;
+          const card=document.createElement('div');
+          card.className='preview-variant';
+          if(playback.variantId===id)card.dataset.current='true';
+          const play=action(name,()=>void playPreviewVariant(id),false,card);
+          play.dataset.previewVariant=id;
+          if(playback.variantId===id)play.setAttribute('aria-pressed','true');
           if(hint){
             const line=document.createElement('small');
             line.textContent=hint;
-            card.append(line);
+            play.append(line);
           }
+          const detail=action('도감에서 보기',()=>dexView.openVariant(playback.dexCategory,id),false,card);
+          detail.className='preview-variant-detail';detail.dataset.variantDetail=id;
+          cards.append(card);
         }
         section.append(cards);
         actions.append(section);
@@ -5468,6 +5632,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     }
     if(space==='dream'&&!readOnly&&!params.has('homePreview')){
       if(!compareWashers){
+        previewScript??=await import('./dream-preview-script.mjs');
         dexView=(await import('./dream-dex-view.mjs')).createDexView(model,accountSnapshot,
           id=>location.assign(inventoryUrl('my',{dexCard:id})),
           (id,details)=>earnRoutineExperience('read',id,{details}),previewDreamRoutine,()=>{
