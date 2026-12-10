@@ -46,7 +46,8 @@ withServer(async base=>{
       await page.goto(base+'/editor?app=thinq&space=my');
       const manage=async()=>{await page.locator('#roomListAll').tap()};
       await manage();
-      await page.locator('[data-routine-id="auto-air"]').getByRole('button',{name:'내 설정'}).tap();
+      await page.locator('[data-routine-id="auto-air"]').getByRole('button',{name:'상세'}).tap();
+      await tap('내 설정');
       await page.locator('#dexPersonal:modal').waitFor();
       assert.equal(await results.count(),0);
       await tap('설정 닫기');await page.reload();
@@ -70,6 +71,7 @@ withServer(async base=>{
       assert.equal(await results.count(),0);
       // The room's routine list uses the same saved record as the manager.
       lightMode='failed';await page.locator('#roomListItems').getByRole('button',{name:'거실 공기 정리'}).tap();
+      await tap('실행');
       await line('에어컨','성공');await line('공기청정기','실패');
       assert.equal(calls.length,4);await tap('나가기');
       const offline=page.waitForEvent('requestfailed',req=>req.url()===endpoint);
@@ -95,6 +97,7 @@ withServer(async base=>{
       assert.equal((await mismatch.json()).status,'failed');
       const simulated=page.waitForResponse(r=>r.url()===endpoint);
       await page.locator('#roomListItems').getByRole('button',{name:'책상 공기 정리'}).tap();
+      await tap('실행');
       assert.deepEqual(await results.locator('.result-family').allTextContents(),['공기청정기']);
       const simulatedResult=await (await simulated).json();assert.equal(simulatedResult.source,'simulation');
       await blank('공기청정기');

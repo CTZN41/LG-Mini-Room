@@ -1,5 +1,5 @@
 import {routineIcons,validRoutineIcon,friendSettings} from './routine-templates.mjs';
-import {lookupPlan,matchesProduct} from './dream-dex.mjs';
+import {dexStampIcon,lookupPlan,matchesProduct} from './dream-dex.mjs';
 import {validateRule,needsWeather} from './routine-conditions.mjs';
 import {accountHome,confirmLocation,locationNames,locationHelp} from './routine-location.mjs';
 import {places} from './routine-places.mjs';
@@ -66,7 +66,8 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     if(direct&&prior)key=prior.templateId;
     const units=model.placedRoutineAppliances(),region=member?'home':prior?.place||model.state.weatherPlace||'';
     const initial=direct?{record:{actions:[],condition:prior?.condition,place:region}}:compileCard(plan,units,{prior,copy,place:region});
-    let icon=validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
+    const inheritedIcon=plan&&id.includes('-')?dexStampIcon(id):null;
+    let icon=inheritedIcon||validRoutineIcon(prior?.icon)||validRoutineIcon(copy?.icon);
     const save=async record=>{
       if(icon)record.icon=icon;
       if(member&&model.homeSource==='demo'&&record.condition&&!record.condition.event)record.demoSchedule=true;
@@ -86,18 +87,20 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     const previousTitle=prior?.name==='사용자 루틴'&&copy?.name?copy.name:prior?.name;
     const title=direct?input('루틴 이름','text',previousTitle||copy?.name||''):null;
     if(title){title.maxLength=32;title.required=true}
-    const picker=node('fieldset','');picker.className='routine-icon-picker';
-    picker.append(node('legend','루틴 아이콘'));
-    const choices=node('div','');picker.append(choices);
-    icon??=routineIcons[0][0];
-    for(const [symbol,name] of routineIcons){
-      const label=node('label',''),radio=document.createElement('input'),face=node('span',symbol);
-      radio.type='radio';radio.name='routineIcon';radio.value=symbol;radio.checked=icon===symbol;
-      radio.setAttribute('aria-label',name);face.setAttribute('aria-hidden','true');label.title=name;
-      radio.onchange=()=>{icon=radio.value};
-      label.append(radio,face,node('small',name));choices.append(label);
+    if(!inheritedIcon){
+      const picker=node('fieldset','');picker.className='routine-icon-picker';
+      picker.append(node('legend','루틴 아이콘'));
+      const choices=node('div','');picker.append(choices);
+      icon??=routineIcons[0][0];
+      for(const [symbol,name] of routineIcons){
+        const label=node('label',''),radio=document.createElement('input'),face=node('span',symbol);
+        radio.type='radio';radio.name='routineIcon';radio.value=symbol;radio.checked=icon===symbol;
+        radio.setAttribute('aria-label',name);face.setAttribute('aria-hidden','true');label.title=name;
+        radio.onchange=()=>{icon=radio.value};
+        label.append(radio,face,node('small',name));choices.append(label);
+      }
+      fields.append(picker);
     }
-    fields.append(picker);
     const actionHeading=node('h3','무엇을 할까요?');fields.append(actionHeading);
     const drafts=[];
     if(direct){

@@ -44,7 +44,7 @@ withServer(async base=>{
       assert.ok(saved.ok(),await saved.text());
       async function scene(frame){
         await frame.waitForFunction(()=>window.cleaningFrame?.appliances[1]==='robot_vacuum');
-        assert.deepEqual(await frame.evaluate(()=>cleaningFrame.appliances),withPurifier?{1:'robot_vacuum',2:'purifier'}:{1:'robot_vacuum'});
+        assert.deepEqual(await frame.evaluate(()=>cleaningFrame.appliances),withPurifier?{1:'robot_vacuum',2:'air-clean'}:{1:'robot_vacuum'});
         if(reducedMotion==='reduce')assert.equal(await frame.evaluate(()=>cleaningFrame.movingUnits.size),0);
         else await frame.waitForFunction(()=>window.cleaningFrame?.movingUnits.has(1));
       }
@@ -54,9 +54,11 @@ withServer(async base=>{
       await p.locator('#roomTab').tap();
       for(let pass=0;pass<2;pass++){
         await p.locator('#roomListItems').getByRole('button',{name:/청소 시간/}).tap();
+        await p.locator('#inventoryRoutineDetail').getByRole('button',{name:'실행',exact:true}).tap();
         await scene(p);
         await p.getByRole('button',{name:'나가기',exact:true}).first().tap();
-        await p.waitForFunction(()=>window.cleaningFrame&&!Object.keys(cleaningFrame.appliances).length);
+        await p.locator('#roomListItems').getByRole('button',{name:'청소 시간',exact:true}).waitFor();
+        assert.ok(await p.locator('#runResults').isHidden());
         if(!pass)await p.reload();
       }
       assert.deepEqual(errors,[]);

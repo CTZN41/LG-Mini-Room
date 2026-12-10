@@ -1,6 +1,6 @@
-import {validRoutineIcon} from './public/routine-templates.mjs';
+import {routineDisplayIcon} from './public/routine-templates.mjs';
 import {createHash} from 'node:crypto';
-import {equippedRefs,sameRoutine,lookupPlan,legacyCards,isPrototypeRecipe} from './public/dream-dex.mjs';
+import {equippedRefs,sameRoutine,dexStampIcon,lookupPlan,legacyCards,isPrototypeRecipe} from './public/dream-dex.mjs';
 import {localPreparationOperation,powerOperations,commonModes,airOffTimer} from './public/appliance-controls.mjs';
 
 export function visitCounts(conn,owner,day){
@@ -85,7 +85,7 @@ export function discoveredRecipes(earned,placed,{includeVariants=false}={}){
       const item=placed.get(family)?.[0];
       return item?[{family,key:item.k}]:[];
     });
-    return {dexId:plan.id,name:plan.name,steps,...(placedProducts?{placedProducts}:{})};
+    return {dexId:plan.id,name:plan.name,icon:dexStampIcon(plan.id),steps,...(placedProducts?{placedProducts}:{})};
   });
 }
 function sharedLabel(operation,label){
@@ -94,7 +94,8 @@ function sharedLabel(operation,label){
   return label;
 }
 function sharedIcon(record){
-  return validRoutineIcon(record.icon)?{icon:record.icon}:{};
+  const icon=routineDisplayIcon(record);
+  return icon?{icon}:{};
 }
 function sharedRoutineTitle(steps){
   return [...new Set(steps.map(step=>step.label).filter(Boolean))].slice(0,2).join(' · ');

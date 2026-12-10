@@ -5,6 +5,12 @@ export const legacyCards={'movie-night':'B03','rainy-evening-movie':'B03-01','fr
 const families={tv:'TV',washer:'세탁기',dryer:'독립형건조기',purifier:'공기청정기',ac:'에어컨',monitor:'모니터',hub:'AI홈허브',switch:'조명스위치',humid:'가습기',dehumid:'제습기',fridge:'냉장고',robot:'로봇청소기',stick:'무선청소기',light:'조명'};
 const sensors={TMSA2A4W:'공기질센서',TMSMAA4W:'모션·조도센서',TMSTAA4W:'온습도센서'};
 const cards=new Map(catalog.flatMap(p=>[[p.id,[p,null]],...p.variants.map(v=>[v.id,[p,v]])]));
+const symbols={TV:'📺',에어컨:'❄️',공기청정기:'🌀',조명:'💡',조명스위치:'💡',로봇청소기:'🧹',가습기:'💧',제습기:'💧',독립형건조기:'🧺',세탁기:'🧺'};
+export function dexStampIcon(id,selectedIcon){
+  const [category,variant]=cards.get(id)||[];
+  if(!variant&&selectedIcon)return selectedIcon;
+  if(category)return category.products.map(f=>symbols[f]).find(Boolean)||'✨';
+}
 export const activeCard=id=>cards.has(id);
 export const dexTotal=cards.size;
 export const localDexKey='miniroom.demo.dream-dex.v1';

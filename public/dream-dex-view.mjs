@@ -1,4 +1,4 @@
-import {activeCard,catalog,dreamCategory,lookupPlan,equippedRefs,dexProducts,dexTotal,evaluateSpan,localDexAwards,localDexKey,matchesProduct} from './dream-dex.mjs';
+import {activeCard,catalog,dexStampIcon,dreamCategory,lookupPlan,equippedRefs,dexProducts,dexTotal,evaluateSpan,localDexAwards,localDexKey,matchesProduct} from './dream-dex.mjs';
 
 import {missingCardFamilies} from './dex-personal.mjs';
 
@@ -149,10 +149,9 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
         }
       }
       const grid=node('div','');grid.className='dex-stamps';content.append(grid);
-      const symbols={TV:'📺',에어컨:'❄️',공기청정기:'🌀',조명:'💡',조명스위치:'💡',로봇청소기:'🧹',가습기:'💧',제습기:'💧',독립형건조기:'🧺',세탁기:'🧺'};
       for(const p of [...choices].sort((a,b)=>priority(b)-priority(a)||Number(equipped(b.id))-Number(equipped(a.id))||missing(a)-missing(b))){
         const unlocked=earned.has(p.id),b=button('',()=>show(p.id));
-        const stamp=node('span',p.products.map(f=>symbols[f]).find(Boolean)||'✨');stamp.setAttribute('aria-hidden','true');
+        const stamp=node('span',dexStampIcon(p.id));stamp.setAttribute('aria-hidden','true');
         b.append(stamp,node('strong',p.name),node('small',unlocked?(hasUnread(p)?'미확인 · ':equipped(p.id)?'장착 중 · ':'발견 · ')+p.variants.filter(v=>earned.has(v.id)).length+'/'+p.variants.length:'미발견'));
         b.dataset.dexId=p.id;b.dataset.unlocked=String(unlocked);
         if(unlocked){

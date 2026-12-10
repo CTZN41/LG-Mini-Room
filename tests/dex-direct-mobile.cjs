@@ -2,7 +2,7 @@ const chooseTime=require('./support/routine-time.cjs');
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
-withServer(async base=>{
+withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const ctx=()=>browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -42,10 +42,15 @@ withServer(async base=>{
     const saved=()=>p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
     let [r]=await saved();assert(r.personal);assert.equal(r.place,'home');assert.equal(r.actions[0].value,23);
     assert.deepEqual(r.condition,{time:'07:13',days:[1,3],minHumidity:67});
-    await p.reload();await p.locator('#roomListAll').tap();await button(p,'내 설정').tap();
+    await p.reload();await p.locator('#roomListAll').tap();await button(p,'상세').tap();await button(p,'내 설정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
     await form.waitFor({state:'hidden'});
     await button(p,'우리 집 평일 냉방').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();await button(p,'나가기').tap();
+    await p.evaluate(async()=>{
+      const model=await import('/state.js');
+      model.equipRoutine('my',model.state.savedRoutines[0],true);
+      await roomStorage.whenSynced();
+    });
     await post(owner,'profile',{owner:id,nickname:'direct-owner',myPublic:true});
     const room=await (await visitor.request.get(base+'/api/members/room?space=my&id='+id)).json();
     const recipe=room.recipes[0];assert.equal(recipe.timeBand,'아침');assert.equal(recipe.weatherHint,'습한 날');
@@ -83,6 +88,27 @@ withServer(async base=>{
           await last.scrollIntoViewIfNeeded();assert.ok(await row.evaluate(el=>el.scrollLeft>0));
         }
       }
+    }
+    // A shared subcard from an older account has an unrelated saved icon.
+    const {DatabaseSync}=require('node:sqlite');
+    const db=new DatabaseSync(file);
+    try{
+      const insert=db.prepare('INSERT INTO imports(owner,source,share,recipe) VALUES(?,?,?,?)');
+      for(const dexId of ['B03-14','B04-07'])insert.run(id,visitorId,dexId,JSON.stringify({dexId,icon:'❄️'}));
+    }finally{db.close()}
+    await p.goto(base+'/editor?space=my');
+    for(const [full,short,icon] of [
+      ['쌀쌀한 날 평일 아침 · 우리 집 한 편 극장','쌀쌀한 날…','📺'],
+      ['비 오는 날 · 우리 집 자동 청정','비 오는 날…','🌀']
+    ]){
+      const chip=p.locator('#roomListItems').getByRole('button',{name:full,exact:true});
+      assert.equal(await chip.locator('.room-list-icon').textContent(),icon);
+      assert.equal(await chip.locator('span').last().textContent(),short);
+      await chip.tap();
+      const detail=p.locator('#inventoryRoutineDetail:modal');
+      await detail.getByRole('heading',{name:full,exact:true}).waitFor();
+      assert.ok(await detail.locator('li').count()>0);
+      await detail.getByRole('button',{name:'상세 닫기'}).tap();
     }
     assert.deepEqual(errors,[]);console.log('PASS 390x844 direct creation, AC mode and temperature, two devices, weekdays, reload and private friend import');
   }finally{await browser.close()}

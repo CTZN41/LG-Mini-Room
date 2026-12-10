@@ -107,6 +107,7 @@ withServer(async base=>{
     await page.locator('#routineBag[open]').waitFor();await page.locator('#sideMiniroom').tap();
     const movie=strip.getByRole('button',{name:'영화 보기',exact:true});
     await movie.waitFor();await page.reload();await movie.tap();
+    await page.locator('#inventoryRoutineDetail').getByRole('button',{name:'실행',exact:true}).tap();
     await page.locator('#runResults:not([hidden])').getByText(/침실 TV/).waitFor();
     assert.ok(await strip.isHidden());
     await page.locator('#lifeActions .playing').tap();await movie.waitFor();
@@ -130,6 +131,7 @@ withServer(async base=>{
     await page.goto(base+'/miniroom/home?space=my');await page.locator('#all').tap();await page.locator('#library #manageTVs').tap();
     await page.getByRole('button',{name:'침실 TV 등록 해제'}).tap();
     await page.getByRole('button',{name:'완료',exact:true}).tap();await movie.tap();
+    await page.locator('#inventoryRoutineDetail').getByRole('button',{name:'가전 연결',exact:true}).tap();
     await page.getByLabel('대체 TV').waitFor();assert.ok(await strip.isHidden());
     await page.goto(base+'/editor?space=dream&observe=1');await page.locator('#more').tap();
     await page.locator('#menu:modal').waitFor();await page.keyboard.press('Escape');

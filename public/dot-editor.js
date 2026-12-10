@@ -3630,6 +3630,15 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     return [...new Set([...(state?.collection||[]),...Object.keys(RoomShop.switches)])].filter(model.isCollectibleProduct)
       .sort((a,b)=>(state?.collectedAt?.[b]||0)-(state?.collectedAt?.[a]||0));
   }
+  const labelSegments=new Intl.Segmenter('ko',{granularity:'grapheme'});
+  function shortRoutineName(name){
+    let letters=0;
+    for(const {segment,index} of labelSegments.segment(name)){
+      if(!segment.trim())continue;
+      if(++letters>4)return name.slice(0,index).trimEnd().replace(/[·ㆍ]+$/u,'').trimEnd()+'…';
+    }
+    return name;
+  }
   function showRoomList(){
     const section=$('roomList'),items=$('roomListItems');
     const previousScroll=items.scrollLeft;
@@ -3640,7 +3649,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     $('roomListAll').hidden=!my;
     $('roomListAll').onclick=()=>setPanel('manageRoutines');
     items.replaceChildren();
-    function tile(name,open,sprite,mark){
+    function tile(name,open,sprite,mark,caption=name){
       const button=document.createElement('button'),icon=document.createElement('span'),label=document.createElement('span');
       button.type='button';button.onclick=open;button.classList.toggle('add-routine',mark==='＋');
       icon.className='room-list-icon';icon.setAttribute('aria-hidden','true');
@@ -3649,20 +3658,27 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         M.thumbnail(pic,sprite,tone());icon.append(pic);
       }else if(mark==='▶')icon.classList.add('routine-play-icon');
       else if(mark!=='＋')icon.textContent=mark;
-      label.textContent=name;button.append(icon,label);items.append(button);
+      label.textContent=caption;button.setAttribute('aria-label',name);button.append(icon,label);items.append(button);
     }
     function empty(message){
       const text=document.createElement('p');text.textContent=message;items.append(text);
     }
     if(my){
       const records=model.state.savedRoutines;
-      for(const record of records){
-        const play=()=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()));
-        const mark=model.validRoutineIcon(record.icon)||(record.scene==='bedtime'?'🌙':'▶');
-        tile(routineName(record,records),play,null,mark);
+      function routineTile(name,record,copy){
+        const item=record||copy;
+        const mark=model.routineDisplayIcon(item)||(copy?'☆':record.scene==='bedtime'?'🌙':'▶');
+        tile(name,event=>{
+          const devices=model.registeredAppliances(),placed=model.placedRoutineAppliances();
+          const status=record&&shelfState(record,devices);
+          const settings=record?[[{play:'실행',place:'가전 배치',visit:'가전 보기',repair:'가전 연결'}[status.next],()=>useShelfRoutine(record,status)]]
+            :[['내 루틴 설정',()=>configureCopy(copy)]];
+          showRoutineDetails(name,record,devices,placed,copy,{source:event.currentTarget,settings}).catch(error=>notice(error.message));
+        },null,mark,shortRoutineName(name));
       }
+      for(const record of records)routineTile(routineName(record,records),record,null);
       const pending=unconfiguredCopies(records);
-      for(const copy of pending)tile(copy.name,()=>setPanel('manageRoutines'),null,model.validRoutineIcon(copy.icon)||'☆');
+      for(const copy of pending)routineTile(copy.name,null,copy);
       tile('추가',openShelfAdd,null,'＋');
       if(!records.length&&!pending.length)empty('아직 저장한 루틴이 없어요');
     }else{
@@ -3864,7 +3880,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       play.append(devices);
       if(sofa){
         const icon=document.createElement('span');icon.className='sofa-routine-icon';icon.setAttribute('aria-hidden','true');
-        icon.textContent=model.validRoutineIcon(record.icon)||(record.scene==='bedtime'?'🌙':'✦');
+        icon.textContent=model.routineDisplayIcon(record)||(record.scene==='bedtime'?'🌙':'✦');
         play.prepend(icon);
       }
     }

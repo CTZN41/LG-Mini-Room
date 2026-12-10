@@ -1,3 +1,8 @@
+import {dexStampIcon} from './dream-dex.mjs';
+export function routineDisplayIcon(record){
+  return dexStampIcon(record.dexId,validRoutineIcon(record.icon));
+}
+
 export const routineIcons = [
   ['❄️','냉방'], ['🧺','세탁'],
   ['🧹','청소'], ['💡','조명'], ['🌙','취침'], ['🌀','공기 청정']
