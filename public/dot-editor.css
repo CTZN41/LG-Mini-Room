@@ -407,8 +407,22 @@ body.visiting #drawer,body.placing-from-bag #drawer,body.my-item-selected #drawe
 #overviewTools label,#overviewTools div{display:flex;align-items:center;gap:8px}
 #overviewTools label{justify-content:space-between}
 #overviewRoom{min-height:40px;max-width:72%;padding:4px 8px;font:inherit;color:inherit;border:1px solid var(--edge);border-radius:6px;background:var(--paper)}
-#scanReviewPhoto{object-fit:contain;background:white;display:block;margin:auto}
-#scanReview form{display:flex;gap:8px}#scanReview form button{min-height:44px;flex:1}
+#scanReview{padding:18px;border:1.5px solid #302735;border-radius:20px;background:white;color:#292332;box-shadow:0 4px #302735;word-break:keep-all;overflow-wrap:anywhere}
+#scanReview::backdrop{background:#24223680}
+#scanReviewTitle{margin:0;font-size:21px;line-height:1.25}
+#scanReviewTitle:focus{outline:none}
+#scanReviewHint{margin:6px 0 14px;color:#655b69;font-size:14px;line-height:1.5}
+#scanReview figure{overflow:hidden;margin:0;border:1px solid #dfd5e2;border-radius:14px}
+#scanReview .review-photo{display:grid;place-items:center;min-height:clamp(96px,20dvh,160px);padding:8px;background:white}
+#scanReviewPhoto{width:100%;height:clamp(96px,20dvh,160px);object-fit:contain}
+#scanPhotoStatus:empty{display:none}
+#scanPhotoStatus{padding:8px;color:#8e3958;text-align:center}
+#scanReview figcaption{display:grid;gap:3px;padding:10px 14px;border-top:1px solid #eee7ef;background:#faf7fb}
+#scanReviewName{font-size:17px}
+#scanReviewCode{color:#655b69;font-size:13px}
+#scanReview form{display:grid;grid-template-columns:2fr 3fr;gap:8px;margin-top:16px}
+#scanReview form button{min-width:0;font-size:15px}
+#scanReview button[value="retry"]{min-height:44px;border:1px solid #bbaec2;border-radius:10px;background:white;color:#514555;box-shadow:0 2px #cbbfce}
 #overviewTools small{color:var(--muted)}
 #overviewTools button{min-height:44px;border-radius:7px;box-shadow:none;font-size:12px}
 #overviewEdit{flex:1;background:var(--accent)}
