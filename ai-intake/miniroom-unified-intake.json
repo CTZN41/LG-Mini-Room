@@ -1,0 +1,1031 @@
+{
+  "id": "miniroomUnifiedIntake",
+  "name": "미니룸 · 카메라·LG 신제품·AI 검수 통합",
+  "active": false,
+  "nodes": [
+    {
+      "id": "miniroom-unified-1",
+      "name": "카메라 신청 · 내부 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "miniroom-camera-intake",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "miniroom-camera-intake"
+    },
+    {
+      "id": "miniroom-unified-2",
+      "name": "앱에서 넘긴 신청 검증",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const categories = new Set(['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터']);\nreturn $input.all().map(({json},item) => {\n  const body = json.body || {};\n  const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';\n  const name = typeof body.name === 'string' ? body.name.trim() : '';\n  if (!/^\\d{8}$/.test(body.owner || '') || !/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(code) ||\n      !name || name.length > 120 || !categories.has(body.category) || body.consent !== true ||\n      !['auto','manual'].includes(body.mode)) throw new Error('미니룸의 확인된 카메라 신청만 접수할 수 있어요.');\n  const payload = {owner:body.owner, code, name, category:body.category, consent:true};\n  if (body.mode === 'manual') {\n    payload.manualReview = true;\n    if (typeof body.photo === 'string' && body.photo) payload.photo = body.photo;\n  }\n  return {json:{mode:body.mode,payload}, pairedItem:{item}};\n});"
+      }
+    },
+    {
+      "id": "miniroom-refresh-0",
+      "name": "한국 시간 매주 목요일 09:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        410
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 30 9 * * 4"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-1",
+      "name": "수동 조회 · 신청 안 함",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        580
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "miniroom-refresh-2",
+      "name": "LG전자 홈 가져오기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        475
+      ],
+      "parameters": {
+        "url": "https://www.lge.co.kr/home",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-3",
+      "name": "공식 최신 목록 읽기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        450,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const html = $input.first().json.data;\nconst section = html.match(/<section\\b[^>]*\\bdata-area=[\"']메인 최신 제품 소식 영역[\"'][^>]*>([\\s\\S]*?)<\\/section>/i)?.[1];\nif (!section) throw new Error('LG 최신 제품 소식 영역을 확인할 수 없어요.');\nconst routes = new Set();\nfor (const [, path] of section.matchAll(/<a\\b[^>]*\\shref=[\"']\\/(?:product\\/)?([a-z-]+\\/[a-z0-9-]+)[\"']/gi)) routes.add(path.toLowerCase());\nreturn [...routes].map(path => ({json: {path, url: 'https://www.lge.co.kr/product/' + path}}));"
+      }
+    },
+    {
+      "id": "miniroom-refresh-4",
+      "name": "공식 제품 상세 가져오기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        670,
+        475
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "miniroom-refresh-5",
+      "name": "제품 상세와 모델 일치 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        890,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const categories = {\n  '스탠바이미': 'TV', '김치냉장고': '냉장고', '워시타워': '세탁기', '워시콤보': '세탁기'\n};\nconst supported = new Set([\n  'TV', '모니터', '냉장고', '세탁기', '건조기', '공기청정기', '가습기', '제습기',\n  '청소기', '무선청소기', '로봇청소기', '에어컨'\n]);\nconst candidates = $('공식 최신 목록 읽기').all();\nreturn $input.all().flatMap(({json}, i) => {\n  const source = candidates[i].json;\n  if (typeof json.data !== 'string') return [];\n  const title = json.data.match(/<title>([^<]+)<\\/title>/i)?.[1];\n  if (!title) return [];\n  const [name, model, label] = title.replaceAll('&amp;', '&').split('|').map(v => v.trim());\n  if (!name || !/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(model || '')) return [];\n\n  const products = [];\n  for (const [, raw] of json.data.matchAll(/<script\\b[^>]*\\stype=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    try {\n      const entry = JSON.parse(raw);\n      if (entry?.['@type'] === 'Product') products.push(entry);\n    } catch { /* An unrelated malformed LD+JSON block cannot confirm a model. */ }\n  }\n  const [product] = products;\n  const sku = String(product?.sku || '').toUpperCase().split('.')[0];\n  const slug = source.path.split('/')[1].toUpperCase();\n  const samePath = model === slug || source.path.startsWith('tvs/') && slug.replace(/-(WALL|STAND)$/, '') === model;\n  const sameProduct = products.length === 1 && product?.model === model && sku === model && samePath;\n  const bundle = /세트|패키지|결합|묶음|동시\\s*구매|[234]\\s*in\\s*1|멀티형|실외기|부속품|액세서리|소모품|거치대|충전기|\\s\\+\\s/i.test(name);\n  let category = categories[label] || label;\n  if (category === '청소기') {\n    if (/로봇|로보킹|코드제로.*\\bR\\d/i.test(name)) category = '로봇청소기';\n    else if (/무선|코드제로.*\\bA\\d/i.test(name)) category = '무선청소기';\n  }\n  const review = bundle ? 'set_or_accessory' : !supported.has(category) ? 'unsupported_family' : !sameProduct ? 'model_mismatch' : 'standalone';\n  return [{json: {code:model, name, category, source:source.url, sku, review}, pairedItem:{item:i}}];\n});"
+      }
+    },
+    {
+      "id": "miniroom-refresh-6",
+      "name": "운영 카탈로그에서 모델 찾기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1110,
+        475
+      ],
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:4173/api/catalog/scan?code=' + encodeURIComponent($json.code) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-status",
+      "name": "제품별 DB 판정",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json}, item) => ({\n  json: {...$('제품 상세와 모델 일치 확인').itemMatching(item).json, catalogStatus: json.status,\n    matchedCode: json.modelCode ?? null, dbReasons: json.reasons ?? []},\n  pairedItem: {item}\n}));"
+      },
+      "position": [
+        1330,
+        475
+      ]
+    },
+    {
+      "id": "miniroom-refresh-7",
+      "name": "DB에 없는 단품만 추리기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1550,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const seen = new Set();\nreturn $input.all().filter(({json}) => {\n  if (json.review !== 'standalone' || json.catalogStatus !== 'not_found' || seen.has(json.code)) return false;\n  seen.add(json.code);\n  return true;\n});"
+      }
+    },
+    {
+      "id": "miniroom-refresh-8",
+      "name": "AI 접수 이력 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1770,
+        475
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/status",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { code: $json.code } }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "miniroom-refresh-9",
+      "name": "새로 신청할 모델만 추리기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const preview = $('수동 조회 · 신청 안 함').isExecuted;\nreturn $input.all().flatMap((item, i) => item.json.status === 'unknown'\n  ? [{json: {...$('DB에 없는 단품만 추리기').itemMatching(i).json, preview}, pairedItem: {item:i}}]\n  : []);"
+      }
+    },
+    {
+      "id": "miniroom-refresh-10",
+      "name": "예약 실행에서만 신청",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2210,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().filter(item => item.json.preview === false);"
+      }
+    },
+    {
+      "id": "miniroom-unified-15",
+      "name": "LG 신제품으로 접수",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2430,
+        475
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json},item) => ({\n  json:{mode:'auto',payload:{code:json.code,category:json.category,name:json.name,officialSource:json.source,owner:'lg-catalog-refresh',consent:true}},\n  pairedItem:{item}\n}));"
+      }
+    },
+    {
+      "id": "miniroom-unified-16",
+      "name": "AI 또는 수동 검수 접수",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2670,
+        230
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://127.0.0.1:5682/' + ($json.mode === 'manual' ? 'intake' : 'ai/enqueue') }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-unified-17",
+      "name": "카메라 요청인지 확인",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2900,
+        230
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "camera-trigger-ran",
+              "leftValue": "={{ $('카메라 신청 · 내부 Webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-unified-18",
+      "name": "앱에 접수 결과 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        3140,
+        80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      }
+    },
+    {
+      "id": "miniroom-unified-19",
+      "name": "신제품 접수 결과",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3140,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst failures = items.filter(({json}) => json.statusCode < 200 || json.statusCode >= 300);\nif (failures.length) {\n  throw new Error('신제품 접수 실패 ' + failures.map(({json}) => json.statusCode + ': ' + (json.body?.error || '접수 실패')).join('; '));\n}\nreturn items.map(({json},item) => ({json:json.body, pairedItem:{item}}));"
+      }
+    },
+    {
+      "id": "miniroom-digest-0",
+      "name": "한국 시간 09·12·18시",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        930
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 9,12,18 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "miniroom-digest-1",
+      "name": "검수 묶음 준비",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        930
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/digest",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-digest-2",
+      "name": "발송할 제품이 있음",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        930
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "send",
+              "leftValue": "={{ $json.send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "miniroom-digest-3",
+      "name": "Gmail 제품 사진과 도트 발송",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        750,
+        930
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { raw: $json.raw } }}",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2"
+      }
+    },
+    {
+      "id": "miniroom-digest-4",
+      "name": "발송 완료 기록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        930
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/digest/ack",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { token: $('검수 묶음 준비').first().json.token, messageId: $json.id } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-unified-25",
+      "name": "검수 대기 확인 · 내부 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1190
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "miniroom-review-queue",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "miniroom-review-queue"
+    },
+    {
+      "id": "miniroom-unified-26",
+      "name": "검수 대기열 읽기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        250,
+        1190
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:5682/ai/list",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-unified-27",
+      "name": "제품별 검수 상태 요약",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        1190
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {jobs} = $input.first().json;\nif (!Array.isArray(jobs)) throw new Error('검수 대기열 응답을 확인해 주세요.');\nreturn [{json:{count:jobs.length,jobs:jobs.map(({code,name,category,status,photoHold}) =>\n  ({code,name,category,status,photoHold:!!photoHold}))}}];"
+      }
+    },
+    {
+      "id": "miniroom-unified-28",
+      "name": "대기 제품 목록 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        750,
+        1190
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-unified-29",
+      "name": "01 · 카메라",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -150
+      ],
+      "parameters": {
+        "width": 700,
+        "height": 395,
+        "color": 4,
+        "content": "## 01 · 드림룸 카메라 접수\n앱에서 모델 라벨이나 바코드를 읽고 신규 모델인지 확인합니다. 등록 제품은 앱에서 바로 처리합니다. 로그인과 동의를 확인한 미등록 신청만 내부 Webhook으로 전달합니다. 본체 사진을 첨부한 수동 신청도 이 경로를 씁니다."
+      }
+    },
+    {
+      "id": "miniroom-unified-30",
+      "name": "02 · 공식 신제품",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        290
+      ],
+      "parameters": {
+        "width": 2560,
+        "height": 470,
+        "color": 5,
+        "content": "## 02 · LG전자 공식 신제품 수집\n홈의 최신 제품 소식 → 공식 상세 제품·SKU 일치 → 지원 제품군과 단품 확인 → 카탈로그·AI 접수 이력 중복 제외. 목요일 예약만 신청하고 수동 실행은 후보 조회로 끝납니다."
+      }
+    },
+    {
+      "id": "miniroom-unified-31",
+      "name": "AI 공용 처리",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2590,
+        -10
+      ],
+      "parameters": {
+        "width": 820,
+        "height": 650,
+        "color": 7,
+        "content": "## 공통 AI 접수\n두 경로가 같은 AI 서비스 대기열을 씁니다. 신제품 접수는 확인한 공식 상품 주소를 보존합니다. Luna가 공식 제품 사진을 고르고 YOLO가 확인합니다. 통과하면 앞면 도트를 생성합니다. 보류 건은 첫 사진 후보와 사유를 남깁니다. 생성 이후의 제품 DB 저장과 검수 상태는 아래 **04 · 제품 DB 추가 및 등록 확인**에서 확인합니다."
+      }
+    },
+    {
+      "id": "miniroom-unified-32",
+      "name": "03 · Gmail과 관리자 검수",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        775
+      ],
+      "parameters": {
+        "width": 1450,
+        "height": 585,
+        "color": 6,
+        "content": "## 03 · Gmail과 관리자 검수\n대기열을 별도 예약으로 조회합니다. 메일 대상은 공식 신제품과 카메라 자동 사진 검증 보류 건입니다. Gmail 메시지 ID가 오면 발송 완료를 기록합니다. 관리자는 메일의 링크로 사진·도트·상호작용을 확인하고 승인·수정 적용·반려합니다. 아래 조회 요청은 대기 상태만 반환합니다."
+      }
+    },
+    {
+      "id": "miniroom-unified-33",
+      "name": "DB 등록 확인 · 내부 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        1510,
+        1100
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "miniroom-catalog-registration",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "miniroom-catalog-registration"
+    },
+    {
+      "id": "miniroom-unified-34",
+      "name": "등록을 확인할 모델명",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1100
+      ],
+      "parameters": {
+        "jsCode": "const value = $input.first().json.query?.code;\nconst code = typeof value === 'string' ? value.trim().toUpperCase() : '';\nif (!/^[A-Z0-9][A-Z0-9-]{2,39}$/.test(code)) throw new Error('조회할 단품 모델명을 확인해 주세요.');\nreturn [{json:{code}}];"
+      }
+    },
+    {
+      "id": "miniroom-unified-35",
+      "name": "AI 검수 상태 읽기",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2050,
+        1100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5682/ai/status",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { code: $json.code } }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-unified-36",
+      "name": "앱 제품 DB에서 등록 확인",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        1100
+      ],
+      "parameters": {
+        "url": "={{ 'http://127.0.0.1:4173/api/catalog/scan?code=' + encodeURIComponent($('등록을 확인할 모델명').first().json.code) }}",
+        "options": {
+          "timeout": 10000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "miniroom-unified-37",
+      "name": "제품 ID와 수집 여부 반환",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2590,
+        1100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { code: $('등록을 확인할 모델명').first().json.code, reviewStatus: $('AI 검수 상태 읽기').first().json.status, appLookupStatus: $json.status, collectible: $json.status === 'collectible' && $json.modelCode?.toUpperCase() === $('등록을 확인할 모델명').first().json.code, productId: $json.status === 'collectible' && $json.modelCode?.toUpperCase() === $('등록을 확인할 모델명').first().json.code ? $json.id : null, matchedCode: $json.modelCode ?? null } }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "miniroom-unified-38",
+      "name": "04 · 제품 DB 추가 및 등록 확인",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        775
+      ],
+      "parameters": {
+        "width": 1490,
+        "height": 585,
+        "color": 3,
+        "content": "## 04 · 제품 DB 추가 및 등록 확인\n\n**자동 검증 통과** → AI 서버가 제품·사진 참조·도트를 제품 DB에 저장합니다. 앱에 선공개하고 검수 대기에 표시합니다.\n\n**자동 검증 보류 또는 수동 접수** → 검수 대기에 들어갑니다. 관리자가 사진·도트를 확인하고 **수정본 적용**으로 승인하면 제품 DB에 저장합니다.\n\n**승인** → 기존 선공개 제품의 검수 상태를 확정하고 대기열에서 뺍니다. **반려** → 앱에서 수집할 수 없게 처리합니다.\n\n아래 조회 경로에 모델명 `code`를 전달하면 검수 상태, 앱 수집 가능 여부, 수집 가능한 제품의 DB ID를 반환합니다."
+      }
+    }
+  ],
+  "connections": {
+    "카메라 신청 · 내부 Webhook": {
+      "main": [
+        [
+          {
+            "node": "앱에서 넘긴 신청 검증",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "앱에서 넘긴 신청 검증": {
+      "main": [
+        [
+          {
+            "node": "AI 또는 수동 검수 접수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "한국 시간 매주 목요일 09:30": {
+      "main": [
+        [
+          {
+            "node": "LG전자 홈 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 조회 · 신청 안 함": {
+      "main": [
+        [
+          {
+            "node": "LG전자 홈 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LG전자 홈 가져오기": {
+      "main": [
+        [
+          {
+            "node": "공식 최신 목록 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "공식 최신 목록 읽기": {
+      "main": [
+        [
+          {
+            "node": "공식 제품 상세 가져오기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "공식 제품 상세 가져오기": {
+      "main": [
+        [
+          {
+            "node": "제품 상세와 모델 일치 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "제품 상세와 모델 일치 확인": {
+      "main": [
+        [
+          {
+            "node": "운영 카탈로그에서 모델 찾기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "운영 카탈로그에서 모델 찾기": {
+      "main": [
+        [
+          {
+            "node": "제품별 DB 판정",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "제품별 DB 판정": {
+      "main": [
+        [
+          {
+            "node": "DB에 없는 단품만 추리기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB에 없는 단품만 추리기": {
+      "main": [
+        [
+          {
+            "node": "AI 접수 이력 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 접수 이력 조회": {
+      "main": [
+        [
+          {
+            "node": "새로 신청할 모델만 추리기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "새로 신청할 모델만 추리기": {
+      "main": [
+        [
+          {
+            "node": "예약 실행에서만 신청",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "예약 실행에서만 신청": {
+      "main": [
+        [
+          {
+            "node": "LG 신제품으로 접수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LG 신제품으로 접수": {
+      "main": [
+        [
+          {
+            "node": "AI 또는 수동 검수 접수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 또는 수동 검수 접수": {
+      "main": [
+        [
+          {
+            "node": "카메라 요청인지 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "카메라 요청인지 확인": {
+      "main": [
+        [
+          {
+            "node": "앱에 접수 결과 반환",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "신제품 접수 결과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "한국 시간 09·12·18시": {
+      "main": [
+        [
+          {
+            "node": "검수 묶음 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검수 묶음 준비": {
+      "main": [
+        [
+          {
+            "node": "발송할 제품이 있음",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "발송할 제품이 있음": {
+      "main": [
+        [
+          {
+            "node": "Gmail 제품 사진과 도트 발송",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail 제품 사진과 도트 발송": {
+      "main": [
+        [
+          {
+            "node": "발송 완료 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검수 대기 확인 · 내부 Webhook": {
+      "main": [
+        [
+          {
+            "node": "검수 대기열 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검수 대기열 읽기": {
+      "main": [
+        [
+          {
+            "node": "제품별 검수 상태 요약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "제품별 검수 상태 요약": {
+      "main": [
+        [
+          {
+            "node": "대기 제품 목록 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB 등록 확인 · 내부 Webhook": {
+      "main": [
+        [
+          {
+            "node": "등록을 확인할 모델명",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "등록을 확인할 모델명": {
+      "main": [
+        [
+          {
+            "node": "AI 검수 상태 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI 검수 상태 읽기": {
+      "main": [
+        [
+          {
+            "node": "앱 제품 DB에서 등록 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "앱 제품 DB에서 등록 확인": {
+      "main": [
+        [
+          {
+            "node": "제품 ID와 수집 여부 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}

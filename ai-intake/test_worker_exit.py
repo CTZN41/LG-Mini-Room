@@ -27,7 +27,7 @@ def verify(image, category):
                 """import __main__ as worker
 from pathlib import Path
 from qa_detector import stop_at
-def offline_photo(request, client):
+def offline_photo(request, client, review=None):
     return [], worker.yolo_check(None, request['category']), {}, b'photo'
 worker.find_photo = offline_photo
 class OpenAI:

@@ -8,6 +8,28 @@ import {ensureSpriteStore} from './catalog-sprites.mjs';
 export const categories = ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'];
 export function fail(status,message){throw Object.assign(new Error(message),{status})}
 
+async function forwardIntake(path,body,timeout,n8nMode){
+  const port=process.env.MINIROOM_N8N_CAMERA_PORT;
+  const key=process.env.MINIROOM_N8N_CAMERA_KEY;
+  const send=(url,payload,headers={})=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},
+    body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(timeout)});
+  if(n8nMode&&(port||key)){
+    if(!/^\d{1,5}$/.test(port||'')||Number(port)<1||Number(port)>65535||!key)
+      fail(503,'카메라 접수 연결 설정을 확인해 주세요.');
+    try{
+      const routed=await send('http://127.0.0.1:'+Number(port)+'/webhook/miniroom-camera-intake',
+        {...body,mode:n8nMode},{'X-Miniroom-Intake-Key':key});
+      if(routed.status!==404)return routed;
+      const response=await routed.clone().json().catch(()=>null);
+      if(response?.code!==404||!response.message?.includes('is not registered'))return routed;
+    }catch(error){
+      // No connection was made. Never resend after a timeout or an ambiguous response.
+      if(error.cause?.code!=='ECONNREFUSED')throw error;
+    }
+  }
+  return send('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+path,body);
+}
+
 export function checkSubmission(input){
   const code=String(input.code||'').trim().toUpperCase();
   const name=String(input.name||'').trim();
@@ -65,14 +87,15 @@ export async function serveSubmission(request,response,isMember){
       if(input.mode==='ai'&&scanModel(code).status==='collectible')return send(200,{code,status:'approved'});
       const body=input.mode==='ai'?{...checkSubmission(input),consent:true,owner:String(isMember.id)}:{code};
       const path=input.mode==='ai'?'enqueue':'status';
-      const upstream=await fetch('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+'/ai/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+      const upstream=await forwardIntake('/ai/'+path,body,10000,input.mode==='ai'?'auto':null);
       const result=await upstream.json();
       if(!upstream.ok)fail(upstream.status,result.error);
       return send(200,{code,status:result.status,reviewStep:result.reviewStep,photoIssue:result.photoIssue});
     }
     if(input.mode==='manual'&&!isMember)fail(401,'로그인 후 검수를 요청해 주세요.');
     const fields=checkSubmission(input);
-    const upstream=await fetch('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+'/intake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...fields,consent:true,photo:input.photo,manualReview:input.mode==='manual',owner:isMember?String(isMember.id):'local'}),signal:AbortSignal.timeout(30000)});
+    const upstream=await forwardIntake('/intake',{...fields,consent:true,photo:input.photo,
+      manualReview:input.mode==='manual',owner:String(isMember.id)},30000,input.mode==='manual'?'manual':null);
     const result=await upstream.json();
     if(!upstream.ok)fail(upstream.status,result.error);
     send(200,{code:fields.code,status:result.status});

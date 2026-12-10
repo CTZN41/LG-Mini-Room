@@ -4,14 +4,26 @@ export function screenGlass(sprite){
   return darkPanel(sprite,40)||darkPanel(sprite,58);
 }
 
+export function resolveScreenGlass(sprite,stored){
+  const fresh=screenGlass(sprite);
+  if(!stored?.top?.length||!stored.bottom?.length)return fresh;
+  if(!fresh)return stored;
+  const start=stored.top[0][0],end=stored.top.at(-1)[0];
+  const first=fresh.top[0][0],last=fresh.top.at(-1)[0];
+  // Older sprites could drop columns that reached the bottom of the scan.
+  // Keep an existing aperture unless the current pixels recover its missing width.
+  return first<=start+2&&last>=end-2&&last-first>end-start+2?fresh:stored;
+}
+
 function darkPanel({pixels,w,h},limit){
   const minimum=Math.max(6,Math.round(h*.20));
+  const limitY=Math.ceil(h*.85);
   let longest=[],run=[];
   for(let x=1;x<w-1;x++){
     let start=-1,upper=-1,lower=-1;
-    for(let y=0;y<=Math.floor(h*.85);y++){
+    for(let y=0;y<=limitY;y++){
       const i=(y*w+x)*4;
-      const dark=y<h*.85&&pixels[i+3]>=230&&Math.max(pixels[i],pixels[i+1],pixels[i+2])<=limit;
+      const dark=y<limitY&&pixels[i+3]>=230&&Math.max(pixels[i],pixels[i+1],pixels[i+2])<=limit;
       if(dark){if(start<0)start=y;continue;}
       if(start>=0&&y-start>lower-upper){upper=start;lower=y;}
       start=-1;

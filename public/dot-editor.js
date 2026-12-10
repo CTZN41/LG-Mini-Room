@@ -2057,6 +2057,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const purchasedDecor=new Set(ownedDecor.filter(k=>Object.hasOwn(RoomShop.goods,k)));
   const friend=space==='example',menu=space==='menu',readOnly=friend||menu||params.has('visit');
   const visitSpace=params.has('visit')&&['my','dream'].includes(params.get('space'))?params.get('space'):null;
+  const dream=(visitSpace||space)==='dream';
   // Visitors can play the same local animations without editing the owner's room.
   const directInteractions=!readOnly||!!visitSpace;
   const source=friend||params.get('source')==='example_room'?'example_room':'collection';
@@ -2075,7 +2076,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const approachMs=740,reactionCycleMs=2100;
   // Robot cleaner rounds: one tap cleans for ROBOT_CLEAN_MS, wandering the open floor and turning where it is
   // blocked, then drives back to where it was placed. The cat watches only the first ROBOT_WATCH_MS.
-  const ROBOT_CLEAN_MS=120_000,ROBOT_WATCH_MS=10000,ROBOT_SPEED=.005; // grid cells per millisecond
+  const ROBOT_CLEAN_MS=120_000,ROBOT_WATCH_MS=10000,ROBOT_SPEED=M.robotSpeed;
   const wanders=new Map();
   let lastCat=null,robotWait=null;
   function obstacleItems(){
@@ -2096,7 +2097,8 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   const isSwitch=o=>M.products[o?.k]?.catalogFamily==='조명 스위치';
   const productKind=o=>model.applianceKind({k:o.k,category:M.products[o.k]?.catalogFamily||(M.products[o.k]?.washerStyle?'세탁기':undefined)});
   const powerKey=o=>o.k+'#'+(o.deviceId||o.id);
-  const savedPower=o=>readOnly?undefined:model.roomPower(space,powerKey(o));
+  // Dream Room TV playback follows the current interaction, including for layouts with old power settings.
+  const savedPower=o=>readOnly||(dream&&isTV(o))?undefined:model.roomPower(space,powerKey(o));
   const savedMode=o=>readOnly?undefined:model.roomMode(space,powerKey(o));
   const savedOffAt=o=>readOnly?undefined:model.roomOffAt(space,powerKey(o));
   function changePower(changes,mode){
@@ -2107,7 +2109,11 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   const lampOn=o=>litLamps.has(o.id)||savedPower(o)===true;
   const deviceOn=o=>isLamp(o)?lampOn(o):savedPower(o)??(poweredTV===o);
-  const robotCleaning=o=>(wanders.get(o.id)?.until??0)>performance.now();
+  function robotStatus(item){
+    const run=wanders.get(item.id);
+    if(!run)return '대기';
+    return run.until>performance.now()?'청소 중':'복귀 중';
+  }
   const gangsOf=o=>M.products[o.k].spriteKey==='db_switch_three'?3:2;
   const range=(from,to)=>Array.from({length:Math.max(0,to-from+1)},(_,i)=>from+i);
   // Each press: lights come on one more at a time, then go off from the first, then everything is off.
@@ -2290,16 +2296,21 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     return {x,y,depth:gx+gy,gx,gy,gz};
   }
   // Where the cat stands to use something on the loft: an open spot on the deck in front of it.
-  function loftStandingPoint(item,screenSpot){
-    const L=M.loftOf(room()),{w:bw,d:bd}=M.blockSize(room()),{w,d}=M.dims(item),[nx,ny]=M.frontStep(M.heading(item));
-    const fx=item.x+w/2+nx*(w/2+5),fy=item.y+d/2+ny*(d/2+5);
+  function loftStandingPoint(item,screenSpot,watchCleaner){
+    const L=M.loftOf(room()),{w:bw,d:bd}=M.blockSize(room()),{w,d}=M.dims(item);
+    const [nx,ny]=M.frontStep((M.heading(item)+(watchCleaner?1:0))%4),gap=watchCleaner?12:5;
+    const fx=item.x+w/2+nx*(w/2+gap),fy=item.y+d/2+ny*(d/2+gap);
+    const clear=watchCleaner?cleanerClearance([item]):null;
     const others=obstacleItems().filter(o=>o.lv===2&&visible(o)&&M.products[o.k].layer&&!M.isWall(o)).map(o=>({x:o.x,y:o.y,...M.dims(o)}));
     let best=null,score=Infinity;
     for(const [cx,cy] of L.list)for(let x=cx*bw+3;x<=(cx+1)*bw-3;x+=2)for(let y=cy*bd+3;y<=(cy+1)*bd-3;y+=2){
       if(others.some(o=>x>o.x-2&&x<o.x+o.w+2&&y>o.y-2&&y<o.y+o.d+2))continue;
-      const gap=screenSpot?screenSpot(x,y,floorPoint(x,y,L.z)):(x-fx)**2+(y-fy)**2;if(gap<score){score=gap;best=[x,y]}
+      const point=screenSpot||clear?floorPoint(x,y,L.z):null;
+      if(clear&&!clear(point))continue;
+      const distance=screenSpot?screenSpot(x,y,point):(x-fx)**2+(y-fy)**2;
+      if(distance<score){score=distance;best=[x,y]}
     }
-    if(!best&&screenSpot)return null;
+    if(!best&&(screenSpot||watchCleaner))return null;
     return floorPoint(...(best||[L.list[0][0]*bw+bw/2,L.list[0][1]*bd+bd/2]),L.z);
   }
   function spawn(){
@@ -2553,7 +2564,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       if(now-lastFrame>=60){
         lastFrame=now;draw();
         if(panel==='product'&&target&&productKind(target)==='robot_vacuum'&&
-          ($('lifeDetail').textContent==='청소 중')!==robotCleaning(target))render();
+          $('lifeDetail').textContent!==robotStatus(target))render();
       }
       if(walking||perchDescent||((playback||reaction||poweredTV||persistentPowerOn()||wanders.size||resting)&&!still()))animate();
     });
@@ -2629,10 +2640,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   function standingPoint(item,kind,from=start){
     const screenSpot=(kind==='monitor'||kind==='tv')?screenViewingSpot(item):null;
-    if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item,screenSpot);
+    const side=kind==='robot_vacuum'||kind==='cleaning';
+    if(item.lv===2&&M.loftOf(room()))return loftStandingPoint(item,screenSpot,side);
     const {w,d}=M.dims(item),{W,D}=M.roomData(room());
     // Let the cat observe the cleaner from beside its forward lane.
-    const side=kind==='robot_vacuum'||kind==='cleaning';
     const [nx,ny]=M.frontStep((M.heading(item)+(side?1:0))%4);
     const cx=item.x+w/2,cy=item.y+d/2;
     const close=directInteractions&&M.isHuman()&&['fridge','washer','vacuum','styler','switch','monitor'].includes(kind);
@@ -2790,7 +2801,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   }
   // The dock can be flush with two edges. Search for its short exit across both axes
   // and reserve the inset for normal cleaning and the return trip.
-  function cleanerPath(w,now,cat,reached,allowed=()=>true){
+  function cleanerPath(w,now,cat,reached,allowed=()=>true,trace=false){
     const from=w.body,{home}=w,key=(x,y)=>x+','+y;
     const seen=new Map([[key(from.x,from.y),null]]),queue=[from],obstacles=obstacleItems();
     let goal=null;
@@ -2806,21 +2817,53 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }
     }
     if(!goal)return null;
-    const steps=[];
+    const steps=[],path=trace?[goal]:null;
     for(let k=key(goal.x,goal.y);seen.get(k);){
-      const [x,y,turn]=seen.get(k);steps.push(turn);k=key(x,y);
+      const [x,y,turn]=seen.get(k);steps.push(turn);
+      if(path)path.push(robotBody(home,x,y,turn));
+      k=key(x,y);
     }
     const turn=steps.at(-1),[dx,dy]=M.frontStep(turn);
     let length=1;
     while(steps.at(-1-length)===turn)length++;
-    return {x0:from.x,y0:from.y,x1:from.x+dx*length,y1:from.y+dy*length,turn,t0:now,t1:now+length/ROBOT_SPEED,goal};
+    return {x0:from.x,y0:from.y,x1:from.x+dx*length,y1:from.y+dy*length,turn,t0:now,t1:now+length/ROBOT_SPEED,goal,path};
   }
-  function homeLeg(w,now,cat){
+  function homeLeg(w,now,cat,trace=false){
     const at=(a,b)=>a.x===b.x&&a.y===b.y;
     const gate=w.dockGate;
     if(!gate||at(w.body,gate)||!loftLane(w.body))w.docking=true;
     const goal=w.docking?w.home:gate;
-    return cleanerPath(w,now,cat,body=>at(body,goal),w.docking?undefined:loftLane);
+    return cleanerPath(w,now,cat,body=>at(body,goal),w.docking?undefined:loftLane,trace);
+  }
+  function makeRoomForCleaner(w,now,cat){
+    if((walking&&!robotWait)||perchDescent||cat.gx==null||cat.perchPose)return;
+    const r=room(),loft=w.home.lv===2?M.loftOf(r):null,z=loft?.z||0;
+    if(Math.abs((cat.gz||0)-z)>8)return;
+    // Only move the character if the return is possible with the character out of the way.
+    const route=homeLeg(w,now,null,true);
+    if(!route)return;
+    const returnSprites=[w.body,w.home,...route.path].map(body=>({location:M.place(r,tone(),body),flip:body.f}));
+    const furniture=obstacleItems().filter(o=>visible(o)&&M.products[o.k].layer&&!M.isWall(o)&&(o.lv===2)===!!loft)
+      .map(o=>{const {w,d}=M.dims(o);return [o.x-catMargin,o.y-catMargin,o.x+w+catMargin,o.y+d+catMargin]});
+    const {w:bw,d:bd}=M.blockSize(r);
+    const onFloor=loft?(x,y)=>loft.cells.has(Math.floor(x/bw)+','+Math.floor(y/bd)):(x,y)=>M.onFloor(r,x,y);
+    const from=seatedPosition(cat),spots=[];
+    for(let dx=-20;dx<=20;dx+=2)for(let dy=-20;dy<=20;dy+=2){
+      const distance=dx*dx+dy*dy;
+      if(!distance||distance>400)continue;
+      const x=cat.gx+dx,y=cat.gy+dy;
+      if(!onFloor(x-catMargin,y)||!onFloor(x+catMargin,y)||!onFloor(x,y-catMargin)||!onFloor(x,y+catMargin)||
+        furniture.some(block=>insideBlock(block,x,y)))continue;
+      const point=floorPoint(x,y,z);
+      if(!returnSprites.some(({location,flip})=>spriteNearCharacter(point,location,flip,14)))spots.push({point,distance});
+    }
+    spots.sort((a,b)=>a.distance-b.distance);
+    const next=spots.find(({point})=>!planRoute(from,point)?.stop)?.point;
+    if(!next)return;
+    start=from;standing=next;started=now;walking=true;resting=null;robotWait=routeMemo=null;
+    if(reaction?.itemId===w.home.id&&reaction.kind==='robot_vacuum')reaction=null;
+    // The cleaner waits for the short sidestep before trying the same passage again.
+    w.next=now+approachMs;
   }
   function startCleaning(item,ms=ROBOT_CLEAN_MS){
     if(still()||wanders.has(item.id))return;
@@ -2837,18 +2880,20 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     if(w.returning&&w.body.x===w.home.x&&w.body.y===w.home.y)return null;
     if(!w.leg&&now>=w.next){
       w.leg=w.returning?homeLeg(w,now,cat):wanderLeg(w,now,cat);
-      if(!w.leg)w.next=now+350;
+      if(!w.leg){
+        w.next=now+350;
+        if(w.returning)makeRoomForCleaner(w,now,cat);
+      }
     }
     const leg=w.leg;
     if(leg){
-      const t=Math.min(1,(now-leg.t0)/(leg.t1-leg.t0));
-      const x=Math.round(leg.x0+(leg.x1-leg.x0)*t),y=Math.round(leg.y0+(leg.y1-leg.y0)*t);
+      const {x,y,arrived}=M.robotLegPosition(leg,now);
       const next=robotBody(w.home,x,y,leg.turn);
       if(!robotFree(w.home,x,y,leg.turn)||robotOverlapsCharacter(next,cat)){
         w.leg=null;w.next=now+350;
       }else{
         w.body=next;w.leftDock=true;
-        if(t>=1){w.leg=null;w.next=now+170}
+        if(arrived){w.leg=null;w.next=now+170}
       }
     }
     return w.body;
@@ -2987,7 +3032,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     action(label+(on?'끄기':'켜기'),()=>{
       const channel=miniatureChannel(item);
       if(channel){powerMiniature(item,channel);return}
-      changePower([[item,!on]]);
+      if(!dream||!isTV(item))changePower([[item,!on]]);
       if(isTV(item))poweredTV=on?null:item;
       if(on){stopReaction();if(resting?.screen)resting=null}
       else if(!isLamp(item))approachAppliance(item,isTV(item)?'tv':tapKind(item.k)||'inspect',true);
@@ -2995,23 +3040,25 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
     },true);
     const modes=model.commonModesFor(kind);
     if(!modes.length)return;
-    const select=document.createElement('select');
-    select.className='appliance-mode';
-    select.setAttribute('aria-label','운전 모드');
-    select.add(new Option('운전 모드 선택',''));
-    select.options[0].disabled=true;
-    for(const mode of modes)select.add(new Option(mode.label,mode.actionId));
-    const saved=savedMode(item);
-    select.value=modes.some(mode=>mode.actionId===saved)?saved:'';
-    select.onchange=()=>{
-      try{
-        changePower([[item,true]],select.value);
-        if(!on)approachAppliance(item,tapKind(item.k)||'inspect',true);
-        setPanel('product');
-        $('lifeActions').querySelector('.appliance-mode')?.focus({preventScroll:true});
-      }catch(error){notice(error.message)}
-    };
-    $('lifeActions').append(select);
+    if(my){
+      const select=document.createElement('select');
+      select.className='appliance-mode';
+      select.setAttribute('aria-label','운전 모드');
+      select.add(new Option('운전 모드 선택',''));
+      select.options[0].disabled=true;
+      for(const mode of modes)select.add(new Option(mode.label,mode.actionId));
+      const saved=savedMode(item);
+      select.value=modes.some(mode=>mode.actionId===saved)?saved:'';
+      select.onchange=()=>{
+        try{
+          changePower([[item,true]],select.value);
+          if(!on)approachAppliance(item,tapKind(item.k)||'inspect',true);
+          setPanel('product');
+          $('lifeActions').querySelector('.appliance-mode')?.focus({preventScroll:true});
+        }catch(error){notice(error.message)}
+      };
+      $('lifeActions').append(select);
+    }
     if(pending)action('예약 해제',()=>{
       model.setRoomOffAt(space,powerKey(item),null);
       setPanel('product');
@@ -3273,7 +3320,10 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
   function tap(o){
     if(playback||menu)return;
     if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
-    if(o&&!menu&&M.restKind(o)){productTapTime=performance.now();stopReaction();takeRest(o);setPanel('idle');return}
+    if(o&&!menu&&M.restKind(o)){
+      if(dream)poweredTV=null;
+      productTapTime=performance.now();stopReaction();takeRest(o);setPanel('idle');return;
+    }
     const directTap=directInteractions;
     if(o&&!isAppliance(o.k)&&!isSwitch(o)&&!(directTap&&isLamp(o)))return;
     productTapTime=performance.now();
@@ -3290,7 +3340,7 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }
       return;
     }
-    poweredTV=isTV(o)&&savedPower(o)!==false?o:null;
+    if(o||!dream)poweredTV=isTV(o)&&savedPower(o)!==false?o:null;
     const family=M.products[o?.k]?.catalogFamily;
     const inspect=directTap&&['센서','AI 홈 허브'].includes(family);
     const kind=tapKind(o?.k)||(directTap&&isLamp(o)?'lamp':inspect?'inspect':null);
@@ -5418,13 +5468,14 @@ function createLivingRoom({model,applyFinish,currentFinish,getLayouts,enterEditO
       }else if(!readOnly&&model.powerToggleKinds.has(kind)){
         powerButton(item,kind);
       }else if(!readOnly&&kind==='robot_vacuum'){
-        const cleaning=robotCleaning(item);
-        $('lifeDetail').textContent=cleaning?'청소 중':'대기';
-        action(cleaning?'충전대로 복귀':'자동 청소',()=>{
-          if(cleaning)stopCleaning(item.id);
+        const status=robotStatus(item);
+        $('lifeDetail').textContent=status;
+        const control=action(status==='대기'?'자동 청소':'충전대로 복귀',()=>{
+          if(status==='청소 중')stopCleaning(item.id);
           else approachAppliance(item,'robot_vacuum',true);
           setPanel('product');
         },true);
+        control.disabled=status==='복귀 중';
       }else if(!readOnly&&kind==='hub'){
         const lights=model.controlledLights(item,list().filter(o=>visible(o)));
         $('lifeDetail').textContent=lights.length?'연결 조명 '+lights.length+'개':'조명 스위치에 조명을 연결하면 루틴에서 사용할 수 있어요.';

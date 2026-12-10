@@ -184,6 +184,43 @@ class SourceTests(unittest.TestCase):
                 find_photo(request, None)
             self.assertEqual([call.args[0] for call in select.call_args_list], [photos[:3], photos[3:]])
 
+    def test_hold_keeps_lunas_first_choice_instead_of_last_rejected_photo(self):
+        from worker import hold_result
+
+        base = "https://www.lg.com/au/vacuum-cleaners/a9x-auto2/"
+        options = [{"image": base + f"{i}.jpg", "page": base, "name": "LG A9", "model": "A9X-AUTO2"} for i in range(2)]
+        client = Mock()
+        client.chat.completions.create.side_effect = [
+            Mock(choices=[Mock(message=Mock(content='{"index":1}'))]),
+            Mock(choices=[Mock(message=Mock(content='{"index":0}'))]),
+        ]
+        def download(url, limit, *, allowed=None):
+            buf = io.BytesIO()
+            Image.new("RGB", (300, 300), "red" if url.endswith("1.jpg") else "blue").save(buf, "JPEG")
+            return buf.getvalue(), url
+
+        evidence = {"firstPage": {"page": base}}
+        with patch("worker.download", side_effect=download), patch("worker.yolo_check", side_effect=ValueError("detector_rejected")):
+            with self.assertRaisesRegex(ValueError, "detector_rejected"):
+                select_photo(options, "무선청소기", client, review=evidence)
+        held = hold_result(evidence, "detector_rejected")["hold"]
+        self.assertEqual(held["firstPage"]["page"], base)
+        self.assertEqual(held["candidate"]["downloadedImage"], base + "1.jpg")
+        self.assertEqual(held["candidate"]["kind"], "selected")
+        self.assertEqual(client.chat.completions.create.call_count, 2)
+
+    def test_review_only_support_gallery_requires_same_model_in_caption_and_asset(self):
+        from product_pages import review_image
+
+        url = "https://www.lg.com/us/support/product/lg-WT5480CW.ABWEPUS"
+        html = """
+            <img alt="WT5480CW.ABWEPUS" src="/gallery/wt5480cv-front.jpg">
+            <img alt="WT5480CW.ABWEPUS" src="https://media.us.lg.com/x/wt5480cw-front.jpg">
+        """
+        self.assertEqual(list(page_photos(html, url, "WT5480CW")), [])
+        self.assertEqual(review_image(html, url, "WT5480CW")["image"],
+                         "https://media.us.lg.com/x/wt5480cw-front.jpg")
+
     def test_only_reviewed_photo_panel_is_prepared(self):
         from hashlib import sha256
 
