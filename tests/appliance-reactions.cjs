@@ -106,7 +106,8 @@ async function exercise(browser,space,width,height,reduced){
   assert.equal(await page.evaluate(()=>pose.reaction.kind),'air');
   const first=await page.evaluate(()=>pose.cat);
   if(!reduced){
-    await page.waitForFunction(()=>reactionLoops[1]>=2);
+    if(space==='dream')await page.waitForFunction(()=>!pose.reaction);
+    else await page.waitForFunction(()=>reactionLoops[1]>=2);
     assert.deepEqual(await page.evaluate(()=>pose.cat),first);
   }
   await tap(4);await arrived(4);

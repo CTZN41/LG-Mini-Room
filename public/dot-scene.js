@@ -1428,6 +1428,7 @@ const curledCat=catRaster(23,27,c=>{
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
     if(['lamp','humidifier','tv','switch','inspect'].includes(kind))return; // These effects also apply during the approach.
     if(kind==='monitor'){
+      if(o.id===fx.tv&&fx.playing)return;
       if(!rear(o)){
         if(s.glass)drawMonitorGame(ctx,s,o.f,fx.time);
         else{
@@ -1543,7 +1544,8 @@ const curledCat=catRaster(23,27,c=>{
     const robotAlreadyLit=kind==='robot_vacuum'&&fx.reaction?.itemId===o.id;
     if(kind&&!robotAlreadyLit&&!['light-on','light-off','light-dim','tv-on','tv-off','air-off','robot-pause'].includes(kind))drawAppliance(ctx,o,s,kind,fx.time);
     if((kind==='tv-on'||kind==='monitor-on'||(kind!=='tv-off'&&o.id===fx.tv&&fx.playing))&&!rear(o)){
-      if(s.glass)drawGlass(ctx,s,o.f,(frame,w,h)=>drawFilm(frame,w,h,fx.time));
+      if(s.glass&&o.id===fx.tv&&products[o.k].catalogFamily==='모니터')drawMonitorGame(ctx,s,o.f,fx.time);
+      else if(s.glass)drawGlass(ctx,s,o.f,(frame,w,h)=>drawFilm(frame,w,h,fx.time));
       else if(!s.reviewed){
         const tv=o.k==='tvset',[x,y,w,h]=s.screen||products[o.k].screen||(tv?[17,3,39,27]:[2,3,25,20]);
         ctx.save();if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}

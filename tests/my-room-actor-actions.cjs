@@ -19,7 +19,7 @@ withServer(async base => {
       const layoutKey=space==='dream'?'dotroom':'lg-miniroom.dot.my.thinq';
       for(const [index,products] of groups.entries()){
         const viewport = index ? {width:360,height:780} : {width:390,height:844};
-        const page = await browser.newPage({viewport,isMobile:true,hasTouch:true,reducedMotion:index?'reduce':'no-preference'});
+        const page = await browser.newPage({viewport,isMobile:true,hasTouch:true,reducedMotion:!index||(space==='dream'&&index===1)?'no-preference':'reduce'});
         if(deployed){
           for(const file of ['dot-scene.js','dot-editor.js']){
             const response = await deployed.request.get('https://54.116.181.56/'+file);
@@ -41,9 +41,14 @@ withServer(async base => {
         const items = products.map(([slug,,code],i)=>({id:i+1,k:slug==='washer'?'washer_wl2521wdur':'catalog:'+slug+':'+code,...(space==='my'?{deviceId:'unit-'+i}:{}),
           x:positions[i][0],y:positions[i][1],e:0,f:0}));
         if(space==='dream'){
+          const power={};
+          const screen=products.findIndex(product=>['tv','monitor'].includes(product[3]));
+          if(screen>=0)power[items[screen].k+'#'+items[screen].id]=false;
+          const air=products.findIndex(product=>product[3]==='air');
+          if(air>=0)power[items[air].k+'#'+items[air].id]=true;
           const result=await post('save',{owner,key:'lg-miniroom.state',before:null,value:JSON.stringify({
             schemaVersion:1,revision:1,collection:items.map(item=>item.k),dreamLayout:{},myLayout:{},savedRoutines:[],
-            ...(!index&&{appliancePower:{dream:{[items[0].k+'#'+items[0].id]:false}}})})});
+            appliancePower:{dream:power}})});
           assert.ok(result.ok(),await result.text());
         }
         await page.route('**/api/my-appliances',route=>route.fulfill({json:{mode:'thinq',
@@ -67,7 +72,7 @@ withServer(async base => {
           for(const [i,product] of products.entries()){
             const kind=product[3], id=items[i].id;
             await tapItem(page,id,layoutKey);
-            if(space==='dream'&&kind==='tv'){
+            if(space==='dream'&&['tv','monitor'].includes(kind)){
               assert.equal(await page.evaluate(()=>observed.tv),id);
               assert.equal(await page.locator('#lifeDetail').textContent(),'켜짐');
             }
@@ -83,7 +88,10 @@ withServer(async base => {
               if(process.env.PET_SHOTS)await page.screenshot({path:process.env.PET_SHOTS+'/'+space+'-'+kind+'.png'});
             }
           }
-          if(!index){
+          if(index===1&&space==='dream'){
+            await page.waitForFunction(()=>!observed.reaction&&!observed.appliances?.[3]);
+          }
+          if(!index||index===2){
             if(space==='dream')await page.evaluate(async key=>{
               const {setRoomPower}=await import('/state.js');
               setRoomPower('dream',[[key,true]]);
@@ -91,7 +99,7 @@ withServer(async base => {
             // A second tap while the actor is still walking must select the new appliance.
             await tapItem(page,1,layoutKey);
             await tapItem(page,2,layoutKey);
-            await page.waitForFunction(()=>observed.reaction?.kind==='fridge');
+            await page.waitForFunction(kind=>observed.reaction?.kind===kind,products[1][3]);
             const screen=await page.evaluate(()=>({tv:observed.tv,effect:observed.appliances?.[1]}));
             assert.equal(screen.tv,undefined);
             if(space==='dream')assert.equal(screen.effect,undefined);
