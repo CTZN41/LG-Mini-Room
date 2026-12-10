@@ -120,6 +120,7 @@ function stopHomePlayback(){
   const {frame,canvas,timer,raf}=homePlayback;
   clearTimeout(timer);cancelAnimationFrame(raf);
   frame.remove();canvas.remove();byId('roomImage').hidden=false;
+  byId('enter').querySelector(':scope > .preview-hud')?.remove();
   playButton.setAttribute('aria-pressed','false');
   homePlayback=null;
   byId('homePlayingDevices').hidden=true;
@@ -163,19 +164,25 @@ window.addEventListener('message',event=>{
   const job=homePlayback;
   if(!job||event.origin!==location.origin||event.source!==job.frame.contentWindow)return;
   if(event.data?.type==='miniroom-home-preview'&&event.data.error){playbackError();return}
+  if(event.data?.type==='miniroom-home-caption'){
+    const caption=byId('homePlayingDevices');
+    caption.textContent=String(event.data.text||'');caption.hidden=!caption.textContent;
+    return;
+  }
   if(event.data?.type!=='miniroom-home-playback')return;
   clearTimeout(job.timer);
   if(!event.data.started){playbackError();return}
   byId('enter').prepend(job.canvas);byId('roomImage').hidden=true;
   playButton.textContent='■ 미리보기 종료';playButton.setAttribute('aria-label','미리보기 종료');
   const devices=byId('homePlayingDevices');
-  devices.textContent=(event.data.devices||[]).join(' / ');
+  if(event.data.devices?.length)devices.textContent=event.data.devices.join(' / ');
   devices.hidden=!devices.textContent;
   let last=-Infinity;
   function draw(time){
     if(job!==homePlayback)return;
     if(time-last>=80){
       job.frame.contentWindow.paintHomeRoutine(job.canvas);
+      void import('/preview-hud.mjs').then(({renderPreviewHud})=>{if(job===homePlayback)renderPreviewHud(byId('enter'),job.frame.contentWindow.previewHud)});
       last=time;
     }
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)job.raf=requestAnimationFrame(draw);

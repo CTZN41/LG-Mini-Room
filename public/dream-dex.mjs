@@ -138,7 +138,9 @@ export function matchesProduct(unit,family){
   if(unit.kind==='tv'&&family==='TV')return true;
   const [,kind,code]=String(stockKey(unit.k)).split(':');
   if(kind==='washer'&&family!=='세탁기'){
-    const sub=(typeof ProductCatalog!=='undefined'?ProductCatalog.productType?.(unit.k):undefined)??unit.subtype;
+    // A drum washer that the catalog has no sub-type for is still a plain washer, as the discovery rules count it.
+    const catalogType=typeof ProductCatalog!=='undefined'?ProductCatalog.productType?.(unit.k)||(ProductCatalog.hasModel?.(unit.k)?'세탁기':undefined):undefined;
+    const sub=catalogType??unit.subtype;
     return family===(sub==='세탁기'?'독립형세탁기':sub);
   }
   return family===(kind==='sensor'?sensors[code]:families[kind]);

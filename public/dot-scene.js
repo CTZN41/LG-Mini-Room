@@ -2510,6 +2510,113 @@ const curledCat=catRaster(23,27,c=>{
     links.to.forEach((id,i)=>{const light=byId.get(id);if(light){const [cx,cy]=mid(light);badge(cx,cy,String(i+1),true)}});
     ctx.restore();
   }
+  // Routine preview: where the cleaner has been, as a pale trail on the floor.
+  function drawCleanTrail(ctx,room,trail){
+    ctx.save();
+    ctx.fillStyle='#eefbff';
+    for(const [x,y,fade] of trail){
+      const [px,py]=project(room,x,y,0);
+      ctx.globalAlpha=.2*fade;
+      ctx.fillRect(px-5,py-2,10,4);
+    }
+    ctx.restore();
+  }
+  // Routine preview: the light, weather and temperature of the condition a routine was found under.
+  function drawAmbient(ctx,box,ambient,time){
+    const [left,top,right,bottom]=box,w=right-left,h=bottom-top;
+    const tint=({morning:'rgba(255,238,170,.14)',evening:'rgba(255,128,48,.27)',night:'rgba(18,32,92,.42)'})[ambient.band];
+    ctx.save();
+    ctx.beginPath();ctx.rect(left,top,w,h);ctx.clip();
+    // Tint only what the room has drawn, so the sky around a cropped card keeps its own colour.
+    const wash=color=>{ctx.globalCompositeOperation='source-atop';ctx.fillStyle=color;ctx.fillRect(left,top,w,h);ctx.globalCompositeOperation='source-over'};
+    if(tint)wash(tint);
+    if(ambient.temperature==='hot')wash('rgba(255,96,40,.1)');
+    if(ambient.temperature==='cold')wash('rgba(80,140,255,.14)');
+    if(ambient.humid)wash('rgba(222,236,246,.16)');
+    const t=time||0;
+    if(ambient.band==='morning'){
+      ctx.fillStyle='rgba(255,255,255,.1)';
+      for(const offset of [.2,.5]){
+        const x=left+w*offset;
+        ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x+w*.1,top);ctx.lineTo(x+w*.4,bottom);ctx.lineTo(x+w*.3,bottom);ctx.closePath();ctx.fill();
+      }
+    }
+    if(ambient.band==='night'){
+      ctx.fillStyle='#fff7c8';
+      for(let i=0;i<12;i++){
+        if(t&&Math.floor(t/500+i)%5===0)continue;
+        ctx.fillRect(left+(i*83)%w,top+8+(i*37)%Math.round(h*.3),3,3);
+      }
+    }
+    if(ambient.temperature==='hot'){
+      const pulse=t?1+.12*Math.sin(t/400):1;
+      ctx.fillStyle='#ffd23f';ctx.strokeStyle='#ffd23f';ctx.lineWidth=3;
+      const cx=left+34,cy=top+34;
+      ctx.beginPath();ctx.arc(cx,cy,13*pulse,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*19,cy+Math.sin(a)*19);ctx.lineTo(cx+Math.cos(a)*(25+4*pulse),cy+Math.sin(a)*(25+4*pulse));ctx.stroke();
+      }
+    }
+    if(ambient.weather==='rain'){
+      ctx.strokeStyle='rgba(160,200,255,.85)';ctx.lineWidth=2;
+      for(let i=0;i<34;i++){
+        const x=left+((i*97+Math.floor(t*(.16+(i%3)*.04)))%(w+30))-10,y=top+((i*53+Math.floor(t*(.5+(i%4)*.08)))%h);
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-3,y+9);ctx.stroke();
+      }
+    }
+    if(ambient.weather==='snow'||ambient.temperature==='cold'){
+      ctx.fillStyle='rgba(255,255,255,.92)';
+      const flakes=ambient.weather==='snow'?34:12;
+      for(let i=0;i<flakes;i++){
+        const sway=Math.sin(t/700+i)*6,y=top+((i*61+Math.floor(t*(.05+(i%3)*.02)))%h);
+        ctx.fillRect(left+((i*89)%w)+sway,y,3,3);
+      }
+    }
+    if(ambient.humid){
+      ctx.strokeStyle='rgba(235,247,255,.9)';ctx.lineWidth=1.5;
+      for(let i=0;i<10;i++){
+        const x=left+((i*131)%w),y=bottom-((i*47+Math.floor(t*.03*(1+i%3)))%Math.round(h*.7));
+        ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  // Routine preview: a sensor sends out rings, and dashed lines carry a dot to the appliances that react.
+  function drawSignals(ctx,room,tone,ordered,signals){
+    const mid=o=>{const {s,x,y}=place(room,tone,o);return [Math.round(x+s.w/2),Math.round(y+s.h/2)]};
+    const byId=new Map(ordered.map(o=>[o.id,o]));
+    const time=signals.time||0;
+    ctx.save();
+    ctx.lineWidth=2;ctx.strokeStyle='#ff9f1c';ctx.fillStyle='#ff9f1c';
+    ctx.setLineDash([4,3]);ctx.lineDashOffset=-Math.floor(time/80);
+    for(const [from,to] of signals.links){
+      const a=byId.get(from),b=byId.get(to);
+      if(!a||!b)continue;
+      const [x0,y0]=mid(a),[x1,y1]=mid(b);
+      ctx.beginPath();ctx.moveTo(x0+.5,y0+.5);ctx.lineTo(x1+.5,y1+.5);ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for(const [from,to] of signals.links){
+      const a=byId.get(from),b=byId.get(to);
+      if(!a||!b)continue;
+      const [x0,y0]=mid(a),[x1,y1]=mid(b),t=time?(time%900)/900:.5;
+      ctx.fillRect(Math.round(x0+(x1-x0)*t)-2,Math.round(y0+(y1-y0)*t)-2,5,5);
+    }
+    for(const id of signals.sources){
+      const o=byId.get(id);
+      if(!o)continue;
+      const [cx,cy]=mid(o);
+      for(const offset of [0,.5]){
+        const phase=time?((time%1200)/1200+offset)%1:.35+offset*.4;
+        ctx.globalAlpha=1-phase;
+        ctx.beginPath();ctx.arc(cx+.5,cy+.5,4+phase*14,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.globalAlpha=1;
+      ctx.fillRect(cx-2,cy-2,5,5);
+    }
+    ctx.restore();
+  }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     WOOD=loftPalette(loftFinishes.get(room));
@@ -2522,6 +2629,7 @@ const curledCat=catRaster(23,27,c=>{
     ctx.drawImage(background,0,0);
     if(fx?.dim) ctx.drawImage(images.get('shade:'+view+':'+tone),0,0);
     if(roomData(room).plan)drawExpansionPlan(ctx,room);
+    if(fx?.trail?.length)drawCleanTrail(ctx,room,fx.trail);
     let catPainted=!fx?.cat;
     const perchId=fx?.reaction?.perchPose?fx.reaction.itemId:null;
     const loft=lofts.get(room);
@@ -2562,7 +2670,9 @@ const curledCat=catRaster(23,27,c=>{
       }
     }
     if(fx&&!catPainted){if(fx.rest)drawResting(ctx,fx);else drawCat(ctx,fx.cat,fx)}
+    if(fx?.ambient)drawAmbient(ctx,fx.ambient.box,fx.ambient,fx.ambient.time);
     if(fx?.switchLinks)drawSwitchLinks(ctx,room,tone,ordered,fx.switchLinks);
+    if(fx?.signals)drawSignals(ctx,room,tone,ordered,fx.signals);
     if(loft?.preview?.grow)drawLoftGrowth(ctx,room);
     if(loft?.preview?.stairs)drawStairChoices(ctx,room);
     if(shrinks.has(room))drawShrinkPlan(ctx,room,tone,ordered);

@@ -64,6 +64,8 @@ withServer(async base=>{
     const variantId=await variant.getAttribute('data-preview-variant');
     assert.ok((await found()).includes(variantId));
     await variant.tap();
+    await preview.locator('[data-preview-variant="'+variantId+'"][aria-pressed="true"]').waitFor();
+    await preview.locator('[data-variant-detail="'+variantId+'"]').tap();
     await dex.locator('[data-card="'+variantId+'"][open]').waitFor();
     await dex.locator('.close').tap();
     const finish=preview.getByRole('button',{name:'미리보기 종료',exact:true});
