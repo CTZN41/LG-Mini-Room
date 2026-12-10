@@ -21,6 +21,23 @@ withServer(async(base,file)=>{
       };
       // One deck with a staircase and an appliance across the cleaner's first lane.
       const corner=width===390;
+      if(corner)await page.route('**/dot-editor.js',async route=>{
+        const response=await route.fetch();
+        const code=await response.text();
+        // Fix the return frame, so a random cleaning route cannot miss the blocked dock.
+        const fixture=`window.blockCleanerDock=()=>{
+          const run=wanders.get(1),now=performance.now(),loft=M.loftOf(room());
+          const dock=robotBody(run.home,run.home.x,run.home.y,M.heading(run.home));
+          const blocker=floorPoint(dock.x+12,dock.y+6,loft.z);
+          if(!robotOverlapsCharacter(dock,blocker))throw Error('The fixture must block the dock');
+          standing=blocker;lastCat=blocker;walking=false;start=null;resting=null;reaction=null;
+          run.body=robotBody(run.home,dock.x+35,dock.y+8,1);
+          if(!robotFree(run.home,run.body.x,run.body.y,1))throw Error('The fixture must start on an open tile');
+          run.leftDock=true;run.until=now;run.next=now;run.leg=null;
+          return {x:blocker.gx,y:blocker.gy,z:blocker.gz};
+        };\n`;
+        await route.fulfill({response,body:code.replace('  function startCleaning(',fixture+'  function startCleaning(')});
+      });
       db.prepare('INSERT INTO room_lofts VALUES(?,?,?,?)').run(owner,'A',corner?'[[1,0]]':'[[0,0]]',
         corner?'{"x":110,"y":62,"dir":"front"}':'{"x":24,"y":62,"dir":"front"}');
       const robot='catalog:robot:'+(corner?'B72WW':'B95AWBH'),humidifier='catalog:humid:HY705RWUA';
@@ -76,6 +93,18 @@ withServer(async(base,file)=>{
       await page.clock.fastForward(6500);
       for(let i=0;i<18&&await page.evaluate(()=>frame?.movingUnits.has(1));i++)await page.clock.fastForward(2500);
       assert.equal(await page.evaluate(()=>frame?.movingUnits.has(1)),false,'returns after two minutes');
+      if(corner){
+        await tapItem(page,1,'dotroom');
+        const blocked=await page.evaluate(()=>blockCleanerDock());
+        await page.clock.runFor(1500);
+        const moved=await page.evaluate(()=>({x:frame.cat.gx,y:frame.cat.gy,z:frame.cat.gz}));
+        assert.equal(moved.z,blocked.z,'the character stays on the loft while yielding');
+        const sidestep=Math.hypot(moved.x-blocked.x,moved.y-blocked.y);
+        assert.ok(sidestep>0&&sidestep<=20,'the character clears the dock with a short sidestep');
+        for(let i=0;i<15&&await page.evaluate(()=>frame?.movingUnits.has(1));i++)await page.clock.fastForward(1500);
+        assert.equal(await page.evaluate(()=>frame?.movingUnits.has(1)),false,'returns to the formerly blocked dock');
+        assert.ok((await page.evaluate(()=>samples)).every(f=>f.deck&&!f.overlap));
+      }
       const saved=await page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts.A);
       assert.deepEqual(saved,[cleaner,humid],'cleaning never edits the saved placement');
       assert.deepEqual(errors,[]);

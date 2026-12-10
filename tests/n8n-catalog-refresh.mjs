@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {serveSubmission} from '../catalog-submissions.mjs';
 
 const workflow = JSON.parse(readFileSync(new URL('../ai-intake/lg-catalog-refresh.json', import.meta.url)));
 function runCode(name, items, lookup = {}) {
@@ -62,3 +65,77 @@ for (const preview of [true, false]) {
 }
 assert.equal(workflow.settings.timezone, 'Asia/Seoul');
 console.log('PASS official catalog, bundle and accessory exclusion, exact DB matches and aliases, queue and preview');
+
+const unified=JSON.parse(readFileSync(new URL('../ai-intake/miniroom-unified-intake.json',import.meta.url)));
+const get=name=>unified.nodes.find(node=>node.name===name);
+const next=name=>unified.connections[name]?.main.flat().map(link=>link.node)??[];
+assert.equal(unified.active,false);
+assert.equal(unified.settings.timezone,'Asia/Seoul');
+assert.equal(new Set(unified.nodes.map(node=>node.name)).size,unified.nodes.length);
+for(const name of Object.keys(unified.connections)){
+  assert.ok(get(name),name);
+  for(const target of next(name))assert.ok(get(target),target);
+}
+for(const node of workflow.nodes.filter(node=>node.parameters.jsCode)){
+  assert.equal(get(node.name).parameters.jsCode,node.parameters.jsCode);
+}
+assert.deepEqual(next('앱에서 넘긴 신청 검증'),['AI 또는 수동 검수 접수']);
+assert.deepEqual(next('LG 신제품으로 접수'),['AI 또는 수동 검수 접수']);
+assert.equal(get('카메라 신청 · 내부 Webhook').parameters.authentication,'headerAuth');
+assert.equal(get('검수 대기 확인 · 내부 Webhook').parameters.authentication,'headerAuth');
+assert.equal(get('Gmail 제품 사진과 도트 발송').parameters.nodeCredentialType,'gmailOAuth2');
+assert.equal(get('Gmail 제품 사진과 도트 발송').credentials,undefined);
+assert.deepEqual(next('Gmail 제품 사진과 도트 발송'),['발송 완료 기록']);
+assert.match(get('발송 완료 기록').parameters.jsonBody,/messageId: \$json.id/);
+
+const runUnified=(name,input)=>JSON.parse(JSON.stringify(runInNewContext(
+  '(function(){'+get(name).parameters.jsCode+'})()',{$input:{all:()=>input,first:()=>input[0]}})));
+const owner='00000001',fixtureKey='fixture-only';
+const code='QAN8NTEST821',submission={code,category:'모니터',name:'QA 카메라 테스트',consent:true};
+const app=createServer((req,res)=>serveSubmission(req,res,req.headers['x-test-member']?{id:owner}:null));
+const calls=[];
+const bridge=createServer(async(req,res)=>{
+  const pieces=[];for await(const part of req)pieces.push(part);
+  const body=JSON.parse(Buffer.concat(pieces).toString());
+  calls.push({path:req.url,headers:req.headers,body});
+  res.setHeader('content-type','application/json');
+  if(req.url==='/webhook/miniroom-camera-intake'){
+    assert.equal(req.headers['x-miniroom-intake-key'],fixtureKey);
+    const [item]=runUnified('앱에서 넘긴 신청 검증',items({body}));
+    assert.equal(item.json.payload.owner,owner);
+    if(body.mode==='auto')return res.end(JSON.stringify({status:'queued'}));
+    assert.equal(item.json.payload.manualReview,true);
+    res.writeHead(409).end(JSON.stringify({error:'기존 접수'}));return;
+  }
+  assert.equal(req.url,'/ai/status');
+  res.end(JSON.stringify({status:'pending_review'}));
+});
+bridge.listen(0,'127.0.0.1');app.listen(0,'127.0.0.1');
+await Promise.all([once(bridge,'listening'),once(app,'listening')]);
+try{
+  process.env.MINIROOM_N8N_CAMERA_PORT=String(bridge.address().port);
+  process.env.MINIROOM_N8N_CAMERA_KEY=fixtureKey;
+  process.env.MINIROOM_REVIEW_PORT=String(bridge.address().port);
+  const submit=(input,member=true)=>fetch('http://127.0.0.1:'+app.address().port+'/api/product-submissions',{
+    method:'POST',headers:{'Content-Type':'application/json',...(member&&{'X-Test-Member':'1'})},
+    body:JSON.stringify({...submission,...input})
+  });
+  assert.equal((await submit({mode:'ai'},false)).status,401);
+  assert.equal(calls.length,0);
+  assert.deepEqual(await (await submit({mode:'ai',owner:'00000099',photo:'ignored'})).json(),{code,status:'queued'});
+  assert.equal(calls.at(-1).body.photo,undefined);
+  assert.deepEqual(await (await submit({mode:'ai-status'})).json(),{code,status:'pending_review'});
+  const manualResult=await submit({mode:'manual',photo:'fixture-image'});
+  assert.equal(manualResult.status,409);
+  assert.deepEqual(await manualResult.json(),{error:'기존 접수'});
+  assert.equal(calls.at(-1).body.photo,'fixture-image');
+  assert.throws(()=>runUnified('앱에서 넘긴 신청 검증',items({body:{...submission,mode:'auto',owner:'not-a-member'}})),/확인된 카메라 신청/);
+  const [weekly]=runUnified('LG 신제품으로 접수',items(submission));
+  assert.equal(weekly.json.payload.owner,'lg-catalog-refresh');
+  const [queue]=runUnified('제품별 검수 상태 요약',items({csrf:'private',jobs:[{
+    ...submission,status:'needs_review',photoHold:true,evidence:'private evidence'
+  }]}));
+  assert.deepEqual(Object.keys(queue.json.jobs[0]),['code','name','category','status','photoHold']);
+  assert.equal(queue.json.csrf,undefined);
+}finally{app.close();bridge.close()}
+console.log('PASS unified workflow joins camera and schedule, protects the queue and acknowledges Gmail success only');

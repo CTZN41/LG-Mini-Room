@@ -1,4 +1,6 @@
 import {sendSharedText} from './shared-text.mjs';
+import {fridgeDoorRegions} from './fridge-door-regions.mjs';
+import {reviewedWasherInteraction} from './washer-interaction.mjs';
 import { catalogBodies } from './catalog-bodies.mjs';
 import { getCardPhoto } from './catalog-preview.mjs';
 import { readCatalogPhoto } from './catalog-photo.mjs';
@@ -17,8 +19,19 @@ const interiorFeatures=new Map([['H875GGA011','신선플러스 트레이'],['H87
 function catalogLabels(db, held){
   const arts=new Map();
   if(hasSpriteSchema){
-    for(const r of db.prepare("SELECT product_id,png,meta FROM reviewed_product_art JOIN catalog_sprite_views USING(product_id,receipt) WHERE view='front'").iterate())
-      arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64'),meta:JSON.parse(r.meta)});
+    for(const r of db.prepare(`SELECT front.product_id,reviewed_product_art.png,front.receipt,front.meta,rearImage.png rearPng
+      FROM reviewed_product_art JOIN catalog_sprite_views front USING(product_id,receipt)
+      LEFT JOIN catalog_sprite_views rear ON rear.product_id=front.product_id AND rear.view='rear'
+      LEFT JOIN catalog_sprite_images rearImage ON rearImage.asset=rear.asset
+      WHERE front.view='front'`).iterate()){
+      const meta=JSON.parse(r.meta);
+      const doors=fridgeDoorRegions(r.receipt,r.png);
+      if(doors)meta.fridgeDoors=doors;
+      const washer=reviewedWasherInteraction(r.receipt,r.png);
+      if(washer)meta.washerInteraction=washer;
+      if(r.rearPng)meta.rearPng=Buffer.from(r.rearPng).toString('base64');
+      arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64'),meta});
+    }
   }else if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='reviewed_product_art'").get()){
     for(const r of db.prepare("SELECT product_id,png FROM reviewed_product_art").iterate())arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64')});
   }
@@ -179,7 +192,11 @@ export async function serveCatalog(url, response, request) {
         WHERE v.view=? AND v.product_id=${id?'?':'(SELECT min(product_id) FROM products WHERE category=? AND model_name=?)'}`)
         .get(view,...(id?[id]:[category,q.get('model')||'']));
       if(!sprite)return json(404,{error:'sprite_missing'});
-      const headers={'Content-Type':'image/png','Cache-Control':'private, no-cache','X-Sprite-Meta':sprite.meta};
+      const doors=view==='front'&&fridgeDoorRegions(sprite.receipt,sprite.png);
+      const washer=view==='front'&&reviewedWasherInteraction(sprite.receipt,sprite.png);
+      const meta=doors||washer?JSON.stringify({...JSON.parse(sprite.meta),...(doors&&{fridgeDoors:doors}),
+        ...(washer&&{washerInteraction:washer})}):sprite.meta;
+      const headers={'Content-Type':'image/png','Cache-Control':'private, no-cache','X-Sprite-Meta':meta};
       if(!sprite.receipt){
         headers.ETag='"'+sprite.asset+'"';
         if(request?.headers['if-none-match']===headers.ETag){response.writeHead(304,headers).end();return;}

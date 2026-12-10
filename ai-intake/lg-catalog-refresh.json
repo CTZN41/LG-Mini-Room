@@ -5,7 +5,7 @@
   "nodes": [
     {
       "id": "miniroom-refresh-0",
-      "name": "한국 시간 매일 08:30",
+      "name": "한국 시간 매주 목요일 09:30",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -17,7 +17,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 30 8 * * *"
+              "expression": "0 30 9 * * 4"
             }
           ]
         }
@@ -236,7 +236,7 @@
     }
   ],
   "connections": {
-    "한국 시간 매일 08:30": {
+    "한국 시간 매주 목요일 09:30": {
       "main": [
         [
           {

@@ -42,7 +42,8 @@ withServer(async base => {
           x:positions[i][0],y:positions[i][1],e:0,f:0}));
         if(space==='dream'){
           const result=await post('save',{owner,key:'lg-miniroom.state',before:null,value:JSON.stringify({
-            schemaVersion:1,revision:1,collection:items.map(item=>item.k),dreamLayout:{},myLayout:{},savedRoutines:[]})});
+            schemaVersion:1,revision:1,collection:items.map(item=>item.k),dreamLayout:{},myLayout:{},savedRoutines:[],
+            ...(!index&&{appliancePower:{dream:{[items[0].k+'#'+items[0].id]:false}}})})});
           assert.ok(result.ok(),await result.text());
         }
         await page.route('**/api/my-appliances',route=>route.fulfill({json:{mode:'thinq',
@@ -66,6 +67,10 @@ withServer(async base => {
           for(const [i,product] of products.entries()){
             const kind=product[3], id=items[i].id;
             await tapItem(page,id,layoutKey);
+            if(space==='dream'&&kind==='tv'){
+              assert.equal(await page.evaluate(()=>observed.tv),id);
+              assert.equal(await page.locator('#lifeDetail').textContent(),'켜짐');
+            }
             await page.waitForFunction(({id,kind})=>window.observed.reaction?.itemId===id&&observed.reaction.kind===kind,{id,kind},{timeout:8000});
             const state=await page.evaluate(()=>({human:DotScene.isHuman(),direct:observed.actorTap,tv:observed.tv,perch:observed.reaction.perchPose,dryer:observed.reaction.dryer}));
             assert.equal(state.human,!animal);
@@ -79,11 +84,17 @@ withServer(async base => {
             }
           }
           if(!index){
+            if(space==='dream')await page.evaluate(async key=>{
+              const {setRoomPower}=await import('/state.js');
+              setRoomPower('dream',[[key,true]]);
+            },items[0].k+'#'+items[0].id);
             // A second tap while the actor is still walking must select the new appliance.
             await tapItem(page,1,layoutKey);
             await tapItem(page,2,layoutKey);
             await page.waitForFunction(()=>observed.reaction?.kind==='fridge');
-            assert.equal(await page.evaluate(()=>observed.tv),undefined);
+            const screen=await page.evaluate(()=>({tv:observed.tv,effect:observed.appliances?.[1]}));
+            assert.equal(screen.tv,undefined);
+            if(space==='dream')assert.equal(screen.effect,undefined);
           }
           if(!index)assert.equal(await page.evaluate(()=>window.walked),true);
           console.log('PASS',space,viewport.width+'×'+viewport.height,avatar,products.map(x=>x[3]).join(', '));

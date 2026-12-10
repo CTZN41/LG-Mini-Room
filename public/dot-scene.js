@@ -140,7 +140,7 @@ const DotScene = (() => {
       if(distance<4) outline.data.set(distance<3?[255,234,148,255]:[62,32,53,255],((y+3)*ring.width+x+3)*4);
     }
     rc.putImageData(outline,0,0);
-    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,lid:sp.lid,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
+    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,fridgeDoors:sp.fridgeDoors,lid:sp.lid,washerInteraction:sp.washerInteraction,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
   // for sprites and rooms that actually appear in this session.
@@ -575,6 +575,12 @@ const DotScene = (() => {
   const heading=o=>o.turn??(o.f?3:0);
   const floorDirections=[[0,1],[-1,0],[0,-1],[1,0]];
   const frontStep=turn=>floorDirections[turn];
+  const robotSpeed=.005; // room grid units per millisecond
+  function robotLegPosition(leg,now){
+    const t=Math.max(0,Math.min(1,(now-leg.t0)/(leg.t1-leg.t0)));
+    return {x:Math.round(leg.x0+(leg.x1-leg.x0)*t),y:Math.round(leg.y0+(leg.y1-leg.y0)*t),arrived:t>=1};
+  }
+
   const robotTravel=8;
   const directionGuideProducts=new Set(['vacuum','robot_vacuum','puri_p','puri_m','puri_b','tower_ac']);
   const rear=o=>heading(o)===1||heading(o)===2;
@@ -606,27 +612,45 @@ const DotScene = (() => {
     if(o.k==='bed')return bedSprite(o,t);
     const stored=storedSprite(o);
     if(stored)return stored;
+    const reviewed=typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
     const base=familySprite(o,t), item=products[o.k];
-    const art=(!rear(o)||item.spriteKey==='camera_generic'||item.catalogFamily==='조명')&&typeof ProductCatalog!=='undefined'&&ProductCatalog.reviewedArt?.(o.k);
+    const back=rear(o)&&reviewed?.rear;
+    const sameCabinet=item.catalogFamily==='로봇청소기'&&!item.hasDock;
+    const art=back||((!rear(o)||sameCabinet||item.spriteKey==='camera_generic'||item.catalogFamily==='조명')&&reviewed);
     if(!art||!base)return base;
-    const key='reviewed:'+o.k+':'+t+':'+art.artVersion;
-    if(!images.has(key)){
-      const generic=item.spriteKey==='camera_generic';
-      const light=item.catalogFamily==='조명';
-      const c=light?canvas(art.width,art.height):generic?canvas(39,48):canvas(base.w,base.h),ctx=c.getContext('2d');
-      const ratio=Math.min(c.width/art.width,c.height/art.height),w=Math.max(1,Math.round(art.width*ratio)),h=Math.max(1,Math.round(art.height*ratio));
-      const left=Math.floor((c.width-w)/2),top=c.height-h;
-      ctx.imageSmoothingEnabled=false;ctx.drawImage(art,left,top,w,h);
-      const scaleEdge=edge=>edge.map(([x,y])=>[left+x*w/art.width,top+y*h/art.height]);
-      const glass=art.glass?{top:scaleEdge(art.glass.top),bottom:scaleEdge(art.glass.bottom)}:null;
-      let anchor=base;
-      if(light)anchor={ax:Math.floor(c.width/2),ay:c.height-1};
-      // The reviewed cleaner's wheels meet the center of the floor tile.
-      // Legacy atlas origins sit at the tile's back corner.
-      if(generic)anchor={ax:Math.round(c.width/2),ay:c.height-1-(item.w+item.d)/2};
-      images.set(key,prepareSprite(c,{...anchor,glass,reviewed:true},false));
-    }
+    const key='reviewed:'+o.k+':'+t+':'+(back?'rear:':'front:')+reviewed.artVersion;
+    if(!images.has(key))images.set(key,reviewedSprite(item,base,art,back?reviewed:art));
     return images.get(key);
+  }
+  function reviewedSprite(item,base,art,reference){
+    const generic=item.spriteKey==='camera_generic';
+    const light=item.catalogFamily==='조명';
+    const artWidth=art.naturalWidth||art.width,artHeight=art.naturalHeight||art.height;
+    const refWidth=reference.naturalWidth||reference.width,refHeight=reference.naturalHeight||reference.height;
+    const c=light?canvas(artWidth,artHeight):generic?canvas(39,48):canvas(base?.w||artWidth,base?.h||artHeight);
+    const ctx=c.getContext('2d');
+    // Screen and door metadata are stored in source pixels, independent of gallery CSS.
+    const ratio=Math.min(c.width/refWidth,c.height/refHeight);
+    const w=Math.max(1,Math.round(refWidth*ratio)),h=Math.max(1,Math.round(refHeight*ratio));
+    const left=Math.floor((c.width-w)/2),top=c.height-h;
+    const scaleX=w/artWidth,scaleY=h/artHeight;
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(art,left,top,w,h);
+    const scaleEdge=edge=>edge.map(([x,y])=>[left+x*scaleX,top+y*scaleY]);
+    const glass=art.glass?{top:scaleEdge(art.glass.top),bottom:scaleEdge(art.glass.bottom)}:null;
+    const fridgeDoors=art.fridgeDoors?.map(([lx,lt,lb,rx,rt,rb,hinge])=>[
+      left+lx*scaleX,top+lt*scaleY,top+lb*scaleY,left+rx*scaleX,top+rt*scaleY,top+rb*scaleY,hinge
+    ]);
+    const washerInteraction=reference.washerInteraction&&{
+      washerTopLoad:true,
+      washerLid:art.washerInteraction?.washerLid&&Object.fromEntries(
+        Object.entries(art.washerInteraction.washerLid).map(([part,point])=>[part,scaleEdge([point])[0]]))
+    };
+    let anchor=base;
+    if(light||!base)anchor={ax:Math.floor(c.width/2),ay:c.height-1};
+    // The reviewed cleaner's wheels meet the center of the floor tile.
+    // Legacy atlas origins sit at the tile's back corner.
+    if(generic)anchor={ax:Math.round(c.width/2),ay:c.height-1-(item.w+item.d)/2};
+    return prepareSprite(c,{...anchor,glass,fridgeDoors,washerInteraction,reviewed:true},false);
   }
   function familySprite(o,t){
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
@@ -1130,10 +1154,16 @@ const curledCat=catRaster(23,27,c=>{
     if(kind==='robot_vacuum'){
       drawRobotLight(ctx,o,s,Math.floor(time/480)%2===0);return;
     }
+    if(kind==='washer'&&s.washerInteraction?.washerTopLoad){
+      drawTopWasher(ctx,s,o,'washer-top-cycle',time);
+      return;
+    }
+    const air=['air','air-cool','air-dry','air-fan'].includes(kind);
+    if(air&&rear(o))return;
     ctx.save();
     if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
     const phase=Math.floor(time/160)%6;
-    if(['air','air-cool','air-dry','air-fan'].includes(kind)){
+    if(air){
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
       const x=wall?17:8,y=wall?19:15;
       const colors=kind==='air-fan'?['#e7edf1','#9bb2bd']:kind==='air-dry'?['#d0e9e3','#8ebeb3']:['#b9ebfd','#79c7df'];
@@ -1222,7 +1252,79 @@ const curledCat=catRaster(23,27,c=>{
     (c,x,y)=>{rect(c,x,y-3,3,2,'#9b6bd3');rect(c,x+1,y-1,1,1,'#7a4fb3');return 3},
     (c,x,y)=>{rect(c,x,y-2,4,2,'#79c25e');rect(c,x+1,y-3,2,1,'#a8de7e');return 4}
   ];
+  const fridgeTextures=new WeakMap();
+  const mix=(a,b,t)=>a+(b-a)*t;
+  function fridgeTexturesFor(s){
+    if(fridgeTextures.has(s))return fridgeTextures.get(s);
+    const textures=s.fridgeDoors.map(([lx,lt,lb,rx,rt,rb])=>{
+      const width=Math.max(1,Math.round(rx-lx)+1),height=Math.max(1,Math.round(((lb-lt)+(rb-rt))/2));
+      const face=canvas(width,height).getContext('2d'),cavity=canvas(width,height).getContext('2d');
+      const lining=canvas(width,height).getContext('2d');
+      face.imageSmoothingEnabled=false;
+      for(let x=0;x<width;x++){
+        const t=x/Math.max(1,width-1);
+        const top=Math.round(mix(lt,rt,t)),bottom=Math.round(mix(lb,rb,t));
+        face.drawImage(s.im,Math.round(mix(lx,rx,t)),top,1,Math.max(1,bottom-top),x,0,1,height);
+      }
+      rect(cavity,0,0,width,height,'#4b3a4c');
+      rect(cavity,1,1,width-2,height-2,'#fff3d4');
+      rect(lining,0,0,width,height,'#45414b');
+      rect(lining,1,1,width-2,height-2,'#e5e0d9');
+      const shelves=Math.max(1,Math.min(3,Math.floor(height/11)));
+      for(let i=1;i<=shelves;i++){
+        const y=Math.round((height-3)*i/(shelves+.45));
+        rect(cavity,1,y,width-2,1,'#bdad93');
+        rect(lining,2,y,width-4,1,'#aca69c');
+        for(let x=2,n=i;x<width-4;n++){
+          x+=fridgeFood[n%fridgeFood.length](cavity,x,y)+1;
+        }
+      }
+      return {face:face.canvas,cavity:cavity.canvas,lining:lining.canvas};
+    });
+    fridgeTextures.set(s,textures);
+    return textures;
+  }
+  // Project pixel columns between the two measured vertical sides of a compartment.
+  function paintFridgePlane(ctx,texture,left,right,reverse=false){
+    const span=right[0]-left[0];
+    if(Math.abs(span)<1){
+      rect(ctx,Math.round(left[0]),Math.round(left[1]),1,Math.round(left[2]-left[1]),'#45414b');
+      return;
+    }
+    for(let x=Math.ceil(Math.min(left[0],right[0]));x<=Math.floor(Math.max(left[0],right[0]));x++){
+      const t=(x-left[0])/span;
+      const top=Math.round(mix(left[1],right[1],t)),bottom=Math.round(mix(left[2],right[2],t));
+      const source=Math.round((reverse?1-t:t)*(texture.width-1));
+      ctx.drawImage(texture,source,0,1,texture.height,x,top,1,Math.max(1,bottom-top));
+    }
+  }
+  function drawReviewedFridge(ctx,o,s,open){
+    if(!s.fridgeDoors?.length)return;
+    const textures=fridgeTexturesFor(s);
+    ctx.save();
+    if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,open*2);
+    for(const [i,[lx,lt,lb,rx,rt,rb]] of s.fridgeDoors.entries()){
+      paintFridgePlane(ctx,textures[i].cavity,[lx,lt,lb],[rx,rt,rb]);
+    }
+    ctx.restore();
+    const angle=open*Math.PI*.70,cos=Math.cos(angle),sin=Math.sin(angle);
+    for(const [i,[lx,lt,lb,rx,rt,rb,hingeSide]] of s.fridgeDoors.entries()){
+      const right=hingeSide==='right',hinge=right?[rx,rt,rb]:[lx,lt,lb],free=right?[lx,lt,lb]:[rx,rt,rb];
+      const width=rx-lx;
+      const edge=[
+        hinge[0]+(free[0]-hinge[0])*cos-width*.55*sin,
+        hinge[1]+(free[1]-hinge[1])*cos+width*.42*sin,
+        hinge[2]+(free[2]-hinge[2])*cos+width*.42*sin
+      ];
+      const outside=(edge[0]>hinge[0])!==right;
+      paintFridgePlane(ctx,outside?textures[i].face:textures[i].lining,hinge,edge,right);
+    }
+    ctx.restore();
+  }
   function drawOpenFridge(ctx,o,s,open){
+    if(s.reviewed)return drawReviewedFridge(ctx,o,s,open);
     const f=fridgeFront(o,s),width=f.door,top=f.high,bottom=f.low,height=bottom-top;
     if(width<5||height<10)return;
     ctx.save();
@@ -1245,16 +1347,19 @@ const curledCat=catRaster(23,27,c=>{
       }
     }
     ctx.restore();
-    // The door swings out on its left hinge and turns its shelves toward the room.
+    // The door pivots on the hinge of the compartment shown in the sprite.
+    const rightHinge=f.hinge==='right',direction=rightHinge?-1:1;
+    const hingeX=f.left+(rightHinge?width:0),hingeY=f.top+(rightHinge?width/2:0);
     const angle=open*Math.PI*.58,reach=width/2;
-    const dx=2*reach*(Math.cos(angle)-Math.sin(angle)),dy=reach*(Math.cos(angle)+Math.sin(angle));
+    const across=direction*Math.cos(angle),out=Math.sin(angle);
+    const dx=2*reach*(across-out),dy=reach*(across+out);
     const at=(x,y)=>{
       const i=((Math.min(s.h-1,Math.max(0,y))*s.w)+Math.min(s.w-1,Math.max(0,x)))*4;
       return s.pixels[i+3]?'rgb('+s.pixels[i]+','+s.pixels[i+1]+','+s.pixels[i+2]+')':'#e8e2da';
     };
     const coat=at(f.left+3,f.top+top+Math.round(height/2)+1),columns=Math.max(1,Math.round(Math.abs(dx)));
     for(let i=0;i<=columns;i++){
-      const t=i/columns,x=Math.round(f.left+dx*t),y0=Math.round(f.top+top+dy*t),y1=Math.round(f.top+bottom+dy*t);
+      const t=i/columns,x=Math.round(hingeX+dx*t),y0=Math.round(hingeY+top+dy*t),y1=Math.round(hingeY+bottom+dy*t);
       const edge=i===columns||i===0;
       rect(ctx,x,y0,1,y1-y0,edge?'#3e2f43':open>.5?'#f2ede6':coat);
       rect(ctx,x,y0,1,1,'#3e2f43');rect(ctx,x,y1-1,1,1,'#3e2f43');
@@ -1336,12 +1441,19 @@ const curledCat=catRaster(23,27,c=>{
     }
     const localX=x=>o.f?s.w-x:x;
     if(fx.reaction.perchPose)return;
+    if(kind==='washer'&&s.washerInteraction?.washerTopLoad){
+      if(fx.appliances?.[o.id]==='washer')return;
+      const time=progress*3500;
+      drawTopWasher(ctx,s,o,progress<.6?'washer-lid':'washer-top-cycle',progress<.6?time/.6:fx.time);
+      return;
+    }
     if(kind==='dehumidifier'){
       const [x,y]=s.outlet||[s.ax,s.ay-29];
       rect(ctx,localX(x)-(o.f?2:0),y,2,1,progress<.5?'#c1f2cd':'#8ccba9');
       return;
     }
     if(kind==='air'){
+      if(rear(o))return;
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
       const ventX=localX(wall?17:8),ventY=wall?20:16;
       const headX=fx.cat.x-originX,headY=fx.cat.y-originY-19;
@@ -2459,6 +2571,133 @@ const curledCat=catRaster(23,27,c=>{
       if(!fx&&directionGuideProducts.has(products[selected.k].behaviorKey||selected.k))markFront(ctx,room,selected);
     }
   }
+  function previewCleaningRoute(turn){
+    const distance=12,travel=distance/robotSpeed,legTime=travel+180;
+    const corners=[{x:0,y:0}];
+    for(let leg=0;leg<4;leg++){
+      const [dx,dy]=frontStep((turn+leg)%4),start=corners[leg];
+      corners.push({x:start.x+dx*distance,y:start.y+dy*distance});
+    }
+    const center={x:corners[2].x/2,y:corners[2].y/2};
+    const project=({x,y})=>({x:2*(x-center.x-y+center.y),y:x-center.x+y-center.y});
+    return {points:corners.map(project),pose(time){
+      const elapsed=time%(4*legTime+700);
+      const step=Math.floor(elapsed/legTime);
+      if(step>=4)return {...project(corners[0]),turn};
+      const from=corners[step],to=corners[step+1];
+      const pos=robotLegPosition({x0:from.x,y0:from.y,x1:to.x,y1:to.y,t0:step*legTime,t1:step*legTime+travel},elapsed);
+      return {...project(pos),turn:(turn+step)%4};
+    }};
+  }
+  function drawPreviewCleaningRoute(ctx,anchor,points){
+    ctx.save();
+    ctx.translate(anchor.x,anchor.y);
+    ctx.beginPath();
+    ctx.moveTo(points[0].x,points[0].y);
+    for(const point of points.slice(1))ctx.lineTo(point.x,point.y);
+    ctx.strokeStyle='#baaccb';
+    ctx.lineWidth=1;
+    ctx.setLineDash([2,2]);
+    ctx.stroke();
+    const start=points[0];
+    ctx.fillStyle='#d0c2df';
+    ctx.beginPath();
+    ctx.ellipse(start.x,start.y,7,4,0,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawTopWasher(ctx,s,o,kind,time){
+    const lid=s.washerInteraction?.washerLid;
+    if(!lid||rear(o))return;
+    ctx.save();
+    if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
+    if(kind==='washer-top-cycle'){
+      const [x,y]=lid.display.map(Math.round);
+      rect(ctx,x-3,y-1,6,1,'#405d62');
+      rect(ctx,x-2,y,2,1,'#c3eadb');
+      rect(ctx,x+1,y,2,1,Math.floor(time/440)%2?'#96c6bc':'#c3eadb');
+      const shake=Math.floor(time/90)%2;
+      rect(ctx,-2-shake,s.h-19,1,5,'#a5c2cd');
+      rect(ctx,s.w+1+shake,s.h-17,1,5,'#a5c2cd');
+    }else{
+      const phase=time%3500;
+      const open=Math.max(0,Math.min(1,(phase-220)/580,(2920-phase)/640));
+      if(open>.02){
+        const [x,y]=lid.hingeLeft,[rx,ry]=lid.hingeRight,[fx,fy]=lid.frontLeft;
+        const plane=(dx,dy)=>ctx.transform((rx-x)/32,(ry-y)/32,dx/16,dy/16,x,y);
+        const dx=fx-x,dy=fy-y;
+        ctx.save();
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(rx,ry);ctx.lineTo(...lid.frontRight);ctx.lineTo(fx,fy);ctx.closePath();ctx.clip();
+        plane(dx,dy);
+        rect(ctx,0,0,32,16,'#9d9fa8');
+        rect(ctx,1,1,30,14,'#585d6d');
+        ctx.fillStyle='#b9bdc4';ctx.beginPath();ctx.ellipse(16,8,12,6,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#303743';ctx.beginPath();ctx.ellipse(16,8,10,4.5,0,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+        const angle=open*Math.PI*.46;
+        plane(dx*Math.cos(angle),dy*Math.cos(angle)-Math.hypot(dx,dy)*1.15*Math.sin(angle));
+        rect(ctx,0,0,32,16,'#777d8c');
+        rect(ctx,1,1,30,14,'#bbc0ca');
+        rect(ctx,3,3,26,10,'#9da5b2');
+        rect(ctx,3,3,26,1,'#d7dbe2');
+      }
+    }
+    ctx.restore();
+  }
+  function interactionPreview(item,front,back){
+    const k='review-appliance';
+    products[k]={...item,k};
+    const product=products[k],base=familySprite({k,turn:0},'pink');
+    const frontSprite=reviewedSprite(product,base,front,front);
+    const rearSprite=reviewedSprite(product,base,back,front);
+    const firstRow=s=>Math.floor(s.pixels.findIndex((value,i)=>i%4===3&&value>0)/4/s.w);
+    const screen=['TV','모니터'].includes(product.catalogFamily);
+    const trimTop=screen?Math.max(0,Math.min(firstRow(frontSprite),firstRow(rearSprite))):0;
+    const robot=product.catalogFamily==='로봇청소기';
+    const x=robot?32:15,y=(robot?30:24)-trimTop;
+    const frame=canvas(frontSprite.w+x+(robot?60:32),frontSprite.h+y+(robot?25:11)),scene=frame.getContext('2d');
+    scene.imageSmoothingEnabled=false;
+    const cat={x:x+frontSprite.w+(robot?41:17),y:y+frontSprite.h+3};
+    const anchor={x:x+frontSprite.ax,y:y+frontSprite.ay};
+    const station=robot&&product.hasDock?[0,1,2,3].map(turn=>familySprite({k,turn,robotPart:'station'},'pink')):null;
+    const mobile=station?[0,1,2,3].map(turn=>familySprite({k,turn,robotPart:'mobile'},'pink')):null;
+    const routes=robot?[0,1,2,3].map(previewCleaningRoute):null;
+    return (ctx,{turn=0,kind,effect,time=0,playing=false})=>{
+      const route=kind==='robot_vacuum'?routes?.[turn]:null;
+      const cleaning=route&&playing;
+      const pose=route?route.pose(playing?time:0):{x:0,y:0,turn};
+      const o={id:1,k,turn:pose.turn,f:pose.turn%2,x:0,y:0,e:0};
+      if(cleaning&&mobile?.[o.turn])o.robotPart='mobile';
+      const s=o.robotPart?mobile[o.turn]:rear(o)?rearSprite:frontSprite,W=ctx.canvas.width,H=ctx.canvas.height;
+      const washing=playing&&kind==='washer-top-cycle'&&s.washerInteraction?.washerLid&&!rear(o);
+      const left=robot?anchor.x+pose.x-(o.f?s.w-s.ax:s.ax):x+(washing?Math.round(Math.sin(time/45)):0);
+      const top=robot?anchor.y+pose.y-s.ay:y;
+      const progress=(time%2100)/2100;
+      const fx={cat,time,facingLeft:cat.x>left+s.w/2,facingSide:true};
+      scene.clearRect(0,0,frame.width,frame.height);
+      if(route)drawPreviewCleaningRoute(scene,anchor,route.points);
+      const dock=cleaning&&station?.[turn];
+      if(dock){
+        const start=route.points[0];
+        scene.drawImage(turn%2?dock.flipped:dock.im,anchor.x+start.x-(turn%2?dock.w-dock.ax:dock.ax),anchor.y+start.y-dock.ay);
+      }
+      scene.drawImage(o.f?s.flipped:s.im,left,top);
+      if(playing){
+        if(effect)fx.appliances={[o.id]:effect};
+        if(kind)fx.reaction={itemId:o.id,kind,progress,once:progress,settle:Math.min(1,time%2100/380),directTap:true};
+        scene.save();scene.translate(left,top);
+        if(kind==='washer-lid'||kind==='washer-top-cycle')drawTopWasher(scene,s,o,kind,time);
+        else drawEffects(scene,o,s,fx,left,top);
+        scene.restore();
+        drawCat(scene,cat,fx);
+      }
+      // Zoom the appliance, animation, and character together in room proportions.
+      const scale=Math.min(W/frame.width,H/frame.height);
+      const w=Math.round(frame.width*scale),h=Math.round(frame.height*scale);
+      ctx.clearRect(0,0,W,H);ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(frame,Math.floor((W-w)/2),Math.floor((H-h)/2),w,h);
+    };
+  }
   function thumbnail(c,k,tone,pose={f:0}) {
     const x=c.getContext('2d'),s=orientedSprite({...pose,k},tone),flipped=pose.f;
     x.clearRect(0,0,c.width,c.height);
@@ -2468,5 +2707,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,isWallLight,wallLightPosition,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {interactionPreview,catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotSpeed,robotLegPosition,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,isWallLight,wallLightPosition,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

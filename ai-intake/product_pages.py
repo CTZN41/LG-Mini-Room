@@ -129,6 +129,51 @@ def product_records(tree):
             yield from product_records(tree.get(key))
 
 
+def review_image(html, page, code):
+    """Get a model-bound official thumbnail for review even if its quality is unknown."""
+    if not official(page):
+        return
+    soup = BeautifulSoup(html, "html.parser")
+    for script in soup.select('script[type="application/ld+json"]'):
+        try:
+            records = product_records(json.loads(script.get_text()))
+        except ValueError:
+            continue
+        for record in records:
+            ids = [str(record[key]).strip().upper().split(".", 1)[0] for key in ("model", "mpn") if record.get(key)]
+            sku = str(record.get("sku") or "").strip().upper().split(".", 1)[0]
+            if (ids and any(value != code for value in ids)) or (not ids and sku != code):
+                continue
+            images = record.get("image") or []
+            for entry in images if isinstance(images, list) else [images]:
+                raw = (entry.get("contentUrl") or entry.get("url")) if isinstance(entry, dict) else entry
+                if not isinstance(raw, str) or not raw.strip():
+                    continue
+                image = urljoin(page, raw)
+                if product_url(image) and official(image):
+                    return {"page": page, "image": image, "name": str(record.get("name") or code), "model": code}
+    parsed = urlsplit(page)
+    model = re.escape(code)
+    support = re.fullmatch(r"/[a-z_-]+/support/product/lg-" + model + r"\.[A-Z0-9]+/?", parsed.path, re.I)
+    business = (parsed.hostname == "www.lge.co.kr"
+                and parsed.path == "/kr/business/product/common/redirectProductDetail.do"
+                and soup.title and soup.title.get_text(strip=True).split("|", 1)[0].strip().upper() == code)
+    if not (support or business):
+        return
+    for img in soup.select("img[src], img[data-src]"):
+        alt = img.get("alt", "").strip()
+        image = urljoin(page, img.get("data-src") or img.get("src") or "")
+        if not product_url(image) or not official(image):
+            continue
+        path = unquote(urlsplit(image).path)
+        if support and (re.fullmatch(model + r"\.[A-Z0-9]+", alt, re.I)
+                        and re.search(r"(?<![A-Z0-9])" + model + r"(?![A-Z0-9])", path, re.I)):
+            return {"page":page, "image":image, "name":alt, "model":code}
+        if business and (re.fullmatch(model + r"\s+1번째\s+이미지", alt, re.I)
+                         and re.fullmatch(r"/kr/images/[a-z-]+/md\d+/gallery/medium01\.jpg", path, re.I)):
+            return {"page":page, "image":image, "name":code, "model":code}
+
+
 def page_photos(html, page, code):
     soup = BeautifulSoup(html, "html.parser")
     parsed = urlsplit(page)

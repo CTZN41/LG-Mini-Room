@@ -194,8 +194,8 @@ const ProductCatalog=(()=>{
     const rows=await response.json();
     if(!Array.isArray(rows)||!rows.length)throw Error('제품 DB에 모델이 없어요.');
     families.find(f=>f.slug==='cleaner').model=null;
-    const legacyDisplays=rows.some(([category,,,,,,,art,,meta])=>art&&['TV','모니터'].includes(category)&&!meta?.generated);
-    const glassFromPixels=legacyDisplays?(await import('./sprite-screen.mjs')).screenGlass:null;
+    const hasReviewedDisplays=rows.some(([category,,,,,,,art])=>art&&['TV','모니터'].includes(category));
+    const resolveGlass=hasReviewedDisplays?(await import('./sprite-screen.mjs')).resolveScreenGlass:null;
     for(const [category,code,rawName,color,material,interior,held,art,productType,meta] of rows){
       const family=families.find(f=>f.name===category);
       if(!family)continue;
@@ -211,12 +211,19 @@ const ProductCatalog=(()=>{
           img.src=src;
           await img.decode();
           img.glass=meta?.glass;
-          if(!meta?.generated&&glassFromPixels&&['TV','모니터'].includes(category)){
+          img.fridgeDoors=meta?.fridgeDoors;
+          img.washerInteraction=meta?.washerInteraction;
+          if(meta?.rearPng){
+            img.rear=new Image();
+            img.rear.src='data:image/png;base64,'+meta.rearPng;
+            await img.rear.decode();
+          }
+          if(resolveGlass&&['TV','모니터'].includes(category)){
             const c=document.createElement('canvas');
             c.width=img.width;c.height=img.height;
             const ctx=c.getContext('2d',{willReadFrequently:true});
             ctx.drawImage(img,0,0);
-            img.glass=glassFromPixels({pixels:ctx.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height});
+            img.glass=resolveGlass({pixels:ctx.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height},img.glass);
           }
           reviewedArt.set(key,img);
         }
@@ -312,6 +319,20 @@ const ProductCatalog=(()=>{
     if(f.slug==='humid'&&humidifierArt.has(model))Object.assign(item,humidifierArt.get(model));
     if(f.slug==='robot'&&CatalogArt.robots.has(model))Object.assign(item,CatalogArt.robots.get(model));
     applyBody(item);useWasherMaster(item);products[key]=item;return item;
+  }
+  function previewProduct(products,category,model,geometry){
+    const family=families.find(f=>f.name===category);
+    if(!family)return null;
+    const key=keyFor(family,model);
+    const item={...(restore(Object.create(products),key)||products[key])};
+    item.catalogFamily=category;
+    if(geometry?.body){
+      const [, ,shape,upper,lower,detail,main,description,decision,inches]=geometry.body;
+      applyBody(item,{shape,upper,lower,detail,main,description,decision,inches});
+      useWasherMaster(item);
+    }
+    if(category==='에어컨'&&geometry?.appearance)item.airAppearance=geometry.appearance;
+    return item;
   }
   const namesInFlight=new Map();
   function salesName(row,category){
@@ -463,5 +484,5 @@ const ProductCatalog=(()=>{
     $('library').addEventListener('close',cancel);
     return {gallery,resume(){ $('catalogBrowse').hidden=false;list() }};
   }
-return {spriteModel:key=>spriteModels.get(key),storedSprites:()=>storedSprites,artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
+return {previewProduct,spriteModel:key=>spriteModels.get(key),storedSprites:()=>storedSprites,artVersion:()=>artVersion,reviewedArt:key=>reviewedArt.get(key),productType:key=>labels.get(key)?.productType,collectibleCount:()=>modelKeys.size-heldSales.size,heldSale:key=>heldSales.has(key),productTitle,listTitle,unitTitle,differences,labelItem,restore,cameraModel,cameraProduct,applyBody,loadSalesName,browser,representatives:()=>families.map(f=>keyFor(f,f.model)).filter(hasModel),loadModels,hasModel,matchModel,purifierModels,componentOnly,loadBodies,loadRetiredSales,migratePlacement,retiredSale:key=>oldSales.get(key)};
 })();
