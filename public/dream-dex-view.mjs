@@ -99,10 +99,11 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       if(!member&&cache){
         cache.read=[...read];localStorage.setItem(localDexKey,JSON.stringify(cache));
       }
-      target.closest('details')?.querySelector('.dex-unread')?.remove();
+      content.querySelector(`[data-card="${id}"] .dex-unread`)?.remove();
     }finally{reading.delete(id)}
   }
-  function render(){
+  function render(keepOpen=false){
+    const openCards=keepOpen?new Set(Array.from(content.querySelectorAll('details[data-card][open]'),row=>row.dataset.card)):null;
     if(equipmentList){
       title.textContent='장착 루틴';content.replaceChildren();
       const refs=equippedRefs(model.state,'dream');
@@ -190,8 +191,10 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
         if(hint)row.append(node('p',hint));
         if(earned.has(v.id)){
           row.append(equipButton(v.id,missing),registration(v.id));
+          summary.addEventListener('click',()=>{if(!row.open)void seeCard(v.id,row)});
           row.addEventListener('toggle',()=>{if(row.open)void seeCard(v.id,row)});
         }
+        if(openCards?.has(v.id))row.open=true;
         content.append(row);
       }
     }
@@ -223,10 +226,11 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
     openFor(item){filterItem=item;show(null)},count:()=>ready?earned.size:null,
     apply(status){
       if(!status)return;
-      const changed=!ready||status.earned.length!==earned.size||String(products)!==String(status.products);
-      earned=new Set(status.earned.filter(activeCard));products=status.products;ready=true;
+      const nextEarned=new Set(status.earned.filter(activeCard));
+      const changed=!ready||nextEarned.size!==earned.size||[...nextEarned].some(id=>!earned.has(id))||String(products)!==String(status.products);
+      earned=nextEarned;products=status.products;ready=true;
       for(const id of status.read||[])read.add(id);
-      if(dialog.open&&changed)render();
+      if(dialog.open&&changed)render(true);
     },
     local(items,env){
       const now=Date.now(),place=model.state.weatherPlace||'seoul-jongno';
@@ -241,6 +245,6 @@ export function createDexView(model,member,register,onRead,preview,onEquipmentCh
       const changed=!cache||cache.earned.length!==earned.size||!same;
       products=next;cache={products:next,start,checked:now,place,earned:[...earned],read:[...read]};
       localStorage.setItem(localDexKey,JSON.stringify(cache));
-      if(dialog.open&&changed)render();
+      if(dialog.open&&changed)render(true);
     }};
 }
