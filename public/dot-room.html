@@ -445,9 +445,9 @@
   <div id="shopSubnav"><nav aria-label="가구 분류"><button data-shop="decor" aria-pressed="true">배치 가구</button><button data-shop="finish">벽지·바닥</button></nav>
   <button type="button" id="shopFilter" aria-haspopup="dialog" aria-controls="shopFilterDialog" aria-label="필터, 전체 상품">필터</button></div>
   <p id="shopNotice" role="status"></p><section id="shopConfirm" aria-labelledby="shopPrompt" hidden><p id="shopPrompt"></p>
-    <fieldset id="shopQuantity" hidden><legend>구매 수량</legend>
+    <fieldset id="shopQuantity" hidden><legend id="shopCountLabel">구매 수량</legend>
       <div class="shop-stepper"><button type="button" id="shopMinus" aria-label="수량 줄이기">−</button>
-      <input type="number" id="shopCount" aria-label="구매 수량" inputmode="numeric" min="1" step="1" value="1">
+      <input type="number" id="shopCount" aria-labelledby="shopCountLabel" inputmode="numeric" min="1" step="1" value="1">
       <button type="button" id="shopPlus" aria-label="수량 늘리기">＋</button></div>
       <small id="shopLimit"></small></fieldset>
     <p id="shopTotal" aria-live="polite" hidden></p><div class="shop-offer-actions"><button id="shopCancel">취소</button><button id="shopSubmit" class="room-primary-action">확인</button></div></section><button id="shopRetry" hidden onclick="location.reload()">다시 시도</button><ul id="shopGallery"></ul><button id="shopMore" hidden>더 보기</button>

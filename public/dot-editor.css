@@ -878,6 +878,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopConfirm .shop-stepper button,#shopConfirm #shopCancel{border:1px solid #cfc3d6;background:white;border-radius:18px;color:#523e5b;box-shadow:none;min-width:38px}
 .shop-stepper input{font:inherit;text-align:center;width:5ch;min-height:38px;background:white;color:#302735;border:1px solid #cfc3d6;border-radius:8px}
 .shop-offer-actions{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+#shopGallery[data-tab=sale] .shop-offer-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 #shopConfirm #shopSubmit{border:1.5px solid #302735;background:#ff89b5;color:#302735;border-radius:10px;box-shadow:0 2px #302735}
 #shopTotal{font-weight:bold}
 

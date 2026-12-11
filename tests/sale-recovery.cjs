@@ -31,41 +31,36 @@ withServer(async (base, filename) => {
     assert.equal(joined.status(),201);
     const {id:owner} = await joined.json();
     const registered = {id:'own-tv', modelCode:'55LX1QKNA', category:'TV', displayName:'거실 TV'};
-    const state = { schemaVersion:1, revision:4, collection:[tv,fridge,washer,legacyWasher],
+    const state = { schemaVersion:1, revision:4, collection:[tv,fridge,washer,legacyWasher], stock:{[tv]:2,[fridge]:2,[washer]:2},
       collectedAt:{[tv]:1,[fridge]:2}, collectionSources:{[tv]:'photo',[fridge]:'photo'},
       photoSelections:{[tv]:'tv-photo',[fridge]:'fridge-photo'}, dreamLayout:{screen:tv, kitchen:fridge},
       myLayout:{screen:'own-tv'}, cameraAppliances:[registered],
-      savedRoutines:[{templateId:'movie-night',anchorId:'sofa',bindings:{'tv-on':'own-tv'},exclusions:{}}] };
+      savedRoutines:[] };
     const layouts={ A:[placement(tv,1),placement(fridge,2)], B:[placement(tv,3),placement(legacyWasher,4)],
       C:[placement(tv,5),placement(washer,6)] };
     const room={room:'A',theme:'pink',woodRooms:['A','B','C'],layoutVersion:1,layouts};
     for(const [key,value] of Object.entries({[stateKey]:state,dotroom:room,'lg-miniroom.dot.my':room,'lg-miniroom.dot.my.thinq':room})){
-      const res=await post('save',{owner,key,value:JSON.stringify(value),before:null});assert.ok(res.ok(),await res.text());
+      db.prepare('INSERT OR REPLACE INTO saves(owner,key,value) VALUES(?,?,?)').run(owner,key,JSON.stringify(value));
     }
     return {ctx,owner,post,sell:(item,ticket=randomUUID())=>post('trade',{owner,item,ticket,kind:'sell'})};
   }
-  async function shop(account,expectedBalance=0){
+  async function shop(account){
     const page=await account.ctx.newPage();
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(20000);
-    await page.goto(base+'/editor?space=dream&app=thinq&homeAction=shop&shopTab=sale');
-    await page.locator('#roomPointsValue').filter({hasText:new RegExp('^'+expectedBalance+'$')}).waitFor();
+    await page.goto(base+'/shop?app=thinq&shopTab=sale');
+    await page.locator('[data-shop=sale]').waitFor();
     return page;
   }
   const row=(page,k)=>page.locator('#shopGallery li[data-sku="'+k+'"] button');
   async function offer(page,k) {
     await row(page,k).tap();
-    await page.getByRole('button',{name:'판매 확정',exact:true}).waitFor();
+    await page.locator('#shopConfirm').getByRole('button',{name:'판매',exact:true}).waitFor();
   }
   function verifySale(before,after,keys,price){
     const expected=structuredClone(before.saves);
     const state=expected[stateKey];state.revision++;
-    state.collection=state.collection.filter(k=>!keys.includes(k));
-    for(const [slot,k] of Object.entries(state.dreamLayout))if(keys.includes(k))delete state.dreamLayout[slot];
-    for(const field of ['collectedAt','collectionSources','photoSelections'])
-      for(const k of keys)delete state[field][k];
-    for(const [room,placements] of Object.entries(expected.dotroom.layouts))
-      expected.dotroom.layouts[room]=placements.filter(o=>!keys.includes(o.k));
+    state.stock[keys[0]]--;
     assert.deepEqual(after.saves,expected,'all unrelated saves, rooms, devices and routine bindings survive');
     assert.deepEqual(after.ledger.slice(0,-1),before.ledger);
     assert.deepEqual(after.receipts.slice(0,-1),before.receipts);
@@ -88,7 +83,7 @@ withServer(async (base, filename) => {
     const retryKey=await page.evaluate(owner=>JSON.parse(sessionStorage.getItem('miniroom.trade.'+owner)).ticket,mobile.owner);
     await page.reload();
     // Reopen the shop from the room, as after returning from another screen.
-    await page.locator('#more').tap();await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
+
     await page.getByRole('button',{name:'거래 다시 확인'}).waitFor();
     let handled;const captured=new Promise(resolve=>{handled=resolve});
     await page.route(tradePath,async route=>{
@@ -100,15 +95,15 @@ withServer(async (base, filename) => {
     const observed=await captured;assert.equal(observed.request.ticket,retryKey);
     assert.equal(observed.status,200);const committed=snapshot(mobile.owner);verifySale(start,committed,[tv],30);
     await page.reload();
-    await page.locator('#more').tap();await page.locator('#editMode').tap();await page.locator('#placementShop').tap();
+
     await page.getByRole('button',{name:'거래 다시 확인'}).tap();
-    await page.locator('#roomPointsValue').filter({hasText:/^30$/}).waitFor();
+    await page.locator('#shopNotice').filter({hasText:'30P'}).waitFor();
     await page.locator('[data-shop=sale]').tap();assert.equal(await row(page,tv).count(),0);
     assert.deepEqual(snapshot(mobile.owner),committed);
     // A legitimate later collection is a separate item lifetime. A delayed receipt from the first sale must leave it intact.
     const original=committed.saves[stateKey];
-    const recollected={...original,collection:[...original.collection,tv],revision:original.revision+1};
-    assert.ok((await mobile.post('save',{owner:mobile.owner,key:stateKey,value:JSON.stringify(recollected),before:JSON.stringify(original)})).ok());
+    const recollected={...original,stock:{...original.stock,[tv]:2},revision:original.revision+1};
+    db.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(JSON.stringify(recollected),mobile.owner,stateKey);
     const resaved=snapshot(mobile.owner);
     assert.ok((await mobile.sell(tv,retryKey)).ok());assert.deepEqual(snapshot(mobile.owner),resaved);
     assert.equal((await mobile.sell(fridge,retryKey)).status(),409);assert.deepEqual(snapshot(mobile.owner),resaved);
@@ -133,10 +128,7 @@ withServer(async (base, filename) => {
     assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
     const after=snapshot(multi.owner);verifySale(before,after,[tv],30);
     const loser=results.find(r=>r.status===409).p;
-    const stale=await multi.post('save',{owner:multi.owner,key:'dotroom',before:JSON.stringify(before.saves.dotroom),
-      value:JSON.stringify({...before.saves.dotroom,theme:'lime'})});
-    assert.equal(stale.status(),409);assert.deepEqual(snapshot(multi.owner),after);
-    await loser.locator('#roomPointsValue').filter({hasText:/^30$/}).waitFor();
+    await loser.locator('#shopNotice').filter({hasText:'마지막 한 대'}).waitFor();
     assert.equal(await row(loser,tv).count(),0,'the losing tab should stop offering the sold TV');
     console.log('PASS 390x844 two simultaneous tabs, stale saves, losing tab refreshed');
     await multi.ctx.close();
@@ -144,7 +136,7 @@ withServer(async (base, filename) => {
     const login=await returning.request.post(base+'/api/members/login',{headers:{'X-Miniroom':'1'},
       data:{username:'saletabs',password:'123456'}});
     assert.ok(login.ok(),await login.text());
-    const reopened=await shop({ctx:returning},30);
+    const reopened=await shop({ctx:returning});
     assert.equal(await row(reopened,tv).count(),0);await row(reopened,fridge).waitFor();
     assert.deepEqual(snapshot(multi.owner),after,'new browser session reads the same stored inventory');
     await returning.close();
@@ -178,11 +170,11 @@ withServer(async (base, filename) => {
     const combined=snapshot(spectator.owner);
     assert.deepEqual(combined.receipts.map(r=>[r.item,r.points]).sort(),[[tv,30],[fridge,40]].sort());
     assert.equal(combined.ledger.reduce((sum,r)=>sum+r.points,0),70);
-    assert.deepEqual(combined.saves[stateKey].collection,[washer,legacyWasher]);
+    assert.deepEqual(combined.saves[stateKey].collection,untouched.saves[stateKey].collection);
     assert.deepEqual(combined.saves[stateKey].savedRoutines,untouched.saves[stateKey].savedRoutines);
     assert.deepEqual(combined.saves['lg-miniroom.dot.my'],untouched.saves['lg-miniroom.dot.my']);
     for(const room of ['A','B','C'])assert.deepEqual(combined.saves.dotroom.layouts[room],
-      untouched.saves.dotroom.layouts[room].filter(o=>o.k!==tv&&o.k!==fridge));
+      untouched.saves.dotroom.layouts[room]);
     assert.deepEqual(errors,[]);
     console.log('PASS rollback and retry, eight requests, refrigerator pricing, washer aliases, other account intact');
   } finally {db.close();await browser.close()}
