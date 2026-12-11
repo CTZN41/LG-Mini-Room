@@ -1,0 +1,151 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index fbb196c..f52a003 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -85,6 +85,7 @@ export default function App() {
+   const [guideProblems, setGuideProblems] = useState<string[]>([]);
+   const [categoryState, setCategoryState] = useState<CategoryState | null>(null);
+   const [pickedCategory, setPickedCategory] = useState<string | null>(null);
++  const [intakeCategories, setIntakeCategories] = useState<string[]>([]);
+   // 버전은 평소 숨김. 촬영 화면 제목을 길게 누르면 4초간 보임 (아이폰 최신 버전 확인용)
+   const [showVersion, setShowVersion] = useState(false);
+   const pressTimer = useRef<number | undefined>(undefined);
+@@ -166,7 +167,10 @@ export default function App() {
+     }
+     // 사진이 오기 전에 판독 엔진을 미리 불러 둔다
+     getDefaultEngine().load?.().catch(() => {});
+-    const stop = listenForPhoto(embed, (file) => embedPhoto.current(file));
++    const stop = listenForPhoto(embed, (file, categories) => {
++      setIntakeCategories(categories);
++      embedPhoto.current(file);
++    });
+     sendToParent(embed, { type: 'lgcam.ready' });
+     return stop;
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+@@ -599,8 +603,12 @@ export default function App() {
+           onHome={backToCamera}
+           onManual={() => setView({ v: 'manual' })}
+           onRegisterReturn={registerAndReturn}
++          products={catalog.products}
++          intakeCategories={intakeCategories}
+           onRequestUnregistered={
+-            embed ? (modelCode) => sendToParent(embed, { type: 'lgcam.result', status: 'unregistered', item: { modelCode } }) : undefined
++            embed ? (modelCode, category) => sendToParent(embed, {
++              type: 'lgcam.result', status: 'unregistered', item: { modelCode, category }, consent: Boolean(category),
++            }) : undefined
+           }
+         />
+       );
+diff --git a/src/integration/embed.ts b/src/integration/embed.ts
+index c387210..9488b1f 100644
+--- a/src/integration/embed.ts
++++ b/src/integration/embed.ts
+@@ -73,7 +73,7 @@ export function readEmbed(
+ 
+ export type EmbedResult =
+   | { type: 'lgcam.result'; status: 'registered'; item: ReturnItem }
+-  | { type: 'lgcam.result'; status: 'unregistered'; item: { modelCode: string } }
++  | { type: 'lgcam.result'; status: 'unregistered'; item: { modelCode: string; category?: string }; consent?: boolean }
+   | { type: 'lgcam.result'; status: 'cancelled' };
+ 
+ /** 부모 창(미니룸)에만 보낸다 */
+@@ -87,17 +87,18 @@ export function sendToParent(ctx: EmbedContext, msg: { type: 'lgcam.ready' } | E
+  */
+ export function listenForPhoto(
+   ctx: EmbedContext,
+-  onPhoto: (file: Blob) => void,
++  onPhoto: (file: Blob, intakeCategories: string[]) => void,
+   w: Pick<Window, 'addEventListener' | 'removeEventListener' | 'parent'> = window,
+ ): () => void {
+   const handler = (e: MessageEvent) => {
+     if (e.origin !== ctx.origin || e.source !== w.parent) return;
+-    const data = e.data as { type?: unknown; file?: unknown } | null;
++    const data = e.data as { type?: unknown; file?: unknown; intakeCategories?: unknown } | null;
+     if (!data || data.type !== 'lgcam.photo') return;
+     const file = data.file;
+     if (!(file instanceof Blob) || file.size === 0 || file.size > MAX_PHOTO_BYTES) return;
+     if (file.type && !file.type.startsWith('image/')) return;
+-    onPhoto(file);
++    const categories = Array.isArray(data.intakeCategories) ? data.intakeCategories.filter((c): c is string => typeof c === 'string' && c.length > 0) : [];
++    onPhoto(file, categories);
+   };
+   w.addEventListener('message', handler as EventListener);
+   return () => w.removeEventListener('message', handler as EventListener);
+diff --git a/src/styles.css b/src/styles.css
+index 58c0eb4..a07aa47 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1026,6 +1026,14 @@ code,
+   gap: 8px;
+   margin-top: 12px;
+ }
++.intake-form, .intake-form label {
++  display: grid;
++  gap: 6px;
++}
++.intake-form {
++  gap: 12px;
++  margin-top: 16px;
++}
+ .manual-input {
+   flex: 1;
+   min-width: 0;
+diff --git a/src/ui/ResultScreen.tsx b/src/ui/ResultScreen.tsx
+index 6401219..4aa8890 100644
+--- a/src/ui/ResultScreen.tsx
++++ b/src/ui/ResultScreen.tsx
+@@ -66,7 +66,42 @@ interface Props {
+   onManual?: () => void;
+   /** 팀 앱이 returnTo 로 불렀을 때: [드림룸에 등록] → 제품 정보를 들고 팀 앱으로 돌아간다 (src/integration/returnTo.ts) */
+   onRegisterReturn?: (item: ReturnItem) => void;
+-  onRequestUnregistered?: (modelCode: string) => void;
++  products: ReadonlyArray<{ modelCode: string; category: string }>;
++  intakeCategories: string[];
++  onRequestUnregistered?: (modelCode: string, category?: string) => void;
++}
++
++function IntakeForm({ initialCode, products, categories, onSubmit }: {
++  initialCode: string;
++  products: Props['products'];
++  categories: string[];
++  onSubmit: (code: string, category: string) => void;
++}) {
++  const [code, setCode] = useState(initialCode);
++  const [selection, setSelection] = useState<string | null>(null);
++  const normalized = code.trim().toUpperCase();
++  const suggestion = useMemo(() => {
++    const prefix = normalized.slice(0, 5);
++    if (prefix.length < 5) return '';
++    const families = new Set(products.filter(p => p.modelCode.startsWith(prefix))
++      .map(p => p.category === '사이니지' ? '모니터' : p.category));
++    const [family] = families;
++    return families.size === 1 && categories.includes(family) ? family : '';
++  }, [normalized, products, categories]);
++  const category = selection ?? suggestion;
++  return <form className="intake-form" onSubmit={event => {
++    event.preventDefault();
++    onSubmit(normalized, category);
++  }}>
++    <label>신청할 모델명<input className="manual-input" value={code} onChange={e => { setCode(e.target.value.toUpperCase()); setSelection(null); }}
++      required minLength={3} maxLength={40} pattern="(?=.*[A-Z])(?=.*[0-9])[A-Z0-9][A-Z0-9\-]{2,39}" /></label>
++    <label>제품군<select className="manual-input" required value={category} onChange={e => setSelection(e.target.value)}>
++      <option value="">제품군 선택</option>
++      {categories.map(value => <option key={value}>{value}</option>)}
++    </select></label>
++    <p className="desc small">신청하면 이 모델로 제품 사진을 검색하고 도트를 제작해 미니룸에 공개하는 데 동의합니다.</p>
++    <button type="submit" className="btn btn-primary" data-testid="request-unregistered">미등록 제품 신청</button>
++  </form>;
+ }
+ 
+ /** 분석 이미지에서 코드 주변을 잘라 확대 이미지를 만든다 */
+@@ -364,7 +399,9 @@ export function ResultScreen(p: Props) {
+               <ZoomableImage src={crop} alt="모델명 부분" />
+             </div>
+           )}
+-          {p.onRequestUnregistered && (
++          {p.onRequestUnregistered && p.intakeCategories.length > 0 ? (
++            <IntakeForm key={r.modelCode} initialCode={r.modelCode} products={p.products} categories={p.intakeCategories} onSubmit={p.onRequestUnregistered} />
++          ) : p.onRequestUnregistered && (
+             <div className="actions">
+               <button type="button" className="btn btn-primary" onClick={() => p.onRequestUnregistered?.(r.modelCode)} data-testid="request-unregistered">
+                 미등록 제품 신청

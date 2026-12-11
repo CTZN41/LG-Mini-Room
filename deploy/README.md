@@ -10,6 +10,12 @@
 - `snap.certbot.renew.timer`가 갱신을 예약한다. 갱신 후 `/etc/letsencrypt/renewal-hooks/deploy/miniroom-caddy`가 인증서를 반영한다. `sudo /snap/bin/certbot renew --cert-name miniroom-ip --dry-run --run-deploy-hooks --no-random-sleep-on-renew`로 모의 갱신과 반영을 확인했다.
 - 외부 PC의 Chrome 터치 에뮬레이션(390×844)에서 인증서 검증, QR 생성과 목적지, 체험 시작 링크를 확인했다. 로그인 화면, TV 제품 API, 외부 카메라 웹앱도 열렸다. 실제 휴대폰에서의 촬영·등록 및 Wi-Fi·셀룰러 전환은 확인할 항목이다.
 
+### 운영 드림룸 카메라 (2026-12-11)
+
+운영 미니룸의 `MINIROOM_CAMERA_ORIGIN`은 `https://54.116.181.56:8443`이다. 카메라 배포본을 재현하려면 LG Camera Lab의 `7192590366dda96b1a531d3052e1957c1f93ff6f`를 체크아웃하고 이 디렉터리의 `camera-direct-intake.patch`를 `git apply`로 적용한다. `VITE_EMBED_ORIGINS=https://54.116.181.56`으로 `npm ci`와 `npm run build:static`을 실행한다.
+
+드림룸은 사진과 함께 지원 제품군 목록을 보낸다. 카메라에서 모델명과 제품군을 확인하고 신청하면 미니룸이 로그인된 세션으로 AI 접수를 요청한다. 제품군 목록을 보내지 않는 이전 버전과 연결하면 기존 모델명 확인 화면을 쓴다.
+
 ### 카메라 연동 배포 기록 (2026-11-30)
 
 - 운영 코드는 GitHub `main`의 `ddcd57e`다. 카메라 변경이 들어간 `92f220d`를 포함한다. 외부 HTTPS로 받은 `/dot-editor.js`가 해당 커밋의 파일과 바이트 단위로 일치했고 `scanInFrame`을 확인했다.

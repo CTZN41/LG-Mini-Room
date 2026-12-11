@@ -133,13 +133,16 @@ try{
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(20000);
   const item={id:'test',modelCode:code,fullCode:'',category:'청소기',displayName:'LG 업소용 청소기'};
-  await signup(page,base,'aiintake1');await page.goto(base+'/editor?space=dream');await capture(page,item);
+  await signup(page,base,'aiintake1');await page.goto(base+'/editor?space=dream');
+  const cameraPosts=[];
+  page.on('request',request=>{
+    if(request.url().endsWith('/api/product-submissions')&&request.postDataJSON()?.mode==='ai')cameraPosts.push(request.postDataJSON());
+  });
+  await capture(page,item,'#scanDream',{status:'unregistered',item:{modelCode:code,category:item.category},consent:true});
   const form=page.locator('#requestForm');
-  await form.getByText('모델명 확인',{exact:true}).tap();
-  assert.equal(await form.locator('[name=productName]').inputValue(),item.displayName);
-  assert.equal(await form.locator('[name=category]').inputValue(),item.category);
-  await form.locator('[name=consent]').check();await form.getByText('제품 신청',{exact:true}).tap();
   await page.locator('#productRequest[data-phase=processing]').waitFor();
+  assert.deepEqual(cameraPosts,[{mode:'ai',code,name:'LG '+code,category:item.category,consent:true}]);
+  assert.equal(await form.locator('[name=code]').isVisible(),false);
   assert.equal(await form.locator('button:visible').count(),0);
   await page.locator('#placeCollected').tap();await page.getByRole('button',{name:'여기에 놓기',exact:true}).tap();
   assert.equal(calls,1);

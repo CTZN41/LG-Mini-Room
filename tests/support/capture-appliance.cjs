@@ -3,9 +3,9 @@ const camera='https://lg-camera-lab.pages.dev';
 const label=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
 // Only the external reader is simulated. The file input, iframe and catalog are real.
-module.exports=async function capture(page,item,button='#scanDream'){
+module.exports=async function capture(page,item,button='#scanDream',reply){
   const endpoint=camera+'/scan?embed=1';
-  const result=item?{status:'registered',item}:{status:'cancelled'};
+  const result=reply||(item?{status:'registered',item}:{status:'cancelled'});
   const html=`<script>
     const origin=new URL(document.referrer).origin;
     addEventListener('message',event=>{
