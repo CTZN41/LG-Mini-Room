@@ -45,7 +45,7 @@ async function check(browser,reply){
     await page.close();
     // 카메라에서 취소
     ({page}=await check(browser,{status:'cancelled'}));
-    await page.waitForFunction(()=>/촬영을 취소/.test(document.getElementById('notice').textContent));await page.close();
+    await page.locator('dialog.camera-ask').getByRole('button',{name:'모델명으로 찾기'}).waitFor();await page.close();
     // DB에 없는 모델을 드림룸에서 접수할 수 있다
     ({page}=await check(browser,{status:'registered',item:{id:'x',modelCode:'ZZTEST9999',displayName:'x',fullCode:'',category:'냉장고'}}));
     await page.locator('#productRequest[open]').waitFor();assert.equal(await page.locator('#requestForm [name=code]').inputValue(),'ZZTEST9999');await page.close();
