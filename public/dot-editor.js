@@ -5837,24 +5837,30 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       $('shopQuantity').hidden=true;$('shopTotal').hidden=true;
       submit.disabled=false;
     }
-    async function chooseQuantity(request,price){
+    async function chooseQuantity(request,price,saleLimit){
       const version=offerVersion,input=$('shopCount'),minus=$('shopMinus'),plus=$('shopPlus');
       const limit=$('shopLimit'),total=$('shopTotal');
+      const sale=request.kind==='sell',unit=sale?'대':'개';
+      $('shopCountLabel').textContent=sale?'판매 수량':'구매 수량';
       $('shopQuantity').hidden=false;total.hidden=false;
       input.value='1';input.disabled=true;minus.disabled=true;plus.disabled=true;submit.disabled=true;
-      total.textContent='';limit.textContent='구매 가능 수량 확인 중…';
+      total.textContent='';limit.textContent='';
       try{
-        const response=await fetch('/api/members/wallet',{cache:'no-store'});
-        if(!response.ok)throw Error();
-        const {points}=await response.json();
-        if(version!==offerVersion)return;
-        const max=Math.max(0,Math.floor(points/price));
+        let max=saleLimit;
+        if(!sale){
+          limit.textContent='구매 가능 수량 확인 중…';
+          const response=await fetch('/api/members/wallet',{cache:'no-store'});
+          if(!response.ok)throw Error();
+          const {points}=await response.json();
+          if(version!==offerVersion)return;
+          max=Math.max(0,Math.floor(points/price));
+        }
         input.max=String(max);input.disabled=max===0;
-        limit.textContent=max?'최대 '+max+'개 구매 가능':'포인트가 부족해요.';
+        limit.textContent=sale?'최대 '+max+'대 판매 가능':max?'최대 '+max+'개 구매 가능':'포인트가 부족해요.';
         function update(){
           const count=input.valueAsNumber,valid=Number.isSafeInteger(count)&&count>=1&&count<=max;
           minus.disabled=!(count>1);plus.disabled=!(count<max);submit.disabled=!valid;
-          total.textContent=valid?'합계 '+(price*count)+'P':max?'1~'+max+'개를 선택해 주세요.':'';
+          total.textContent=valid?(sale?'받을 포인트 ':'합계 ')+(price*count)+'P':max?'1~'+max+unit+'를 선택해 주세요.':'';
           request.quantity=valid?count:0;
         }
         input.oninput=update;
@@ -5865,7 +5871,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         if(version===offerVersion)limit.textContent='잔액을 확인하지 못했어요. 취소 후 다시 시도해 주세요.';
       }
     }
-    function drawOffer(kind,item,name,price){
+    function drawOffer(kind,item,name,price,saleLimit){
       if(!accountSnapshot){status.textContent='로그인한 내 방에서 거래할 수 있어요.';return}
       if(processing)return;
       const pending=pendingTrade();
@@ -5875,15 +5881,12 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const ticket=transactionId();
       const request={kind,item,ticket,owner:accountSnapshot.user.id};
       placeOffer(item);
-      let detail=price+'P 사용';
-      if(kind==='sell'){
-        const count=model.placedCounts(stored('dotroom')?.layouts).get(model.stockKey(item))||0;
-        detail=price+'P 받기 · 미배치 1대 판매 (배치 '+count+'대 유지)';
-      }
+      const detail=kind==='sell'?'1대당 '+price+'P':price+'P 사용';
       $('shopPrompt').textContent=name+' · '+detail;
-      submit.textContent=kind==='buy'?'구매 확정':'판매 확정';
+      submit.textContent=kind==='buy'?'구매 확정':'판매';
+      if(kind==='sell')$('shopCancel').before(submit);else $('shopCancel').after(submit);
       submit.onclick=()=>sendTrade({...request});
-      if(kind==='buy'&&RoomShop.goods[item]?.w)chooseQuantity(request,price);
+      if(kind==='sell'||RoomShop.goods[item]?.w)chooseQuantity(request,price,saleLimit);
       $('shopConfirm').scrollIntoView({block:'nearest'});$('shopCancel').focus({preventScroll:true});
     }
     function resumeTrade(request){
@@ -5913,7 +5916,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           if(result.code==='already-owned'){
             reloadShop('이미 구매한 상품이에요.');return;
           }
-          if(request.kind==='sell'&&['collection-missing','last-unit','stock-in-use','item-unlisted'].includes(result.code)){
+          if(request.kind==='sell'&&['collection-missing','last-unit','stock-in-use','stock-insufficient','item-unlisted'].includes(result.code)){
             reloadShop(result.error);return;
           }
           throw Error(result.error||'거래를 확인하지 못했어요.');
@@ -5989,7 +5992,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const partial=bundle&&info.items.some(k=>purchasedDecor.has(k));
         const ownedUnits=sale?model.ownedCount(dreamStock,key):0;
         const placedUnits=sale?(placements.get(model.stockKey(key))||0):0;
-        const inUse=sale&&placedUnits>=ownedUnits;
+        const saleLimit=Math.max(0,ownedUnits-Math.max(1,placedUnits));
+        const inUse=sale&&saleLimit===0;
         if(sale){
           button.className='shop-purchase';
           button.textContent=inUse?'수납 후 판매':'판매 +'+price+'P';
@@ -6001,7 +6005,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         row.className='shop-card';
         row.dataset.sku=key;
         button.setAttribute('aria-controls','shopConfirm');button.setAttribute('aria-expanded','false');
-        button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
+        button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price,saleLimit);
         const title=document.createElement('span');
         row.append(pic,title);
         if(sale){
@@ -6014,7 +6018,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
             title.append(modelCode);
           }
           const stock=document.createElement('small');
-          stock.textContent='보유 '+ownedUnits+'대 · 판매 가능 '+Math.max(0,ownedUnits-Math.max(1,placedUnits))+'대';
+          stock.textContent='보유 '+ownedUnits+'대 · 판매 가능 '+saleLimit+'대';
           title.append(stock);
         }else{
           title.textContent=name;

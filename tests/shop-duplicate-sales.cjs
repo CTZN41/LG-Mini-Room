@@ -36,11 +36,11 @@ async function run(){
         const stateKey='lg-miniroom.state';
         const put=members.prepare('INSERT INTO saves(owner,key,value) VALUES(?,?,?) ON CONFLICT(owner,key) DO UPDATE SET value=excluded.value');
         const read=key=>JSON.parse(members.prepare('SELECT value FROM saves WHERE owner=? AND key=?').get(user.id,key).value);
-        put.run(user.id,stateKey,JSON.stringify({schemaVersion:1,revision:1,collection:[key,single],stock:{[key]:3,[single]:1},dreamLayout:{},myLayout:{},savedRoutines:[]}));
+        put.run(user.id,stateKey,JSON.stringify({schemaVersion:1,revision:1,collection:[key,single],stock:{[key]:5,[single]:1},dreamLayout:{},myLayout:{},savedRoutines:[]}));
         const item=id=>({id,k:key,x:25+id*12,y:20,e:0,f:0,turn:0});
-        const layout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[item(1),item(2),item(3)]}};
+        const layout={layoutVersion:1,room:'A',theme:'pink',layouts:{A:[1,2,3,4,5].map(item)}};
         put.run(user.id,'dotroom',JSON.stringify(layout));
-        const sell=(item,ticket=randomUUID())=>page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:{owner:user.id,kind:'sell',item,ticket}});
+        const sell=(item,ticket=randomUUID(),quantity=1)=>page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},data:{owner:user.id,kind:'sell',item,ticket,quantity}});
         for(const invalid of ['catalog:monitor:NOT-IN-DB','floor_lamp','catalog:fridge:'+code,'catalog:monitor:%']){
           assert.equal((await (await sell(invalid)).json()).code,'item-unlisted');
         }
@@ -48,12 +48,33 @@ async function run(){
         assert.equal(await rows.count(),1);assert.ok(await rows.getByRole('button').isDisabled());
         assert.equal((await (await sell(key)).json()).code,'stock-in-use');
         assert.equal((await (await sell(single)).json()).code,'last-unit');
-        layout.layouts.A=layout.layouts.A.slice(0,1);
+        layout.layouts.A=layout.layouts.A.slice(0,2);
         put.run(user.id,'dotroom',JSON.stringify(layout));
         await shop();await rows.getByRole('button',{name:'판매 +30P'}).click();
+        const count=page.getByRole('spinbutton',{name:'판매 수량'});
+        assert.equal(await count.getAttribute('max'),'3');
+        for(const invalid of [0,1.5,4]){
+          await count.fill(String(invalid));assert.ok(await page.locator('#shopSubmit').isDisabled());
+          assert.ok(!(await sell(key,randomUUID(),invalid)).ok());
+        }
+        await page.getByRole('button',{name:'취소',exact:true}).click();
+        assert.equal(read(stateKey).stock[key],5);
+        await rows.getByRole('button',{name:'판매 +30P'}).click();
+        assert.equal(await count.inputValue(),'1');
+        await page.getByRole('button',{name:'수량 늘리기'}).click();
+        await page.getByRole('button',{name:'수량 늘리기'}).click();
+        assert.ok(await page.getByRole('button',{name:'수량 늘리기'}).isDisabled());
+        assert.equal(await page.locator('#shopTotal').innerText(),'받을 포인트 90P');
+        assert.deepEqual(await page.locator('.shop-offer-actions button').allTextContents(),['판매','취소']);
+        const tradeRequest=page.waitForRequest(r=>r.url().endsWith('/api/members/trade')&&r.method()==='POST');
         await page.locator('#shopSubmit').click();
-        await notice.filter({hasText:'30P를 받고 판매했어요'}).waitFor();
+        const {ticket}= (await tradeRequest).postDataJSON();
+        await notice.filter({hasText:'90P를 받고 판매했어요'}).waitFor();
+        assert.ok((await sell(key,ticket,3)).ok());
+        assert.equal((await sell(key,ticket,2)).status(),409);
         assert.equal(read(stateKey).stock[key],2);
+        layout.layouts.A=layout.layouts.A.slice(0,1);
+        put.run(user.id,'dotroom',JSON.stringify(layout));
         const responses=await Promise.all([sell(key),sell(key)]);
         assert.deepEqual(responses.map(r=>r.status()).sort(),[200,409]);
         assert.equal((await responses.find(r=>r.status()===409).json()).code,'last-unit');
@@ -61,7 +82,7 @@ async function run(){
         assert.equal(await rows.count(),0);assert.equal(read(stateKey).stock[key],1);
         assert.deepEqual(read(stateKey).collection,[key,single]);
         assert.deepEqual(read('dotroom'),layout);
-        assert.equal(members.prepare("SELECT sum(points) n FROM rewards WHERE owner=? AND kind='sell'").get(user.id).n,60);
+        assert.equal(members.prepare("SELECT sum(points) n FROM rewards WHERE owner=? AND kind='sell'").get(user.id).n,120);
         console.log('PASS new live catalog model, duplicate-only shop, placed and last units protected, concurrent sales and balance');
       }finally{members.close();catalog.close();await browser.close()}
     });

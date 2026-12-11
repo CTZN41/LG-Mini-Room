@@ -307,7 +307,7 @@ function couponCard(c){
   return {...c,product:row||null};
 }
 export function trade(db,id,{ticket,kind,item,quantity=1}){
-  if(!Number.isSafeInteger(quantity)||quantity<1)problem(400,'구매 수량을 확인해 주세요.');
+  if(!Number.isSafeInteger(quantity)||quantity<1)problem(400,'거래 수량을 확인해 주세요.');
   if(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket)||typeof item!=='string'||!['buy','sell'].includes(kind))problem(400,'거래 정보를 확인해 주세요.');
   return atomic(db,()=>{
     const receipt=db.prepare('SELECT kind,item,points,quantity FROM shop_receipts WHERE owner=? AND ticket=?').get(id,ticket);
@@ -316,7 +316,7 @@ export function trade(db,id,{ticket,kind,item,quantity=1}){
       return receipt;
     }
     if(kind==='buy'&&!shop.listings.buy.includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
-    if(quantity!==1&&(kind!=='buy'||!shop.goods[item]?.w))problem(400,'이 상품은 한 개씩만 거래할 수 있어요.');
+    if(kind==='buy'&&quantity!==1&&!shop.goods[item]?.w)problem(400,'이 상품은 한 개씩만 거래할 수 있어요.');
     let points;
     if(kind==='buy'){
       const bundle=item==='retro-set',goods=bundle?shop.set:shop.goods[item];
@@ -333,14 +333,16 @@ export function trade(db,id,{ticket,kind,item,quantity=1}){
       const key=stockKey(item);
       if(!collectibleStockModel(key))
         problem(409,'매입 가능한 단품 모델을 선택해 주세요.','item-unlisted');
-      const state=readSave(db,id,dreamKey),quantity=ownedCount(state,key);
-      if(!quantity||!state.collection.some(k=>stockKey(k)===key))problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
-      if(quantity<2)problem(409,'마지막 한 대는 보관해요. 같은 모델을 두 대 이상 수집하면 판매할 수 있어요.','last-unit');
+      const state=readSave(db,id,dreamKey),owned=ownedCount(state,key);
+      if(!owned||!state.collection.some(k=>stockKey(k)===key))problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
+      if(owned<2)problem(409,'마지막 한 대는 보관해요. 같은 모델을 두 대 이상 수집하면 판매할 수 있어요.','last-unit');
       const placed=placedCounts(readSave(db,id,'dotroom')?.layouts).get(key)||0;
-      if(quantity<=placed)problem(409,'배치된 제품을 먼저 수납해 주세요.','stock-in-use');
-      state.stock[key]=quantity-1;
+      if(placed>=owned)problem(409,'배치된 제품을 먼저 수납해 주세요.','stock-in-use');
+      if(quantity>owned-Math.max(1,placed))problem(409,'판매 가능 수량이 부족해요.','stock-insufficient');
+      state.stock[key]=owned-quantity;
       state.revision++;writeDream(db,id,state);
-      points=shop.salePrice(item);
+      points=shop.salePrice(item)*quantity;
+      if(!Number.isSafeInteger(points))problem(400,'판매 수량을 확인해 주세요.');
     }
     grant(db,id,kind,ticket,points,0);
     db.prepare('INSERT INTO shop_receipts(owner,ticket,kind,item,points,quantity) VALUES(?,?,?,?,?,?)').run(id,ticket,kind,item,points,quantity);
