@@ -5915,8 +5915,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           if(result.code==='already-owned'){
             reloadShop('이미 구매한 상품이에요.');return;
           }
-          if(result.code==='collection-missing'){
-            reloadShop('이미 수집 목록에서 빠진 가전이에요. 최신 잔액과 목록을 불러왔어요.');return;
+          if(request.kind==='sell'&&['collection-missing','last-unit','stock-in-use','item-unlisted'].includes(result.code)){
+            reloadShop(result.error);return;
           }
           throw Error(result.error||'거래를 확인하지 못했어요.');
         }
@@ -5951,8 +5951,17 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       }
       hideOffer();
       for(const button of shop.querySelectorAll('[data-shop]'))button.setAttribute('aria-pressed',String(button.dataset.shop===tab||(button.dataset.shop==='goods'&&!sale)));
-      const collection=sale?JSON.parse(roomStorage.getItem('lg-miniroom.state')||'null')?.collection||[]:[];
-      const keys=sale?RoomShop.listings.sell.filter(k=>collection.includes(k)&&model.isCollectibleProduct(k)):
+      const dreamStock=sale?stored('lg-miniroom.state'):null;
+      const placements=sale?model.placedCounts(stored('dotroom')?.layouts):null;
+      const duplicateKeys=new Map();
+      if(sale)for(const item of dreamStock?.collection||[]){
+        const key=model.stockKey(item);
+        if(duplicateKeys.has(key)||model.ownedCount(dreamStock,key)<2)continue;
+        const displayKey=model.isCollectibleProduct(item)?item:
+          key.startsWith('catalog:washer:')&&ProductCatalog.matchModel('세탁기',key.slice('catalog:washer:'.length));
+        if(displayKey&&!ProductCatalog.heldSale(displayKey))duplicateKeys.set(key,displayKey);
+      }
+      const keys=sale?[...duplicateKeys.values()]:
         RoomShop.listings.buy.filter(k=>{
           const info=RoomShop.goods[k];
           if(!info)return k==='retro-set'&&!finish&&!groups.size;
@@ -5961,9 +5970,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         });
       status.textContent=keys.length?'':'등록된 상품이 없어요.';
       if(sale){
-        if(!RoomShop.listings.sell.length)status.textContent='지금은 상점에서 매입하는 가전이 없어요.';
-        else if(!keys.length)status.textContent='수집한 가전 중 상점 매입 대상이 없어요.';
-        else status.textContent='보유한 매입 대상 가전 '+keys.length+'종';
+        status.textContent=keys.length?'중복 수집한 가전 '+keys.length+'종 · 모델마다 한 대는 보관해요.':
+          '같은 모델을 두 대 이상 수집하면 여기에 표시돼요.';
       }
       if(keys.length&&!accountSnapshot)status.textContent='로그인 후 거래 가능';
       gallery.dataset.tab=tab;gallery.replaceChildren();
@@ -5981,7 +5989,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const button=document.createElement('button');
         const owned=!sale&&!bundle&&purchasedDecor.has(key);
         const partial=bundle&&info.items.some(k=>purchasedDecor.has(k));
-        const inUse=sale&&(model.placedCounts(stored('dotroom')?.layouts).get(model.stockKey(key))||0)>=model.ownedCount(model.state,key);
+        const ownedUnits=sale?model.ownedCount(dreamStock,key):0;
+        const placedUnits=sale?(placements.get(model.stockKey(key))||0):0;
+        const inUse=sale&&placedUnits>=ownedUnits;
         if(sale){
           button.textContent=inUse?'수납 후 판매':'판매 +'+price+'P';
         }else{
@@ -5995,6 +6005,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
         const title=document.createElement('span');title.textContent=name;
         row.append(pic,title);
+        if(sale){
+          const stock=document.createElement('small');
+          stock.textContent='보유 '+ownedUnits+'대 · 판매 가능 '+Math.max(0,ownedUnits-Math.max(1,placedUnits))+'대';
+          const code=ProductCatalog.spriteModel(key)?.model;
+          if(code&&!name.includes(code))title.append(document.createElement('br'),code);
+          title.append(document.createElement('br'),stock);
+        }
         if(!sale){
           const amount=document.createElement('small');amount.textContent=price+'P';row.append(amount);
         }

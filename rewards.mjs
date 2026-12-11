@@ -23,6 +23,16 @@ function identity(key){
   let code;try{code=legacy?legacy[1].toUpperCase():decodeURIComponent(found[2])}catch{return null}
   return products().prepare('SELECT 1 FROM products WHERE category=? AND model_name=? LIMIT 1').get(category,code)?category+'/'+code:null;
 }
+function collectibleStockModel(key,code){
+  if(typeof key!=='string'||key.length>150)return false;
+  const parts=stockKey(key).split(':');
+  if(parts.length!==3||parts[0]!=='catalog'||!Object.hasOwn(families,parts[1]))return false;
+  if(code===undefined){
+    try{code=decodeURIComponent(parts[2])}catch{return false}
+  }
+  const row=scanModel(code.trim().toUpperCase());
+  return row.status==='collectible'&&row.category===families[parts[1]]&&parts[2]===encodeURIComponent(row.modelCode);
+}
 export function setupRewards(db){
   db.exec(`CREATE TABLE IF NOT EXISTS decor_owned(owner TEXT NOT NULL REFERENCES members(id),sku TEXT NOT NULL,quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity>=1),PRIMARY KEY(owner,sku));
     CREATE TABLE IF NOT EXISTS shop_receipts(owner TEXT NOT NULL REFERENCES members(id),ticket TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,points INTEGER NOT NULL,PRIMARY KEY(owner,ticket));
@@ -159,9 +169,8 @@ export function verifyDreamLayout(db,id,prior,next){
 export function receiveDreamPhoto(db,id,{key,code,ticket,preview,decision},now=Date.now()){
   if(typeof code!=='string'||!code||code.length>200||typeof key!=='string'||key.length>150||
      (!preview&&(typeof ticket!=='string'||!/^[-a-z0-9]{16,80}$/i.test(ticket))))problem(400,'촬영한 모델을 확인해 주세요.');
-  const row=scanModel(code.trim().toUpperCase());
   const canonical=stockKey(key);
-  if(row.status!=='collectible'||identity(key)!==row.category+'/'+row.modelCode||canonical.split(':')[2]!==encodeURIComponent(row.modelCode))problem(400,'등록 가능한 단품 모델을 확인해 주세요.');
+  if(!collectibleStockModel(key,code))problem(400,'등록 가능한 단품 모델을 확인해 주세요.');
   const day=dayAt(now);
   return atomic(db,()=>{
     const state=readSave(db,id,dreamKey)||{schemaVersion:1,revision:0,collection:[],dreamLayout:{},myLayout:{},savedRoutines:[]};
@@ -306,7 +315,7 @@ export function trade(db,id,{ticket,kind,item,quantity=1}){
       if(receipt.item!==item||receipt.kind!==kind||receipt.quantity!==quantity)problem(409,'이 요청은 다른 거래에 사용됐어요.');
       return receipt;
     }
-    if(!shop.listings[kind].includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
+    if(kind==='buy'&&!shop.listings.buy.includes(item))problem(409,'현재 거래할 수 없는 상품이에요.','item-unlisted');
     if(quantity!==1&&(kind!=='buy'||!shop.goods[item]?.w))problem(400,'이 상품은 한 개씩만 거래할 수 있어요.');
     let points;
     if(kind==='buy'){
@@ -321,21 +330,15 @@ export function trade(db,id,{ticket,kind,item,quantity=1}){
       const add=db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,?) ON CONFLICT(owner,sku) DO UPDATE SET quantity=quantity+excluded.quantity');
       for(const sku of items)add.run(id,sku,quantity);
     }else{
-      const model=identity(item);
-      if(!model)problem(400,'판매할 수 있는 수집 모델을 확인해 주세요.');
-      const state=readSave(db,id,dreamKey),key=stockKey(item),quantity=ownedCount(state,key);
-      if(!quantity)problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
+      const key=stockKey(item);
+      if(!collectibleStockModel(key))
+        problem(409,'매입 가능한 단품 모델을 선택해 주세요.','item-unlisted');
+      const state=readSave(db,id,dreamKey),quantity=ownedCount(state,key);
+      if(!quantity||!state.collection.some(k=>stockKey(k)===key))problem(409,'드림룸에 이 수집품이 없어요.','collection-missing');
+      if(quantity<2)problem(409,'마지막 한 대는 보관해요. 같은 모델을 두 대 이상 수집하면 판매할 수 있어요.','last-unit');
       const placed=placedCounts(readSave(db,id,'dotroom')?.layouts).get(key)||0;
       if(quantity<=placed)problem(409,'배치된 제품을 먼저 수납해 주세요.','stock-in-use');
-      if(quantity>1)(state.stock??={})[key]=quantity-1;
-      else{
-        if(state.stock)delete state.stock[key];
-        for(const k of state.collection.filter(k=>stockKey(k)===key)){
-          for(const field of ['collectionSources','photoSelections','collectedAt'])if(state[field])delete state[field][k];
-          for(const [slot,obj] of Object.entries(state.dreamLayout||{}))if(obj===k)delete state.dreamLayout[slot];
-        }
-        state.collection=state.collection.filter(k=>stockKey(k)!==key);
-      }
+      state.stock[key]=quantity-1;
       state.revision++;writeDream(db,id,state);
       points=shop.salePrice(item);
     }
