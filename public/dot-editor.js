@@ -5959,9 +5959,12 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           const surface=['벽지','바닥'].includes(info.category);
           return surface===finish&&(!groups.size||groups.has(info.category));
         });
-      status.textContent=keys.length
-        ?(sale?'판매할 수 있는 가전 '+keys.length+'종':'')
-        :(sale?'지금은 판매할 수 있는 가전이 없어요.':'등록된 상품이 없어요.');
+      status.textContent=keys.length?'':'등록된 상품이 없어요.';
+      if(sale){
+        if(!RoomShop.listings.sell.length)status.textContent='지금은 상점에서 매입하는 가전이 없어요.';
+        else if(!keys.length)status.textContent='수집한 가전 중 상점 매입 대상이 없어요.';
+        else status.textContent='보유한 매입 대상 가전 '+keys.length+'종';
+      }
       if(keys.length&&!accountSnapshot)status.textContent='로그인 후 거래 가능';
       gallery.dataset.tab=tab;gallery.replaceChildren();
       function card(key){
