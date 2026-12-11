@@ -891,8 +891,18 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #runResults li strong{max-width:46%;text-align:right;word-break:keep-all}
 /* 미니룸 안에 띄운 LG 카메라 (기본 카메라로 찍은 사진을 판독) */
 dialog.camera-frame{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff}
+dialog.camera-frame[open]{display:flex;flex-direction:column}
 dialog.camera-frame::backdrop{background:#000}
-dialog.camera-frame iframe{display:block;width:100%;height:100%;border:0}
+dialog.camera-frame iframe{display:block;flex:1;min-height:0;width:100%;border:0}
+dialog.camera-frame .camera-frame-wait{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;padding:24px;background:#fff;text-align:center}
+dialog.camera-frame .camera-frame-wait[hidden],dialog.camera-frame .camera-frame-wait button[hidden]{display:none}
+dialog.camera-frame .camera-frame-wait p{max-width:300px;white-space:pre-line;margin:0 0 6px;font:17px/1.5 Jua,sans-serif;color:#262231;word-break:keep-all}
+dialog.camera-frame .camera-frame-wait button{width:min(260px,80vw);min-height:44px;border:1px solid #b3c5dd;border-radius:12px;background:#fff;box-shadow:none;font-weight:700;color:#2b2f3a}
+dialog.camera-frame .camera-frame-wait button.primary{border:0;background:#ff77a8;color:#1a1c2c}
+dialog.camera-frame .camera-frame-help{display:flex;flex:none;align-items:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid #dbd2e0;background:#fff}
+dialog.camera-frame .camera-frame-help[hidden]{display:none}
+dialog.camera-frame .camera-frame-help p{flex:1;margin:0;font:15px Jua,sans-serif;color:#262231;word-break:keep-all}
+dialog.camera-frame .camera-frame-help button{flex:none;min-height:44px;padding:0 12px;border:1px solid #b3c5dd;border-radius:12px;background:#fff;box-shadow:none;font-size:14px;font-weight:700;color:#2b2f3a}
 dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;width:44px;height:44px;min-height:44px;padding:0;color:#fff;text-shadow:0 1px 2px #111,0 0 3px #111;font-size:20px;line-height:44px;box-shadow:none}
 
 /* Inventory navigation and the member's saved routines. */

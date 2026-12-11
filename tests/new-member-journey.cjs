@@ -77,7 +77,7 @@ withServer(async base=>{
     await p.locator('html:not([data-room-entry]) #view:not([inert])').waitFor();
     const initial=await read('dotroom');
     await scan(null);
-    assert.match(await p.locator('#notice').innerText(),/취소/);assert.ok(await p.locator('#library').isHidden());
+    await p.locator('dialog.camera-ask').getByRole('button',{name:'그만하기'}).tap();assert.ok(await p.locator('#library').isHidden());
     await scan(tv);await tap('인벤토리에 보관');await tap('인벤토리 보기');
     assert.deepEqual((await read('lg-miniroom.state')).collection,[tvKey]);
     const collectedLayout=await read('dotroom');
