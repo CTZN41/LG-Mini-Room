@@ -4869,10 +4869,14 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const requestDialog=$('productRequest'),requestForm=$('requestForm'),requestFields=requestForm.querySelector('fieldset');
   const requestButton=requestForm.querySelector('button.primary[type=submit]'),requestStatus=$('requestStatus');
   const fields=requestForm.elements;
-  for(const family of ['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'])fields.category.add(new Option(family,family));
+  const intakeCategories=['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'];
+  for(const family of intakeCategories)fields.category.add(new Option(family,family));
   let requestSession=0,requestRecord=null;
   function requestPhase(phase){
     requestDialog.dataset.phase=phase;
+    const statusOnly=phase==='processing'||phase==='done';
+    $('requestTitle').textContent=statusOnly?'제품 신청 현황':'제품 라벨 확인';
+    fields.code.closest('label').hidden=statusOnly;
     fields.code.readOnly=phase==='processing';
     const showDetails=['details','photo'].includes(phase);
     requestFields.hidden=!showDetails;
@@ -4882,12 +4886,16 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     fields.manual.hidden=!showDetails||attached;
     requestButton.textContent=phase==='lookup'?'모델명 확인':attached?'사진 첨부해 검수 요청':'제품 신청';
   }
-  function requestProduct(code='',record=null){
+  function requestProduct(code='',record=null,direct=false){
     if(space!=='dream')return;
     fields.manual.hidden=true;requestSession++;requestRecord=record;requestForm.reset();fields.code.value=code;
     if(record){fields.productName.value=record.displayName||'';fields.category.value=ProductCatalog.cameraModel(record).family||''}
-    requestPhase('lookup');fields.manual.disabled=false;requestButton.disabled=false;requestStatus.textContent='';
+    requestPhase(direct?'details':'lookup');fields.manual.disabled=false;requestButton.disabled=false;requestStatus.textContent='';
     if(!requestDialog.open)requestDialog.showModal();
+    if(direct){
+      fields.consent.checked=true;
+      requestForm.requestSubmit(requestButton);
+    }
   }
   $('requestProduct').hidden=space!=='dream';
   $('requestProduct').onclick=()=>requestProduct();
@@ -4989,12 +4997,14 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     function onMessage(e){
       if(done||e.origin!==origin||e.source!==frame.contentWindow)return;
       const data=e.data||{};
-      if(data.type==='lgcam.ready'&&!ready){ready=true;frame.contentWindow.postMessage({type:'lgcam.photo',file},origin);return}
+      if(data.type==='lgcam.ready'&&!ready){ready=true;frame.contentWindow.postMessage({type:'lgcam.photo',file,intakeCategories},origin);return}
       if(data.type!=='lgcam.result')return;
       finish();
       if(['not_found','unregistered'].includes(data.status)){
-        const item=data.item||{},code=String(item.modelCode||data.modelCode||'');
-        requestProduct(code,{modelCode:code,category:String(item.category||''),displayName:String(item.displayName||'')});
+        const item=data.item||{},code=String(item.modelCode||data.modelCode||'').trim().toUpperCase();
+        const category=String(item.category||'');
+        const direct=data.consent===true&&intakeCategories.includes(category)&&/^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(code);
+        requestProduct(code,{modelCode:code,category,displayName:direct?'LG '+code:String(item.displayName||'')},direct);
         return;
       }
       if(data.status!=='registered'){void receiveCamera(null);return}
