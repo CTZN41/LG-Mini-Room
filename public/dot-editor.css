@@ -775,8 +775,16 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 #shopGallery .shop-card{min-width:0;display:grid;justify-items:center;align-content:center;text-align:center;min-height:82px;border:1.5px solid #302735;border-radius:12px;background:#fff7fa;font-size:12px}
 #shopGallery canvas{image-rendering:pixelated}
 
-#shopGallery[data-tab=sale]{grid-template-columns:1fr}
-#shopGallery[data-tab=sale] li[data-sku]{display:flex;gap:10px;text-align:left;padding:8px;min-height:60px}
+#shopGallery[data-tab=sale]{grid-template-columns:minmax(0,1fr);gap:8px}
+#shopGallery[data-tab=sale] li[data-sku]{
+  grid-template-columns:40px minmax(0,1fr) auto;align-items:center;justify-items:stretch;
+  gap:8px;min-height:64px;padding:8px 10px;border:1.5px solid #1a1c2c;border-radius:12px;
+  background:white;color:#1a1c2c;text-align:left
+}
+#shopGallery[data-tab=sale] canvas{width:40px;height:36px;box-sizing:border-box;padding:3px;background:#f5f3f7;border-radius:7px}
+#shopGallery .sale-details{display:grid;gap:2px;min-width:0;font:12px/1.35 Jua,sans-serif;color:#706572;overflow-wrap:anywhere}
+#shopGallery .sale-details strong{color:#1a1c2c;font:15px/1.25 Jua,sans-serif}
+#shopGallery .sale-details small{font-size:11px;word-break:keep-all}
 #shopFilter,#shopFilterDialog #shopFilterReset{min-height:40px;margin-top:6px;padding:0 14px;border:1px solid #cabbd1;border-radius:20px;background:white;color:#523161;box-shadow:none}
 #shopFilterDialog{width:min(340px,calc(100vw - 32px));max-height:80dvh;border:1px solid #56455e;border-radius:16px;background:white;color:#302735;box-shadow:0 3px #49364f}
 #shopFilterDialog[open]{display:flex;flex-direction:column;gap:12px}
@@ -859,7 +867,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 
 #shopGallery button,#shopConfirm button{min-height:38px;padding:4px 8px}
 #shopGallery .shop-card{gap:4px;padding:6px}
-#shopGallery[data-tab=sale] li[data-sku] button{margin-left:auto;flex-shrink:0}
+#shopGallery[data-tab=sale] .shop-purchase{align-self:center;min-width:74px;min-height:44px;white-space:nowrap;font:13px/1.2 Jua,sans-serif}
 #shopGallery .shop-offer{grid-column:1/-1;list-style:none;min-width:0}
 #shopGallery [data-sku]:has([aria-expanded=true]){border-color:#8d689e;background:#f4e9fa}
 #shopConfirm:not([hidden]){display:grid;gap:8px;background:#fbf8fc;border:1px solid #dbd2e0;border-radius:12px;padding:12px;color:#302735}
