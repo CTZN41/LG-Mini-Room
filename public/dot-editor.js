@@ -3621,9 +3621,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       return !id&&!step.required||placed.some(unit=>unit.id===id&&supportsSavedStep(unit,step));
     });
   }
-  function editDex(record,equip=false){
+  function editDex(record){
     const copy=importedCopies.find(c=>c.id===record.importId);
-    return personalEditor(record.dexId??null,{prior:record,copy:copy||(record.importId?{id:record.importId}:null),equip});
+    return personalEditor(record.dexId??null,{prior:record,copy:copy||(record.importId?{id:record.importId}:null)});
   }
   const openConditions=conditions?.conditionEditor({model,render,notice,resultFamily,run:record=>useShelfRoutine(record,shelfState(record,model.registeredAppliances()))});
   function collectedModels(state){
@@ -3680,7 +3680,6 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const pending=unconfiguredCopies(records);
       for(const copy of pending)routineTile(copy.name,null,copy);
       tile('추가',openShelfAdd,null,'＋');
-      if(!records.length&&!pending.length)empty('아직 저장한 루틴이 없어요');
     }else{
       const keys=collectedModels(model.state),families=new Set();
       for(const key of keys){
@@ -3729,9 +3728,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       }
       const equipped=!!record&&model.isEquipped('my',record);
       const ready=copy?canConfigureCopy(copy,placed):hasPlacedRoutineDevices(record,placed);
-      const equip=action(equipped?'장착 해제':'장착',()=>{
+      const equip=action(copy?'설정 후 장착':equipped?'장착 해제':'장착',()=>{
         if(copy){configureCopy(copy);return}
-        if(personal&&!equipped){editDex(record,true);return}
         model.equipRoutine('my',record,!equipped);render();
       },false,row);
       equip.classList.add('shelf-equip','room-primary-action');

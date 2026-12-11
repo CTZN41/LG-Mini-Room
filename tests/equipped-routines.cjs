@@ -140,7 +140,7 @@ withServer(async (base,file)=>{
       await shelf();
       await role(row(0),'장착 해제').waitFor();
       const shelfCopy=page.locator('.shelf-row[data-import-id]');
-      assert.ok(await role(shelfCopy,'장착').isDisabled());
+      assert.ok(await role(shelfCopy,'설정 후 장착').isDisabled());
       const color=button=>button.evaluate(b=>getComputedStyle(b).backgroundColor);
       const primary=await color(role(page.locator('#routineTools'),'＋ 추가'));
       assert.equal(await color(role(row(1),'장착')),primary);
@@ -163,8 +163,8 @@ withServer(async (base,file)=>{
         }else await role(detail,'상세 닫기').tap();
       }
       await role(row(1),'장착').tap();
-      await role(form,'저장하고 장착').tap();
-      await form.waitFor({state:'hidden'});await sync();await shelf();
+      await role(row(1),'장착 해제').waitFor();
+      assert.ok(await form.isHidden());await sync();await shelf();
       for(const i of [0,1])await role(row(i),'장착 해제').waitFor();
       await page.goto(base+'/miniroom/home?space=my');
       await role(page,'장착 중 · '+names.join(', ')).waitFor();
