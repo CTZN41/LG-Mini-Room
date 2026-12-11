@@ -12,6 +12,7 @@ withServer(async base=>{
     const res=await page.request.post(base+'/api/members/join',{headers:{'X-Miniroom':'1'},
       data:{name:'검수',nickname:'방 검수',username:'room-controls',password:'123456'}});
     assert.equal(res.status(),201);
+    await require('./support/placed-routine-devices.cjs')(base,page.context(),(await res.json()).id,[['tv','TV','55LX1QKNA']]);
     await page.goto(base+'/miniroom/home?space=my');
     await page.locator('#editMessage:not([disabled])').waitFor();
     assert.equal(await page.locator('#shoot').count(),0);
@@ -24,7 +25,8 @@ withServer(async base=>{
     assert.equal(await page.locator('#lifeActions button:visible').count(),0);
     assert.equal(await page.locator('.thinq-tabs a:visible').count(),5);
     const strip=page.locator('#roomList');
-    await strip.getByText('아직 저장한 루틴이 없어요').waitFor();
+    await strip.getByRole('button',{name:'추가',exact:true}).waitFor();
+    assert.equal(await strip.locator('#roomListItems').innerText(),'추가');
     await strip.getByRole('button',{name:'추가',exact:true}).tap();
     await page.locator('#shelfAdd:modal').waitFor();await page.keyboard.press('Escape');
     await page.goto(base+'/editor?space=my&homeAction=registered&app=thinq');await page.locator('#libraryDemo').waitFor();

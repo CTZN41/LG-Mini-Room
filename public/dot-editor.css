@@ -1320,9 +1320,12 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
   min-width:0;padding:2px 3px;font:14px/1.25 Jua,sans-serif;word-break:keep-all;overflow-wrap:anywhere;
 }
 #lifeActions .shelf-row button:not(.routine-card){
-  min-width:48px;max-width:none;min-height:44px;padding:4px 7px;white-space:nowrap;font:13px/1.2 Jua,sans-serif;
+  min-width:48px;max-width:none;min-height:44px;padding:4px 7px;white-space:nowrap;
 }
-#lifeActions .shelf-row button.shelf-equip{width:68px}
+#living[data-panel="manageRoutines"] :is(#routineTools button,.shelf-row button:not(.routine-card)){
+  font:400 14px/1.25 var(--app-font,Jua,sans-serif);
+}
+#lifeActions .shelf-row button.shelf-equip{min-width:68px}
 #lifeActions .shelf-row .shelf-equip:disabled{
   opacity:1;background:#f0edf1;color:#68616d;border-color:#d4ccd8;box-shadow:none;
 }

@@ -46,7 +46,18 @@ withServer(async (base,file)=>{
     const saved=()=>p.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines);
     let [r]=await saved();assert(r.personal);assert.equal(r.place,'home');assert.equal(r.actions[0].value,23);
     assert.deepEqual(r.condition,{time:'07:13',days:[1,3],minHumidity:67});
-    await p.reload();await p.locator('#roomListAll').tap();await button(p,'상세').tap();await button(p,'내 설정').tap();
+    await p.reload();await p.locator('#roomListAll').tap();
+    const shelfRow=p.locator('.shelf-row[data-routine-id]').first();
+    const labels=await p.locator('#routineTools button,.shelf-row button:not(.routine-card)').evaluateAll(buttons=>buttons.map(button=>{
+      const style=getComputedStyle(button);
+      return [style.fontFamily,style.fontSize,style.fontWeight,style.lineHeight].join(' ');
+    }));
+    assert.equal(labels.length,4);assert.equal(new Set(labels).size,1);
+    await button(shelfRow,'장착').tap();await button(shelfRow,'장착 해제').waitFor();
+    assert.ok(await form.isHidden());await p.evaluate(()=>roomStorage.whenSynced());
+    await p.reload();await p.locator('#roomListAll').tap();
+    await button(shelfRow,'장착 해제').waitFor();assert.deepEqual((await saved())[0],r);
+    await button(p,'상세').tap();await button(p,'내 설정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
     await form.waitFor({state:'hidden'});
     await button(p,'우리 집 평일 냉방').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();await button(p,'나가기').tap();
