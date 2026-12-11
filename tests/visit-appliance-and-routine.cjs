@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const assertHomeZoom=require('./support/home-zoom.cjs');
 const {DatabaseSync}=require('node:sqlite');
 const {randomUUID}=require('node:crypto');
 const {chromium,webkit}=require('playwright');
@@ -186,7 +187,7 @@ withServer(async (base,file)=>{
       page.context().on('request',req=>{if(req.method()==='POST')calls.push(new URL(req.url()).pathname)});
       await openRoutine('홈시네마 냉방');
       await friendDetail.getByRole('button',{name:'미리보기',exact:true}).tap();
-      await page.locator('.home-routine-scene').waitFor();
+      await assertHomeZoom(page);
       const previewFrame=()=>page.frames().find(f=>f.url().includes('playEquipped=1'));
       await previewFrame().waitForFunction(()=>previewEffects?.reaction?.directTap);
       await preview.tap();

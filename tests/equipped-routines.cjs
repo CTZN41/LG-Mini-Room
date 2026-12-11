@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const assertHomeZoom=require('./support/home-zoom.cjs');
 const {randomUUID}=require('node:crypto');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {DatabaseSync}=require('node:sqlite');
@@ -267,7 +268,8 @@ withServer(async (base,file)=>{
       const play=page.locator('#homeRoutinePlay');
       await play.tap();
       await role(page.locator('#previewRoutines:modal'),'상쾌한 기상').tap();
-      await page.locator('.home-routine-scene').waitFor();await play.tap();
+      await assertHomeZoom(page);await play.tap();
+      await page.locator('.room:not(.playing)').waitFor();assert.ok(await page.locator('.home-zoom-reset').isHidden());
       await dex('B01');await page.locator('#dreamDex [data-equip="B01"]').tap();await sync();
       const closeDex=()=>page.locator('#dreamDex .close').tap();
       await closeDex();

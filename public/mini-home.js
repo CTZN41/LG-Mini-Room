@@ -115,11 +115,77 @@ function loadPreview(target){
 }
 const playButton=byId('homeRoutinePlay');
 let homePlayback=null;
+// While a routine plays the picture can be zoomed (wheel, pinch) and dragged. A plain tap still opens the full-room view.
+const zoom={s:1,x:0,y:0},zoomPointers=new Map();
+let zoomGesture=false,zoomPinch=null;
+const zoomReset=document.createElement('button');
+zoomReset.type='button';zoomReset.className='home-zoom-reset';zoomReset.textContent='원래 크기';zoomReset.hidden=true;
+byId('enter').parentElement.append(zoomReset);
+const zoomCanvas=()=>homePlayback?.canvas.isConnected?homePlayback.canvas:null;
+function applyZoom(){
+  const canvas=zoomCanvas();
+  zoom.s=Math.min(3,Math.max(1,zoom.s));
+  if(canvas){
+    const w=canvas.offsetWidth,h=canvas.offsetHeight;
+    zoom.x=Math.min(0,Math.max(w*(1-zoom.s),zoom.x));zoom.y=Math.min(0,Math.max(h*(1-zoom.s),zoom.y));
+    canvas.style.transformOrigin='0 0';
+    canvas.style.transform=zoom.s>1.001?'translate('+zoom.x+'px,'+zoom.y+'px) scale('+zoom.s+')':'';
+  }
+  zoomReset.hidden=!canvas||zoom.s<=1.001;
+}
+function resetZoom(){zoom.s=1;zoom.x=zoom.y=0;zoomPointers.clear();zoomPinch=null;applyZoom()}
+function zoomAt(clientX,clientY,next){
+  const canvas=zoomCanvas();if(!canvas)return;
+  const box=byId('enter').getBoundingClientRect();
+  const px=clientX-box.left-canvas.offsetLeft,py=clientY-box.top-canvas.offsetTop;
+  next=Math.min(3,Math.max(1,next));
+  const k=next/zoom.s;
+  zoom.x=px-(px-zoom.x)*k;zoom.y=py-(py-zoom.y)*k;zoom.s=next;
+  applyZoom();
+}
+zoomReset.onclick=resetZoom;
+{
+  const enter=byId('enter');
+  const center=()=>{const [a,b]=[...zoomPointers.values()];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)||1}};
+  enter.addEventListener('wheel',event=>{
+    if(!zoomCanvas()||(event.deltaY>0&&zoom.s<=1.001))return;
+    event.preventDefault();
+    zoomAt(event.clientX,event.clientY,zoom.s*Math.exp(-event.deltaY*.0025));
+  },{passive:false});
+  enter.addEventListener('pointerdown',event=>{
+    if(!zoomCanvas())return;
+    if(!zoomPointers.size)zoomGesture=false;
+    zoomPointers.set(event.pointerId,{x:event.clientX,y:event.clientY,sx:event.clientX,sy:event.clientY});
+    if(zoomPointers.size===2){zoomGesture=true;zoomPinch=center()}
+    try{enter.setPointerCapture(event.pointerId)}catch{}
+  });
+  enter.addEventListener('pointermove',event=>{
+    const point=zoomPointers.get(event.pointerId);
+    if(!point||!zoomCanvas())return;
+    const dx=event.clientX-point.x,dy=event.clientY-point.y;
+    point.x=event.clientX;point.y=event.clientY;
+    if(zoomPointers.size>=2){
+      const now=center(),before=zoomPinch||now;
+      zoom.x+=now.x-before.x;zoom.y+=now.y-before.y;
+      zoomAt(now.x,now.y,zoom.s*now.d/before.d);
+      zoomPinch=now;
+    }else if(zoomGesture||Math.hypot(event.clientX-point.sx,event.clientY-point.sy)>6){
+      zoomGesture=true;
+      if(zoom.s>1.001){zoom.x+=dx;zoom.y+=dy;applyZoom()}
+    }
+  });
+  const release=event=>{zoomPointers.delete(event.pointerId);zoomPinch=zoomPointers.size>=2?center():null};
+  enter.addEventListener('pointerup',release);
+  enter.addEventListener('pointercancel',release);
+  // A drag or pinch is not a tap: keep it from opening the full-room view.
+  enter.addEventListener('click',event=>{if(zoomGesture){event.preventDefault();event.stopPropagation();zoomGesture=false}},true);
+}
 function stopHomePlayback(){
   if(!homePlayback)return;
   const {frame,canvas,timer,raf}=homePlayback;
   clearTimeout(timer);cancelAnimationFrame(raf);
-  frame.remove();canvas.remove();byId('roomImage').hidden=false;
+  byId('enter').parentElement.classList.remove('playing');
+  frame.remove();canvas.remove();byId('roomImage').hidden=false;resetZoom();
   byId('enter').querySelector(':scope > .preview-hud')?.remove();
   playButton.setAttribute('aria-pressed','false');
   homePlayback=null;
@@ -173,6 +239,7 @@ window.addEventListener('message',event=>{
   clearTimeout(job.timer);
   if(!event.data.started){playbackError();return}
   byId('enter').prepend(job.canvas);byId('roomImage').hidden=true;
+  byId('enter').parentElement.classList.add('playing');resetZoom();
   playButton.textContent='■ 미리보기 종료';playButton.setAttribute('aria-label','미리보기 종료');
   const devices=byId('homePlayingDevices');
   if(event.data.devices?.length)devices.textContent=event.data.devices.join(' / ');
