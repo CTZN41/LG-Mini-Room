@@ -50,7 +50,7 @@ withServer(async(base,file)=>{
     const furnitureBounds=await tabBounds();
     await page.locator('[data-shop=sale]').tap();
     assert.deepEqual(await tabBounds(),furnitureBounds,'판매 탭에서도 가구 탭과 위치와 폭이 같음');
-    await page.locator('#shopNotice').filter({hasText:'상점에서 매입하는 가전이 없어요'}).waitFor();
+    await page.locator('#shopNotice').filter({hasText:'같은 모델을 두 대 이상 수집하면'}).waitFor();
     await page.locator('[data-shop=goods]').tap();
     assert.deepEqual(await tabBounds(),furnitureBounds);
     const shown=await page.locator('#shopGallery [data-sku]').count();

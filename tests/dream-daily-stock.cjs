@@ -26,7 +26,6 @@ async function verifyLegacySale(){
     atomic(db,()=>setupDreamStock(db));
     assert.equal(read(state).stock[key],3);
     assert.equal(receiveDreamPhoto(db,id,{key,code:'27U411A',preview:true},captured).today,true);
-    shop.listings.sell.push(key);
     const sell=(ticket=randomUUID())=>trade(db,id,{kind:'sell',item:key,ticket});
     // Retired B/C rooms no longer consume stock, even before the next layout save.
     assert.equal((await import('../public/dream-stock.mjs')).placedCounts(layout.layouts).get(key),1);
@@ -37,12 +36,13 @@ async function verifyLegacySale(){
     const ticket=randomUUID();sell(ticket);sell(ticket);
     assert.equal(read(state).stock[key],2);assert.deepEqual(read('dotroom'),layout);
     assert.equal(db.prepare("SELECT sum(points) AS points FROM rewards WHERE kind='sell'").get().points,shop.salePrice(key));
-    while(layout.layouts.A.length){layout.layouts.A.pop();put('dotroom',layout);sell()}
-    assert.deepEqual(read(state).collection,[]);
+    layout.layouts.A=[];put('dotroom',layout);sell();
+    assert.throws(()=>sell(),e=>e.code==='last-unit');
+    assert.deepEqual(read(state).collection,[key]);
     const sameDay=receiveDreamPhoto(db,id,{key,code:'27U411A',ticket:randomUUID()},captured);
-    assert.equal(sameDay.added,false);assert.equal(sameDay.count,0);
-    console.log('PASS grandfather three placements, all-in-use refusal, one-unit sale, receipt replay, no reacquisition same day');
-  }finally{shop.listings.sell=shop.listings.sell.filter(k=>k!==key);db.close()}
+    assert.equal(sameDay.added,false);assert.equal(sameDay.count,1);
+    console.log('PASS grandfather three placements, all-in-use refusal, last unit retained, receipt replay, no reacquisition same day');
+  }finally{db.close()}
 }
 
 async function run(){

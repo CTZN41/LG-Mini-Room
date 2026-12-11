@@ -54,7 +54,7 @@ withServer(async (base,file)=>{
         for(const [kind,item] of [['buy','decor_coffee'],['buy','retro-set'],['sell',key]]){
           const attempt=await page.request.post(base+'/api/members/trade',{headers:{'X-Miniroom':'1'},
             data:{owner,kind,item,ticket:require('node:crypto').randomUUID()}});
-          assert.equal(attempt.status(),409);assert.equal((await attempt.json()).code,'item-unlisted');
+          assert.equal(attempt.status(),409);assert.equal((await attempt.json()).code,kind==='sell'?'last-unit':'item-unlisted');
         }
         assert.equal(await wallet(),balance);
         await open('my');
