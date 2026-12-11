@@ -88,7 +88,7 @@ withServer(async base=>{
     await form.getByText('아침 무렵',{exact:true}).waitFor();
     assert.doesNotMatch(await form.innerText(),/07:23|친구의 힌트/);
     assert.ok(await form.getByRole('radio',{name:'조명',exact:true}).isChecked());
-    assert.equal(await form.getByLabel('시작 방식').inputValue(),'');
+    assert.equal(await form.getByLabel('시작 방식').inputValue(),'manual');
     assert.equal(await form.getByLabel(/정확한 한국 시각/).textContent(),'시간 선택');
     await form.getByLabel('가전',{exact:true}).selectOption(unit);
     await form.getByLabel('시작 방식').selectOption('context');

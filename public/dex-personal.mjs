@@ -154,8 +154,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     }
     const rule=initial.record.condition||{};
     const when=node('h3','언제 할까요?');
-    const legacyManual=prior&&!prior.condition;
-    const mode=select('시작 방식',[['','선택하세요'],['context','시간·날씨 조건'],...(member?Object.entries(locationNames):[])],rule.event||(copy&&!prior||legacyManual?'':'context'));
+    const mode=select('시작 방식',[['manual','사용자 조작'],['context','시간 날씨'],...(member?Object.entries(locationNames):[])],rule.event||(Object.keys(rule).length?'context':'manual'));
     const group=document.createElement('fieldset');fields.append(group);
     const repeat=node('fieldset','');repeat.className='repeat-days';
     const summary=node('span','');summary.setAttribute('aria-live','polite');
@@ -248,7 +247,6 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     form.onsubmit=async e=>{
       e.preventDefault();if(submit.disabled)return;submit.disabled=true;
       try{
-        if(!mode.value&&!legacyManual)throw Error('내 시작 방식을 선택하세요.');
         const condition={};
         if(Object.hasOwn(locationNames,mode.value)){
           await confirmLocation(member.user.id);

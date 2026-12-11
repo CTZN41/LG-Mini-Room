@@ -60,7 +60,27 @@ withServer(async (base, file) => {
       await p.locator('html[data-skin="blossom"]').waitFor();
       await p.getByRole('button',{name:'블루',exact:true}).tap();
       await p.locator('html[data-tone="blue"]').waitFor();
-      await p.locator('#noteAlert').uncheck();
+      const alert=p.locator('#noteAlert');
+      let releaseSave;
+      const pendingSave=new Promise(resolve=>{releaseSave=resolve});
+      const savedValues=[];
+      const appearance='**/api/members/appearance';
+      await p.route(appearance,async route=>{
+        savedValues.push(route.request().postDataJSON().value);
+        await pendingSave;
+        await route.continue();
+      });
+      const started=p.waitForRequest(appearance);
+      await alert.focus();await alert.press('Space');await started;
+      await alert.press('Space');
+      assert.ok(await alert.isChecked());
+      const saved=p.waitForResponse(r=>r.url().endsWith('/appearance')&&r.request().postDataJSON().value==='on');
+      releaseSave();await saved;
+      assert.deepEqual(savedValues,['off','on']);
+      await p.unroute(appearance);
+      await p.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await alert.evaluate(el=>getComputedStyle(el,'::after').transitionDuration),'0s');
+      await alert.uncheck();
       await p.locator('html[data-note-alert="off"]').waitFor();
       for (const route of ['/miniroom/home','/editor?space=my&app=thinq','/members#profile']) {
         await p.goto(base+route);

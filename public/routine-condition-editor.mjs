@@ -25,15 +25,16 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   settings.className='room-primary-action';
   const hint=el('conditionLocationHint');hint.className='routine-location-hint';hint.append(locationHelp,settings);
   function fields(){
-    const geo=el('conditionStart').value!=='context';
-    el('conditionContext').hidden=el('conditionContext').disabled=geo;el('conditionLocationHint').hidden=!geo;
-    el('conditionCheck').hidden=geo||!saved()?.condition;
-    const eligible=!geo&&signedDemo()&&el('useTime').checked&&!el('useTemperature').checked&&!el('useRain').checked;
+    const mode=el('conditionStart').value,context=mode==='context';
+    el('conditionContext').hidden=el('conditionContext').disabled=!context;
+    el('conditionLocationHint').hidden=mode!=='arrival'&&mode!=='departure';
+    el('conditionCheck').hidden=!context||!saved()?.condition;
+    const eligible=context&&signedDemo()&&el('useTime').checked&&!el('useTemperature').checked&&!el('useRain').checked;
     el('scheduleChoice').hidden=!eligible;
     if(!eligible)el('scheduleEnabled').checked=false;
     el('conditionSchedule').hidden=!el('useTime').checked;
     el('temperatureValue').hidden=!el('useTemperature').checked;
-    el('weatherLocation').hidden=geo||!el('useTemperature').checked&&!el('useRain').checked;
+    el('weatherLocation').hidden=!context||!el('useTemperature').checked&&!el('useRain').checked;
   }
   function resetCheck(){
     ++requestVersion;status.textContent='';el('conditionRun').hidden=true;el('conditionSource').hidden=true;
@@ -41,6 +42,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   form.oninput=()=>{resetCheck();fields()};
   dialog.addEventListener('close',resetCheck);
   function draft(){
+    if(el('conditionStart').value==='manual')return null;
     if(el('conditionStart').value!=='context')return {event:el('conditionStart').value};
     const rule={};
     if(el('useTime').checked)Object.assign(rule,{time:el('conditionTime').value,days:el('conditionDays').value});
@@ -138,7 +140,7 @@ export function conditionEditor({model,render,notice,resultFamily,run}){
   return function open(record,name){
     recordId=record.templateId;resetCheck();
     const r=record.condition||{};
-    el('conditionStart').value=r.event||'context';
+    el('conditionStart').value=r.event||(account&&!record.condition?'manual':'context');
     el('conditionTitle').textContent=name+' · 실행 조건';
     el('useTime').checked=!!r.time;el('conditionTime').value=r.time||'18:00';el('conditionDays').value=r.days||'weekday';
     el('useTemperature').checked=r.minTemp!=null;el('conditionTemp').value=r.minTemp??28;

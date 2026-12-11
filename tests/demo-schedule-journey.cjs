@@ -27,6 +27,7 @@ withServer(async(base,file)=>{
       assert.equal(response.status(),200,await response.text());
     }
     await page.goto(base+'/editor?space=my&app=thinq');await page.locator('#roomListAll').tap();await tap('조건 설정');
+    await page.getByLabel('시작 방식').selectOption('context');
     await page.getByLabel('요일과 시각').check();
     await page.getByLabel('반복 요일').selectOption('daily');
     const {seoulClock}=await import('../public/routine-conditions.mjs');

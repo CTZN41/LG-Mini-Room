@@ -24,6 +24,10 @@ withServer(async (base,file)=>{
     const button=(p,name)=>p.getByRole('button',{name,exact:true});
     await p.locator('#roomListAll').tap();await button(p,'＋ 추가').tap();await button(p,'직접 만들기').tap();
     const form=p.locator('#dexPersonal:modal');
+    const start=form.getByLabel('시작 방식');
+    assert.deepEqual(await start.locator('option').allTextContents(),['사용자 조작','시간 날씨','귀가','외출']);
+    assert.equal(await start.inputValue(),'manual');
+    assert.ok(await form.getByLabel(/정확한 한국 시각/).isHidden());
     assert.equal(await form.getByRole('radio').count(),6);
     await form.getByLabel('루틴 이름').fill('우리 집 평일 냉방');
     await form.getByLabel('시작 방식').selectOption('context');
@@ -57,7 +61,7 @@ withServer(async (base,file)=>{
     assert.doesNotMatch(JSON.stringify(recipe),/07:13|sample-tower|my-tv-2|종로|우리 집 평일 냉방|minHumidity/);
     const result=await post(visitor,'import',{owner:visitorId,source:id,share:recipe.share});assert(result.ok(),await result.text());
     const copy=await result.json();await v.goto(base+'/editor?space=my&friendImport='+copy.id);
-    const vf=v.locator('#dexPersonal:modal');await vf.waitFor();assert.equal(await vf.getByLabel('시작 방식').inputValue(),'');
+    const vf=v.locator('#dexPersonal:modal');await vf.waitFor();assert.equal(await vf.getByLabel('시작 방식').inputValue(),'manual');
     assert.equal(await vf.getByLabel(/정확한 한국 시각/).textContent(),'시간 선택');
     for(const select of await vf.getByLabel('가전',{exact:true}).all())assert.equal(await select.inputValue(),'');
     await vf.getByLabel('시작 방식').selectOption('context');await chooseTime(vf,8,0);await vf.getByLabel('가전',{exact:true}).first().selectOption(ac);
