@@ -5993,6 +5993,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const placedUnits=sale?(placements.get(model.stockKey(key))||0):0;
         const inUse=sale&&placedUnits>=ownedUnits;
         if(sale){
+          button.className='shop-purchase';
           button.textContent=inUse?'수납 후 판매':'판매 +'+price+'P';
         }else{
           button.className='shop-purchase';
@@ -6003,16 +6004,22 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         row.dataset.sku=key;
         button.setAttribute('aria-controls','shopConfirm');button.setAttribute('aria-expanded','false');
         button.onclick=()=>drawOffer(sale?'sell':'buy',key,name,price);
-        const title=document.createElement('span');title.textContent=name;
+        const title=document.createElement('span');
         row.append(pic,title);
         if(sale){
+          title.className='sale-details';
+          const product=document.createElement('strong');product.textContent=name;
+          title.append(product);
+          const code=ProductCatalog.spriteModel(key)?.model;
+          if(code&&!name.includes(code)){
+            const modelCode=document.createElement('span');modelCode.textContent=code;
+            title.append(modelCode);
+          }
           const stock=document.createElement('small');
           stock.textContent='보유 '+ownedUnits+'대 · 판매 가능 '+Math.max(0,ownedUnits-Math.max(1,placedUnits))+'대';
-          const code=ProductCatalog.spriteModel(key)?.model;
-          if(code&&!name.includes(code))title.append(document.createElement('br'),code);
-          title.append(document.createElement('br'),stock);
-        }
-        if(!sale){
+          title.append(stock);
+        }else{
+          title.textContent=name;
           const amount=document.createElement('small');amount.textContent=price+'P';row.append(amount);
         }
         row.append(button);
