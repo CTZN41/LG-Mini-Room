@@ -4935,7 +4935,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           requestStatus.textContent='제품 사진 찾기를 요청했어요. 검수 후 같은 모델을 다시 촬영해 주세요.';return;
         }
         requestPhase('processing');
-        requestStatus.textContent='제품 사진을 찾고 있어요. 창을 닫아도 작업은 계속돼요.';
+        requestStatus.textContent='제품 사진을 찾고 있어요.';
         let result=await api('ai');
         for(let attempt=0;attempt<90&&session===requestSession;attempt++){
           if(['pending_review','approved'].includes(result.status)){
@@ -4954,7 +4954,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
             return;
           }
           if(result.status==='rejected'){requestPhase('done');requestStatus.textContent='검수에서 제외된 제품이에요.';return}
-          requestStatus.textContent='제품 사진을 확인하고 도트를 준비하고 있어요. 창을 닫아도 작업은 계속돼요.';
+          requestStatus.textContent='제품 사진을 확인하고 도트를 준비하고 있어요.';
           await new Promise(resolve=>setTimeout(resolve,5000));
           if(session!==requestSession)return;
           result=await api('ai-status');
