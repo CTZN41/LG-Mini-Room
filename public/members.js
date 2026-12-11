@@ -505,6 +505,7 @@ async function randomVisit(button,exclude=''){
 }
 $('randomRoom').onclick=e=>randomVisit(e.currentTarget);
 $('nextRandomRoom').onclick=e=>randomVisit(e.currentTarget,visiting.owner.id);
+let savingNoteAlert=false;
 function renderPreferences(){
   const root=document.documentElement;
   for(const button of document.querySelectorAll('[data-pref]')){
@@ -512,19 +513,33 @@ function renderPreferences(){
     button.setAttribute('aria-pressed',String(active));
     if(active)$(button.dataset.pref+'Name').textContent='✓ 적용 중 · '+button.getAttribute('aria-label');
   }
-  $('noteAlert').checked=root.dataset.noteAlert!=='off';
+  if(!savingNoteAlert)$('noteAlert').checked=root.dataset.noteAlert!=='off';
 }
 async function savePreference(key,value){
-  const controls=document.querySelectorAll('[data-pref],#noteAlert');
+  const controls=document.querySelectorAll('[data-pref]');
   controls.forEach(control=>control.disabled=true);
   try{
     await api('appearance',{key,value});
-    document.documentElement.dataset[key==='note_alert'?'noteAlert':key]=value;
+    document.documentElement.dataset[key]=value;
   }catch(error){toast(error.message)}
   finally{renderPreferences();controls.forEach(control=>control.disabled=false)}
 }
 for(const control of document.querySelectorAll('[data-pref]'))control.onclick=()=>savePreference(control.dataset.pref,control.dataset.value);
-$('noteAlert').onchange=e=>savePreference('note_alert',e.target.checked?'on':'off');
+$('noteAlert').onchange=async function(){
+  if(savingNoteAlert)return;
+  savingNoteAlert=true;
+  const settings=document.documentElement.dataset;
+  try{
+    while(this.checked!==(settings.noteAlert!=='off')){
+      const value=this.checked?'on':'off';
+      await api('appearance',{key:'note_alert',value});
+      settings.noteAlert=value;
+    }
+  }catch(error){
+    this.checked=settings.noteAlert!=='off';
+    toast(error.message);
+  }finally{savingNoteAlert=false}
+};
 function profile(me){
   current=me.user;
   const fields=$('profileForm').elements;

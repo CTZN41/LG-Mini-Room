@@ -283,10 +283,21 @@
 .pref-details summary::after {content:"〉";position:absolute;right:8px;top:16px;color:#718095;}
 .pref-details[open] summary::after {transform:rotate(90deg);}
 .account-forms {padding:12px;border-top:1px dotted #bdcddd;}
-#noteAlert {appearance:none;cursor:pointer;flex:none;width:42px;height:24px;margin:0;border:1px solid #a7b6c8;border-radius:8px;background:#dbe0e5;}
-#noteAlert:checked {background:var(--notebook-tone,#ff79ab);}
-#noteAlert::after {content:"";display:block;width:16px;height:16px;margin:3px;border-radius:50%;background:white;box-shadow:0 0 1px #666;}
-#noteAlert:checked::after {transform:translateX(17px);}
+#noteAlert {
+  appearance:none;cursor:pointer;position:relative;flex:none;box-sizing:border-box;width:44px;height:26px;
+  margin:0;padding:0;border:1px solid #a7b6c8;border-radius:999px;background-color:#dbe0e5;
+}
+#noteAlert:checked {background-color:var(--notebook-tone,#ff79ab);border-color:var(--notebook-tone,#ff79ab)}
+#noteAlert::after {
+  content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+  background:white;box-shadow:0 1px 3px #26364a42;transform:translateX(0)
+}
+#noteAlert:checked::after {transform:translateX(18px)}
+#noteAlert:focus-visible {outline:2px solid #504477;outline-offset:3px}
+@media (prefers-reduced-motion:no-preference) {
+  #noteAlert {transition:background-color .18s ease-out,border-color .18s ease-out}
+  #noteAlert::after {transition:transform .18s cubic-bezier(.2,.7,.25,1)}
+}
 /* F02 level page: notebook stationery, pink level card, icon rows with badges. */
 .social .level-page .level-card{padding:14px 14px 12px;background:#fff1f6;border:1px solid #f2c4d6;border-radius:8px;box-shadow:none}
 .level-top{display:flex;align-items:baseline;justify-content:space-between}

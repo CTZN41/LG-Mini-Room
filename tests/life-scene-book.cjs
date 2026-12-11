@@ -64,7 +64,7 @@ withServer(async (base, file) => {
     await sheet.getByRole('heading',{name:'주인의 설정'}).waitFor();
     await sheet.locator('.friend-hint').getByText('더운 날 · 습한 날').waitFor();
     assert.equal(await sheet.getByLabel('실외 습도 이상').inputValue(),'');
-    assert.equal(await sheet.getByLabel('시작 방식').inputValue(),'');
+    assert.equal(await sheet.getByLabel('시작 방식').inputValue(),'manual');
     await sheet.getByRole('button',{name:'설정 닫기'}).tap();
     assert.deepEqual(await discoveries(),[]);
     const copies=await get('imports');assert.doesNotMatch(JSON.stringify(copies),hidden);
