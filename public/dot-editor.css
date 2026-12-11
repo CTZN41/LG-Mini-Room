@@ -753,7 +753,7 @@ body.personal-browse:is(.scan-placed,:has(#scanStored[open])) .top :is(#rooms,#m
 .my-placement-editor :is(.selection,#bagPlacement) button{border:1.5px solid #302735;border-radius:9px;background:white;box-shadow:0 2px #302735}
 .my-placement-editor #bagPlaceConfirm{background:#ff85b4}
 
-#decorShop[open]{width:min(350px,calc(var(--phone-w) - 20px));height:min(80dvh,680px);max-height:85dvh;border:1.5px solid #302735;border-radius:16px;background:white;color:#1a1c2c;box-shadow:0 3px #302735}
+#decorShop[open]{width:min(350px,calc(var(--phone-w) - 20px));height:min(80dvh,680px);max-height:85dvh;scrollbar-gutter:stable;border:1.5px solid #302735;border-radius:16px;background:white;color:#1a1c2c;box-shadow:0 3px #302735}
 #decorShop nav{display:flex;padding:3px;gap:2px;background:#f2edf6;border-radius:12px}
 #decorShop [data-shop]{flex:1;min-height:40px;white-space:nowrap;padding:0 2px;border:1px solid transparent;background:transparent;color:inherit;box-shadow:none;border-radius:8px}
 #decorShop>nav [aria-pressed=true]{background:#483350;color:white;border-color:#483350}

@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const withServer=require('./member-server.cjs');
 
 withServer(async(base,file)=>{
-  const browser=await chromium.launch({channel:'chrome'});
+  const browser=await chromium.launch({channel:'chrome',ignoreDefaultArgs:['--hide-scrollbars']});
   const db=new DatabaseSync(file);
   try{
     const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
@@ -46,6 +46,13 @@ withServer(async(base,file)=>{
       assert.deepEqual((await response.json()).items,[]);
     }
     await open();assert.equal(await page.locator('[data-shop=bedding]').count(),0);
+    const tabBounds=()=>page.locator('#decorShop>nav').boundingBox();
+    const furnitureBounds=await tabBounds();
+    await page.locator('[data-shop=sale]').tap();
+    assert.deepEqual(await tabBounds(),furnitureBounds,'판매 탭에서도 가구 탭과 위치와 폭이 같음');
+    await page.locator('#shopNotice').filter({hasText:'상점에서 매입하는 가전이 없어요'}).waitFor();
+    await page.locator('[data-shop=goods]').tap();
+    assert.deepEqual(await tabBounds(),furnitureBounds);
     const shown=await page.locator('#shopGallery [data-sku]').count();
     await page.locator('#shopMore').tap();
     assert.ok(await page.locator('#shopGallery [data-sku]').count()>shown);
@@ -242,8 +249,8 @@ withServer(async(base,file)=>{
     const card=page.locator('#bagItems [data-item="'+sofa+'"]');
     assert.equal(await card.locator('button').count(),1);
     const placeButton=card.getByRole('button',{name:/배치$/});
-    assert.equal(await card.locator('.bag-placement-action').innerText(),'배치');
-    assert.ok(await placeButton.isDisabled());
+    assert.equal(await card.locator('.bag-placement-action').innerText(),'배치됨');
+    assert.ok(await card.getByRole('button',{name:/배치됨$/}).isDisabled());
     assert.equal(await card.locator('.bag-quantity').innerText(),'×3');
     assert.doesNotMatch(await card.innerText(),/보유|남은 수량/);
     const saved=db.prepare("SELECT value FROM saves WHERE owner=? AND key='dotroom'").get(id).value;
