@@ -4864,6 +4864,25 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     dialog.addEventListener('cancel',close);
     dialog.append(title,open,cancel);document.body.append(dialog);dialog.showModal();
   }
+  // 카메라 없이도 수집을 이어 갈 수 있게 모델명으로 직접 찾는 화면을 연다.
+  function searchWithoutCamera(){
+    showCameraLanding();
+    for(const id of ['library','modelCorrection'])if($(id).open)$(id).close();
+    void openCorrection();
+  }
+  function offerAfterCameraClose(){
+    document.querySelector('dialog.camera-ask')?.remove();
+    const dialog=document.createElement('dialog');dialog.className='camera-ask';dialog.setAttribute('aria-label','촬영을 닫았어요');
+    const title=Object.assign(document.createElement('p'),{textContent:'촬영을 닫았어요. 어떻게 할까요?'});
+    const button=(textContent,action,className='')=>{
+      const b=Object.assign(document.createElement('button'),{type:'button',className,textContent});
+      b.onclick=()=>{close();action?.()};return b;
+    };
+    const close=()=>{if(dialog.open)dialog.close();dialog.remove()};
+    dialog.addEventListener('cancel',close);
+    dialog.append(title,button('📷 다시 찍기',openScanner,'primary'),button('모델명으로 찾기',searchWithoutCamera),button('그만하기'));
+    document.body.append(dialog);dialog.showModal();
+  }
   const requestDialog=$('productRequest'),requestForm=$('requestForm'),requestFields=requestForm.querySelector('fieldset');
   const requestButton=requestForm.querySelector('button.primary[type=submit]'),requestStatus=$('requestStatus');
   const fields=requestForm.elements;
@@ -4982,20 +5001,49 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     // 카메라 화면이 무엇을 보여 주든 미니룸으로 돌아올 수 있게 닫기 버튼을 미니룸 쪽에 둔다
     const close=Object.assign(document.createElement('button'),{type:'button',className:'camera-frame-close icon-cross',textContent:'×'});
     close.setAttribute('aria-label','카메라 닫기');
-    close.onclick=()=>{finish();void receiveCamera(null)};
-    dialog.append(frame,close);document.body.append(dialog);dialog.showModal();
-    let ready=false,done=false;
+    close.onclick=()=>leave();
+    // 카메라가 준비되기 전에는 안내로 덮는다. 카메라 주소가 열리지 않으면 브라우저 오류 화면 대신 다른 방법을 보여 준다.
+    const panel=className=>{
+      const box=Object.assign(document.createElement('div'),{className}),text=document.createElement('p');text.setAttribute('role','status');
+      const retry=Object.assign(document.createElement('button'),{type:'button',className:'primary',textContent:'다시 시도'});
+      const search=Object.assign(document.createElement('button'),{type:'button',textContent:'모델명으로 찾기'});
+      // 찍은 사진은 그대로 두고 카메라 창만 다시 부른다.
+      retry.onclick=()=>{frame.src=origin+'/scan?embed=1';waitForCamera()};
+      search.onclick=()=>{finish();searchWithoutCamera()};
+      box.append(text,retry,search);return {box,text,retry,search};
+    };
+    const wait=panel('camera-frame-wait'),help=panel('camera-frame-help');
+    help.box.hidden=true;
+    dialog.append(frame,help.box,wait.box,close);document.body.append(dialog);dialog.showModal();
+    let ready=false,done=false,slow;
+    function waitForCamera(){
+      clearTimeout(slow);ready=false;help.box.hidden=true;wait.box.hidden=false;
+      wait.retry.hidden=wait.search.hidden=true;wait.text.textContent='카메라를 연결하고 있어요…';
+      slow=setTimeout(()=>{
+        wait.text.textContent='카메라 연결이 늦어지고 있어요.\n찍은 사진은 그대로 있어요.';
+        wait.retry.hidden=wait.search.hidden=false;
+      },8000);
+    }
+    // 카메라 판독 제한은 20초다. 그보다 오래 머물면 카메라 화면을 가리지 않고 아래에 다른 방법을 붙인다.
+    function waitForResult(){
+      clearTimeout(slow);wait.box.hidden=true;
+      slow=setTimeout(()=>{help.text.textContent='제품이 안 나오나요?';help.box.hidden=false},25000);
+    }
+    // 이미 안내에서 다른 방법을 보여 줬으면 다시 묻지 않는다.
+    const leave=()=>{
+      const offered=!ready&&!wait.search.hidden;finish();
+      if(offered)void receiveCamera(null);else offerAfterCameraClose();
+    };
+    waitForCamera();
     const finish=()=>{
       done=true;clearTimeout(slow);removeEventListener('message',onMessage);
       if(dialog.open)dialog.close();dialog.remove();
     };
-    // 카메라 창이 늦게 떠도 카메라 페이지로 넘기지 않고 기다린다 (처음 쓰는 폰은 카메라 앱을 받느라 느릴 수 있다). ✕로 닫을 수 있다.
-    const slow=setTimeout(()=>{if(!ready&&!done)notice('카메라 연결이 늦어요. 잠시 기다리거나 ✕로 닫고 다시 찍어 주세요.')},15000);
-    dialog.addEventListener('cancel',e=>{e.preventDefault();finish();void receiveCamera(null)});
+    dialog.addEventListener('cancel',e=>{e.preventDefault();leave()});
     function onMessage(e){
       if(done||e.origin!==origin||e.source!==frame.contentWindow)return;
       const data=e.data||{};
-      if(data.type==='lgcam.ready'&&!ready){ready=true;frame.contentWindow.postMessage({type:'lgcam.photo',file,intakeCategories},origin);return}
+      if(data.type==='lgcam.ready'&&!ready){ready=true;waitForResult();frame.contentWindow.postMessage({type:'lgcam.photo',file,intakeCategories},origin);return}
       if(data.type!=='lgcam.result')return;
       finish();
       if(['not_found','unregistered'].includes(data.status)){
@@ -5005,7 +5053,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         requestProduct(code,{modelCode:code,category,displayName:direct?'LG '+code:String(item.displayName||'')},direct);
         return;
       }
-      if(data.status!=='registered'){void receiveCamera(null);return}
+      if(data.status!=='registered')return offerAfterCameraClose();
       let record;
       try{record=model.readCameraResult(new URLSearchParams({lgcam:'registered',lgcam_item:JSON.stringify(data.item)}))}
       catch(error){showCameraLanding();showCameraError(error);return}
