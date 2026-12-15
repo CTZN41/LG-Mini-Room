@@ -65,7 +65,7 @@ export function checkDemoStep(state,{templateId,actionId,deviceId,operation},ite
   }
   if((routine.personal||routine.dexId)&&['air-cool','light-dim'].includes(operation)){
     const cool=operation==='air-cool',value=action.value;
-    if(!Number.isInteger(value)||value<(cool?18:1)||value>(cool?30:100))return {...result,reason:'기기 설정값을 확인해 주세요'};
+    if(!Number.isInteger(value)||value<(cool?18:0)||value>(cool?30:100))return {...result,reason:'기기 설정값을 확인해 주세요'};
     return {...result,status:'ready',value,...(switchLights?{lights:switchLights.map(l=>l.deviceId||'room-light:'+l.id)}:{})};
   }
   return {...result,status:'ready',...(switchLights?{lights:switchLights.map(l=>l.deviceId||'room-light:'+l.id)}:{})};
@@ -75,7 +75,7 @@ export function applyDemoStep(db,owner,result){
   const {deviceId,operation,lights}=result;
   if(operation===airOffTimer.actionId)return {...result,status:'confirmed',offAt:Date.now()+result.value*3600000};
   const put=db.prepare('INSERT INTO demo_power VALUES(?,?,?) ON CONFLICT(owner,device_id) DO UPDATE SET power=excluded.power');
-  for(const id of lights||[deviceId])put.run(owner,id,powerOperations[operation]?.value===false?'off':'on');
+  for(const id of lights||[deviceId])put.run(owner,id,powerOperations[operation]?.value===false||(operation==='light-dim'&&result.value===0)?'off':'on');
   return {...result,status:'confirmed'};
 }
 export function runDemoStep(db,owner,request){

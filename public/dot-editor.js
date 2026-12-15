@@ -2111,10 +2111,12 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const savedOffAt=o=>readOnly?undefined:model.roomOffAt(space,powerKey(o));
   // Arduino miniature state (demo accounts only), read by changePower below.
   let miniature=null,miniatureTimer=0,miniatureQuiet=false;
-  function changePower(changes,mode){
+  const moodBrightness=new Map();
+  function changePower(changes,mode,brightness){
     const before=miniatureQuiet?null:miniatureSnapshot();
     if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]),mode);
     for(const [item,on] of changes)if(isLamp(item)){
+      if(on&&brightness!=null&&miniatureLightOf(item)==='mood')moodBrightness.set(item.deviceId,brightness);
       if(on)litLamps.add(item.id);else litLamps.delete(item.id);
     }
     // A switch, hub, routine or light tap in My Room moves the miniature too.
@@ -3028,7 +3030,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           return {...row,progress:at==null?0:still()?1:(now-at)/PREVIEW_HUD_MS};
         })}:null,
       dim:!!playback?.bindings['light-dim']||(playback?.custom&&Object.values(recipeEffects).some(op=>op==='light-off'||op==='light-dim')),
-      litLamps,dimmedLight:my?playback?.bindings['light-dim']:null,
+      litLamps,moodBrightness,dimmedLight:my?playback?.bindings['light-dim']:null,
       switchLinks:linking?{from:linking.sw.id,to:[...linking.chosen],
         candidates:lightsInRoom().filter(l=>!linking.taken.has(l.id)&&!linking.chosen.includes(l.id)).map(l=>l.id)}:null,
       lampLit:!my&&!!playback?.bindings['light-dim']};
@@ -3063,12 +3065,16 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     },Math.min(...deadlines)-now);
   }
   function powerButton(item,kind){
-    const on=deviceOn(item);
+    const mood=miniatureLightOf(item)==='mood';
+    const index=mood?miniature.moodIds?.indexOf(item.deviceId):-1;
+    const separate=index>=0&&miniature.splitMood;
+    const on=mood&&!separate?lightGroup('mood').some(lampOn):deviceOn(item);
     const offAt=savedOffAt(item),pending=offAt>Date.now();
     const clockTime=pending?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hourCycle:'h23'}).format(offAt):'';
     $('lifeDetail').textContent=(on?'켜짐':'꺼짐')+(pending?' · '+clockTime+' 꺼짐 예약':'');
     const label=kind==='tv'?'TV ':kind==='light'?'조명 ':'';
     action(label+(on?'끄기':'켜기'),()=>{
+      if(mood){toggleMood(item);return}
       const channel=miniatureChannel(item);
       if(channel){powerMiniature(item,channel);return}
       if(!dreamScreen(item))changePower([[item,!on]]);
@@ -3077,6 +3083,18 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       else if(!isLamp(item))approachAppliance(item,isTV(item)?'tv':tapKind(item.k)||'inspect',true);
       setPanel('product');
     },true);
+    if(mood){
+      $('lifeDetail').textContent+=(separate?' · 무드등 '+(index+1):' · 두 개 함께 제어');
+      if(separate){
+        const label=document.createElement('label'),range=document.createElement('input'),value=document.createElement('output');
+        label.className='mood-level';range.type='range';range.min='0';range.max='100';
+        range.setAttribute('aria-label','무드등 '+(index+1)+' 밝기');
+        range.value=String(moodLevel(item));value.textContent=range.value+'%';
+        range.oninput=()=>{value.textContent=range.value+'%'};
+        range.onchange=()=>{const level=range.valueAsNumber;changePower([[item,level>0]],undefined,level);setPanel('product')};
+        label.append('밝기',range,value);$('lifeActions').append(label);
+      }
+    }
     const modes=model.commonModesFor(kind);
     if(!modes.length)return;
     if(my){
@@ -3108,6 +3126,22 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   // presenter's desk follows through the server. A change made on the miniature comes back the same way.
   const sentCommands=new Map(),reported=new Set();
   let ceilingQueue=Promise.resolve(),ceilingPosts=0;
+  let moodQueue=Promise.resolve(),moodPosts=0;
+  const moodLevel=item=>item&&lampOn(item)?moodBrightness.get(item.deviceId)??100:0;
+  function moodItems(){
+    const lights=lightGroup('mood');
+    return miniature.moodIds.map(id=>lights.find(item=>item.deviceId===id));
+  }
+  function toggleMood(item){
+    const separate=miniature.splitMood&&miniature.moodIds.includes(item.deviceId);
+    const lamps=separate?[item]:lightGroup('mood');
+    const on=!lamps.some(lampOn);
+    stopReaction();target=item;
+    changePower(lamps.map(light=>[light,on]));
+    if(on)approachAppliance(item,'lamp',true);
+    syncLightSwitch(lightGroup('mood'));
+    setPanel('product');
+  }
   const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
     Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
   const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
@@ -3133,7 +3167,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     for(const device of Object.keys(miniature.devices)){
       if(Object.hasOwn(miniatureLights,device)){
         const lights=lightGroup(device);
-        if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
+        if(device==='mood'&&miniature.splitMood)shown.mood=moodItems().map(moodLevel);
+        else if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
       }else{
         const item=miniatureItem(device);
         if(item)shown[device]=deviceOn(item);
@@ -3145,6 +3180,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const after=miniatureSnapshot();
     for(const [device,value] of Object.entries(after||{})){
       if(before[device]===undefined||before[device]===value)continue;
+      if(Array.isArray(value)){
+        if(value.every((level,i)=>level===before.mood[i]))continue;
+        moodPosts++;
+        moodQueue=moodQueue.then(()=>sendMiniature('mood',value.some(Boolean)?'on':'off',undefined,undefined,value))
+          .finally(()=>{moodPosts--});
+        continue;
+      }
       // A 100 → 110 transition still needs its own command even though power stays on.
       const pattern=typeof value==='string'?value:undefined;
       const on=pattern!=null?pattern.includes('1'):value;
@@ -3180,20 +3222,42 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(!lights.length)return false;
     const lit=lights.map((light,i)=>pattern&&lights.length===pattern.length?pattern[i]==='1':power==='on');
     quietly(()=>changePower(lights.map((light,i)=>[light,lit[i]])));
+    syncLightSwitch(lights);
+    return true;
+  }
+  function syncLightSwitch(lights){
+    if(!lights.length)return;
     const sw=list().find(o=>isSwitch(o)&&linkedLights(o).every((l,i)=>l===lights[i])&&linkedLights(o).length===lights.length);
     if(sw){
-      const n=lights.length,steps=range(0,2*n-1),on=range(0,n-1).filter(i=>lit[i]);
+      const n=lights.length,steps=range(0,2*n-1),on=range(0,n-1).filter(i=>lampOn(lights[i]));
       const step=steps.find(step=>JSON.stringify(switchPattern(n,step))===JSON.stringify(on));
       if(step===undefined)switchStep.delete(sw.id);else switchStep.set(sw.id,step);
     }
-    return true;
   }
   function applyMiniature(state){
-    const before=miniature?.devices,beforePatterns=miniature?.patterns;
+    const previous=miniature,before=miniature?.devices,beforePatterns=miniature?.patterns;
     miniature=state;
     let moved=false;
     for(const [device,power] of Object.entries(state.devices)){
       if(Object.hasOwn(miniatureLights,device)){
+        if(device==='mood'&&state.moodLevels){
+          const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+          if(moodPosts||mine?.status==='pending'||mine?.status==='sent')continue;
+          const levels=state.moodLevels,lights=lightGroup(device);
+          const changed=previous?.splitMood!==state.splitMood||levels.some((v,i)=>v!==previous?.moodLevels?.[i]);
+          const failed=mine&&!reported.has(mine.id)&&['failed','timeout'].includes(mine.status);
+          if(!changed&&!failed)continue;
+          const pairs=state.splitMood?moodItems():lights;
+          quietly(()=>pairs.forEach((item,i)=>{
+            if(!item)return;
+            const level=state.splitMood?levels[i]:Math.max(...levels);
+            changePower([[item,level>0]],undefined,level);
+          }));
+          syncLightSwitch(lights);moved=true;
+          if(before&&!failed&&(!mine||reported.has(mine.id))&&before.mood!==power)
+            miniatureNotice('무드등'+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
+          continue;
+        }
         const pattern=state.patterns?.[device];
         if(before?.[device]===power&&beforePatterns?.[device]===pattern)continue;
         const mine=state.commands.find(c=>c.id===sentCommands.get(device));
@@ -3228,7 +3292,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       miniatureNotice(command.status==='ok'?name+(command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
         command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
     }
-    if(moved){draw();if(persistentPowerOn()&&!still())animate()}
+    if(moved){
+      if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)))render();
+      draw();if(persistentPowerOn()&&!still())animate();
+    }
   }
   async function readMiniature(){
     clearTimeout(miniatureTimer);miniatureTimer=0;
@@ -3251,14 +3318,14 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     setPanel('product');if(persistentPowerOn()&&!still())animate();
     await sendMiniature(device,power,item.deviceId);
   }
-  async function sendMiniature(device,power,deviceId,pattern){
+  async function sendMiniature(device,power,deviceId,pattern,levels){
     const name=miniatureName(device);
     if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
     miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
     try{
       await roomStorage.whenSynced();
       const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
-        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern})});
+        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern,levels})});
       if(!response.ok)throw Error();
       const data=await response.json();
       sentCommands.set(device,data.command.id);applyMiniature(data);
@@ -3456,6 +3523,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     productTapTime=performance.now();
     const channel=miniatureChannel(o);
     if(channel){powerMiniature(o,channel);return}
+    if(miniatureLightOf(o)==='mood'&&document.body.classList.contains('room-overview')){
+      toggleMood(o);return;
+    }
     if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
     stopReaction();
     if(isSwitch(o)){
@@ -3600,9 +3670,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
             }
             const affected=['switch','hub'].includes(productKind(item))?
               model.controlledLights(item,list().filter(o=>visible(o))):[item];
-            const on=model.powerOperations[operation]?.value??true;
+            const brightness=operation==='light-dim'?(result.value??step.value):undefined;
+            const on=brightness!=null?brightness>0:(model.powerOperations[operation]?.value??true);
             changePower(affected.filter(o=>model.powerToggleKinds.has(productKind(o))).map(o=>[o,on]),
-              model.commonModes[operation]?.actionId);
+              model.commonModes[operation]?.actionId,brightness);
             if(operation==='robot-pause')stopCleaning(item.id);
             draw();
           }
@@ -4215,6 +4286,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function applySceneEffect(effects,item,step){
     const operation=step.operation||step.actionId;
     if(operation===model.airOffTimer.actionId)return;
+    if(operation==='light-dim'&&step.value===0){effects[item.id]='light-off';return}
     const control=model.powerOperations[operation];
     if(isSwitch(item)||productKind(item)==='hub'){
       const lights=model.controlledLights(item,list().filter(o=>visible(o)));
