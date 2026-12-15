@@ -109,18 +109,34 @@ class FakeBoard:
         return "OK " + line
 
 
+def command_line(command, split_mood):
+    if "levels" in command:
+        levels = command["levels"]
+        if (not split_mood or command["device"] != "mood" or not isinstance(levels, list)
+                or len(levels) != 2 or any(type(n) is not int or not 0 <= n <= 100 for n in levels)
+                or command["power"] != ("on" if any(levels) else "off")):
+            return None
+        return f"LIGHT MOOD2 {levels[0]} {levels[1]}"
+    return COMMANDS.get(command["device"], {}).get(command["power"])
+
+
 def parse_event(line):
-    """(기기, 켜짐) 또는 천장 버튼이면 (기기, 켜짐, '110'). 모르는 줄은 None."""
+    """기기, 전원 및 선택적 천장 패턴 또는 무드등 밝기 두 개를 반환한다."""
     words = line[len(EVENT_PREFIX):].upper().split()
     if len(words) < 2:
         return None
+    if words[:2] == ["LIGHT", "MOOD2"]:
+        if len(words) != 4 or not all(re.fullmatch(r"[0-9]{1,3}", n) and int(n) <= 100 for n in words[2:]):
+            return None
+        levels = list(map(int, words[2:]))
+        return "mood", "on" if any(levels) else "off", levels
     if words[0] == "CEILING" and re.fullmatch(r"[01]{3}", words[1]):
         return "ceiling", "on" if "1" in words[1] else "off", words[1]
-    if words[0] == "LIGHT" and len(words) >= 3 and words[1] in LIGHT_GROUPS:
+    if words[0] == "LIGHT" and len(words) == 3 and words[1] in LIGHT_GROUPS:
         level = words[2]
         if level in ("ON", "OFF"):
             return LIGHT_GROUPS[words[1]], level.lower()
-        if level.isdigit():
+        if re.fullmatch(r"[0-9]{1,3}", level) and int(level) <= 100:
             return LIGHT_GROUPS[words[1]], "on" if int(level) > 0 else "off"
         return None
     if words[0] not in EVENT_DEVICES:
@@ -137,7 +153,10 @@ def forward_events(server, board):
             continue
         body = {"device": found[0], "power": found[1]}
         if len(found) > 2:
-            body["pattern"] = found[2]
+            body["levels" if found[0] == "mood" else "pattern"] = found[2]
+        elif found[0] == "mood" and re.fullmatch(r"EVT LIGHT MOOD [0-9]{1,3}", line.upper()):
+            value = int(line.split()[-1])
+            body["levels"] = [value, value]
         try:
             server.call("event", body)
             log("앱에 알림:", *found)
@@ -153,7 +172,9 @@ def main():
     parser.add_argument("--fake", action="store_true", help="아두이노 없이 명령만 확인")
     parser.add_argument("--insecure", action="store_true", help="서버 인증서를 확인하지 않음(자체 서명 인증서)")
     parser.add_argument("--commands", help="명령어 표 JSON 파일")
+    parser.add_argument("--split-mood", action="store_true", help="LIGHT MOOD2 지원 보드에서 무드등 두 개를 개별 제어")
     args = parser.parse_args()
+    poll = "next?wait=20000" + ("&mood=split" if args.split_mood else "")
     key = os.environ.get("MINIROOM_MINIATURE_KEY", "")
     if not key:
         sys.exit("MINIROOM_MINIATURE_KEY 환경 변수에 서버와 같은 연결 키를 넣어 주세요.")
@@ -178,14 +199,16 @@ def main():
                 # 초기 상태를 맞춘 뒤 시리얼 큐에 들어온 최신 상태를 순서대로 보낸다.
                 threading.Thread(target=forward_events, args=(server, board), daemon=True).start()
                 synced = True
-            for command in server.call("next?wait=20000", timeout=30)["commands"]:
-                line = COMMANDS.get(command["device"], {}).get(command["power"])
+            for command in server.call(poll, timeout=30)["commands"]:
+                line = command_line(command, args.split_mood)
                 if not line:
                     server.call("result", {"id": command["id"], "ok": False, "reply": "명령어 표에 없음"})
                     continue
                 log("앱 →", line)
                 reply = board.send(line)
                 ok = reply.upper().startswith("OK")
+                if "levels" in command:
+                    ok = reply.upper().strip() == "OK " + line
                 server.call("result", {"id": command["id"], "ok": ok, "reply": reply or "응답 없음"})
         except urllib.error.HTTPError as error:
             if error.code in (401, 404):

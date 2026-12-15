@@ -81,6 +81,9 @@ main{display:flex;flex-direction:column;gap:0;padding:0}.studio{flex:1}
 #editPhoto{width:34px;height:36px;object-fit:contain;background:white}
 #unknownEditModel{display:block;font-size:11px}
 #lifeActions .primary{background:var(--accent)}
+#lifeActions .mood-level{display:flex;align-items:center;gap:8px;flex:1 0 180px;min-height:44px;padding:0 10px;border-radius:14px;background:#f5f1f8;font-size:13px;font-weight:700}
+.mood-level input{min-width:64px;flex:1;width:85px;accent-color:#974475}
+.mood-level output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 #lifeActions:not(:empty){width:100%}#living{padding-bottom:max(8px,env(safe-area-inset-bottom))}#spaces a{padding:5px 10px}#editMode{min-height:32px}
 
 #actions{display:flex;flex-wrap:wrap}#actions button{flex:1 0 auto;min-width:43px;padding:3px 6px}

@@ -1558,6 +1558,8 @@ const curledCat=catRaster(23,27,c=>{
     if((o.k==='floor_lamp'||o.k==='wall_light'||products[o.k]?.catalogFamily==='조명')&&kind!=='light-off'&&(kind==='light-on'||kind==='light-dim'||fx.lampLit||fx.litLamps?.has(o.id)||(fx.dimmedLight&&fx.dimmedLight===o.deviceId))){
       // The wall light's shade sits at the drawing's anchor, mirrored with the sprite.
       const sconce=o.k==='wall_light'||isBulb(o)&&isWall(o),x=sconce?(o.f?s.w-s.ax:s.ax):s.w/2,y=sconce?s.ay-3:12;
+      const level=fx.moodBrightness?.get(o.deviceId);
+      if(level!=null)ctx.globalAlpha*=0.12+0.88*level/100;
       const glow=ctx.createRadialGradient(x,y,2,x,y,24);
       glow.addColorStop(0,fx.dim?'rgba(255,209,108,.65)':'rgba(255,225,166,.95)');glow.addColorStop(1,'rgba(255,210,115,0)');
       ctx.fillStyle=glow;ctx.fillRect(x-24,y-24,48,48);

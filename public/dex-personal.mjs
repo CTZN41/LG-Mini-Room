@@ -34,7 +34,7 @@ export function compileCard(plan, units, {prior, copy, picks={}, values={}, cond
     }
     const value=values[step.actionId]??prior?.actions?.find(a=>a.actionId===step.actionId)?.value??step.value;
     if(step.operation==='air-cool'&&(!Number.isInteger(value)||value<18||value>30))throw Error('냉방 온도는 18~30℃로 설정하세요.');
-    if(step.operation==='light-dim'&&(!Number.isInteger(value)||value<1||value>100))throw Error('조명 밝기는 1~100%로 설정하세요.');
+    if(step.operation==='light-dim'&&(!Number.isInteger(value)||value<0||value>100))throw Error('조명 밝기는 0~100%로 설정하세요.');
     actions.push({...step,...(value!=null?{value}:{})});
   }
   const rule=condition===undefined?(prior?prior.condition:copy?null:plan.defaults):condition;
@@ -116,7 +116,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
           value.parentNode.hidden=!cool&&!dim&&!timer;value.disabled=!cool&&!dim&&!timer;
           const label=cool?'냉방 목표 온도 (℃)':timer?'꺼짐 예약 (시간 후)':'조명 밝기 (%)';
           value.parentNode.firstChild.textContent=label;
-          value.setAttribute('aria-label',label);value.min=cool?18:timer?airOffTimer.min:1;value.max=cool?30:timer?airOffTimer.max:100;
+          value.setAttribute('aria-label',label);value.min=cool?18:timer?airOffTimer.min:0;value.max=cool?30:timer?airOffTimer.max:100;
           value.value=typeof old?.value==='number'&&old.operation===operation.value?old.value:copy?'':cool?24:timer?1:30;
         }
         function refresh(){
@@ -149,7 +149,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       picks[step.actionId].disabled=!options.length;
       if(step.operation==='air-cool'||step.operation==='light-dim'){
         const ac=step.operation==='air-cool';
-        values[step.actionId]=input(ac?'냉방 목표 온도 (℃)':'조명 밝기 (%)','number',copy&&!prior?'':step.value,ac?18:1,ac?30:100);
+        values[step.actionId]=input(ac?'냉방 목표 온도 (℃)':'조명 밝기 (%)','number',copy&&!prior?'':step.value,ac?18:0,ac?30:100);
       }
     }
     const rule=initial.record.condition||{};
