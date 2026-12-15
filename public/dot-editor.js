@@ -2109,11 +2109,16 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const savedPower=o=>readOnly||dreamScreen(o)?undefined:model.roomPower(space,powerKey(o));
   const savedMode=o=>readOnly?undefined:model.roomMode(space,powerKey(o));
   const savedOffAt=o=>readOnly?undefined:model.roomOffAt(space,powerKey(o));
+  // Arduino miniature state (demo accounts only), read by changePower below.
+  let miniature=null,miniatureTimer=0,miniatureQuiet=false;
   function changePower(changes,mode){
+    const before=miniatureQuiet?null:miniatureSnapshot();
     if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]),mode);
     for(const [item,on] of changes)if(isLamp(item)){
       if(on)litLamps.add(item.id);else litLamps.delete(item.id);
     }
+    // A switch, hub, routine or light tap in My Room moves the miniature too.
+    if(before)sendMiniatureChanges(before);
   }
   const lampOn=o=>litLamps.has(o.id)||savedPower(o)===true;
   const deviceOn=o=>isLamp(o)?lampOn(o):savedPower(o)??(poweredScreen===o);
@@ -3101,29 +3106,99 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   // ---- Arduino miniature (demo accounts only) ----
   // In My Room a tap powers a registered TV, air conditioner or purifier and the miniature on the
   // presenter's desk follows through the server. A change made on the miniature comes back the same way.
-  let miniature=null,miniatureTimer=0;
   const sentCommands=new Map(),reported=new Set();
   const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
     Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
   const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
+  // Light groups: every wall light is one of the three ceiling lights, every Hejhome mood lamp (GKW-MD082) one of the bed lights.
+  const miniatureLights={ceiling:'벽 조명',mood:'무드등'};
+  const miniatureLightOf=item=>!my||readOnly||!miniature?.lights||!item||item.exhibit||item.bundleId!=null?null:
+    item.k==='wall_light'?'ceiling':M.products[item.k]?.modelCode==='GKW-MD082'?'mood':null;
+  const lightGroup=device=>{
+    const lights=list().filter(item=>miniatureLightOf(item)===device);
+    // Keep the order of a switch linked to exactly these lights, so light 1·2·3 on the board are buttons 1·2·3.
+    const sw=list().find(o=>isSwitch(o)&&linkedLights(o).length===lights.length&&linkedLights(o).every(l=>lights.includes(l)));
+    return sw?linkedLights(sw):lights.sort((a,b)=>a.id-b.id);
+  };
   const miniatureName=device=>{
+    if(Object.hasOwn(miniatureLights,device))return miniatureLights[device];
     const item=miniatureItem(device);
     return model.registeredAppliances().find(d=>d.id===item?.deviceId)?.name||(device==='tv'?'TV':groups[device].label);
   };
+  // What the room shows for each miniature device: on or off, plus which ceiling lights are lit.
+  function miniatureSnapshot(){
+    if(!miniature)return null;
+    const shown={};
+    for(const device of Object.keys(miniature.devices)){
+      if(Object.hasOwn(miniatureLights,device)){
+        const lights=lightGroup(device);
+        if(lights.length)shown[device]=lights.some(lampOn);
+      }else{
+        const item=miniatureItem(device);
+        if(item)shown[device]=deviceOn(item);
+      }
+    }
+    return shown;
+  }
+  function sendMiniatureChanges(before){
+    const after=miniatureSnapshot();
+    for(const [device,on] of Object.entries(after||{}))
+      if(before[device]!==undefined&&before[device]!==on)sendMiniature(device,on?'on':'off',undefined,ceilingPattern(device));
+  }
+  // Which of the three wall lights are lit, in board order (the board itself can only light all three together).
+  function ceilingPattern(device){
+    const lights=device==='ceiling'?lightGroup(device):[];
+    return lights.length===3?lights.map(light=>lampOn(light)?'1':'0').join(''):undefined;
+  }
   function miniatureNotice(text,duration=2600){
     showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),text,duration);
   }
   // The miniature's state is kept in the same saved power as the room's own power buttons.
+  function quietly(change){
+    miniatureQuiet=true;
+    try{change()}finally{miniatureQuiet=false}
+  }
   function setMiniaturePower(item,on){
-    changePower([[item,on]]);
+    quietly(()=>changePower([[item,on]]));
     if(isTV(item)&&on)poweredScreen=item;
     if(!on&&poweredScreen?.id===item.id)poweredScreen=null;
   }
+  // The board's ceiling button lights 1, 1·2, 1·2·3, 2·3, 3 like a three-button switch, so a linked switch
+  // continues from the same step.
+  function setLightGroup(device,power,pattern){
+    const lights=lightGroup(device);
+    if(!lights.length)return false;
+    const lit=lights.map((light,i)=>pattern&&lights.length===pattern.length?pattern[i]==='1':power==='on');
+    quietly(()=>changePower(lights.map((light,i)=>[light,lit[i]])));
+    const sw=list().find(o=>isSwitch(o)&&linkedLights(o).every((l,i)=>l===lights[i])&&linkedLights(o).length===lights.length);
+    if(sw){
+      const n=lights.length,steps=range(0,2*n-1),on=range(0,n-1).filter(i=>lit[i]);
+      const step=steps.find(step=>JSON.stringify(switchPattern(n,step))===JSON.stringify(on));
+      if(step===undefined)switchStep.delete(sw.id);else switchStep.set(sw.id,step);
+    }
+    return true;
+  }
   function applyMiniature(state){
-    const before=miniature?.devices;
+    const before=miniature?.devices,beforePatterns=miniature?.patterns;
     miniature=state;
     let moved=false;
     for(const [device,power] of Object.entries(state.devices)){
+      if(Object.hasOwn(miniatureLights,device)){
+        const pattern=state.patterns?.[device];
+        if(before?.[device]===power&&beforePatterns?.[device]===pattern)continue;
+        const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+        const shown=lightGroup(device).some(lampOn);
+        // Already matching (for example the answer to this room's own switch press): keep which lights the room shows.
+        // On opening the page the lights are always drawn from the miniature.
+        if(before&&shown===(power==='on')&&(device!=='ceiling'||!pattern||pattern===ceilingPattern(device)))continue;
+        if(setLightGroup(device,power,pattern)){
+          moved=true;
+          const ownAnswer=mine&&!reported.has(mine.id)&&mine.power===power;
+          if(before&&!ownAnswer&&shown!==(power==='on'))
+            miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
+        }
+        continue;
+      }
       if(before?.[device]===power)continue;
       const mine=state.commands.find(c=>c.id===sentCommands.get(device));
       // The miniature's own change (not the answer to this page's command) is announced too.
@@ -3155,17 +3230,21 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&miniature&&!miniatureTimer)readMiniature()});
   }
   async function powerMiniature(item,device){
-    const power=deviceOn(item)?'off':'on',name=miniatureName(device);
+    const power=deviceOn(item)?'off':'on';
     stopReaction();setMiniaturePower(item,power==='on');
     if(power==='on')approachAppliance(item,device,directInteractions);
     else if(resting?.screen)resting=null;
     setPanel('product');if(persistentPowerOn()&&!still())animate();
+    await sendMiniature(device,power,item.deviceId);
+  }
+  async function sendMiniature(device,power,deviceId,pattern){
+    const name=miniatureName(device);
     if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
     miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
     try{
       await roomStorage.whenSynced();
       const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
-        body:JSON.stringify({device,deviceId:item.deviceId,power})});
+        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern})});
       if(!response.ok)throw Error();
       const data=await response.json();
       sentCommands.set(device,data.command.id);applyMiniature(data);
