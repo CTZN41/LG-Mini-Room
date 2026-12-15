@@ -20,8 +20,8 @@ function bridgeParsing() {
   const out = execFileSync(python, ['-c', script, String(events.length), ...events,
     'OK TV OFF -> SLEEP ROUTINE','ERR FAN OFF/LOW/MID/HIGH','OK LIGHT CEILING 100','LCD OK (0x27)','OLED OK (0x3C)','READY'],
     {cwd:path.join(__dirname,'..'), encoding:'utf8', env:{...process.env, PYTHONDONTWRITEBYTECODE:'1'}});
-  assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on'],['air','on'],['air','off'],['mood','on'],['purifier','off'],
-    ['mood','on',[30,80]],['mood','off',[0,0]],null,['ceiling','on','110'],['ceiling','off','000'],['ceiling','off'],['mood','off'],['mood','on'],null,null,
+  assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on'],['air','on'],['air','off'],['mood','on',25],['purifier','off'],
+    null,null,null,['ceiling','on','110'],['ceiling','off','000'],['ceiling','off'],['mood','off',0],['mood','on',10],null,null,
     true,true,true,false,false,false,
     {on:'LIGHT CEILING 100',off:'LIGHT CEILING 0'},{on:'LIGHT MOOD 100',off:'LIGHT MOOD 0'}]);
   console.log('PASS 중계 프로그램: miniroom_v3.ino의 EVT·OK·ERR 줄 해석(천장·간접 조명 포함)');
@@ -188,19 +188,22 @@ async function api(base,file) {
   assert.equal(state.devices.mood,'off');
   assert.equal(state.devices.tv,'on','조명은 TV와 따로 움직임');
 
-  const sendLevels=levels=>member(demo,'command',{device:'mood',power:'on',levels});
-  assert.equal((await sendLevels([40,0])).status,409,'Legacy bridge must not receive split requests');
-  await bridge('next?wait=0&mood=split');
-  for(const levels of [[],[100],[101,0],[-1,5],[2.5,0],['10',0],[0,0],[30,50,80]]){
-    assert.equal((await sendLevels(levels)).status,400);
+  const sendLevel=level=>member(demo,'command',{device:'mood',power:'on',level});
+  assert.equal((await sendLevel(40)).status,409,'Power-only bridge cannot adjust brightness');
+  await bridge('next?wait=0&mood=level');
+  for(const level of [[],[100],101,-1,2.5,'10',0,null]){
+    assert.equal((await sendLevel(level)).status,400);
   }
-  assert.equal((await sendLevels([0,45])).status,409,'Lamp 2 is not placed');
-  assert.equal((await sendLevels([45,0])).status,200);
+  assert.equal((await member(demo,'command',{device:'mood',power:'on',levels:[30,80]})).status,400);
+  assert.equal((await bridge('event',{device:'mood',power:'on',levels:[30,80]})).status,400);
+  assert.equal((await (await bridge('event',{device:'mood',power:'on',levels:[35,35]})).json()).moodLevel,35);
+  await bridge('event',{device:'mood',power:'off',level:0});
+  assert.equal((await sendLevel(45)).status,200);
   assert.equal((await (await bridge('next?wait=0')).json()).commands.length,0);
-  const split=(await (await bridge('next?wait=0&mood=split')).json()).commands[0];
-  assert.deepEqual(split.levels,[45,0]);
-  await bridge('result',{id:split.id,ok:false});
-  assert.deepEqual((await (await member(demo,'status')).json()).moodLevels,[0,0]);
+  const shared=(await (await bridge('next?wait=0&mood=level')).json()).commands[0];
+  assert.equal(shared.level,45);
+  await bridge('result',{id:shared.id,ok:false});
+  assert.equal((await (await member(demo,'status')).json()).moodLevel,0);
   await bridge('next?wait=0');
   // Without anyone answering, a command times out after nine seconds.
   const lost = (await (await command('tv','off')).json()).command;
@@ -372,11 +375,11 @@ async function browserFlow(base,file) {
       return saved&&Object.entries(saved).some(([key,on])=>key.endsWith('#'+linked)&&on===false)&&
         Object.entries(saved).some(([key,on])=>key.endsWith('#'+other)&&on===true);
     },{linked:linkedTv,other:otherTv},{timeout:8000});
-    // ---- Lights: wall lights ↔ the three ceiling lights, mood lamps ↔ the two bed lights, each on its own ----
+    // ---- Lights: wall lights ↔ the three ceiling lights, one mood lamp ↔ both bed lights ----
     let state;
     // A fresh laptop program in fake mode answers for the board again.
     bridgeLog = '';
-    bridge = spawn(python, [path.join(__dirname,'..','tools','miniature_bridge.py'), '--server', base, '--fake','--split-mood'],
+    bridge = spawn(python, [path.join(__dirname,'..','tools','miniature_bridge.py'), '--server', base, '--fake'],
       {env:{...process.env, MINIROOM_MINIATURE_KEY:KEY, PYTHONIOENCODING:'utf-8'}, windowsHide:true, stdio:['ignore','pipe','pipe']});
     bridge.stdout.on('data', chunk => bridgeLog += chunk);
     bridge.stderr.on('data', chunk => bridgeLog += chunk);
@@ -393,8 +396,7 @@ async function browserFlow(base,file) {
         layout.layouts.A.push(
           {id:101,k:'wall_light',x:12,y:0,f:0,turn:0,e:0},{id:102,k:'wall_light',x:34,y:0,f:0,turn:0,e:0},{id:103,k:'wall_light',x:0,y:22,f:1,turn:3,e:0},
           {id:104,k:keys.sw3,deviceId:'thinq-switch-3',x:22,y:0,f:0,turn:0,e:0,links:[101,102,103]},
-          {id:105,k:keys.mood,deviceId:unitId('demo-mood-1'),x:20,y:62,f:0,turn:0,e:0},{id:106,k:keys.mood,deviceId:unitId('demo-mood-2'),x:28,y:64,f:0,turn:0,e:0},
-          {id:107,k:keys.sw2,deviceId:'thinq-switch-2',x:0,y:52,f:1,turn:3,e:0,links:[105,106]});
+          {id:105,k:keys.mood,deviceId:unitId('demo-mood-2'),x:20,y:62,f:0,turn:0,e:0});
         db.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(JSON.stringify(layout),'00000001','lg-miniroom.dot.my.thinq');
       } finally { db.close(); }
     }
@@ -428,46 +430,42 @@ async function browserFlow(base,file) {
       await lit([101,102,103].filter((_,i)=>pattern[i]==='1'));
       await confirmedPattern(pattern);
     }
-    const levelsAre=async (a,b)=>{
+    const levelIs=async a=>{
       for(let i=0;i<100;i++){
         const s=await status();
-        if(s.moodLevels[0]===a&&s.moodLevels[1]===b)return;
+        if(s.moodLevel===a)return;
         await wait(60);
       }
-      assert.fail('무드등 밝기 불일치 '+JSON.stringify((await status()).moodLevels));
+      assert.fail('무드등 밝기 불일치 '+JSON.stringify((await status()).moodLevel));
     };
-    assert.equal((await status()).splitMood,true);
-    await tap(105);await levelsAre(100,0);
-    await tap(106);await levelsAre(100,100);
-    await tap(105);await levelsAre(0,100);
-    await tap(106);await levelsAre(0,0);
+    assert.equal((await status()).moodDimming,true);
+    await tap(105);await levelIs(100);
+    await tap(105);await levelIs(0);
     await page.locator('#overview').tap();
     await page.locator('body:not(.room-overview)').waitFor();
-    const setBrightness=async (id,n,level)=>{
+    const setBrightness=async (id,level)=>{
       await tap(id);
-      const input=page.getByRole('slider',{name:'무드등 '+n+' 밝기'});
+      const input=page.getByRole('slider',{name:'무드등 밝기'});
       await input.evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))},level);
     };
-    await setBrightness(105,1,30);await levelsAre(30,0);
-    await setBrightness(106,2,80);await levelsAre(30,80);
-    assert.match(bridgeLog,/LIGHT MOOD2 30 80/);
-    await keyed('event',{device:'mood',power:'on',levels:[20,45]});
+    await setBrightness(105,30);await levelIs(30);
+    await setBrightness(105,80);await levelIs(80);
+    assert.match(bridgeLog,/LIGHT MOOD 30/);
+    assert.match(bridgeLog,/LIGHT MOOD 80/);
+    await keyed('event',{device:'mood',power:'on',level:45});
     await page.waitForFunction(()=>document.querySelector('.mood-level input')?.value==='45');
-    await keyed('event',{device:'mood',power:'on',levels:[100,100]});
+    await keyed('event',{device:'mood',power:'on',level:100});
     await page.waitForFunction(()=>document.querySelector('.mood-level input')?.value==='100');
-    await keyed('event',{device:'mood',power:'off',levels:[0,0]});
+    await keyed('event',{device:'mood',power:'off',level:0});
     await lit([101,102]);
     await page.locator('#overview').tap();
     await page.locator('body.room-overview').waitFor();
-    // The two-button switch lights a mood lamp: the bed lights come on, the ceiling is untouched.
-    await tap(107);
+    // One mood lamp lights both emitters without a two-gang switch.
+    await tap(105);
     await lit([101,102,105]);
     await saying('무드등 켜짐 · 미니어처 확인 ✓');
-    await levelsAre(100,0);
-    for(const [a,b] of [[100,100],[0,100],[0,0],[100,0]]){
-      await tap(107);await levelsAre(a,b);
-    }
-    assert.match(bridgeLog, /LIGHT MOOD2 100 0/);
+    await levelIs(100);
+    assert.match(bridgeLog, /LIGHT MOOD 100/);
     state = await status();
     assert.equal(state.devices.ceiling,'on'); assert.equal(state.devices.mood,'on');
     await shot(page,'miniature_5_lights_on');
@@ -485,7 +483,7 @@ async function browserFlow(base,file) {
     // The bedtime routine on the board: ceiling off, bed lights dimmed (still on).
     await keyed('event',{device:'ceiling',power:'off'});
     await keyed('event',{device:'mood',power:'on'});
-    await lit([105,106]);
+    await lit([105]);
     await saying('무드등 켜짐 · 미니어처에서 조작했어요');
     await shot(page,'miniature_6_bedtime');
     // Lights do not move the TV, air conditioner or purifier.
@@ -499,14 +497,16 @@ async function browserFlow(base,file) {
     }));
     await page.goto(base+'/editor?space=my&app=thinq&homeAction=overview');
     await page.locator('body.room-overview').waitFor();
-    await lit([105,106]);
+    await lit([105]);
     const sim2 = await ctx.newPage();
     await sim2.goto(base+'/miniature');
     await sim2.waitForFunction(() => document.querySelector('.unit[data-device=mood]').dataset.power==='on' &&
       document.querySelector('.unit[data-device=ceiling]').dataset.power==='off');
-    const simSlider=sim2.getByRole('slider',{name:'무드등 1 밝기'});
+    const simSlider=sim2.getByRole('slider',{name:'무드등 밝기'});
     await simSlider.evaluate(el=>{el.value='55';el.dispatchEvent(new Event('change'))});
-    await levelsAre(55,100);
+    await levelIs(55);
+    await sim2.waitForFunction(()=>Array.from(document.querySelectorAll('.lamps.mood span')).filter(el=>el.dataset.lit==='on'&&Math.abs(Number(el.style.opacity)-.7075)<.001).length===2);
+    assert.equal(await sim2.locator('#moodLevel input').count(),1);
     await shot(sim2,'miniature_7_simulator_lights');
     await sim2.close();
     // A smart routine in My Room: its switch steps move the miniature like a tap does.
@@ -517,11 +517,11 @@ async function browserFlow(base,file) {
         const saved = JSON.parse(row.value);
         saved.savedRoutines = [...(saved.savedRoutines||[]), {anchorId:'my-room',templateId:'bed-lights',name:'잘 자요 조명',custom:true,personal:true,
           actions:[{actionId:'ceiling',operation:'switch-on',kind:'switch',family:'조명스위치',label:'천장 조명 켜기',required:true},
-            {actionId:'bed',operation:'switch-off',kind:'switch',family:'조명스위치',label:'침대 조명 끄기',required:true}],
-          bindings:{ceiling:'thinq-switch-3',bed:'thinq-switch-2'},exclusions:{}},
-          {anchorId:'my-room',templateId:'dim-pair',name:'침대 양쪽 밝기',custom:true,personal:true,
-            actions:[30,80].map((value,i)=>({actionId:'level'+i,operation:'light-dim',kind:'light',family:'조명',label:'조명 밝기 조절',value,required:true})),
-            bindings:{level0:unitId('demo-mood-1'),level1:unitId('demo-mood-2')},exclusions:{}}];
+            {actionId:'bed',operation:'light-dim',value:0,kind:'light',family:'조명',label:'침대 조명 끄기',required:true}],
+          bindings:{ceiling:'thinq-switch-3',bed:unitId('demo-mood-2')},exclusions:{}},
+          {anchorId:'my-room',templateId:'dim-mood',name:'무드등 밝기 조절',custom:true,personal:true,
+            actions:[{actionId:'level',operation:'light-dim',kind:'light',family:'조명',label:'조명 밝기 조절',value:30,required:true}],
+            bindings:{level:unitId('demo-mood-2')},exclusions:{}}];
         saved.revision++;
         db.prepare('UPDATE saves SET value=? WHERE owner=? AND key=?').run(JSON.stringify(saved),'00000001','lg-miniroom.state.thinq');
       } finally { db.close(); }
@@ -540,21 +540,22 @@ async function browserFlow(base,file) {
     registerLights();
     await page.getByRole('button',{name:'잘 자요 조명',exact:true}).tap();
     await lit([101,102,103]);
-    for (let i = 0; !/LIGHT MOOD2 0 0/.test(bridgeLog) || (bridgeLog.match(/LIGHT CEILING 100/g)||[]).length === ceilingOnBefore; i++) {
+    for (let i = 0; !/LIGHT MOOD 0/.test(bridgeLog) || (bridgeLog.match(/LIGHT CEILING 100/g)||[]).length === ceilingOnBefore; i++) {
       assert.ok(i < 100, '루틴이 미니어처로 가지 않음: '+bridgeLog.slice(-400)); await wait(100);
     }
-    await levelsAre(0,0);
+    await levelIs(0);
     state = await status();
     assert.equal(state.devices.ceiling,'on'); assert.equal(state.devices.mood,'off'); assert.equal(state.patterns.ceiling,'111');
     await shot(page,'miniature_8_routine');
     await page.goto(base+'/editor?space=my&app=thinq');
     await page.locator('#roomListAll').tap();
     registerLights();
-    await page.getByRole('button',{name:'침대 양쪽 밝기',exact:true}).tap();
-    await levelsAre(30,80);
-    assert.match(bridgeLog,/LIGHT MOOD2 30 80/);
-    console.log('PASS individual mood lamps: touch, slider, switch, board, independent 30% and 80% routine');
-    console.log('PASS 미니어처 조명: 벽 조명↔천장 3개, 무드등↔침대 간접 2개 각각, 스위치 단계·보드 버튼·취침 루틴·스마트 루틴 양방향');
+    await page.getByRole('button',{name:'무드등 밝기 조절',exact:true}).tap();
+    await levelIs(30);
+    assert.match(bridgeLog,/LIGHT MOOD 30/);
+    assert.doesNotMatch(bridgeLog,/LIGHT MOOD2/);
+    console.log('PASS shared mood level: touch, slider, board, 0% and 30% routines');
+    console.log('PASS 미니어처 조명: 벽 조명↔천장 3개, 무드등↔침대 간접 2개 함께, 스위치 단계·보드 버튼·취침 루틴·스마트 루틴 양방향');
 
     assert.deepEqual(errors, []);
     console.log('PASS 미니어처 화면: 같은 모델 TV 두 대 분리, 보드 응답·버튼, 새로고침 후 전원 유지');

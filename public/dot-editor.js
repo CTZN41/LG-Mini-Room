@@ -2114,6 +2114,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const moodBrightness=new Map();
   function changePower(changes,mode,brightness){
     const before=miniatureQuiet?null:miniatureSnapshot();
+    // Even if a second demo lamp is placed, the board has only one bedside channel.
+    const moodChanges=changes.filter(([item])=>miniatureLightOf(item)==='mood');
+    if(moodChanges.length){
+      const on=moodChanges.some(([,lit])=>lit);
+      changes=changes.filter(([item])=>miniatureLightOf(item)!=='mood')
+        .concat(lightGroup('mood').map(item=>[item,on]));
+    }
     if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]),mode);
     for(const [item,on] of changes)if(isLamp(item)){
       if(on&&brightness!=null&&miniatureLightOf(item)==='mood')moodBrightness.set(item.deviceId,brightness);
@@ -3066,9 +3073,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   }
   function powerButton(item,kind){
     const mood=miniatureLightOf(item)==='mood';
-    const index=mood?miniature.moodIds?.indexOf(item.deviceId):-1;
-    const separate=index>=0&&miniature.splitMood;
-    const on=mood&&!separate?lightGroup('mood').some(lampOn):deviceOn(item);
+    const on=mood?lightGroup('mood').some(lampOn):deviceOn(item);
     const offAt=savedOffAt(item),pending=offAt>Date.now();
     const clockTime=pending?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hourCycle:'h23'}).format(offAt):'';
     $('lifeDetail').textContent=(on?'켜짐':'꺼짐')+(pending?' · '+clockTime+' 꺼짐 예약':'');
@@ -3084,16 +3089,15 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       setPanel('product');
     },true);
     if(mood){
-      $('lifeDetail').textContent+=(separate?' · 무드등 '+(index+1):' · 두 개 함께 제어');
-      if(separate){
+      if(miniature.moodDimming){
         const label=document.createElement('label'),range=document.createElement('input'),value=document.createElement('output');
         label.className='mood-level';range.type='range';range.min='0';range.max='100';
-        range.setAttribute('aria-label','무드등 '+(index+1)+' 밝기');
+        range.setAttribute('aria-label','무드등 밝기');
         range.value=String(moodLevel(item));value.textContent=range.value+'%';
         range.oninput=()=>{value.textContent=range.value+'%'};
         range.onchange=()=>{const level=range.valueAsNumber;changePower([[item,level>0]],undefined,level);setPanel('product')};
         label.append('밝기',range,value);$('lifeActions').append(label);
-      }
+      }else if(miniature.connected)$('lifeDetail').textContent+=' · 밝기 조절은 브리지 업데이트 필요';
     }
     const modes=model.commonModesFor(kind);
     if(!modes.length)return;
@@ -3128,13 +3132,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   let ceilingQueue=Promise.resolve(),ceilingPosts=0;
   let moodQueue=Promise.resolve(),moodPosts=0;
   const moodLevel=item=>item&&lampOn(item)?moodBrightness.get(item.deviceId)??100:0;
-  function moodItems(){
-    const lights=lightGroup('mood');
-    return miniature.moodIds.map(id=>lights.find(item=>item.deviceId===id));
-  }
   function toggleMood(item){
-    const separate=miniature.splitMood&&miniature.moodIds.includes(item.deviceId);
-    const lamps=separate?[item]:lightGroup('mood');
+    const lamps=lightGroup('mood');
     const on=!lamps.some(lampOn);
     stopReaction();target=item;
     changePower(lamps.map(light=>[light,on]));
@@ -3145,7 +3144,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
     Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
   const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
-  // Light groups: every wall light is one of the three ceiling lights, every Hejhome mood lamp (GKW-MD082) one of the bed lights.
+  // Light groups: every wall light is one of the three ceiling lights, one mood channel drives both bed lights together.
   const miniatureLights={ceiling:'벽 조명',mood:'무드등'};
   const miniatureLightOf=item=>!my||readOnly||!miniature?.lights||!item||item.exhibit||item.bundleId!=null?null:
     item.k==='wall_light'?'ceiling':M.products[item.k]?.modelCode==='GKW-MD082'?'mood':null;
@@ -3167,7 +3166,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     for(const device of Object.keys(miniature.devices)){
       if(Object.hasOwn(miniatureLights,device)){
         const lights=lightGroup(device);
-        if(device==='mood'&&miniature.splitMood)shown.mood=moodItems().map(moodLevel);
+        if(device==='mood'&&lights.length&&miniature.moodDimming)shown.mood=Math.max(...lights.map(moodLevel));
         else if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
       }else{
         const item=miniatureItem(device);
@@ -3180,10 +3179,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const after=miniatureSnapshot();
     for(const [device,value] of Object.entries(after||{})){
       if(before[device]===undefined||before[device]===value)continue;
-      if(Array.isArray(value)){
-        if(value.every((level,i)=>level===before.mood[i]))continue;
+      if(device==='mood'&&typeof value==='number'){
         moodPosts++;
-        moodQueue=moodQueue.then(()=>sendMiniature('mood',value.some(Boolean)?'on':'off',undefined,undefined,value))
+        moodQueue=moodQueue.then(()=>sendMiniature('mood',value?'on':'off',undefined,undefined,value))
           .finally(()=>{moodPosts--});
         continue;
       }
@@ -3240,19 +3238,14 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     let moved=false;
     for(const [device,power] of Object.entries(state.devices)){
       if(Object.hasOwn(miniatureLights,device)){
-        if(device==='mood'&&state.moodLevels){
+        if(device==='mood'&&state.moodLevel!=null){
           const mine=state.commands.find(c=>c.id===sentCommands.get(device));
           if(moodPosts||mine?.status==='pending'||mine?.status==='sent')continue;
-          const levels=state.moodLevels,lights=lightGroup(device);
-          const changed=previous?.splitMood!==state.splitMood||levels.some((v,i)=>v!==previous?.moodLevels?.[i]);
+          const level=state.moodLevel,lights=lightGroup(device);
+          const changed=previous?.moodDimming!==state.moodDimming||level!==previous?.moodLevel;
           const failed=mine&&!reported.has(mine.id)&&['failed','timeout'].includes(mine.status);
           if(!changed&&!failed)continue;
-          const pairs=state.splitMood?moodItems():lights;
-          quietly(()=>pairs.forEach((item,i)=>{
-            if(!item)return;
-            const level=state.splitMood?levels[i]:Math.max(...levels);
-            changePower([[item,level>0]],undefined,level);
-          }));
+          if(lights.length)quietly(()=>changePower(lights.map(item=>[item,level>0]),undefined,level));
           syncLightSwitch(lights);moved=true;
           if(before&&!failed&&(!mine||reported.has(mine.id))&&before.mood!==power)
             miniatureNotice('무드등'+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
@@ -3318,14 +3311,14 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     setPanel('product');if(persistentPowerOn()&&!still())animate();
     await sendMiniature(device,power,item.deviceId);
   }
-  async function sendMiniature(device,power,deviceId,pattern,levels){
+  async function sendMiniature(device,power,deviceId,pattern,level){
     const name=miniatureName(device);
     if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
     miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
     try{
       await roomStorage.whenSynced();
       const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
-        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern,levels})});
+        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern,level})});
       if(!response.ok)throw Error();
       const data=await response.json();
       sentCommands.set(device,data.command.id);applyMiniature(data);
@@ -3653,6 +3646,11 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         await roomStorage.whenSynced();
         if(playback!==run)return;
         const operation=step.operation||step.actionId;
+        if(operation==='light-dim'&&step.value>0&&step.value<100&&!miniature?.moodDimming&&
+           miniatureLightOf(list().find(o=>o.deviceId===deviceId))==='mood'){
+          status.textContent='밝기 조절은 브리지 업데이트 필요';
+          return;
+        }
         const response=await fetch('/api/members/demo-routine-step',{method:'POST',signal:AbortSignal.timeout(7000),
           headers:{'Content-Type':'application/json','X-Miniroom':'1'},
           body:JSON.stringify({owner:accountSnapshot.user.id,home:model.homeSource,templateId:record.templateId,deviceId,actionId:step.actionId,operation})});
@@ -3919,7 +3917,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const d=devices.find(d=>d.id===record.bindings[a.actionId]);
       if(!d)return a.label+' · 제외';
       const placed=list().find(o=>o.deviceId===d.id&&visible(o));
-      const light=placed&&a.operation==='light-dim'?' ('+(lampOn(placed)?'100%':'0%')+' → '+a.value+'%)':'';
+      const light=placed&&a.operation==='light-dim'?' ('+(miniatureLightOf(placed)==='mood'?moodLevel(placed)+'%':lampOn(placed)?'100%':'0%')+' → '+a.value+'%)':'';
       return ProductCatalog.unitTitle(d,M.products[d.k])+' '+a.label+(a.operation==='air-cool'&&a.value!=null?' '+a.value+'℃':a.operation==='light-dim'?' '+a.value+'%':'')+light+(placed?'':' (이 방에 미배치)');
     });
     return results.join(' · ')+(record.omitted?.length?' · 제외된 동작 '+record.omitted.join(', '):'');
@@ -4182,7 +4180,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const name=document.createElement('strong'),change=document.createElement('small');
       name.textContent=unit?ProductCatalog.unitTitle(unit,M.products[unit.k]):groups[step.kind]?.label||({light:'조명',tv:'TV'})[step.kind]||step.label;
       change.textContent=unit?step.label||model.customOptions(unit).find(a=>a.actionId===step.actionId)?.label||'켜기':'제외';
-      if(placed&&step.operation==='light-dim')change.textContent=(lampOn(placed)?'100%':'0%')+' → '+step.value+'%';
+      if(placed&&step.operation==='light-dim')change.textContent=(miniatureLightOf(placed)==='mood'?moodLevel(placed)+'%':lampOn(placed)?'100%':'0%')+' → '+step.value+'%';
       if(unit&&!placed)change.textContent+=' · 이 방에 미배치';
       li.dataset.excluded=String(!unit);info.append(name,change);li.append(deviceTile(unit),info);rows.append(li);
     }
