@@ -21,18 +21,26 @@ import time
 import urllib.error
 import urllib.request
 
-# 앱의 명령 → 아두이노에 보낼 한 줄. 회로팀 스케치 miniroom_v2.ino(12/9)의 명령어 그대로다.
+# 앱의 명령 → 아두이노에 보낼 한 줄. 회로팀 스케치 miniroom_v3.ino(12/9)의 명령어 그대로다.
 # 스케치가 바뀌면 이 표만 고치거나 --commands 파일(같은 모양의 JSON)로 바꾼다.
 # 주의: 23시 이후의 TV OFF는 스케치가 취침 루틴 전체(조명·공청기 수면색·에어컨 약풍)를 실행한다.
 COMMANDS = {
     "tv": {"on": "TV ON", "off": "TV OFF"},
     "air": {"on": "FAN HIGH", "off": "FAN OFF"},
     "purifier": {"on": "AIR GREEN", "off": "AIR OFF"},
+    # 마이룸 벽 조명 → 천장 조명 3개(같이), 마이룸 무드등 → 침대 뒤 간접 조명 2개(같이).
+    "ceiling": {"on": "LIGHT CEILING 100", "off": "LIGHT CEILING 0"},
+    "mood": {"on": "LIGHT MOOD 100", "off": "LIGHT MOOD 0"},
 }
+# 중계 프로그램을 켤 때 '모두 꺼짐'으로 맞추는 기기
+DEVICES = ("tv", "air", "purifier", "ceiling", "mood")
 # 아두이노가 스스로 바뀐 상태를 알리는 줄(버튼·취침 루틴). 첫 단어로 기기를, 둘째 단어로 켜짐을 판단한다.
-# 에어컨 LOW·MID, 공청기 SLEEP처럼 OFF가 아닌 값은 모두 켜짐이다. 조명(LIGHT)은 아직 앱에 없어 건너뛴다.
+# 에어컨 LOW·MID, 공청기 SLEEP처럼 OFF가 아닌 값은 모두 켜짐이다.
+# 조명: 천장 버튼은 'EVT CEILING 110'(조명1·2·3 켜짐 여부), 무드등 버튼·취침 루틴은 'EVT LIGHT MOOD 50',
+# 취침 루틴의 천장은 'EVT LIGHT CEILING 0'. 밝기가 0이 아니면 켜짐이다.
 EVENT_PREFIX = "EVT "
 EVENT_DEVICES = {"TV": "tv", "FAN": "air", "AIR": "purifier"}
+LIGHT_GROUPS = {"CEILING": "ceiling", "MOOD": "mood"}
 REPLY = re.compile(r"^(OK|ERR)\b", re.I)  # 'LCD OK (0x27)' 같은 시작 메시지는 답장이 아니다.
 REPLY_WAIT = 6  # 초. 취침 루틴은 OK가 오기까지 최대 약 4초 걸린다.
 READY_WAIT = 5  # 초. 우노는 포트를 열면 재시작하고 약 2초 뒤 READY를 보낸다.
@@ -102,8 +110,20 @@ class FakeBoard:
 
 
 def parse_event(line):
+    """(기기, 켜짐) 또는 천장 버튼이면 (기기, 켜짐, '110'). 모르는 줄은 None."""
     words = line[len(EVENT_PREFIX):].upper().split()
-    if len(words) < 2 or words[0] not in EVENT_DEVICES:
+    if len(words) < 2:
+        return None
+    if words[0] == "CEILING" and re.fullmatch(r"[01]{3}", words[1]):
+        return "ceiling", "on" if "1" in words[1] else "off", words[1]
+    if words[0] == "LIGHT" and len(words) >= 3 and words[1] in LIGHT_GROUPS:
+        level = words[2]
+        if level in ("ON", "OFF"):
+            return LIGHT_GROUPS[words[1]], level.lower()
+        if level.isdigit():
+            return LIGHT_GROUPS[words[1]], "on" if int(level) > 0 else "off"
+        return None
+    if words[0] not in EVENT_DEVICES:
         return None
     return EVENT_DEVICES[words[0]], "off" if words[1] == "OFF" else "on"
 
@@ -115,9 +135,12 @@ def forward_events(server, board):
         if not found:
             log("알 수 없는 알림이라 건너뜀:", line)
             continue
+        body = {"device": found[0], "power": found[1]}
+        if len(found) > 2:
+            body["pattern"] = found[2]
         try:
-            server.call("event", {"device": found[0], "power": found[1]})
-            log("앱에 알림:", found[0], found[1])
+            server.call("event", body)
+            log("앱에 알림:", *found)
         except Exception as error:  # 서버가 잠시 안 되면 그 알림만 놓친다.
             log("앱에 알리지 못함:", error)
 
@@ -149,7 +172,7 @@ def main():
         try:
             if not synced:
                 if args.fake or board.ready.is_set():
-                    for device in EVENT_DEVICES.values():
+                    for device in DEVICES:
                         server.call("event", {"device": device, "power": "off"})
                     log("마이룸을 미니어처 상태(모두 꺼짐)로 맞춤")
                 # 초기 상태를 맞춘 뒤 시리얼 큐에 들어온 최신 상태를 순서대로 보낸다.

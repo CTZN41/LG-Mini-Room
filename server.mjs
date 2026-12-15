@@ -207,9 +207,9 @@ const server = createServer(async (request, response) => {
   if(!visitorOnly&&request.url==='/api/product-submissions')return serveSubmission(request,response,memberFor(request));
   if(!visitorOnly&&request.url?.startsWith('/api/miniature/')){
     const url=new URL(request.url,'http://localhost');
-    return serveMiniature(request,response,url,memberFor(request),miniature,(owner,id)=>
+    return serveMiniature(request,response,url,memberFor(request),miniature,(owner,test)=>
       (myDeviceRegistration(owner,'thinq').layouts.A||[]).some(item=>
-        item?.deviceId===id&&!item.exhibit&&item.bundleId==null));
+        item&&!item.exhibit&&item.bundleId==null&&test(item)));
   }
   if(!visitorOnly&&request.url?.startsWith('/api/members/'))
     return serveMembers(request,response,new URL(request.url,'http://localhost'),routineContext);

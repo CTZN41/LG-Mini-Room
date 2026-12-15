@@ -3,12 +3,19 @@
 // outgoing internet access. Everything is kept in memory: a restart simply forgets the queue.
 import {timingSafeEqual,createHash} from 'node:crypto';
 
-export const miniatureDevices=Object.freeze({tv:'TV',air:'에어컨',purifier:'공기청정기'});
+export const miniatureDevices=Object.freeze({tv:'TV',air:'에어컨',purifier:'공기청정기',ceiling:'천장 조명',mood:'침대 간접 조명'});
+// The two light groups of the miniature follow every matching light placed in My Room, not one ThinQ unit:
+// the wall lights drive the three ceiling lights and the Hejhome mood lamps (GKW-MD082) the two lights behind the bed.
+export const miniatureLightOf=item=>!item||item.exhibit||item.bundleId!=null?null:
+  item.k==='wall_light'?'ceiling':typeof item.k==='string'&&item.k.startsWith('catalog:')&&item.k.endsWith(':GKW-MD082')?'mood':null;
+const lightChannels=new Set(['ceiling','mood']);
 // These IDs are the same hashed IDs returned by thinq_inventory.py for the demo inventory.
 const fixtureIds={tv:'demo-tv',air:'demo-ac',purifier:'demo-purifier'};
 const bindings=Object.fromEntries(Object.entries(fixtureIds).map(([channel,id])=>
   [channel,'thinq-'+createHash('sha256').update(id).digest('hex')]));
 const powers=new Set(['on','off']);
+// The ceiling button on the board reports each of its three lights, for example 110.
+const ceilingPattern=/^[01]{3}$/;
 // The board answers a bedtime TV OFF only after its routine (about 4 s).
 const RESULT_WAIT=9000,ONLINE_WINDOW=30000,LONG_POLL=20000,HISTORY=12;
 
@@ -19,6 +26,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   const allowed=owners instanceof Set?owners:list(owners);
   let sequence=0,version=0,lastSeen=0;
   const devices=Object.fromEntries(Object.keys(miniatureDevices).map(device=>[device,'off']));
+  const patterns={ceiling:'000'};
   const commands=[];
   let waiters=[];
 
@@ -35,11 +43,14 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   const view=command=>({id:command.id,device:command.device,power:command.power,status:command.status,reply:command.reply||''});
   function status(){
     expire();
-    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,devices:{...devices},commands:commands.map(view)};
+    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
   }
-  function command(device,power){
+  // pattern: which wall lights My Room shows lit. The board lights all three, but My Room keeps its own pattern.
+  function command(device,power,pattern){
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
-    const entry={id:++sequence,device,power,status:'pending',created:now()};
+    if(pattern!=null&&(device!=='ceiling'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
+      throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
+    const entry={id:++sequence,device,power,status:'pending',created:now(),...(pattern!=null?{pattern}:{})};
     commands.push(entry);
     if(commands.length>HISTORY)commands.splice(0,commands.length-HISTORY);
     changed();wake();
@@ -68,14 +79,20 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(!entry)throw Object.assign(Error('명령을 찾을 수 없어요.'),{status:404});
     if(entry.status!=='sent'&&entry.status!=='pending')return view(entry);
     entry.status=ok?'ok':'failed';entry.reply=String(reply).slice(0,80);
-    if(ok)devices[entry.device]=entry.power;
+    if(ok){devices[entry.device]=entry.power;if(entry.device==='ceiling')patterns.ceiling=entry.pattern??(entry.power==='on'?'111':'000')}
     changed();
     return view(entry);
   }
   // A change made on the miniature itself (for example a button on it) moves My Room too.
-  function event(device,power){
+  function event(device,power,pattern){
     lastSeen=now();
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    if(pattern!=null&&(device!=='ceiling'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
+      throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    if(device==='ceiling'){
+      const next=pattern??(power==='on'?(patterns.ceiling.includes('1')?patterns.ceiling:'111'):'000');
+      if(next!==patterns.ceiling){patterns.ceiling=next;if(devices[device]===power)changed()}
+    }
     if(devices[device]!==power){devices[device]=power;changed()}
     return status();
   }
@@ -99,7 +116,8 @@ async function body(request){
   catch{throw Object.assign(Error('요청 형식을 확인하세요.'),{status:400})}
 }
 
-export async function serveMiniature(request,response,url,user,miniature,hasPlacedUnit){
+// hasPlaced(owner,test) tells whether a non-exhibit item passing test is placed in the owner's ThinQ My Room.
+export async function serveMiniature(request,response,url,user,miniature,hasPlaced){
   const send=(status,data)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(data));
   try{
     const path=url.pathname.slice('/api/miniature/'.length),method=request.method;
@@ -115,11 +133,16 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
       if(!member)return send(404,{enabled:false});
       if(!sameOrigin)return send(403,{error:'요청 출처를 확인하세요.'});
       const data=await body(request);
-      if(!Object.hasOwn(bindings,data.device)||bindings[data.device]!==data.deviceId)
-        return send(400,{error:'미니어처에 연결된 가전을 확인하세요.'});
-      if(!hasPlacedUnit(user.id,data.deviceId))
-        return send(409,{error:'미니어처와 연결한 가전을 마이룸에 배치해 주세요.'});
-      return send(200,{command:miniature.command(data.device,data.power),...miniature.status()});
+      if(lightChannels.has(data.device)){
+        if(!hasPlaced(user.id,item=>miniatureLightOf(item)===data.device))
+          return send(409,{error:'미니어처와 연결한 조명을 마이룸에 배치해 주세요.'});
+      }else{
+        if(!Object.hasOwn(bindings,data.device)||bindings[data.device]!==data.deviceId)
+          return send(400,{error:'미니어처에 연결된 가전을 확인하세요.'});
+        if(!hasPlaced(user.id,item=>item.deviceId===data.deviceId))
+          return send(409,{error:'미니어처와 연결한 가전을 마이룸에 배치해 주세요.'});
+      }
+      return send(200,{command:miniature.command(data.device,data.power,data.pattern),...miniature.status()});
     }
     if(!bridge)return send(miniature.allowed.size?401:404,{error:'미니어처 연결 키를 확인하세요.'});
     if(path==='next'&&method==='GET'){
@@ -134,7 +157,7 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
     }
     if(path==='event'&&method==='POST'){
       const data=await body(request);
-      return send(200,miniature.event(data.device,data.power));
+      return send(200,miniature.event(data.device,data.power,data.pattern));
     }
     return send(404,{error:'없는 주소예요.'});
   }catch(error){

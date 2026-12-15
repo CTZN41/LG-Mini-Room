@@ -2,7 +2,7 @@
 // A stand-in for the Arduino miniature: it takes My Room's commands and answers like the board.
 (() => {
   const $ = id => document.getElementById(id);
-  const names = {tv:'TV',air:'에어컨',purifier:'공기청정기'};
+  const names = {tv:'TV',air:'에어컨',purifier:'공기청정기',ceiling:'천장 조명',mood:'침대 간접 조명'};
   const statusText = {pending:'보내는 중',sent:'전달됨',ok:'완료',failed:'실패',timeout:'응답 없음'};
   const headers = {'X-Miniroom':'1','Content-Type':'application/json'};
   let devices = {}, polling = false;
@@ -17,6 +17,11 @@
       unit.dataset.power = power;
       unit.querySelector('.power').textContent = power === 'on' ? '켜짐' : '꺼짐';
       unit.querySelector('.press').textContent = power === 'on' ? '미니어처에서 끄기' : '미니어처에서 켜기';
+      // Ceiling lights 1·2·3 follow the board's pattern; the bed lights are lit together.
+      const pattern = unit.dataset.device === 'ceiling' ? state.patterns?.ceiling : null;
+      unit.querySelectorAll('.lamps span').forEach((lamp, i) => {
+        lamp.dataset.lit = (pattern ? pattern[i] === '1' : power === 'on') ? 'on' : 'off';
+      });
     }
     $('log').replaceChildren(...state.commands.slice().reverse().map(command => {
       const row = document.createElement('li');
@@ -30,7 +35,7 @@
     }));
     if (!state.commands.length) {
       const row = document.createElement('li');
-      row.textContent = '마이룸에서 TV·에어컨·공기청정기를 눌러 보세요.';
+      row.textContent = '마이룸에서 TV·에어컨·공기청정기·벽 조명·무드등을 눌러 보세요.';
       $('log').append(row);
     }
   }
@@ -64,8 +69,9 @@
         const {commands} = await response.json();
         for (const command of commands) {
           await new Promise(resolve => setTimeout(resolve, 120));
-          // Same lines as miniroom_v2.ino.
-          const lines = {tv:{on:'TV ON',off:'TV OFF'}, air:{on:'FAN HIGH',off:'FAN OFF'}, purifier:{on:'AIR GREEN',off:'AIR OFF'}};
+          // Same lines as miniroom_v3.ino.
+          const lines = {tv:{on:'TV ON',off:'TV OFF'}, air:{on:'FAN HIGH',off:'FAN OFF'}, purifier:{on:'AIR GREEN',off:'AIR OFF'},
+            ceiling:{on:'LIGHT CEILING 100',off:'LIGHT CEILING 0'}, mood:{on:'LIGHT MOOD 100',off:'LIGHT MOOD 0'}};
           const reply = 'OK ' + lines[command.device][command.power];
           await fetch('/api/miniature/result', {method:'POST', headers, body:JSON.stringify({id:command.id, ok:true, reply})});
         }

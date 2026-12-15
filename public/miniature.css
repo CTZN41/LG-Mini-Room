@@ -23,6 +23,10 @@ header h1{margin:2px 0 6px;font-size:28px}
 .purifier .led{width:34px;height:64px;border-radius:10px;background:#e7e7ef;position:relative}
 .purifier .led::after{content:"";position:absolute;left:11px;top:10px;width:12px;height:12px;border-radius:50%;background:#55596e}
 .unit[data-power=on] .purifier .led::after{background:#5dff9f;box-shadow:0 0 14px 4px #5dff9f99}
+.lamps{display:flex;justify-content:center;align-items:center;gap:8px;height:64px}
+.lamps span{width:14px;height:14px;border-radius:50%;background:#55596e}
+.lamps.mood span{width:22px;height:10px;border-radius:6px}
+.unit .lamps span[data-lit=on]{background:#ffb347;box-shadow:0 0 12px 3px #ffb34799}
 .controls h2{margin:22px 0 8px;font-size:15px}
 .switch{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}
 .switch input{width:22px;height:22px;accent-color:#ff79b4}
