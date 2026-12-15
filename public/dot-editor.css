@@ -1271,7 +1271,6 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 .room-primary-action,
 .room-overview #overviewTools .room-primary-action,
 #placedNext.room-primary-action,
-#dreamDex [data-register-card],
 #living:is(.model-card,[data-panel="switchLink"]) #lifeActions button.primary{
   min-height:44px;padding:8px 14px;border:1.5px solid #302735;border-radius:10px;
   background:var(--notebook-tone,#ff89b5);color:#302735;box-shadow:0 2px #302735;font-size:13px;font-weight:700;line-height:1.35;
@@ -1281,7 +1280,7 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #routineBag #bagRows>.room-primary-action{grid-column:1/-1;margin:0 0 4px}
 #dreamDex section{padding:3px 4px 5px}
 #dreamDex section button{margin:4px 0 8px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
-#dreamDex section button:not([data-register-card]),#dreamDex [data-register-card]:disabled,#dreamDex summary,#routineBag #bagGroupBack,
+#dreamDex section button,#dreamDex summary,#routineBag #bagGroupBack,
 #living:is(.model-card,[data-panel="switchLink"]) #lifeActions button:not(.primary){
   min-height:44px;border:1px solid #dbd2e0;border-radius:22px;background:#fff;color:#57465e;box-shadow:none;
 }
@@ -1398,8 +1397,9 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 
 .preview-hud{position:absolute;top:8px;left:8px;z-index:5;display:grid;gap:2px;max-width:calc(100% - 16px);padding:6px 9px;border:2px solid #6f5a78;border-radius:6px;background:rgba(255,255,255,.88);color:#665c6c;font:12px/1.35 system-ui,"Malgun Gothic",sans-serif;white-space:nowrap;pointer-events:none}
 
-/* Dex equip toggle: pale theme pink to equip, grey once it is already equipped. */
-#dreamDex section button[data-equip]{display:flex;align-items:center;justify-content:center;text-align:center}
-#dreamDex section button[data-equip][aria-pressed=false]{border-color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 75%,white);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 20%,white);color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 35%,#251d2c);font-weight:700}
-#dreamDex section button[data-equip][aria-pressed=true]{border-color:#cfc9d3;background:#e9e7ec;color:#6f6776;font-weight:600}
+/* Share the unequip button shape and typography while keeping each action color. */
+#dreamDex section button:is([data-register-card],[data-equip]){display:flex;align-items:center;justify-content:center;text-align:center;font-weight:600}
+#dreamDex section button[data-register-card]:enabled{background:var(--notebook-tone,#ff89b5);color:#302735;border-color:#302735}
+#dreamDex section button[data-equip][aria-pressed=false]{border-color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 75%,white);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 20%,white);color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 35%,#251d2c)}
+#dreamDex section button[data-equip][aria-pressed=true]{border-color:#cfc9d3;background:#e9e7ec;color:#6f6776}
 #dreamDex section button[data-equip]:disabled{opacity:.55}
