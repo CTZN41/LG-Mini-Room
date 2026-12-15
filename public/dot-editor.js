@@ -2121,6 +2121,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       changes=changes.filter(([item])=>miniatureLightOf(item)!=='mood')
         .concat(lightGroup('mood').map(item=>[item,on]));
     }
+    // A plain power-on always starts green, even after the previous sleep cycle.
+    if(!mode&&changes.length===1&&changes[0][1]&&productKind(changes[0][0])==='purifier'&&savedMode(changes[0][0])==='air-quiet')
+      mode='air-clean';
     if(!readOnly)model.setRoomPower(space,changes.map(([item,on])=>[powerKey(item),on]),mode);
     for(const [item,on] of changes)if(isLamp(item)){
       if(on&&brightness!=null&&miniatureLightOf(item)==='mood')moodBrightness.set(item.deviceId,brightness);
@@ -3077,6 +3080,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const offAt=savedOffAt(item),pending=offAt>Date.now();
     const clockTime=pending?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'numeric',minute:'2-digit',hourCycle:'h23'}).format(offAt):'';
     $('lifeDetail').textContent=(on?'켜짐':'꺼짐')+(pending?' · '+clockTime+' 꺼짐 예약':'');
+    if(kind==='purifier'&&on)$('lifeDetail').textContent+=savedMode(item)==='air-quiet'?' · 취침':' · 자동 청정';
     const label=kind==='tv'?'TV ':kind==='light'?'조명 ':'';
     action(label+(on?'끄기':'켜기'),()=>{
       if(mood){toggleMood(item);return}
@@ -3170,7 +3174,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         else if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
       }else{
         const item=miniatureItem(device);
-        if(item)shown[device]=deviceOn(item);
+        if(item)shown[device]=device==='purifier'&&deviceOn(item)&&savedMode(item)==='air-quiet'?'sleep':deviceOn(item);
       }
     }
     return shown;
@@ -3179,6 +3183,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const after=miniatureSnapshot();
     for(const [device,value] of Object.entries(after||{})){
       if(before[device]===undefined||before[device]===value)continue;
+      if(device==='purifier'){
+        sendMiniature(device,value?'on':'off',undefined,undefined,undefined,value==='sleep'?'sleep':undefined);
+        continue;
+      }
       if(device==='mood'&&typeof value==='number'){
         moodPosts++;
         moodQueue=moodQueue.then(()=>sendMiniature('mood',value?'on':'off',undefined,undefined,value))
@@ -3208,8 +3216,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     miniatureQuiet=true;
     try{change()}finally{miniatureQuiet=false}
   }
-  function setMiniaturePower(item,on){
-    quietly(()=>changePower([[item,on]]));
+  function setMiniaturePower(item,on,mode){
+    quietly(()=>changePower([[item,on]],mode));
     if(isTV(item)&&on)poweredScreen=item;
     if(!on&&poweredScreen?.id===item.id)poweredScreen=null;
   }
@@ -3268,12 +3276,15 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         }
         continue;
       }
-      if(before?.[device]===power)continue;
+      const purifier=device==='purifier';
       const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+      const failed=purifier&&mine&&!reported.has(mine.id)&&['failed','timeout'].includes(mine.status);
+      if(before?.[device]===power&&(!purifier||state.purifierMode===previous?.purifierMode)&&!failed)continue;
+      if(purifier&&(mine?.status==='pending'||mine?.status==='sent'))continue;
       // The miniature's own change (not the answer to this page's command) is announced too.
       if(before&&mine?.power!==power&&miniatureItem(device))miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
       const item=miniatureItem(device);
-      if(item){setMiniaturePower(item,power==='on');moved=true}
+      if(item){setMiniaturePower(item,power==='on',purifier&&state.purifierMode==='sleep'?'air-quiet':undefined);moved=true}
     }
     for(const [device,id] of sentCommands){
       const command=state.commands.find(c=>c.id===id);
@@ -3282,11 +3293,11 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       // A later board event (e.g. bedtime) takes precedence over an old step's confirmation.
       if(command.status==='ok'&&command.pattern!=null&&command.pattern!==state.patterns?.ceiling)continue;
       const name=miniatureName(device);
-      miniatureNotice(command.status==='ok'?name+(command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
+      miniatureNotice(command.status==='ok'?name+(command.mode==='sleep'?' 취침':command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
         command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
     }
     if(moved){
-      if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)))render();
+      if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)||miniatureChannel(target)==='purifier'))render();
       draw();if(persistentPowerOn()&&!still())animate();
     }
   }
@@ -3311,14 +3322,17 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     setPanel('product');if(persistentPowerOn()&&!still())animate();
     await sendMiniature(device,power,item.deviceId);
   }
-  async function sendMiniature(device,power,deviceId,pattern,level){
+  async function sendMiniature(device,power,deviceId,pattern,level,mode){
     const name=miniatureName(device);
     if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
-    miniatureNotice(name+(power==='on'?' 켜는 중…':' 끄는 중…'),10000);
+    if(mode==='sleep'&&!miniature.purifierControl){
+      miniatureNotice('취침 모드는 마이룸에만 적용됐어요. 미니어처 브리지를 업데이트해 주세요.',3600);return;
+    }
+    miniatureNotice(name+(mode==='sleep'?' 취침 전환 중…':power==='on'?' 켜는 중…':' 끄는 중…'),10000);
     try{
       await roomStorage.whenSynced();
       const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
-        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern,level})});
+        body:JSON.stringify({device,deviceId:deviceId??miniatureItem(device)?.deviceId,power,pattern,level,mode})});
       if(!response.ok)throw Error();
       const data=await response.json();
       sentCommands.set(device,data.command.id);applyMiniature(data);

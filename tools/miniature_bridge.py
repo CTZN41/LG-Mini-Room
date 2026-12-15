@@ -110,6 +110,8 @@ class FakeBoard:
 
 
 def command_line(command):
+    if command.get("mode") == "sleep":
+        return "AIR SLEEP" if command["device"] == "purifier" and command["power"] == "on" else None
     if "levels" in command:
         return None
     if "level" in command:
@@ -138,6 +140,8 @@ def parse_event(line):
                 return "mood", power, int(level)
             return "ceiling", power
         return None
+    if words[:2] == ["AIR", "SLEEP"]:
+        return "purifier", "on", "sleep"
     if words[0] not in EVENT_DEVICES:
         return None
     return EVENT_DEVICES[words[0]], "off" if words[1] == "OFF" else "on"
@@ -152,7 +156,7 @@ def forward_events(server, board):
             continue
         body = {"device": found[0], "power": found[1]}
         if len(found) > 2:
-            body["level" if found[0] == "mood" else "pattern"] = found[2]
+            body[{"mood": "level", "ceiling": "pattern", "purifier": "mode"}[found[0]]] = found[2]
         try:
             server.call("event", body)
             log("앱에 알림:", *found)
@@ -169,7 +173,7 @@ def main():
     parser.add_argument("--insecure", action="store_true", help="서버 인증서를 확인하지 않음(자체 서명 인증서)")
     parser.add_argument("--commands", help="명령어 표 JSON 파일")
     args = parser.parse_args()
-    poll = "next?wait=20000&mood=level"
+    poll = "next?wait=20000&mood=level&purifier=mode"
     key = os.environ.get("MINIROOM_MINIATURE_KEY", "")
     if not key:
         sys.exit("MINIROOM_MINIATURE_KEY 환경 변수에 서버와 같은 연결 키를 넣어 주세요.")
@@ -202,7 +206,7 @@ def main():
                 log("앱 →", line)
                 reply = board.send(line)
                 ok = reply.upper().startswith("OK")
-                if "level" in command:
+                if "level" in command or command.get("mode") == "sleep":
                     ok = reply.upper().strip() == "OK " + line
                 server.call("result", {"id": command["id"], "ok": ok, "reply": reply or "응답 없음"})
         except urllib.error.HTTPError as error:
