@@ -16,6 +16,11 @@ const bindings=Object.fromEntries(Object.entries(fixtureIds).map(([channel,id])=
 // One logical mood lamp controls both bedside emitters at the same brightness.
 const validLevel=(level,power)=>Number.isInteger(level)&&level>=0&&level<=100&&(level>0)===(power==='on');
 const powers=new Set(['on','off']);
+function purifierModeOf(device,power,mode){
+  if(mode!==undefined&&(device!=='purifier'||power!=='on'||!['normal','sleep'].includes(mode)))
+    throw Object.assign(Error('공기청정기 모드를 확인하세요.'),{status:400});
+  if(device==='purifier')return power==='on'?mode??'normal':'off';
+}
 // The ceiling button on the board reports each of its three lights, for example 110.
 const ceilingPattern=/^[01]{3}$/;
 // The board answers a bedtime TV OFF only after its routine (about 4 s).
@@ -29,6 +34,10 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   let sequence=0,version=0,lastSeen=0;
   const devices=Object.fromEntries(Object.keys(miniatureDevices).map(device=>[device,'off']));
   const patterns={ceiling:'000'};
+  let purifierMode='off',purifierControl=false;
+  function updatePurifier(mode){
+    if(mode!==purifierMode){purifierMode=mode;changed()}
+  }
   let moodDimming=false,moodLevel=0;
   function updateMood(power,level){
     const next=level??(power==='on'?100:0);
@@ -47,26 +56,29 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(!ready.length)return;
     for(const resolve of waiters.splice(0))resolve();
   }
-  const view=command=>({id:command.id,device:command.device,power:command.power,...(command.pattern!=null?{pattern:command.pattern}:{}),...(command.level!=null?{level:command.level}:{}),status:command.status,reply:command.reply||''});
+  const view=command=>({id:command.id,device:command.device,power:command.power,...(command.mode?{mode:command.mode}:{}),...(command.pattern!=null?{pattern:command.pattern}:{}),...(command.level!=null?{level:command.level}:{}),status:command.status,reply:command.reply||''});
   function status(){
     expire();
-    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],moodDimming,moodLevel,devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
+    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],purifierMode,purifierControl,moodDimming,moodLevel,devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
   }
   // Preserve leading zeros from the switch through /next and the acknowledged state.
-  function command(device,power,pattern,level){
+  function command(device,power,pattern,level,mode){
+    purifierModeOf(device,power,mode);
+    if(mode==='sleep'&&!purifierControl)throw Object.assign(Error('취침 모드를 지원하는 브리지가 필요해요.'),{status:409});
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기를 0~100으로 지정해 주세요.'),{status:400});
     if(level!=null&&!moodDimming)throw Object.assign(Error('밝기 조절 지원 브리지가 필요해요.'),{status:409});
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
       throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
-    const entry={id:++sequence,device,power,status:'pending',created:now(),...(level!=null?{level}:{}),...(pattern!=null?{pattern}:{})};
+    const entry={id:++sequence,device,power,...(mode?{mode}:{}),status:'pending',created:now(),...(level!=null?{level}:{}),...(pattern!=null?{pattern}:{})};
     commands.push(entry);
     if(commands.length>HISTORY)commands.splice(0,commands.length-HISTORY);
     changed();wake();
     return view(entry);
   }
-  async function next(wait=LONG_POLL,signal,dimming=false){
+  async function next(wait=LONG_POLL,signal,dimming=false,modeControl=false){
+    if(purifierControl!==modeControl){purifierControl=modeControl;changed()}
     if(moodDimming!==dimming){moodDimming=dimming;changed()}
     lastSeen=now();
     expire();
@@ -80,7 +92,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
       expire();
     }
     // A power-only bridge would interpret a dim command as full brightness.
-    const ready=commands.filter(c=>c.status==='pending'&&(c.level==null||dimming));
+    const ready=commands.filter(c=>c.status==='pending'&&(c.level==null||dimming)&&(c.mode!=='sleep'||modeControl));
     for(const c of ready){c.status='sent';c.sent=now()}
     if(ready.length)changed();
     return {commands:ready.map(view)};
@@ -91,19 +103,22 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(!entry)throw Object.assign(Error('명령을 찾을 수 없어요.'),{status:404});
     if(entry.status!=='sent'&&entry.status!=='pending')return view(entry);
     entry.status=ok?'ok':'failed';entry.reply=String(reply).slice(0,80);
+    if(ok&&entry.device==='purifier')updatePurifier(purifierModeOf(entry.device,entry.power,entry.mode));
     if(ok&&entry.device==='mood')updateMood(entry.power,entry.level);
     if(ok){devices[entry.device]=entry.power;if(entry.device==='ceiling')patterns.ceiling=entry.pattern??(entry.power==='on'?'111':'000')}
     changed();
     return view(entry);
   }
   // A change made on the miniature itself (for example a button on it) moves My Room too.
-  function event(device,power,pattern,level){
+  function event(device,power,pattern,level,mode){
+    const nextMode=purifierModeOf(device,power,mode);
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기 값을 확인하세요.'),{status:400});
     lastSeen=now();
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
       throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    if(device==='purifier')updatePurifier(nextMode);
     if(device==='mood')updateMood(power,level);
     if(device==='ceiling'){
       const next=pattern??(power==='on'?(patterns.ceiling.includes('1')?patterns.ceiling:'111'):'000');
@@ -159,14 +174,14 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
         if(!hasPlaced(user.id,item=>item.deviceId===data.deviceId))
           return send(409,{error:'미니어처와 연결한 가전을 마이룸에 배치해 주세요.'});
       }
-      return send(200,{command:miniature.command(data.device,data.power,data.pattern,data.level),...miniature.status()});
+      return send(200,{command:miniature.command(data.device,data.power,data.pattern,data.level,data.mode),...miniature.status()});
     }
     if(!bridge)return send(miniature.allowed.size?401:404,{error:'미니어처 연결 키를 확인하세요.'});
     if(path==='next'&&method==='GET'){
       const wait=Math.max(0,Math.min(20000,Number(url.searchParams.get('wait')??20000)||0));
       const aborted=new AbortController();
       response.once('close',()=>aborted.abort());
-      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level"));
+      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level",url.searchParams.get("purifier")==="mode"));
     }
     if(path==='result'&&method==='POST'){
       const data=await body(request);
@@ -180,7 +195,7 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
           return send(400,{error:'무드등 밝기는 한 값만 지정해 주세요.'});
         data.level=data.levels[0];
       }
-      return send(200,miniature.event(data.device,data.power,data.pattern,data.level));
+      return send(200,miniature.event(data.device,data.power,data.pattern,data.level,data.mode));
     }
     return send(404,{error:'없는 주소예요.'});
   }catch(error){

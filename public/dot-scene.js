@@ -1150,6 +1150,22 @@ const curledCat=catRaster(23,27,c=>{
     const pad=products[o.k].washerStyle==='drawer'?4:0;
     rect(ctx,rear(o)?7:36,pad+(rear(o)?11:10),2,1,lit?'#a5dad4':'#626d77');
   }
+  // Find an opaque patch on the upper casing once per sprite, including custom catalog dots.
+  const purifierLeds=new WeakMap();
+  function purifierLed(s){
+    if(purifierLeds.has(s))return purifierLeds.get(s);
+    const cx=Math.floor(s.w/2),cy=Math.round(s.h*.24);
+    let best=null,cost=Infinity;
+    for(let y=1;y<s.h-1;y++)for(let x=2;x<s.w-2;x++){
+      const distance=Math.abs(x-cx)+Math.abs(y-cy);
+      if(distance>=cost)continue;
+      let inside=true;
+      for(let j=-1;j<=1&&inside;j++)for(let i=-2;i<=2;i++)
+        if(s.pixels[((y+j)*s.w+x+i)*4+3]<180){inside=false;break}
+      if(inside){best=[x,y];cost=distance}
+    }
+    purifierLeds.set(s,best);return best;
+  }
   function drawAppliance(ctx,o,s,kind,time){
     if(kind==='robot_vacuum'){
       drawRobotLight(ctx,o,s,Math.floor(time/480)%2===0);return;
@@ -1174,14 +1190,25 @@ const curledCat=catRaster(23,27,c=>{
       }
     }else if(kind==='styler'){
       drawSteam(ctx,s.w,(time%2100)/2100);
-    }else if(kind==='purifier'||kind==='air-clean'){
-      const color='#9fe0bd';
+    }else if(kind==='purifier'||kind==='air-clean'||kind==='air-quiet'){
+      const sleep=kind==='air-quiet';
+      const color=sleep?'#92caff':'#9fe0bd';
       for(let i=0;i<3;i++){
         const rise=(phase+i*2)%6;
         const [cx,cy]=s.outlet||s.mistOutlet||[Math.round(s.w/2),3];
         const x=cx+(i-1)*5;
         rect(ctx,x,cy-rise*2,2,3,color);
         rect(ctx,x+1,cy-1-rise*2,2,1,color);
+      }
+      const led=purifierLed(s);
+      if(led){
+        const [x,y]=led;
+        ctx.save();ctx.globalAlpha*=.28;
+        rect(ctx,x-4,y-2,9,5,sleep?'#2583ff':'#00ea83');
+        ctx.restore();
+        rect(ctx,x-2,y-1,5,3,sleep?'#142f66':'#104732');
+        rect(ctx,x-1,y-1,3,3,sleep?'#2583ff':'#00ea83');
+        rect(ctx,x,y-1,1,1,sleep?'#ddf5ff':'#dcffed');
       }
     }else if(kind==='dehumid-auto'){
       const center=Math.round(s.w/2);
@@ -1471,7 +1498,8 @@ const curledCat=catRaster(23,27,c=>{
         const [cx,cy]=s.outlet||s.mistOutlet||[10,1];
         const x=localX(cx-3+i*6+Math.round(2*Math.sin(2*Math.PI*rise)));
         const y=cy-Math.round(17*rise);
-        rect(ctx,x,y,2,4,'#acf0d1');rect(ctx,x+1,y-2,2,2,'#e0fff0');
+        const sleep=fx.appliances?.[o.id]==='air-quiet';
+        rect(ctx,x,y,2,4,sleep?'#92caff':'#acf0d1');rect(ctx,x+1,y-2,2,2,sleep?'#ddf5ff':'#e0fff0');
       }
       ctx.restore();
     }else if(kind==='styler'){

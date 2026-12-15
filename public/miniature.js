@@ -28,7 +28,9 @@
     for (const unit of document.querySelectorAll('.unit')) {
       const power = devices[unit.dataset.device] === 'on' ? 'on' : 'off';
       unit.dataset.power = power;
-      unit.querySelector('.power').textContent = power === 'on' ? '켜짐' : '꺼짐';
+      const sleep=unit.dataset.device==='purifier'&&power==='on'&&state.purifierMode==='sleep';
+      unit.classList.toggle('sleep',sleep);
+      unit.querySelector('.power').textContent = sleep?'취침':power === 'on' ? '켜짐' : '꺼짐';
       unit.querySelector('.press').textContent = power === 'on' ? '미니어처에서 끄기' : '미니어처에서 켜기';
       // Draw each lamp from its last confirmed value.
       const pattern = unit.dataset.device === 'ceiling' ? state.patterns?.ceiling : null;
@@ -42,7 +44,7 @@
       const row = document.createElement('li');
       row.dataset.status = command.status;
       const what = document.createElement('span');
-      what.textContent = names[command.device] + (command.level!=null?' '+command.level+'%':command.power === 'on' ? ' 켜기' : ' 끄기');
+      what.textContent = names[command.device] + (command.mode==='sleep'?' 취침':command.level!=null?' '+command.level+'%':command.power === 'on' ? ' 켜기' : ' 끄기');
       const result = document.createElement('b');
       result.textContent = statusText[command.status] || command.status;
       row.append(what, result);
@@ -79,7 +81,7 @@
     polling = true;
     while ($('simulate').checked && !document.hidden) {
       try {
-        const response = await fetch('/api/miniature/next?wait=15000&mood=level', {cache:'no-store', headers});
+        const response = await fetch('/api/miniature/next?wait=15000&mood=level&purifier=mode', {cache:'no-store', headers});
         if (!response.ok) throw Error(String(response.status));
         const {commands} = await response.json();
         for (const command of commands) {
@@ -87,7 +89,7 @@
           // Same lines as miniroom_v3.ino.
           const lines = {tv:{on:'TV ON',off:'TV OFF'}, air:{on:'FAN HIGH',off:'FAN OFF'}, purifier:{on:'AIR GREEN',off:'AIR OFF'},
             ceiling:{on:'LIGHT CEILING 100',off:'LIGHT CEILING 0'}, mood:{on:'LIGHT MOOD 100',off:'LIGHT MOOD 0'}};
-          const reply = command.level!=null?'OK LIGHT MOOD '+command.level:'OK ' + lines[command.device][command.power];
+          const reply = command.mode==='sleep'?'OK AIR SLEEP':command.level!=null?'OK LIGHT MOOD '+command.level:'OK ' + lines[command.device][command.power];
           await fetch('/api/miniature/result', {method:'POST', headers, body:JSON.stringify({id:command.id, ok:true, reply})});
         }
         if (commands.length) await refresh();

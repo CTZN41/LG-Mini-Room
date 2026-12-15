@@ -20,7 +20,7 @@ function bridgeParsing() {
   const out = execFileSync(python, ['-c', script, String(events.length), ...events,
     'OK TV OFF -> SLEEP ROUTINE','ERR FAN OFF/LOW/MID/HIGH','OK LIGHT CEILING 100','LCD OK (0x27)','OLED OK (0x3C)','READY'],
     {cwd:path.join(__dirname,'..'), encoding:'utf8', env:{...process.env, PYTHONDONTWRITEBYTECODE:'1'}});
-  assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on'],['air','on'],['air','off'],['mood','on',25],['purifier','off'],
+  assert.deepEqual(JSON.parse(out), [['tv','on'],['purifier','on','sleep'],['air','on'],['air','off'],['mood','on',25],['purifier','off'],
     null,null,null,['ceiling','on','110'],['ceiling','off','000'],['ceiling','off'],['mood','off',0],['mood','on',10],null,null,
     true,true,true,false,false,false,
     {on:'LIGHT CEILING 100',off:'LIGHT CEILING 0'},{on:'LIGHT MOOD 100',off:'LIGHT MOOD 0'}]);
@@ -354,6 +354,40 @@ async function browserFlow(base,file) {
     await shot(page,'miniature_3_from_miniature');
     await sim.waitForFunction(() => document.querySelector('.unit[data-device=air]').dataset.power==='on');
     await shot(sim,'miniature_4_simulator');
+    const ledColor=async rgb=>sim.waitForFunction(rgb=>getComputedStyle(document.querySelector('.purifier .led'),'::after').backgroundColor===rgb,rgb,{timeout:5000});
+    const dotColor=async rgb=>page.waitForFunction(([id,rgb])=>{
+      const {room,theme,layouts}=JSON.parse(roomStorage.getItem('lg-miniroom.dot.my.thinq'));
+      const {x,y,s}=DotScene.place(room,theme,layouts[room].find(item=>item.id===id));
+      const {data}=document.querySelector('#scene').getContext('2d').getImageData(x,y,s.w,s.h);
+      for(let i=0;i<data.length;i+=4)if(data[i]===rgb[0]&&data[i+1]===rgb[1]&&data[i+2]===rgb[2])return true;
+      return false;
+    },[ids.purifier,rgb],{timeout:5000});
+    await ledColor('rgb(93, 255, 159)');
+    await dotColor([0,234,131]);
+    const modeCommand=async mode=>{
+      const res=await ctx.request.post(base+'/api/miniature/command',{headers:{'X-Miniroom':'1'},
+        data:{device:'purifier',deviceId:unitId('demo-purifier'),power:'on',mode}});
+      assert.equal(res.status(),200);
+    };
+    await shot(page,'purifier-green');
+    await modeCommand('sleep');
+    await effect(ids.purifier,'air-quiet');
+    await ledColor('rgb(88, 166, 255)');await dotColor([37,131,255]);
+    assert.match(bridgeLog,/AIR SLEEP/);
+    await shot(page,'purifier-blue');
+    await modeCommand('normal');
+    await effect(ids.purifier,'air-clean');
+    await ledColor('rgb(93, 255, 159)');
+    assert.match(bridgeLog,/AIR GREEN/);
+    await keyed('event',{device:'purifier',power:'on',mode:'sleep'});
+    await effect(ids.purifier,'air-quiet');
+    await ledColor('rgb(88, 166, 255)');await dotColor([37,131,255]);
+    await keyed('event',{device:'purifier',power:'off'});
+    await noEffect(ids.purifier);await ledColor('rgb(85, 89, 110)');
+    await shot(page,'purifier-off');
+    await keyed('event',{device:'purifier',power:'on'});
+    await effect(ids.purifier,'air-clean');
+    await ledColor('rgb(93, 255, 159)');await dotColor([0,234,131]);
 
     // A second tap turns it off. The simulator answers like the board when the laptop program is not running.
     bridge.kill();

@@ -105,10 +105,18 @@ withServer(async (base,file)=>{
       }
       for(const [index,device] of additional.slice(0,3).entries()){
         await button('닫기').tap();await tapItem(index+9);
-        assert.deepEqual(await sceneMode.locator('option').evaluateAll(list=>list.slice(1).map(o=>o.value)),[device[5]]);
+        assert.deepEqual(await sceneMode.locator('option').evaluateAll(list=>list.slice(1).map(o=>o.value)),index===0?['air-clean','air-quiet']:[device[5]]);
         await sceneMode.selectOption(device[5]);
-        assert.equal(await detail.innerText(),'켜짐');
+        assert.equal(await detail.innerText(),index===0?'켜짐 · 자동 청정':'켜짐');
         assert.equal(await sceneMode.inputValue(),device[5]);
+        if(index===0){
+          await sceneMode.selectOption('air-quiet');
+          assert.equal(await detail.innerText(),'켜짐 · 취침');
+          await button('끄기').tap();
+          assert.equal(await detail.innerText(),'꺼짐');
+          await button('켜기').tap();
+          assert.equal(await sceneMode.inputValue(),'air-clean');
+        }
       }
       await button('닫기').tap();await tapItem(12);
       if(await button('자동 청소').isVisible())await button('자동 청소').tap();

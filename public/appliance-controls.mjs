@@ -51,6 +51,7 @@ const modes=[
   {actionId:'air-dry',kind:'air',label:'제습'},
   {actionId:'air-fan',kind:'air',label:'송풍'},
   {actionId:'air-clean',kind:'purifier',label:'자동 청정'},
+  {actionId:'air-quiet',kind:'purifier',label:'취침(저소음)'},
   {actionId:'humidify',kind:'humidifier',label:'가습'},
   {actionId:'dehumid-auto',kind:'dehumidifier',label:'자동 제습'}
 ];

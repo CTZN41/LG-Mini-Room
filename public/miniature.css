@@ -26,6 +26,8 @@ header h1{margin:2px 0 6px;font-size:28px}
 .unit[data-power=on] .air .fan{border-color:#8fd8ff;background:conic-gradient(#8fd8ff 0 25%,transparent 0 50%,#8fd8ff 0 75%,transparent 0);animation:spin .5s linear infinite}
 .purifier .led{width:34px;height:64px;border-radius:10px;background:#e7e7ef;position:relative}
 .purifier .led::after{content:"";position:absolute;left:11px;top:10px;width:12px;height:12px;border-radius:50%;background:#55596e}
+.unit[data-power=on].sleep .purifier .led::after{background:#58a6ff;box-shadow:0 0 14px 4px #348dff99}
+.unit[data-power=on].sleep .power{color:#92caff}
 .unit[data-power=on] .purifier .led::after{background:#5dff9f;box-shadow:0 0 14px 4px #5dff9f99}
 .lamps{display:flex;justify-content:center;align-items:center;gap:8px;height:64px}
 .lamps span{width:14px;height:14px;border-radius:50%;background:#55596e}
