@@ -151,6 +151,10 @@ async function api(base,file) {
   state = await (await bridge('event', {device:'purifier', power:'on'})).json();
   assert.equal(state.devices.purifier, 'on');
 
+  for(const pattern of [111,['100']]){
+    assert.equal((await member(demo,'command',{device:'ceiling',power:'on',pattern})).status,400);
+    assert.equal((await bridge('event',{device:'ceiling',power:'on',pattern})).status,400);
+  }
   // Lights: wall lights drive the three ceiling lights, mood lamps the bed lights, each on its own.
   assert.equal((await member(demo,'command',{device:'ceiling',power:'on',pattern:'000'})).status,400,'켜기인데 모두 꺼진 모양');
   const ceiling=(await (await member(demo,'command',{device:'ceiling',power:'on',pattern:'100'})).json()).command;

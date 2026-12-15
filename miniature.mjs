@@ -48,7 +48,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   // pattern: which wall lights My Room shows lit. The board lights all three, but My Room keeps its own pattern.
   function command(device,power,pattern){
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
-    if(pattern!=null&&(device!=='ceiling'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
+    if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
       throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
     const entry={id:++sequence,device,power,status:'pending',created:now(),...(pattern!=null?{pattern}:{})};
     commands.push(entry);
@@ -87,7 +87,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   function event(device,power,pattern){
     lastSeen=now();
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
-    if(pattern!=null&&(device!=='ceiling'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
+    if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
       throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
     if(device==='ceiling'){
       const next=pattern??(power==='on'?(patterns.ceiling.includes('1')?patterns.ceiling:'111'):'000');

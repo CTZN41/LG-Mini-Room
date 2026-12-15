@@ -174,10 +174,10 @@ withServer(async (base,file)=>{
       await page.goto(route('dream'));
       await page.locator('body.personal-browse').waitFor();
       await tapItem(1,'dream');assert.equal(await detail.innerText(),'꺼짐');
-      assert.equal(await sceneMode.inputValue(),'');
+      assert.equal(await sceneMode.count(),0,'드림룸에서는 운전 모드를 선택하지 않음');
       await button('켜기').tap();assert.equal(await detail.innerText(),'켜짐');
       await page.clock.install();
-      assert.equal(await sceneMode.locator('option[value="air-timer-off"]').count(),0);
+      assert.equal(await sceneMode.count(),0,'켜진 드림룸 가전에도 모드 선택을 표시하지 않음');
       // An already scheduled timer still shows, can be cancelled, and expires after reload.
       const startTimer=async()=>{
         await page.evaluate(async()=>{
