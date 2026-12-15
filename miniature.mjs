@@ -40,12 +40,12 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(!ready.length)return;
     for(const resolve of waiters.splice(0))resolve();
   }
-  const view=command=>({id:command.id,device:command.device,power:command.power,status:command.status,reply:command.reply||''});
+  const view=command=>({id:command.id,device:command.device,power:command.power,...(command.pattern!=null?{pattern:command.pattern}:{}),status:command.status,reply:command.reply||''});
   function status(){
     expire();
     return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
   }
-  // pattern: which wall lights My Room shows lit. The board lights all three, but My Room keeps its own pattern.
+  // Preserve leading zeros from the switch through /next and the acknowledged state.
   function command(device,power,pattern){
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))

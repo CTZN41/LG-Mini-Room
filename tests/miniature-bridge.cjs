@@ -159,12 +159,23 @@ async function api(base,file) {
   assert.equal((await member(demo,'command',{device:'ceiling',power:'on',pattern:'000'})).status,400,'켜기인데 모두 꺼진 모양');
   const ceiling=(await (await member(demo,'command',{device:'ceiling',power:'on',pattern:'100'})).json()).command;
   const mood=(await (await member(demo,'command',{device:'mood',power:'on'})).json()).command;
-  assert.deepEqual((await (await bridge('next?wait=0')).json()).commands.map(c=>[c.device,c.power]),[['ceiling','on'],['mood','on']]);
+  const outgoing=(await (await bridge('next?wait=0')).json()).commands;
+  assert.deepEqual(outgoing.map(c=>[c.device,c.power,c.pattern]),[['ceiling','on','100'],['mood','on',undefined]]);
+  assert.equal(Object.hasOwn(outgoing[1],'pattern'),false);
   await bridge('result',{id:ceiling.id,ok:true,reply:'OK LIGHT CEILING 100'});
   await bridge('result',{id:mood.id,ok:true,reply:'OK LIGHT MOOD 100'});
   state = await (await member(demo,'status')).json();
   assert.equal(state.devices.ceiling,'on');assert.equal(state.devices.mood,'on');
   assert.equal(state.patterns.ceiling,'100','마이룸이 켠 벽 조명 모양을 그대로 기억');
+  for(const pattern of ['110','111','011','001','000','010','101']){
+    const power=pattern==='000'?'off':'on';
+    const result=await member(demo,'command',{device:'ceiling',power,pattern});
+    assert.equal(result.status,200);
+    const {commands}=await (await bridge('next?wait=0')).json();
+    assert.deepEqual(commands.map(c=>[c.device,c.power,c.pattern]),[['ceiling',power,pattern]]);
+    await bridge('result',{id:commands[0].id,ok:true});
+    assert.equal((await (await member(demo,'status')).json()).patterns.ceiling,pattern);
+  }
   // The ceiling button on the board steps through its lights; the bedtime routine turns the ceiling off and dims the bed lights.
   assert.equal((await bridge('event',{device:'ceiling',power:'on',pattern:'011'})).status,200);
   state = await (await member(demo,'status')).json();
@@ -389,12 +400,20 @@ async function browserFlow(base,file) {
     await saying('벽 조명 켜짐 · 미니어처 확인 ✓');
     assert.match(bridgeLog, /LIGHT CEILING 100/);
     assert.equal((await status()).patterns.ceiling, '100');
-    // The second step lights 1·2: still on, so nothing more is sent.
-    const sentBefore = (await status()).commands.length;
-    await tap(104);
-    await lit([101,102]);
-    await page.waitForTimeout(800);
-    assert.equal((await status()).commands.length, sentBefore);
+    const confirmedPattern = async pattern => {
+      for(let i=0;i<100;i++){
+        const state=await status();
+        const last=state.commands.filter(c=>c.device==='ceiling').at(-1);
+        if(state.patterns.ceiling===pattern && last?.pattern===pattern && last.status==='ok')return;
+        await wait(80);
+      }
+      assert.fail('천장 조명 응답 없음: '+pattern);
+    };
+    for(const pattern of ['110','111','011','001','000','100','110']){
+      await tap(104);
+      await lit([101,102,103].filter((_,i)=>pattern[i]==='1'));
+      await confirmedPattern(pattern);
+    }
     // The two-button switch lights a mood lamp: the bed lights come on, the ceiling is untouched.
     await tap(107);
     await lit([101,102,105]);
@@ -412,6 +431,8 @@ async function browserFlow(base,file) {
     // The switch carries on from the board's step: 2·3 → 3.
     await tap(104);
     await lit([103]);
+    await confirmedPattern('001');
+    await saying('벽 조명 켜짐 · 미니어처 확인 ✓');
     // The bedtime routine on the board: ceiling off, bed lights dimmed (still on).
     await keyed('event',{device:'ceiling',power:'off'});
     await keyed('event',{device:'mood',power:'on'});

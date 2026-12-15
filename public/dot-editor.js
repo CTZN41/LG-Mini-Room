@@ -3107,6 +3107,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   // In My Room a tap powers a registered TV, air conditioner or purifier and the miniature on the
   // presenter's desk follows through the server. A change made on the miniature comes back the same way.
   const sentCommands=new Map(),reported=new Set();
+  let ceilingQueue=Promise.resolve(),ceilingPosts=0;
   const miniatureChannel=item=>my&&!readOnly&&item?.deviceId&&!item.exhibit&&item.bundleId==null?
     Object.keys(miniature?.bindings||{}).find(channel=>miniature.bindings[channel]===item.deviceId):undefined;
   const miniatureItem=device=>list().find(item=>miniatureChannel(item)===device);
@@ -3132,7 +3133,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     for(const device of Object.keys(miniature.devices)){
       if(Object.hasOwn(miniatureLights,device)){
         const lights=lightGroup(device);
-        if(lights.length)shown[device]=lights.some(lampOn);
+        if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
       }else{
         const item=miniatureItem(device);
         if(item)shown[device]=deviceOn(item);
@@ -3142,13 +3143,22 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   }
   function sendMiniatureChanges(before){
     const after=miniatureSnapshot();
-    for(const [device,on] of Object.entries(after||{}))
-      if(before[device]!==undefined&&before[device]!==on)sendMiniature(device,on?'on':'off',undefined,ceilingPattern(device));
+    for(const [device,value] of Object.entries(after||{})){
+      if(before[device]===undefined||before[device]===value)continue;
+      // A 100 → 110 transition still needs its own command even though power stays on.
+      const pattern=typeof value==='string'?value:undefined;
+      const on=pattern!=null?pattern.includes('1'):value;
+      if(pattern!=null){
+        // Keep rapid switch presses in order, including while the room save is in flight.
+        ceilingPosts++;
+        ceilingQueue=ceilingQueue.then(()=>sendMiniature(device,on?'on':'off',undefined,pattern))
+          .finally(()=>{ceilingPosts--});
+      }else sendMiniature(device,on?'on':'off');
+    }
   }
-  // Which of the three wall lights are lit, in board order (the board itself can only light all three together).
-  function ceilingPattern(device){
-    const lights=device==='ceiling'?lightGroup(device):[];
-    return lights.length===3?lights.map(light=>lampOn(light)?'1':'0').join(''):undefined;
+  // Bit order follows the linked switch. Other groups keep the on/off protocol.
+  function ceilingPattern(device,lights=lightGroup(device)){
+    return device==='ceiling'&&lights.length===3?lights.map(light=>lampOn(light)?'1':'0').join(''):undefined;
   }
   function miniatureNotice(text,duration=2600){
     showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),text,duration);
@@ -3187,6 +3197,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const pattern=state.patterns?.[device];
         if(before?.[device]===power&&beforePatterns?.[device]===pattern)continue;
         const mine=state.commands.find(c=>c.id===sentCommands.get(device));
+        // An acknowledgement for the preceding step must not rewind the switch.
+        if(device==='ceiling'&&(ceilingPosts||mine?.status==='pending'||mine?.status==='sent'))continue;
         const shown=lightGroup(device).some(lampOn);
         // Already matching (for example the answer to this room's own switch press): keep which lights the room shows.
         // On opening the page the lights are always drawn from the miniature.
@@ -3210,6 +3222,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const command=state.commands.find(c=>c.id===id);
       if(!command||reported.has(id)||command.status==='pending'||command.status==='sent')continue;
       reported.add(id);
+      // A later board event (e.g. bedtime) takes precedence over an old step's confirmation.
+      if(command.status==='ok'&&command.pattern!=null&&command.pattern!==state.patterns?.ceiling)continue;
       const name=miniatureName(device);
       miniatureNotice(command.status==='ok'?name+(command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
         command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
