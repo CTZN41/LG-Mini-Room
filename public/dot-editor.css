@@ -1403,3 +1403,14 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #dreamDex section button[data-equip][aria-pressed=false]{border-color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 75%,white);background:color-mix(in srgb,var(--notebook-tone,#ff79ab) 20%,white);color:color-mix(in srgb,var(--notebook-tone,#ff79ab) 35%,#251d2c)}
 #dreamDex section button[data-equip][aria-pressed=true]{border-color:#cfc9d3;background:#e9e7ec;color:#6f6776}
 #dreamDex section button[data-equip]:disabled{opacity:.55}
+
+/* Keep routine controls readable without iOS focus zoom. Leave manual page zoom available. */
+@media (pointer:coarse), (max-width:500px){
+  :is(#dexPersonal,#conditionDialog,#composer,#routineReview,#importBindings,#lifeActions)
+    :is(select,input:not([type=radio],[type=checkbox],[type=range])),
+  #living.model-card #lifeActions > select{
+    font-size:max(16px,1em);
+    min-width:0;
+    max-width:100%;
+  }
+}
