@@ -64,7 +64,7 @@ withServer(async base=>{
     // White button with a pink icon and a soft shadow, not the old dark offset shadow.
     assert.deepEqual(await camera.evaluate(b=>{const s=getComputedStyle(b);return [s.backgroundColor,s.color,s.boxShadow]}),
       ['rgb(255, 255, 255)','rgb(255, 95, 156)','rgba(38, 36, 54, 0.16) 0px 3px 10px 0px']);
-    const chooser=page.waitForEvent('filechooser');await camera.tap();
+    const chooser=page.waitForEvent('filechooser');await camera.tap();await page.locator('.camera-entry .capture').tap();
     assert.equal(await (await chooser).element().getAttribute('capture'),'environment');
     const capture=require('./support/capture-appliance.cjs');
     const layout=()=>page.evaluate(()=>JSON.parse(roomStorage.getItem('dotroom')).layouts);
@@ -97,7 +97,7 @@ withServer(async base=>{
     await page.locator('#sideMiniroom').tap();
     await fridge.waitFor();
     const picker=page.waitForEvent('filechooser');
-    await camera.tap();await (await picker).setFiles([]);
+    await camera.tap();await page.locator('.camera-entry .capture').tap();await (await picker).setFiles([]);
 
 
     await page.locator('#myLink').tap();await strip.getByRole('button',{name:'추가',exact:true}).tap();

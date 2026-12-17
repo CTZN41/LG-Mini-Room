@@ -211,6 +211,7 @@ const ProductCatalog=(()=>{
           img.src=src;
           await img.decode();
           img.glass=meta?.glass;
+          for(const key of ['drumCenter','mistOutlet','outlet'])img[key]=meta?.[key];
           img.fridgeDoors=meta?.fridgeDoors;
           img.washerInteraction=meta?.washerInteraction;
           if(meta?.rearPng){
@@ -218,7 +219,7 @@ const ProductCatalog=(()=>{
             img.rear.src='data:image/png;base64,'+meta.rearPng;
             await img.rear.decode();
           }
-          if(resolveGlass&&['TV','모니터'].includes(category)){
+          if(resolveGlass&&!meta?.manualInteraction&&['TV','모니터'].includes(category)){
             const c=document.createElement('canvas');
             c.width=img.width;c.height=img.height;
             const ctx=c.getContext('2d',{willReadFrequently:true});

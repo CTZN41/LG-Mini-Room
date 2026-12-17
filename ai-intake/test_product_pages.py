@@ -4,8 +4,58 @@ import unittest
 from unittest.mock import Mock, patch
 from worker import candidates, find_photo, prepare_photo, select_photo
 from PIL import Image
-from product_pages import official, page_photos
+from product_pages import official, page_photos, official_set, UnverifiedSet
 from public_sources import download, product_url, public_ips
+
+
+class PackageTests(unittest.TestCase):
+    def parse(self, name, family, parts, specs="", sku="TEST01.AKOR"):
+        record = {"@type": "Product", "sku": sku, "model": "TEST01"}
+        html = (f'<title>{name} | TEST01 | {family} | LG전자</title>'
+                f'<script type="application/ld+json">{json.dumps(record)}</script>'
+                '<dl><dt>구성품</dt>' + ''.join(f'<dd>{p}</dd>' for p in parts) + '</dl>' + specs)
+        return official_set(html.encode(), "https://www.lge.co.kr/product/test/test01-akor", "TEST01")
+
+    def test_indoor_spec_and_outdoor(self):
+        parts = ["IN09A (실내기)", "OUT19B (실외기)"]
+        specs = '<dl><div><dt>벽걸이 실내기 모델명</dt><dd>IN09A</dd></div></dl>'
+        sale = self.parse("벽걸이에어컨", "에어컨", parts, specs)
+        self.assertEqual(sale["units"], [{"role": "벽걸이 실내기", "code": "IN09A", "category": "에어컨"}])
+        self.assertEqual(sale["outdoor"], ["OUT19B"])
+        with self.assertRaises(UnverifiedSet):
+            self.parse("벽걸이에어컨", "에어컨", parts, specs.replace("IN09A", "IN09B"))
+        with self.assertRaises(UnverifiedSet):
+            self.parse("벽걸이에어컨", "에어컨", parts, sku="TEST01X.AKOR")
+
+    def test_dual_uses_spec_not_nested_stand_set(self):
+        specs = ('<dl><div><dt>스탠드 실내기 모델명</dt><dd>IN99B</dd></div>'
+                 '<div><dt>실외기 모델명</dt><dd>OUT99C</dd></div></dl>')
+        parts = ["PACK77 (에어컨 싱글 (2시리즈))", "IN78A (벽걸이에어컨 (2in1))"]
+        sale = self.parse("LG 2in1", "에어컨", parts, specs)
+        self.assertEqual([p["code"] for p in sale["units"]], ["IN99B", "IN78A"])
+        with self.assertRaises(UnverifiedSet):
+            self.parse("LG 2in1", "에어컨", parts[:1], specs)
+
+    def test_air_cover_requires_verified_pair(self):
+        parts = ["FW16FC1EAN (스탠드 실내기)", "FW22FCAU (실외기)", "SW06FA1WAJ (조합벽걸이)", "PCEC02A.AKOR (에어커버)"]
+        specs = ("<dl><div><dt>스탠드 실내기 모델명</dt><dd>FW16FC1EAN</dd></div>"
+                 "<div><dt>벽걸이 실내기 모델명</dt><dd>SW06FA1WAJ</dd></div></dl>")
+        sale = self.parse("LG 2in1", "에어컨", parts, specs)
+        self.assertEqual([p["code"] for p in sale["units"]], ["FW16FC1EAN", "SW06FA1WAJ"])
+        self.assertEqual(sale["outdoor"], ["FW22FCAU"])
+        with self.assertRaises(UnverifiedSet):
+            self.parse("LG 2in1", "에어컨", parts, specs.replace("SW06FA1WAJ", "SW06FA1WAN"))
+        with self.assertRaises(UnverifiedSet):
+            self.parse("LG 2in1", "에어컨", parts + ["AA19 (미확인)"], specs)
+
+    def test_laundry_and_integrated_products(self):
+        parts = ["AA19 (LG 세탁기)", "BB23 (LG 건조기)"]
+        sale = self.parse("LG 세탁기 + 건조기", "세탁 건조기", parts)
+        self.assertEqual([p["category"] for p in sale["units"]], ["세탁기", "건조기"])
+        for name in ("LG 워시타워", "LG 워시콤보"):
+            self.assertIsNone(self.parse(name, "세탁기", parts))
+        with self.assertRaises(UnverifiedSet):
+            self.parse("LG 세트", "세탁기", parts + ["ST19 (거치대)"])
 
 
 class SourceTests(unittest.TestCase):

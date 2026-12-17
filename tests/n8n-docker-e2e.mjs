@@ -45,12 +45,20 @@ const {aiService}=await import('../ai-intake/service.mjs');
 const photo=(await sharp({create:{width:100,height:160,channels:3,background:'#f3ede8'}}).jpeg().toBuffer()).toString('base64');
 const art=(await sharp(Buffer.from('<svg width="85" height="95"><rect x="9" y="14" width="64" height="62" fill="#262737"/></svg>')).png().toBuffer()).toString('base64');
 const camera='QAN8NCAMERA30',manual='QAN8NMANUAL30',weekly='QAN8NLG30',bundle='QAN8NBUNDLE30',existing='27U411A';
+const sale='QAN8NSET30',child='QAN8NAC30',outdoor='QAN8NOUT30',indoor='SQ09EJ1WAN';
+const salePage='https://www.lge.co.kr/product/air-conditioners/'+sale.toLowerCase();
 const officialModel='https://www.lge.co.kr/product/monitors/'+weekly.toLowerCase();
 const generated=[],mail=[],requests=[];
 let rejectMail=true,reviewBase,ai;
 const htmlModel=(code,label='LG 단품')=>`<title>${label} | ${code} | 모니터 | LG전자</title><script type="application/ld+json">${JSON.stringify({'@type':'Product',model:code,sku:code+'.AKR'})}</script>`;
 const generate=async row=>{
+  if(row.view==='review-set'){
+    assert.equal(row.officialSource,salePage);
+    return {sale:{code:sale,source:salePage,outdoor:[outdoor],units:[
+      {code:indoor,category:'에어컨',role:'벽걸이 실내기'},{code:child,category:'에어컨',role:'스탠드 실내기'}]}};
+  }
   generated.push(row);
+  if(row.code===child)return {hold:{reason:'no_single_product'}};
   if(row.code===camera)return {hold:{reason:'detector_rejected',candidate:{kind:'selected',model:camera,name:row.name,photo}}};
   return {art,photo,source:row.officialSource,name:row.name,selected:{page:row.officialSource,sourceType:'official'},verification:{status:'verified'}};
 };
@@ -64,9 +72,12 @@ const review=createServer(async(req,res)=>{
     const body=parts.length?JSON.parse(Buffer.concat(parts).toString()):null;
     requests.push({path,code:body?.code,viaN8n:req.headers['x-fixture-n8n']==='1'});
     if(path==='/lg-home')return send('<section data-area="메인 최신 제품 소식 영역">'+
+      '<a href="/air-conditioners/'+sale.toLowerCase()+'">세트</a>'+
       [weekly,existing,bundle].map(code=>'<a href="/monitors/'+code.toLowerCase()+'">제품</a>').join('')+'</section>','text/html');
     if(path.startsWith('/lg-model/')){
       const code=path.split('/').at(-1).toUpperCase();
+      if(code===sale)return send(htmlModel(code,'LG 2in1').replace('모니터','에어컨')+
+        '<dl><dt>구성품</dt><dd>'+child+' (실내기)</dd></dl>','text/html');
       return send(htmlModel(code,code===bundle?'LG 세트':'LG 단품'),'text/html');
     }
     if(path==='/gmail-fixture'){
@@ -159,10 +170,21 @@ try{
     assert.equal((await trigger('fixture-manual')).status,200);
     await until(()=>requests.some(r=>r.path==='/ai/status'&&r.code===weekly),'manual looked up new model');
     assert.equal(job(weekly),undefined);
+    assert.equal(job(child),undefined);
+    const stored=()=>read.prepare('SELECT spec FROM catalog_sale_sets WHERE code=?').get(sale);
+    assert.equal(stored(),undefined);
     assert.equal((await trigger('fixture-weekly')).status,200);
     await until(()=>job(weekly)?.status==='pending_review','weekly publication');
     assert.equal(job(existing),undefined);
     assert.equal(job(bundle),undefined);
+    await until(()=>job(child)?.status==='needs_review','weekly set split');
+    assert.equal(JSON.parse(stored().spec).source,salePage);
+    for(const skip of [sale,outdoor,indoor])assert.equal(job(skip),undefined);
+    assert.equal(generated.filter(row=>row.code===child).length,1);
+    assert.equal(generated.find(row=>row.code===child).officialSource,undefined);
+    const units=await fetch(app+'/api/catalog/scan?code='+sale).then(r=>r.json());
+    assert.deepEqual(units.components.map(u=>u.code),[indoor,child]);
+    assert.equal(units.components[0].status,'collectible');
     assert.equal(generated.find(row=>row.code===weekly).officialSource,officialModel);
     const state=await fetch(app+'/api/catalog/scan?code='+weekly).then(r=>r.json());
     assert.equal(state.status,'collectible');
@@ -178,7 +200,7 @@ try{
     assert.deepEqual(await registration(camera),{code:camera,reviewStatus:'needs_review',
       appLookupStatus:'not_found',collectible:false,productId:null,matchedCode:null});
     const queue=await fetch(origin+'/webhook/miniroom-review-queue',{headers:{'X-Miniroom-Intake-Key':key}}).then(r=>r.json());
-    assert.deepEqual(new Set(queue.jobs.map(r=>r.code)),new Set([camera,manual,weekly]));
+    assert.deepEqual(new Set(queue.jobs.map(r=>r.code)),new Set([camera,manual,weekly,child]));
     assert.equal(queue.csrf,undefined);
     assert.equal((await trigger('fixture-mail')).status,500);
     await until(()=>mail.length===1,'Gmail first attempt');
@@ -187,7 +209,7 @@ try{
     db.exec('UPDATE ai_mail_batch SET created=0');
     rejectMail=false;
     assert.equal((await trigger('fixture-mail')).status,200);
-    await until(()=>read.prepare('SELECT count(*) n FROM ai_review_events WHERE emailed IS NOT NULL').get().n===2,'Gmail acknowledged');
+    await until(()=>read.prepare('SELECT count(*) n FROM ai_review_events WHERE emailed IS NOT NULL').get().n===3,'Gmail acknowledged');
     const mime=Buffer.from(mail.at(-1),'base64url').toString();
     assert.match(mime,/Content-ID: <candidate\d+>/);
     assert.match(mime,/Content-ID: <art\d+>/);
@@ -210,7 +232,7 @@ try{
       appLookupStatus:'review_required',collectible:false,productId:null,matchedCode:null});
     const after=await fetch(origin+'/webhook/miniroom-review-queue',{headers:{'X-Miniroom-Intake-Key':key}}).then(r=>r.json());
     assert.ok(after.jobs.every(row=>![weekly,manual,camera].includes(row.code)));
-    console.log('PASS real Docker n8n · camera and manual routing · weekly LG filtering · Gmail retry and ACK · catalog registration across review states');
+    console.log('PASS real Docker n8n · camera and manual routing · weekly LG filtering and verified set split · Gmail retry and ACK · catalog registration across review states');
     db.close();read.close();
   });
 }catch(error){

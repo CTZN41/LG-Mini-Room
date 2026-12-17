@@ -18,29 +18,15 @@ async function verify(browser,width,height){
   const open=()=>button('이 모델이 아닌가요? 정정하기').tap();
   try{
     await page.goto(scanResult);
-    if(width===320)await page.route('**/api/catalog/camera-products',route=>route.fulfill({status:503,body:'unavailable'}),{times:1});
     await open();
-    if(width===320)await button('다시 불러오기').tap();
-    const choices=dialog.locator('#correctionCandidates button');
-    await choices.nth(2).waitFor();
-    assert.equal(await choices.count(),3);
-    const bounds=await dialog.boundingBox();
-    assert.ok(bounds.x>=-1&&bounds.y>=-1&&bounds.x+bounds.width<=width+1&&bounds.y+bounds.height<=height+1);
-    if(process.env.C05_SCREENSHOT&&width===390)await page.screenshot({path:process.env.C05_SCREENSHOT});
-    const alternative=await choices.nth(1).getAttribute('data-model');
     const originalLayout=await layout();
-    await choices.nth(1).tap();
-    assert.match(await page.locator('#collectedUse').innerText(),new RegExp(alternative));
-    assert.deepEqual((await state()).collection||[],[]);
-    await open();await button('모델 확인 뒤로 가기').tap();
-    assert.match(await page.locator('#collectedUse').innerText(),new RegExp(alternative));
-    await open();await page.locator('#correctionSearchOpen').tap();
-    const query=page.getByLabel('모델명 또는 제품명');
-    await query.fill('LZ-H154GB');
-    assert.match(await page.locator('#correctionStatus').innerText(),/일치하는 제품이 없어요/);
-    await query.fill('휘센');
-    assert.ok(await dialog.locator('#correctionMatches button').count()>0);
-    await query.fill('rd21gsgr');
+    const query=dialog.locator('#correctionQuery');
+    const search=async code=>{await query.fill(code);await query.press('Enter')};
+    assert.equal(await dialog.locator('[data-model]').count(),0);
+    await button('모델 확인 뒤로 가기').tap();
+    await open();
+    await search('휘센');await page.getByText(/일치하는 수집 제품이 없어요/).waitFor();
+    await search('rd21gsgr');
     await dialog.locator('[data-model="RD21GSGR"]').tap();
     assert.match(await page.locator('#collectedUse').innerText(),/RD21GSGR/);
     assert.deepEqual((await state()).collection||[],[]);
@@ -52,41 +38,19 @@ async function verify(browser,width,height){
     assert.deepEqual(await layout(),originalLayout);
     await page.reload();
     assert.deepEqual((await state()).collection,[key]);
-    await button('＋ 가전 촬영').tap();
-    await page.waitForURL('**/scan?**');
-    await page.getByTestId('album-input').waitFor({state:'attached'});
-    if(width===390){
-      const png=await page.evaluate(()=>{
-        const canvas=document.createElement('canvas');canvas.width=240;canvas.height=160;
-        return canvas.toDataURL().split(',')[1];
-      });
-      await page.getByTestId('album-input').setInputFiles({name:'label.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
-      await page.getByTestId('confirm').waitFor();
-    }
-    await page.getByRole('button',{name:'카탈로그에서 직접 찾기',exact:true}).first().click();
-    await dialog.locator('#correctionQuery:enabled').waitFor();
-    assert.equal(new URL(page.url()).search,'?space=dream');
-    await query.fill(tv.modelCode);
+    await page.goto(url);
+    await page.waitForFunction(()=>typeof document.getElementById('libraryButton')?.onclick==='function');
+    await page.locator('#scanDream').tap();
+    await page.locator('.camera-entry .search').tap();
+    await search(tv.modelCode);
     await dialog.locator('[data-model="'+tv.modelCode+'"]').tap();
-    await open();await button('다시 촬영').tap();
-    await page.waitForURL('**/scan?**');
-    assert.equal(new URL(page.url()).searchParams.get('catalogSearch'),'1');
-    await page.getByRole('button',{name:'닫기',exact:true}).tap();
-    await page.waitForURL(url);
+    await open();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),dialog.getByRole('button',{name:'카메라 사용'}).tap()]);
+    assert.equal(await picker.element().getAttribute('capture'),'environment');
     assert.deepEqual((await state()).collection,[key]);
     assert.deepEqual(await layout(),originalLayout);
-    if(width===390){
-      await page.goto(scanResult);await open();
-      await dialog.locator('[data-model="'+alternative+'"]').tap();
-      await button('드림룸에 놓기').tap();await button('여기에 놓기').tap();await page.locator('#scanPlaced').waitFor();
-      const placedKey='catalog:tv:'+alternative;
-      const placed=await layout();
-      assert.equal(placed.layouts[placed.room].filter(item=>item.k===placedKey).length,1);
-      assert.deepEqual((await state()).collection,[key,placedKey]);
-      await page.reload();assert.deepEqual((await state()).collection,[key,placedKey]);
-    }
     assert.deepEqual(errors,[]);
-    console.log(width+'×'+height+' PASS suggested model, back, excluded model, name/code search, save only on confirmation, reload, camera direct search and retake');
+    console.log(width+'×'+height+' PASS exact model search, correction, back, save only on confirmation, reload and retake');
   }finally{await context.close()}
 }
 (async()=>{

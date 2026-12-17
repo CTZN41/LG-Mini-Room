@@ -14,7 +14,7 @@ async function scanTestLabel(page,code,embedded=false){
     ctx.fillText('MODEL: '+code,80,245);ctx.fillText(code+'.AKOR',80,338);return canvas.toDataURL().split(',')[1];
   },code);
   const picker=page.waitForEvent('filechooser');
-  if(embedded)await page.locator('#scanDream').tap();
+  if(embedded){await page.locator('#scanDream').tap();await page.locator('.camera-entry .capture').tap()}
   else await page.getByRole('button',{name:'앨범에서 선택'}).tap();
   await (await picker).setFiles({name:'test-model.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')});
   const scanner=embedded?page.frameLocator('dialog.camera-frame iframe'):page;
@@ -49,7 +49,7 @@ withServer(async base=>{
         return;
       }
       // The home shortcut uses the separate scanner when there is no file gesture.
-      await p.goto(base+'/miniroom/home?space=dream');await p.locator('#shoot').tap();await p.waitForURL(camera+'?**');
+      await p.goto(base+'/miniroom/home?space=dream');await p.locator('#shoot').tap();await p.locator('.camera-entry .capture').tap();await p.waitForURL(camera+'?**');
       if(item)await scanTestLabel(p,item.modelCode);
       else await p.getByRole('button').filter({hasText:'✕'}).tap();
       await p.waitForURL(url=>url.origin===base && url.pathname==='/editor' && !url.searchParams.has('camera'));

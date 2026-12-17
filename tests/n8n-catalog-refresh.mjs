@@ -53,6 +53,19 @@ const audited = runCode('제품별 DB 판정', items(
 ), {'제품 상세와 모델 일치 확인': link(verified)});
 assert.equal(audited[0].json.matchedCode, 'QA27BASE');
 assert.deepEqual(audited[6].json.dbReasons, ['component_only']);
+const packagePage=detail('LG 휘센 에어컨 2in1 | FQ25GN9BE2 | 에어컨', 'FQ25GN9BE2');
+packagePage.json.data+='<dl><dt>구성품</dt><dd>내역</dd></dl>';
+const [candidate]=runCode('제품 상세와 모델 일치 확인',[packagePage],{'공식 최신 목록 읽기':{all:()=>[parsed[1]]}});
+assert.equal(candidate.json.review,'set_candidate');
+const split={saleCode:'FQ25GN9BE2',status:'component_selection',components:[
+  {code:'FQ211NN',role:'스탠드 실내기',category:'에어컨',status:'collectible',modelCode:'FQ211NN'},
+  {code:'SQ212NN',role:'벽걸이 실내기',category:'에어컨',status:'not_found'}]};
+const components=runCode('제품별 DB 판정',items(split,split),{'제품 상세와 모델 일치 확인':link([candidate,candidate])});
+const mismatch=runCode('제품별 DB 판정',items(split),{'제품 상세와 모델 일치 확인':link([verified[1]])});
+assert.equal(runCode('DB에 없는 단품만 추리기',mismatch).length,0);
+const newUnits=runCode('DB에 없는 단품만 추리기',components);
+assert.deepEqual(newUnits.map(x=>x.json.code),['SQ212NN']);
+assert.equal(newUnits[0].json.source,undefined);
 const missing = runCode('DB에 없는 단품만 추리기', audited);
 assert.deepEqual(missing.map(item => item.json.code), ['HYQA510', 'ASQA300']);
 for (const preview of [true, false]) {

@@ -40,7 +40,7 @@ withServer(async base=>{
         assert.ok(camera.width>=44&&camera.height>=44);
         assert.ok(camera.x+camera.width<=sheet.x+sheet.width-8,'촬영 버튼과 오른쪽 탭 사이 여백');
         const cameraTap=page.waitForEvent('filechooser');
-        await page.locator('#scanDream').tap();
+        await page.locator('#scanDream').tap();await page.locator('.camera-entry .capture').tap();
         await (await cameraTap).setFiles([]);
         assert.ok(await page.locator('#libraryButton').isHidden());
         await button.tap();assert.equal(await view.getAttribute('data-zoom'),'1');

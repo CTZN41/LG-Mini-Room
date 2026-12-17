@@ -39,7 +39,7 @@
   <script defer src="product-catalog.js"></script>
   <script defer src="shop-catalog.js"></script><script defer src="room-expansion.js"></script><script defer src="dot-scene.js"></script>
   <script defer src="account-storage.js"></script>
-  <script defer src="room-environment.js"></script><link rel="stylesheet" href="/quest-toast.css"><script defer src="/quest-toast.js"></script><link rel="stylesheet" href="/reward-fx.css"><script defer src="/reward-fx.js"></script><script defer src="dot-editor.js"></script>
+  <script defer src="room-environment.js"></script><link rel="stylesheet" href="/quest-toast.css"><script defer src="/quest-toast.js"></script><link rel="stylesheet" href="/reward-fx.css"><script defer src="/reward-fx.js"></script><script defer src="/camera-entry.js"></script><script defer src="dot-editor.js"></script>
   <script defer src="mini-music.js"></script>
   <link rel="stylesheet" href="thinq/shell.css"><link rel="stylesheet" href="/slide-segment.css"><script defer src="/slide-segment.js"></script>
   <script defer src="thinq/shell.js"></script>
@@ -134,7 +134,7 @@
     </section>
     <div id="comboHint" class="mini-notice" role="status"></div>
     <section id="living" hidden aria-label="방 상호작용"><strong id="lifeTitle"></strong><div id="routineTools" role="group" aria-label="루틴 관리" hidden></div><span id="lifeDetail" role="status"></span><section id="previewChanges" hidden><h3>바뀔 값</h3><ul></ul></section><section id="runResults" aria-labelledby="runResultTitle" hidden><h3 id="runResultTitle">기기별 실행 결과</h3><ul aria-live="polite"></ul></section><div id="lifeActions"></div></section></div>
-    <div class="room-actions"><template id="dreamScanControl"><div class="camera"><button id="scanDream" hidden>＋ 가전 촬영</button></div></template></div>
+    <div class="room-actions"><template id="dreamScanControl"><div class="camera"><button id="scanDream" hidden disabled>＋ 가전 촬영</button></div></template></div>
     <div class="selection">
       <div class="selection-info">
         <div class="selectedName"><img id="editPhoto" hidden alt=""><canvas id="sample" width="40" height="40" hidden></canvas><span><span id="name" role="status">제품을 눌러 선택</span><small id="unknownEditModel" hidden>모델명 미확인</small></span></div>
@@ -196,14 +196,12 @@
 <dialog id="modelCorrection" aria-labelledby="correctionTitle">
   <div class="correction-hud" aria-label="미니룸 현황"><span id="correctionLevel"></span><progress id="correctionXp" max="10" aria-label="다음 레벨까지의 경험치"></progress><span id="correctionPoints"></span></div>
   <div class="correction-sheet"><header><button class="close" aria-label="모델 확인 뒤로 가기">‹</button><h2 id="correctionTitle">모델 확인</h2></header>
-  <p id="correctionPrompt">이 중에 있나요?</p>
-  <div id="correctionCandidates"></div>
-  <button id="correctionSearchOpen" class="correction-row"><span aria-hidden="true">⌕</span><span><strong>카탈로그에서 직접 찾기</strong><small>모델명이나 제품 이름으로 검색</small></span><b>검색</b></button>
-  <section id="correctionSearch" hidden>
-    <label for="correctionQuery">모델명 또는 제품명</label>
-    <input type="search" id="correctionQuery" autocomplete="off" placeholder="예: 휘센, FQ16ET4HSN">
-    <div id="correctionMatches"></div><button id="correctionMore" hidden>결과 더 보기</button>
-  </section>
+  <form id="correctionSearch">
+    <label for="correctionQuery">라벨에 적힌 모델명 전체를 입력해 주세요.</label>
+    <div><input type="search" id="correctionQuery" aria-label="모델명" enterkeyhint="search" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="200" placeholder="모델명 입력" required>
+    <button id="correctionSubmit" type="submit">검색</button></div>
+  </form>
+  <div id="correctionMatches"></div>
   <p id="correctionStatus" role="status"></p>
   <button id="correctionRetry">다시 촬영</button></div>
 </dialog>

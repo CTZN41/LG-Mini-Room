@@ -328,7 +328,13 @@ async function showRoom(target,failed=false){
   else if(!byId('shoot')){
     const template=byId('dreamCameraLink'),link=template.content.firstElementChild.cloneNode(true);
     link.href=editor('dream',{homeAction:'scan'});template.before(link);
-    if('indexedDB' in window)link.onclick=e=>{e.preventDefault();shootFromHome(link)};
+    link.onclick=e=>{
+      e.preventDefault();
+      chooseApplianceSource(
+        ()=>'indexedDB' in window?shootFromHome(link):location.assign(link.href),
+        ()=>location.assign(editor('dream',{homeAction:'search'}))
+      );
+    };
   }
   const title=byId('listTitle');
   if(visitId||my)title.textContent=visitId?'방 안의 가전':'등록 가전 상태';

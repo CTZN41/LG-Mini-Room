@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {existsSync,statSync} from 'node:fs';
 import sharp from 'sharp';
 import {screenGlass} from '../public/sprite-screen.mjs';
+import {scanModel,canLinkSale} from '../catalog.mjs';
+import {ensureSets,saleIndex,resolveUnits} from '../catalog-sets.mjs';
 import {ensureSpriteStore} from '../catalog-sprites.mjs';
 import {fridgeDoorRegions,validFridgeDoorRegions} from '../fridge-door-regions.mjs';
 import {reviewedWasherInteraction,validWasherInteraction} from '../washer-interaction.mjs';
@@ -48,8 +50,40 @@ export function runAI(row) {
       });
     proc.stdin.on('error',()=>{});
     proc.stdin.end(JSON.stringify({code:row.code,category:row.category,name:row.name,officialSource:row.officialSource,
-      referencePhoto:row.referencePhoto,feedback:row.feedback,view:row.view,sprite:row.sprite}));
+      candidateUrl:row.candidateUrl,projection:row.projection,referencePhoto:row.referencePhoto,feedback:row.feedback,view:row.view,sprite:row.sprite}));
   });
+}
+
+// All coordinates refer to the normalized, unmirrored front sprite.
+function manualRegions(category,input,{pixels,w,h}){
+  if(!input||input.w!==w||input.h!==h)fail(409,'도트 크기가 달라졌어요. 영역을 다시 설정해 주세요.');
+  const meta={manualInteraction:true};
+  const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)&&
+    p[0]>=0&&p[0]<w&&p[1]>=0&&p[1]<h;
+  if(['모니터','TV'].includes(category)){
+    const {top,bottom}=input.glass||{};
+    if(![top,bottom].every(edge=>Array.isArray(edge)&&edge.length===2&&edge.every(point))||
+       top[1][0]-top[0][0]<5||top.some(([x,y],i)=>bottom[i][0]!==x||bottom[i][1]-y<5))
+      fail(400,'화면 왼쪽과 오른쪽의 위아래 경계를 확인해 주세요.');
+    meta.glass={top,bottom};
+  }else if(category==='냉장고'){
+    meta.fridgeDoors=validFridgeDoorRegions(input.fridgeDoors,{pixels,w,h});
+    if(!meta.fridgeDoors)fail(400,'문이 서로 겹치거나 제품을 벗어났어요. 양쪽 높이도 맞춰 주세요.');
+  }else if(category==='세탁기'&&input.washerInteraction){
+    meta.washerInteraction=validWasherInteraction({type:'top',lid:input.washerInteraction.washerLid},{pixels,w,h});
+    if(!meta.washerInteraction?.washerLid)fail(400,'뚜껑은 상단에 맞추고 조작부는 뚜껑 밖에 놓아 주세요.');
+  }else{
+    const key=['건조기','세탁기'].includes(category)?'drumCenter':
+      category==='가습기'?'mistOutlet':['에어컨','제습기','공기청정기'].includes(category)?'outlet':null;
+    if(!key||!point(input[key]))fail(400,'제품에 맞는 동작 위치를 지정해 주세요.');
+    meta[key]=input[key];
+  }
+  return meta;
+}
+const regionKeys=['glass','fridgeDoors','fridgeDoorsHash','washerInteraction','washerInteractionHash','drumCenter','outlet','mistOutlet'];
+function applyRegions(meta,regions){
+  for(const key of regionKeys)delete meta[key];
+  return Object.assign(meta,regions);
 }
 
 export async function spritePng(encoded){
@@ -73,14 +107,14 @@ export async function spritePng(encoded){
     .png({palette:true,colours:48,dither:0}).toBuffer();
 }
 
-function officialSourceFor(input,owner,code){
+export function officialSourceFor(input,owner,code){
   if(owner!=='lg-catalog-refresh'||input.officialSource==null)return null;
   try{
     const url=new URL(input.officialSource);
     const route=/^\/product\/([a-z-]+)\/([a-z0-9-]+)$/.exec(url.pathname);
     if(url.origin==='https://www.lge.co.kr'&&!url.username&&!url.password&&!url.search&&!url.hash&&route){
       const model=route[2].toUpperCase();
-      if(model===code||route[1]==='tvs'&&model.replace(/-(WALL|STAND)$/,'')===code)return url.href;
+      if(model===code||model===code+'-AKOR'||route[1]==='tvs'&&model.replace(/-(WALL|STAND)$/,'')===code)return url.href;
     }
   }catch{}
   fail(400,'모델과 일치하는 LG 공식 신제품 주소를 확인해 주세요.');
@@ -99,12 +133,15 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       decision TEXT NOT NULL,comment TEXT NOT NULL, created INTEGER NOT NULL, emailed INTEGER, UNIQUE(code,version));
     `);
   ensureSpriteStore(db);
+  ensureSets(db);
   const q=s=>db.prepare(s),get=code=>q('SELECT * FROM ai_intake WHERE code=?').get(code);
   function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
   function submit(input,owner,manualPhoto=null,manualReview=false){
     const fields=checkSubmission(input);
     const officialSource=officialSourceFor(input,owner,fields.code);
-    return tx(()=>{
+    return tx(()=>insert(fields,owner,officialSource,manualPhoto,manualReview));
+  }
+  function insert(fields,owner,officialSource,manualPhoto,manualReview){
       const existing=get(fields.code);
       if(existing){
         if(!manualPhoto)return existing;
@@ -130,6 +167,53 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
         event(fields.code,0,'needs_review','사용자가 본체 사진을 제출했어요.');
       }else if(manualReview)event(fields.code,0,'needs_review','제품 사진 찾기를 요청했어요.');
       return get(fields.code);
+  }
+  // All codes and roles come from the verified page, never from the browser.
+  function resolveSale(sale,{preview=true,row=null}={}){
+    return tx(()=>{
+      const {code,units,outdoor,source}=sale;
+      const codes=[code,...units.map(unit=>unit.code),...outdoor];
+      if(!source||!officialSourceFor({officialSource:source},'lg-catalog-refresh',code)||
+         !units.length||units.length>2||outdoor.length>1||new Set(codes).size!==codes.length||
+         codes.some(c=>!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(c))||
+         units.some(u=>!['에어컨','세탁기','건조기'].includes(u.category)))fail(400,'공식 구성품 정보를 확인해 주세요.');
+      const latest=row&&get(row.code);
+      const correction=row&&row.code!==code;
+      if(row&&(!latest||latest.version!==row.version||latest.status!==row.status||
+        latest.lease!==row.lease||latest.product_id||!['processing','needs_review'].includes(row.status)))
+        fail(409,'다른 검수자가 먼저 변경했어요.');
+      const {sets,outdoor:excluded}=saleIndex(db),known=sets.get(code);
+      const match=scanModel(code);
+      const conflict=known&&JSON.stringify(known)!==JSON.stringify(sale);
+      if(conflict||(!match.saleCode&&!canLinkSale(match))||units.some(u=>sets.has(u.code)||excluded.has(u.code))||
+         [...sets.values()].some(s=>s.units.some(u=>u.code===code||outdoor.includes(u.code)))||
+         outdoor.some(c=>sets.has(c)||scanModel(c).status==='collectible'||get(c)?.product_id))
+        fail(409,'기존 모델 또는 구성품 정보와 충돌해요. 단품 모델을 확인해 주세요.');
+      let result=resolveUnits(sale,scanModel);
+      if(correction){
+        // Only a human can confirm one O/0 discrepancy against a single registered unit.
+        const observed=row.code,expected=result.code;
+        if(row.status!=='needs_review'||result.status!=='collectible'||row.category!==result.category||
+           scanModel(observed).status!=='not_found'||observed.replaceAll('O','0')!==expected.replaceAll('O','0')||
+           [...observed].filter((char,i)=>char!==expected[i]).length!==1)
+          fail(409,'신청 모델과 공식 단품 코드가 일치하지 않아요. 라벨을 확인해 주세요.');
+        result={...result,observed};
+      }
+      if(preview)return result;
+      if(!known)q('INSERT INTO catalog_sale_sets VALUES(?,?)').run(code,JSON.stringify(sale));
+      // An existing camera request can arrive while the weekly crawl is running.
+      // Let its own worker complete the split under the original lease.
+      if(row){
+        for(const unit of result.components||[]){
+          if(unit.status!=='not_found'||get(unit.code))continue;
+          const fields=checkSubmission({...unit,name:'LG '+unit.role+' '+unit.code,consent:true});
+          insert(fields,row.requester,null);
+        }
+        q("UPDATE ai_intake SET status='components',version=version+1,lease=NULL,reason=NULL,evidence=? WHERE code=?")
+          .run(JSON.stringify({sale,...(correction&&{confirmedUnit:result.code})}),row.code);
+        event(row.code,row.version+1,'components',(correction?'관리자 모델명 정정 · ':'공식 구성품 확인 · ')+units.map(u=>u.code).join(', '));
+      }
+      return result;
     });
   }
   function event(code,version,decision,comment){q('INSERT INTO ai_review_events(code,version,decision,comment,created) VALUES(?,?,?,?,?)').run(code,version,decision,comment,Date.now())}
@@ -204,16 +288,17 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     }
     return washerChecks.get(key);
   }
-  async function publish(row,assets,decision,source,comment,evidence,displayName){
+  async function publish(row,assets,decision,source,comment,evidence,displayName,interaction){
     const {data:pixels,info:{width:w,height:h}}=await sharp(assets.art).ensureAlpha().raw().toBuffer({resolveWithObject:true});
     const isDisplay=row.category==='모니터'||row.category==='TV';
     const meta={w,h,ax:Math.floor(w/2),ay:h-2,generated:true,
       ...(isDisplay?{glass:screenGlass({pixels,w,h})}:{})};
-    if(row.category==='냉장고'){
+    if(interaction)applyRegions(meta,manualRegions(row.category,interaction,{pixels,w,h}));
+    if(!interaction&&row.category==='냉장고'){
       const doors=await checkFridgeArt(row,assets.art,assets.photo,{pixels,w,h});
       if(doors)Object.assign(meta,{fridgeDoors:doors,fridgeDoorsHash:createHash('sha256').update(assets.art).digest('hex')});
     }
-    if(row.category==='세탁기'){
+    if(!meta.manualInteraction&&row.category==='세탁기'){
       const interaction=await checkWasherArt(row,assets.art,assets.photo,{pixels,w,h});
       if(interaction)Object.assign(meta,{washerInteraction:interaction,
         washerInteractionHash:createHash('sha256').update(assets.art).update(assets.photo).digest('hex')});
@@ -255,11 +340,17 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       return get(r.code);
     });
     if(!row)return null;
-    let hold,candidatePhoto,officialSource;
+    let hold,candidatePhoto,officialSource,candidates;
     try{
       if(row.requester==='lg-catalog-refresh')officialSource=JSON.parse(row.evidence||'{}').officialSource;
-      const out=await generate({...row,officialSource});
+      const known=saleIndex(db).sets.get(row.code);
+      const out=known?{sale:known}:await generate({...row,officialSource});
+      if(out.sale){
+        resolveSale(out.sale,{preview:false,row});
+        return get(row.code);
+      }
       if(out.hold){
+        candidates=out.hold.candidates;
         const {photo,...candidate}=out.hold.candidate||{};
         hold={firstPage:out.hold.firstPage||null,candidate:Object.keys(candidate).length?candidate:null};
         if(photo)candidatePhoto=await decodePhoto(photo).catch(()=>null);
@@ -271,7 +362,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     }catch(e){
       tx(()=>{if(get(row.code).lease!==row.lease)return;
         q("UPDATE ai_intake SET status='needs_review',version=version+1,lease=NULL,reason=?,evidence=? WHERE code=?")
-          .run(/^[\w]{1,60}$/.test(e.message)?e.message:'generation_failed',hold||officialSource?JSON.stringify({hold,officialSource}):null,row.code);
+          .run(/^[\w]{1,60}$/.test(e.message)?e.message:'generation_failed',hold||officialSource?JSON.stringify({hold,officialSource,candidates}):null,row.code);
         q('DELETE FROM ai_review_candidate WHERE code=?').run(row.code);
         if(candidatePhoto)q('INSERT INTO ai_review_candidate VALUES(?,?)').run(row.code,candidatePhoto);
         event(row.code,row.version+1,'needs_review','')});
@@ -281,6 +372,26 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
   async function review(input){
     const row=get(input.code),comment=String(input.comment||'').trim().slice(0,1000);
     if(!row||row.version!==input.version||!['pending_review','needs_review','approved'].includes(row.status))fail(409,'검수 목록을 새로고침해 주세요.');
+    const approvingRegions=input.action==='approve'&&input.interaction&&row.status==='pending_review';
+    if(approvingRegions||['preview-interaction','save-interaction'].includes(input.action)){
+      const save=approvingRegions||input.action==='save-interaction';
+      const stored=q("SELECT a.png,v.meta FROM reviewed_product_art a JOIN catalog_sprite_views v USING(product_id,receipt) WHERE a.product_id=? AND a.receipt=? AND v.view='front'").get(row.product_id,'ai:'+row.code);
+      if((save&&input.art)||(!stored&&!input.art))fail(400,'새 도트의 영역은 수정본과 함께 적용해 주세요.');
+      const art=input.art?await spritePng(input.art):Buffer.from(stored.png);
+      const {data:pixels,info:{width:w,height:h}}=await sharp(art).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+      const regions=manualRegions(row.category,input.interaction,{pixels,w,h});
+      if(!save)return {regions};
+      return tx(()=>{
+        if(get(row.code)?.version!==row.version)fail(409,'다른 검수자가 먼저 변경했어요.');
+        const meta=applyRegions(JSON.parse(stored.meta),regions);
+        q("UPDATE catalog_sprite_views SET meta=? WHERE product_id=? AND view='front' AND receipt=?")
+          .run(JSON.stringify(meta),row.product_id,'ai:'+row.code);
+        if(approvingRegions)q("UPDATE products SET photo_review_status='approved' WHERE product_id=?").run(row.product_id);
+        q('UPDATE ai_intake SET version=version+1,status=? WHERE code=?').run(approvingRegions?'approved':row.status,row.code);
+        event(row.code,row.version+1,approvingRegions?'approved':'interaction',comment||'상호작용 영역 설정');
+        return get(row.code);
+      });
+    }
     if(input.action==='replace'){
       if(!comment)fail(400,'수정 의견을 적어 주세요.');
       if(!input.photo&&!input.art)fail(400,'수정할 사진이나 도트를 선택해 주세요.');
@@ -292,7 +403,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
         const assets=await storeAssets(null,input.art,Buffer.from(candidate.photo));
         const evidence=JSON.parse(row.evidence||'{}');
         const source=evidence.hold?.candidate?.page||'관리자 제공';
-        return publish(row,assets,'approved',source,comment,JSON.stringify({...evidence,reviewedCandidate:true}),row.name);
+        return publish(row,assets,'approved',source,comment,JSON.stringify({...evidence,reviewedCandidate:true}),row.name,input.interaction);
       }
       const old=row.product_id&&q('SELECT i.image_id,i.sha256,i.mime_type,a.png FROM products p JOIN images i USING(image_id) JOIN reviewed_product_art a USING(product_id) WHERE p.product_id=?').get(row.product_id);
       let photo;
@@ -309,7 +420,19 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       }
       const assets=await storeAssets(input.photo,art,photo);
       if(!input.art&&old)assets.art=Buffer.from(old.png);
-      return publish(row,assets,'approved','관리자 제공',comment,row.evidence,row.name);
+      let regions=input.interaction;
+      if(!input.art&&old&&!regions){
+        const previous=JSON.parse(q("SELECT meta FROM catalog_sprite_views WHERE product_id=? AND view='front'").get(row.product_id).meta);
+        if(previous.manualInteraction)regions=previous;
+      }
+      const evidence=JSON.parse(row.evidence||'{}');
+      if(input.photo){
+        const choice=Number.isInteger(input.candidateIndex)&&evidence.candidates?.[input.candidateIndex];
+        evidence.selected=choice||{sourceType:'upload'};
+        delete evidence.verification;
+      }
+      return publish(row,assets,'approved',input.photo?evidence.selected.page||'관리자 제공':row.source||'관리자 제공',
+        comment,JSON.stringify(evidence),row.name,regions);
     }
     return tx(()=>{
       if(input.action==='approve' && row.status==='pending_review'){
@@ -321,5 +444,5 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       return get(row.code);
     });
   }
-  return {db,get,submit,processNext,review,checkFridgeArt,checkWasherArt};
+  return {db,get,submit,resolveSale,processNext,review,checkFridgeArt,checkWasherArt};
 }

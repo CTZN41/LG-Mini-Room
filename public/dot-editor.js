@@ -71,7 +71,7 @@
   const params=new URLSearchParams(location.search);
   const homePreview=parent!==window && params.get('homePreview')==='1' && $('account-data');
   const scanControl=$('dreamScanControl');
-  if(online&&space==='dream'&&!homePreview)scanControl.replaceWith(scanControl.content);
+  if(online&&space==='dream'&&!readOnly&&!homePreview)scanControl.replaceWith(scanControl.content);
   function entryError(message){
     if(document.documentElement.dataset.shopEntry||$('decorShop').open){
       $('decorShop').removeAttribute('aria-busy');$('shopNotice').textContent=message;$('shopRetry').hidden=false;return;
@@ -5016,7 +5016,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     inventory();refresh();render();$('catalogBrowse').hidden=true;showCollectionResult(item,row,true);
   }}):null;
   if(catalog)$('openCatalog').onclick=()=>{photoPicker.reset();catalog.gallery();$('library').scrollTop=0};
-  // 가전 촬영: 버튼을 누른 순간 휴대폰 기본 카메라를 열고, 찍은 사진을 미니룸 안에 띄운 LG 카메라(/scan?embed=1)에 넘긴다.
+  // '카메라 사용'을 누른 순간에만 휴대폰 카메라를 열고 촬영한 사진을 LG 카메라에 넘긴다.
   // 브라우저는 사용자가 누른 그 순간에만 기본 카메라를 열 수 있으므로, 누른 순간이 아니면(다른 화면에서 넘어온 경우 등)
   // [카메라 열기]를 한 번 더 누르게 한다. 미니홈 카메라는 홈에서 바로 찍어 사진을 넘긴다(takeHandoffPhoto).
   // 메시지 규칙 (카메라 README 0장): lgcam.ready → lgcam.photo → lgcam.result
@@ -5064,19 +5064,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     }).catch(()=>null);
   }
   function askForCameraTap(){
-    document.querySelector('dialog.camera-ask')?.remove();
-    const dialog=document.createElement('dialog');dialog.className='camera-ask';dialog.setAttribute('aria-label','가전 촬영');
-    const title=Object.assign(document.createElement('p'),{textContent:'가전 라벨을 찍어 볼까요?'});
-    const open=Object.assign(document.createElement('button'),{type:'button',className:'primary',textContent:'📷 카메라 열기'});
-    const cancel=Object.assign(document.createElement('button'),{type:'button',textContent:'취소'});
-    const close=()=>{if(dialog.open)dialog.close();dialog.remove()};
-    open.onclick=()=>{close();openScanner()};cancel.onclick=close;
-    dialog.addEventListener('cancel',close);
-    dialog.append(title,open,cancel);document.body.append(dialog);dialog.showModal();
+    chooseApplianceSource(openScanner,searchWithoutCamera);
   }
   // 카메라 없이도 수집을 이어 갈 수 있게 모델명으로 직접 찾는 화면을 연다.
   function searchWithoutCamera(){
-    showCameraLanding();
     for(const id of ['library','modelCorrection'])if($(id).open)$(id).close();
     void openCorrection();
   }
@@ -5142,7 +5133,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       if(phase==='lookup'){
         const result=await lookupCameraCode(code);
         if(session!==requestSession)return;
-        if(result.status==='collectible'){requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return}
+        if(['collectible','component_selection'].includes(result.status)){requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return}
         if(result.status!=='not_found')throw Error('단품 모델을 확인할 수 없어요. 본체 라벨을 확인해 주세요.');
         requestPhase('details');
         requestStatus.textContent='아직 등록되지 않은 모델이에요. 제품 정보를 확인해 주세요.';return;
@@ -5165,7 +5156,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         requestStatus.textContent='제품 사진을 찾고 있어요.';
         let result=await api('ai');
         for(let attempt=0;attempt<90&&session===requestSession;attempt++){
-          if(['pending_review','approved'].includes(result.status)){
+          if(['pending_review','approved','components'].includes(result.status)){
             requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return;
           }
           if(result.status==='needs_review'){
@@ -5375,6 +5366,30 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(my)$('libraryStatus').textContent=error.message;
     else{$('library').close();notice(error.message)}
   }
+  function chooseComponent(result,source=undefined){
+    if($('library').open)$('library').close();
+    const dialog=document.createElement('dialog');
+    dialog.className='camera-ask';dialog.setAttribute('aria-label','세트 구성품 선택');
+    dialog.append(Object.assign(document.createElement('p'),{textContent:result.saleCode+' · 수집할 제품을 선택해 주세요.'}));
+    dialog.onclose=()=>dialog.remove();
+    for(const unit of result.components){
+      const ready=unit.status==='collectible',missing=unit.status==='not_found'&&space==='dream';
+      const button=document.createElement('button');
+      button.type='button';button.disabled=!ready&&!missing;
+      button.textContent=unit.role+' '+unit.code+' · '+(ready?'선택':missing?'신청 확인':'검수 필요');
+      button.onclick=()=>{
+        dialog.close();
+        if(ready&&source!==undefined){
+          if(!$('library').open)$('library').showModal();
+          showScanChoice(unit,source);
+        }else if(ready)receiveCamera({modelCode:unit.code});
+        else requestProduct(unit.code,{modelCode:unit.code,category:unit.category,displayName:'LG '+unit.role+' '+unit.code});
+      };
+      dialog.append(button);
+    }
+    dialog.append(Object.assign(document.createElement('button'),{type:'button',textContent:'취소',onclick:()=>dialog.close()}));
+    document.body.append(dialog);dialog.showModal();
+  }
   // 카메라 결과 하나를 처리한다 (주소로 돌아온 결과 · 미니룸 안에 띄운 카메라의 메시지 공통). record 가 null 이면 취소
   async function receiveCameraRecord(record){
     if(!record){
@@ -5383,6 +5398,11 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       return;
     }
     const result=await lookupCameraCode(record.modelCode);
+    if(result.reasons?.includes('outdoor_unit'))throw Error('실외기는 수집할 수 없어요. 실내기 라벨을 촬영해 주세요.');
+    if(result.status==='component_selection'){
+      if(record.fullCode&&record.fullCode!==record.modelCode)throw Error('세트 전체 코드를 확인할 수 없어요. 실내기나 단품 라벨을 촬영해 주세요.');
+      return chooseComponent(result);
+    }
     if(space==='dream'&&result.status==='not_found'){
       if($('library').open)$('library').close();
       requestProduct(record.modelCode,record);return;
@@ -5417,8 +5437,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(!response.ok)throw Error('제품 DB에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
     return response.json();
   }
-  function duplicateCameraRegistration(){
+  function duplicateCameraRegistration(today=false){
     const dialog=$('duplicateScan');
+    dialog.querySelector('p').textContent=today?'오늘 이미 수집한 모델이에요. 내일 한 대 더 수집할 수 있어요.':'이미 등록된 가전입니다.';
     if(dialog.open)return;
     if($('library').open)$('library').close();
     dialog.showModal();
@@ -5461,38 +5482,21 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     };
     dialog.showModal();
   }
-  let correctionCatalog;
-  async function getCorrectionCatalog(){
-    if(!correctionCatalog){
-      correctionCatalog=fetch('/api/catalog/camera-products',{signal:AbortSignal.timeout(8000)})
-        .then(async response=>{
-          if(!response.ok)throw Error();
-          const rows=await response.json();
-          return rows.filter(row=>{
-            const key=ProductCatalog.matchModel(row.category,row.modelCode);
-            return key&&model.isCollectibleProduct(key)&&!ProductCatalog.heldSale(key);
-          });
-        }).catch(error=>{correctionCatalog=null;throw error});
-    }
-    return correctionCatalog;
-  }
   let correctionVisit=0;
-  async function openCorrection(original=null){
+  function openCorrection(original=null){
     const dialog=$('modelCorrection'),visit=++correctionVisit;
-    const candidates=$('correctionCandidates'),search=$('correctionSearch'),query=$('correctionQuery');
-    const matches=$('correctionMatches'),more=$('correctionMore'),status=$('correctionStatus');
-    candidates.replaceChildren();matches.replaceChildren();query.value='';more.hidden=true;
-    $('correctionPrompt').hidden=!original;search.hidden=!!original;
-    let catalog=[],limit=12;
-    function choice(row,detail,highlight=false){
+    const query=$('correctionQuery'),submit=$('correctionSubmit');
+    const matches=$('correctionMatches'),status=$('correctionStatus');
+    $('correctionTitle').textContent=original?'모델명 정정':'제품명으로 검색';
+    $('correctionRetry').textContent=original?'다시 촬영':'카메라 사용';
+    function choice(row,key){
       const button=document.createElement('button'),pic=document.createElement('canvas');
       const text=document.createElement('span'),name=document.createElement('strong'),code=document.createElement('small'),action=document.createElement('b');
-      button.className='correction-row'+(highlight?' featured':'');button.dataset.model=row.modelCode;
+      button.className='correction-row';button.dataset.model=row.modelCode;
       pic.width=40;pic.height=44;pic.setAttribute('aria-hidden','true');
-      const key=ProductCatalog.matchModel(row.category,row.modelCode);
       ProductCatalog.restore(M.products,key);M.thumbnail(pic,key,tone());
       name.textContent=ProductCatalog.listTitle(key,row.displayName);
-      code.textContent=[row.modelCode,detail].filter(Boolean).join(' · ');action.textContent='선택';
+      code.textContent=row.modelCode;action.textContent='선택';
       text.append(name,code);button.append(pic,text,action);
       button.onclick=()=>{
         dialog.close();
@@ -5501,40 +5505,50 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       };
       return button;
     }
-    const normalize=value=>String(value||'').toLowerCase().replace(/\s+/g,'');
-    function find(){
-      const needle=normalize(query.value);
-      const rows=needle?catalog.filter(row=>[row.modelCode,row.displayName,row.category].some(v=>normalize(v).includes(needle))):[];
-      matches.replaceChildren(...rows.slice(0,limit).map(row=>choice(row,'')));
-      more.hidden=rows.length<=limit;
-      status.textContent=needle?(rows.length?'검색 결과 '+rows.length+'개':'일치하는 제품이 없어요. 모델명이나 제품 이름을 다시 확인해 주세요.'):'';
+    // An edit or a new visit invalidates any in-flight result, even for the same code.
+    let request=0;
+    function clear(){
+      request++;matches.replaceChildren();status.textContent='';
+      submit.disabled=!query.value.trim();
     }
-    $('correctionSearchOpen').onclick=()=>{search.hidden=false;query.focus()};
-    $('correctionRetry').onclick=openScanner;
-    query.oninput=()=>{limit=12;find()};more.onclick=()=>{limit+=12;find()};
-    query.disabled=true;status.textContent='카탈로그를 불러오는 중이에요.';
+    query.value='';query.oninput=clear;clear();
+    $('correctionSearch').onsubmit=async event=>{
+      event.preventDefault();
+      const code=query.value.trim().toUpperCase();
+      if(!code||submit.disabled)return;
+      clear();submit.disabled=true;
+      const id=request,current=()=>id===request&&visit===correctionVisit&&dialog.open;
+      status.textContent='모델명을 확인하고 있어요.';
+      try{
+        const row=await lookupCameraCode(code);
+        if(!current())return;
+        if(row.status==='component_selection'&&row.saleCode===code){
+          dialog.close();chooseComponent(row,original);return;
+        }
+        if(row.reasons?.includes('outdoor_unit')){
+          status.textContent='실외기는 수집할 수 없어요. 실내기 모델명을 입력해 주세요.';return;
+        }
+        const key=row.status==='collectible'&&ProductCatalog.matchModel(row.category,row.modelCode);
+        if(!key||!model.isCollectibleProduct(key)||ProductCatalog.heldSale(key)){
+          status.textContent='일치하는 수집 제품이 없어요. 모델명 전체를 확인해 주세요.';
+          return;
+        }
+        status.textContent='';
+        matches.replaceChildren(choice(row,key));
+      }catch(error){
+        if(current())status.textContent=error.message;
+      }finally{if(current())submit.disabled=false}
+    };
+    $('correctionRetry').onclick=()=>{
+      dialog.close();
+      if($('library').open)$('library').close();
+      openScanner();
+    };
     $('correctionLevel').textContent=$('roomLevel').textContent;
     $('correctionXp').max=$('roomXp').max;$('correctionXp').value=$('roomXp').value;
     $('correctionPoints').textContent=$('roomPoints').textContent;
     dialog.showModal();dialog.querySelector('.correction-sheet').scrollTop=0;
-    try{catalog=await getCorrectionCatalog()}catch{
-      if(visit===correctionVisit&&dialog.open){
-        status.textContent='카탈로그를 불러오지 못했어요.';
-        const retry=document.createElement('button');retry.textContent='다시 불러오기';
-        retry.onclick=()=>{dialog.close();void openCorrection(original)};status.append(' ',retry);
-      }
-      return;
-    }
-    if(visit!==correctionVisit||!dialog.open)return;
-    query.disabled=false;status.textContent='';
-    if(!original){query.focus();return}
-    const prefixLength=code=>{
-      let n=0;while(n<code.length&&code[n]===original.modelCode[n])n++;
-      return n;
-    };
-    const related=catalog.filter(row=>(row.productType||row.category)===(original.productType||original.category)&&row.modelCode!==original.modelCode)
-      .sort((a,b)=>prefixLength(b.modelCode)-prefixLength(a.modelCode)||a.modelCode.localeCompare(b.modelCode)).slice(0,2);
-    candidates.append(choice(original,'촬영한 모델',true),...related.map(row=>choice(row,'같은 제품군')));
+    query.focus();
   }
   let placedFromScan=null;
   function showStored(key,name,isNew,message){
@@ -5593,14 +5607,18 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   async function showScanChoice(record,original=record){
     const {exact}=ProductCatalog.cameraModel(record);
     if(!exact){$('library').close();notice(record.modelCode+'에 일치하는 수집 모델이 없어요.');return}
-    const daily=!!(accountSnapshot&&original),version=++scanChoiceVersion;
+    const daily=!!accountSnapshot,version=++scanChoiceVersion;
     const ticket=daily?transactionId():null;
     const isNew=!model.collected(exact);
+    let fromStock=false;
     if(daily){
       try{
         const check=await dailyPhoto(exact,record,{preview:true});
         if(version!==scanChoiceVersion||!$('library').open)return;
-        if(check.today)return duplicateCameraRegistration();
+        if(check.today){
+          if(!canAdd(exact))return duplicateCameraRegistration(true);
+          fromStock=true;
+        }
       }catch(error){if(version===scanChoiceVersion)showCameraError(error);return}
     }else if(!isNew)return duplicateCameraRegistration();
     const item=ProductCatalog.restore(M.products,exact),dialog=$('library');
@@ -5609,8 +5627,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     $('correctScan').hidden=false;$('correctScan').onclick=()=>openCorrection(original);
     dialog.querySelector('header .close').setAttribute('aria-label','촬영 결과 닫기');
     $('collectionResult').classList.add('scan-choice');
-    $('scanBadge').textContent=isNew?'NEW!':'추가 수집';
-    $('scanBadge').setAttribute('aria-label',isNew?'새로 발견한 가전':'같은 모델 한 대 더 수집');
+    $('scanBadge').textContent=fromStock?'보유 중':isNew?'NEW!':'추가 수집';
+    $('scanBadge').setAttribute('aria-label',fromStock?'인벤토리에 보관 중':isNew?'새로 발견한 가전':'같은 모델 한 대 더 수집');
     $('scanBadge').classList.toggle('owned',!isNew);
     $('collectedName').textContent=ProductCatalog.productTitle(exact,record.displayName.replaceAll(record.modelCode,'').trim()||item.catalogFamily||record.category);
     $('collectedUse').textContent=record.modelCode;
@@ -5618,18 +5636,20 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     $('scanChoiceError').textContent='';
     M.thumbnail($('collectedPic'),exact,tone());
     showProductPhoto('collectedPhoto',$('collectedPic'),exact);
-    $('placeCollected').textContent='드림룸에 놓기';$('keepScanned').hidden=false;$('continueCollecting').hidden=true;
+    dialog.querySelector('.scan-prompt').textContent=fromStock?'오늘 수집한 모델이에요. 보관 중인 가전을 놓을까요?':'어디에 둘까요?';
+    $('placeCollected').textContent='드림룸에 놓기';$('keepScanned').hidden=fromStock;$('continueCollecting').hidden=true;
     let busy=false;
     async function accept(place){
       if(busy)return;
       busy=true;
+      const decision=!original?'search':original.modelCode===record.modelCode?'confirmed':'corrected';
       try{
-        if(daily){
-          const result=await dailyPhoto(exact,record,{ticket,decision:original.modelCode===record.modelCode?'confirmed':'corrected'});
-          if(!result.added)return duplicateCameraRegistration();
-        }else{
+        if(!fromStock&&daily){
+          const result=await dailyPhoto(exact,record,{ticket,decision});
+          if(!result.added)return duplicateCameraRegistration(result.today);
+        }else if(!daily){
           if(model.collected(exact))return duplicateCameraRegistration();
-          model.collect(exact,original?'photo':'catalog',original?{provider:'lg-camera',decision:'confirmed'}:null);
+          model.collect(exact,original?'photo':'catalog',original?{provider:'lg-camera',decision}:null);
         }
       }catch(error){$('scanChoiceError').textContent=error.message;return}
       finally{busy=false}
@@ -6305,7 +6325,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     }
     for(const button of $('decorShop').querySelectorAll('[data-shop]'))button.onclick=()=>showShop(button.dataset.shop==='goods'?'decor':button.dataset.shop);
     $('bookConfirm').onclick=()=>$('routineBag').close();
-    $('scanDream')?.addEventListener('click',openScanner);
+    if($('scanDream')&&!readOnly){
+      $('scanDream').addEventListener('click',askForCameraTap);
+      $('scanDream').disabled=false;
+    }
     $('bagGroupBack').onclick=()=>navigateBag(bagFilter,'');
     $('routineBag').addEventListener('cancel',event=>{
       if(!bagGroup)return;
@@ -6370,7 +6393,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(!readOnly&&(location.pathname==='/shop'||params.has('homeAction'))){
       const action=location.pathname==='/shop'?'shop':params.get('homeAction'),key=params.get('product');
       const clean=new URL(location.href);clean.searchParams.delete('homeAction');clean.searchParams.delete('product');clean.searchParams.delete('deviceId');history.replaceState(history.state,'',clean);
-      if(action==='scan'&&space==='dream')void openScanner();
+      if(action==='scan'&&space==='dream')askForCameraTap();
+      if(action==='search'&&space==='dream')searchWithoutCamera();
       if(action==='scanPhoto'&&space==='dream')void takeHandoffPhoto().then(file=>file?scanInFrame(file):openScanner());
       if(action==='shop'){
         if(document.documentElement.dataset.shopEntry){

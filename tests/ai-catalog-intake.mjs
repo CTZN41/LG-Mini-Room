@@ -50,6 +50,10 @@ for(let x=3;x<=91;x++){
 const restored=resolveScreenGlass({w:w43,h:h43,pixels:screen43},
   {top:[[5,20],[77,9]],bottom:[[5,63],[77,67]]});
 assert.ok(restored.top.at(-1)[0]>=88,'a screen that reaches the lower scan boundary keeps its right edge');
+const panel=Buffer.alloc(96*87*4);
+for(let x=2;x<94;x++)for(let y=3+Math.floor(x/5);y<=65+Math.floor(x/5);y++)panel[(y*96+x)*4+3]=255;
+const fullPanel=resolveScreenGlass({w:96,h:87,pixels:panel},{top:[[4,6],[90,23]],bottom:[[4,63],[90,71]]});
+assert.ok(fullPanel.bottom.at(-1)[1]>78,'a standless monitor reaches below the old 85% cutoff');
 const {aiService}=await import('../ai-intake/service.mjs');
 const {createReviewAccess}=await import('../ai-intake/review-access.mjs');
 const access=createReviewAccess('https://review.example.invalid/ai/admin','test-key-'.repeat(4));
@@ -57,7 +61,8 @@ const tokenFrom=link=>'Bearer '+new URLSearchParams(new URL(link).hash.slice(1))
 assert.equal(access.scope(tokenFrom(access.link(code))),code);
 assert.equal(access.scope(tokenFrom(access.link(code,{queue:true}))),'*');
 assert.equal(access.scope(tokenFrom(access.link(code,{queue:true}))+'x'),null);
-let calls=0,redraws=0;
+let calls=0,redraws=0,chosenReference;
+const secondShot='https://www.lge.co.kr/qa/monitor-side.jpg';
 let candidateReference,redrawFeedback,fridgeCheckCount=0,fridgeCheckOk=true;
 const api=aiService({base:'http://localhost',csrf:'test',reviewAccess:access,enabled:()=>true,analyze:async r=>{
   if(r.code===washer){
@@ -74,6 +79,22 @@ const api=aiService({base:'http://localhost',csrf:'test',reviewAccess:access,ena
   assert.ok(Buffer.from(r.referencePhoto,'base64').length);
   return {confirmed:true,doors:fridgeCheckOk?verifiedDoors:[[4,7,24,390,14,31,'right']]};
 },generate:async r=>{
+  if(r.view==='review-set'&&r.code==='SQ09EJ1WAS')return {sale:{
+    code:r.code,source:r.officialSource,units:[{code:'SQ09EJ1WAN',category:'에어컨',role:'벽걸이 실내기'}],outdoor:['SQ09EJAU']}};
+  if(r.code.startsWith('QASET')){
+    return {sale:{code:r.code,source:'https://www.lge.co.kr/product/air-conditioners/'+r.code.toLowerCase(),
+      units:[{code:'SQ09EJ1WAN',category:'에어컨',role:'벽걸이 실내기'},
+        {code:'QANEW817',category:'에어컨',role:'스탠드 실내기'}],outdoor:['QAOUT817']}};
+  }
+  if(r.view==='review-photo'){
+    assert.equal(r.candidateUrl,secondShot);
+    return {photo:candidateJpeg.toString('base64')};
+  }
+  if(r.code==='QAMON777'&&r.referencePhoto){
+    assert.equal(r.projection,'front');
+    chosenReference=r.referencePhoto;
+    return {art:displayArt.toString('base64')};
+  }
   if(r.referencePhoto){
     redraws++;assert.ok(Buffer.from(r.referencePhoto,'base64').length>0);
     if(r.code==='QAFAIL123')candidateReference=Buffer.from(r.referencePhoto,'base64');
@@ -81,7 +102,7 @@ const api=aiService({base:'http://localhost',csrf:'test',reviewAccess:access,ena
     return {art:replacement.toString('base64')};
   }
   calls++;await wait(300);
-  if(r.code==='QAFAIL123')return {hold:{reason:'detector_rejected',
+  if(r.code==='QAFAIL123')return {hold:{reason:'detector_rejected',candidates:[{image:secondShot}],
     firstPage:{page:'https://www.lge.co.kr/product/tvs/qafail123',title:'LG 공식 첫 검색 결과'},
     candidate:{kind:'selected',name:'LG 테스트 TV',model:r.code,photo:candidateJpeg.toString('base64'),
       page:'https://www.lge.co.kr/product/tvs/qafail123',image:'https://static.lge.co.kr/qa/first.jpg'},
@@ -89,8 +110,8 @@ const api=aiService({base:'http://localhost',csrf:'test',reviewAccess:access,ena
   if(r.code==='QAFAIL444')throw Error('worker_failed');
   if(r.code==='QAYOLO444')throw Error('detector_unavailable');
   if(r.code==='QAYOLO446')throw Error('photo_worker_failed');
-  if([fridge,robotCode,washer].includes(r.code))return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
-  if(displays.has(r.code))return {photo:jpeg.toString('base64'),art:displayArt.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
+  if([fridge,robotCode,washer].includes(r.code)||r.code.startsWith('QAPOINT'))return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
+  if(displays.has(r.code))return {candidates:[{image:secondShot,sourceType:'official'}],photo:jpeg.toString('base64'),art:displayArt.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
   if(r.code!=='QAYOLO445'&&r.code!==code)throw Error('no_single_product');
   return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:r.code===code?'verified':'deferred',score:.91},candidates:[]};
 }});
@@ -197,6 +218,8 @@ try{
   assert.equal((await call('/ai/digest').then(r=>r.json())).send,false);
   const admin=await browser.newPage();await admin.goto(addr+'/ai/admin?code='+code);
   await admin.locator('#photo').setInputFiles({name:'qa-reference.jpg',mimeType:'image/jpeg',buffer:jpeg});
+  await admin.locator('#preview').getByAltText('첨부한 제품 사진').waitFor();
+  assert.ok(await admin.locator('[data-act=approve]').isDisabled());
   await admin.locator('#comment').fill('몸체 색상을 반영해 주세요.');
   await admin.getByText('AI로 다시 그려보기',{exact:true}).click();
   const sideBySide=admin.locator('#preview');
@@ -359,6 +382,7 @@ try{
   assert.match(supplementHtml,/https:\/\/static\.lge\.co\.kr\/qa\/first\.jpg/);
   await admin.goto(addr+'/ai/admin?code='+failCode);
   await admin.getByAltText('Luna가 처음 선택한 사진').waitFor();
+  assert.equal(await admin.locator('#sources [data-choice]').count(),1);
   await admin.getByAltText('사용자 첨부 사진').waitFor();
   const candidateAsset=await fetch(addr+'/ai/asset?type=candidate&code='+failCode);
   assert.equal(candidateAsset.headers.get('content-type'),'image/jpeg');
@@ -458,6 +482,47 @@ try{
     await tapItem(displayPage,id,'dotroom');
     await displayPage.waitForFunction(id=>window.displayColors.has(id),id);
   }
+  await admin.route(secondShot,route=>route.fulfill({body:candidateJpeg,contentType:'image/jpeg'}));
+  await admin.goto(addr+'/ai/admin?code=QAMON777');
+  await admin.setViewportSize({width:390,height:844});
+  const editSaved=admin.locator('#assets').getByRole('button',{name:'상호작용 설정'});
+  await editSaved.click();
+  await admin.locator('#region-x').fill('12');
+  await admin.locator('#region-x').press('Tab');
+  await admin.locator('#try-region').click();
+  await admin.locator('#save-region').click();
+  await interaction.getByText(/영역을 저장했어요/).waitFor();
+  await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  const monitorMeta=async()=> (await fetch(addr+'/ai/asset?type=interaction&code=QAMON777').then(r=>r.json())).meta;
+  const savedMeta=await monitorMeta();
+  assert.equal(savedMeta.glass.top[0][0],12);
+  assert.equal(savedMeta.manualInteraction,true);
+  assert.equal((await call('/ai/status',{code:'QAMON777'}).then(r=>r.json())).status,'pending_review');
+  assert.equal((await call('/ai/review',{code:'QAMON777',action:'save-interaction',version:1,interaction:savedMeta})).status,409);
+  assert.equal((await call('/ai/review',{code:'QAMON777',action:'save-interaction',version:2,interaction:{...savedMeta,glass:null}})).status,400);
+  assert.equal((await call('/ai/review',{code:'QAMON777',action:'candidate-photo',version:2,index:99})).status,400);
+  await admin.locator('#sources summary').click();
+  await admin.locator('[data-choice]').first().click();
+  await admin.getByAltText('선택한 후보 사진').waitFor();
+  await admin.locator('#projection').selectOption('front');
+  const beforeFailure=await admin.getByAltText('선택한 후보 사진').getAttribute('src');
+  await admin.route('**/ai/review',route=>route.fulfill({status:503,json:{error:'테스트 중 생성 실패'}}),{times:1});
+  await admin.locator('[data-act=preview-redraw]').click();
+  await admin.getByText('테스트 중 생성 실패').waitFor();
+  assert.equal(await admin.getByAltText('선택한 후보 사진').getAttribute('src'),beforeFailure);
+  await admin.locator('[data-act=preview-redraw]').click();
+  await admin.locator('#preview').getByRole('button',{name:'상호작용 설정'}).click();
+  assert.equal(await admin.getByAltText('선택한 후보 사진').getAttribute('src'),'data:image/jpeg;base64,'+chosenReference);
+  await admin.locator('#try-region').click();
+  await interaction.getByText(/수정본 적용 시/).waitFor();
+  assert.ok(await canvasHas([34,38,74]),'manual monitor screen shows the game');
+  await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  await admin.locator('[data-act=replace]').click();
+  await admin.waitForFunction(()=>![...document.querySelector('#jobs').options].some(option=>option.value==='QAMON777'));
+  assert.equal((await monitorMeta()).manualInteraction,true);
+  const photoBytes=await fetch(addr+'/ai/asset?type=photo&code=QAMON777').then(r=>r.arrayBuffer());
+  assert.equal(Buffer.from(photoBytes).toString('base64'),chosenReference);
+  console.log('PASS selected candidate matches AI input and saved photo, editable screen works before and after redraw.');
   const rear=await art('green');
   const rearHash=createHash('sha256').update(rear).digest('hex');
   const {width:w,height:h}=await sharp(rear).metadata();
@@ -574,6 +639,13 @@ try{
     return shelves.length>100&&Math.max(...shelves)-Math.min(...shelves)>36;
   });
   await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  await editSaved.click();
+  await admin.locator('#hinge').selectOption('left');
+  await admin.locator('#try-region').click();
+  await admin.locator('#save-region').click();
+  await interaction.getByText(/영역을 저장했어요/).waitFor();
+  await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  assert.equal((await storedFridge()).meta.fridgeDoors[0][6],'left');
   fridgeCheckOk=false;
   await admin.locator('#comment').fill('테스트 떼기');
   await admin.getByRole('button',{name:'AI로 다시 그려보기'}).click();
@@ -581,7 +653,7 @@ try{
   await interaction.getByText('이 도트의 문 위치는 검수 대기 중이에요.').waitFor();
   assert.equal(await canvasHas([255,243,212]),false);
   await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
-  assert.deepEqual((await storedFridge()).meta.fridgeDoors,verifiedDoors);
+  assert.equal((await storedFridge()).meta.fridgeDoors[0][6],'left');
   await admin.getByRole('button',{name:'수정본 적용',exact:true}).click();
   await admin.getByText('승인했어요.',{exact:true}).waitFor();
   assert.equal((await storedFridge()).meta.fridgeDoors,undefined);
@@ -650,6 +722,85 @@ try{
     return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((value,i,a)=>
       i%4===0&&value===195&&a[i+1]===234&&a[i+2]===219&&a[i+3]===255);
   });
+  await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  await editSaved.click();
+  await admin.locator('#regions').waitFor();
+  assert.equal(await admin.locator('#region-type').inputValue(),'lid');
+  await admin.locator('#handle').selectOption('4');
+  await admin.locator('#region-x').fill('22');
+  await admin.locator('#region-x').press('Tab');
+  await admin.locator('#try-region').click();
+  await admin.locator('#save-region').waitFor();
+  await interaction.getByRole('button',{name:'상호작용 미리보기 닫기'}).click();
+  await admin.locator('[data-act=approve]').click();
+  await admin.waitForFunction(code=>![...document.querySelector('#jobs').options].some(option=>option.value===code),washer);
+  const updatedWasher=await fetch(addr+'/ai/asset?type=interaction&code='+washer).then(r=>r.json());
+  assert.deepEqual(updatedWasher.meta.washerInteraction.washerLid.display,[22,6]);
+  for(const [i,category] of ['에어컨','제습기','공기청정기','가습기','건조기'].entries()){
+    const code='QAPOINT'+(901+i),key=category==='가습기'?'mistOutlet':category==='건조기'?'drumCenter':'outlet';
+    assert.equal((await call('/ai/enqueue',{code,category,name:'QA '+category,owner:displayOwner,consent:true})).status,200);
+    for(let j=0;j<40;j++){
+      if((await call('/ai/status',{code}).then(r=>r.json())).status==='pending_review')break;
+      await wait(100);
+    }
+    await admin.goto(addr+'/ai/admin?code='+code);
+    await editSaved.click();
+    await admin.locator('#regions').waitFor();
+    assert.equal(await admin.locator('#region-type').inputValue(),key);
+    await admin.locator('#region-canvas').click();
+    await admin.locator('#try-region').click();
+    await admin.locator('#save-region').click();
+    await interaction.getByText(/영역을 저장했어요/).waitFor();
+    const sprite=await fetch(base+'/api/catalog/sprite?'+new URLSearchParams({category,model:code,view:'front'}));
+    const point=JSON.parse(sprite.headers.get('X-Sprite-Meta'))[key];
+    assert.ok(Math.abs(point[0]-19)<=1&&Math.abs(point[1]-28)<=1,category+' updated point '+point);
+  }
+  await page.goto(base+'/editor?space=dream');
+  await capture(page,{...item,modelCode:'FQ18GC2EB2',category:'에어컨'});
+  const options=page.locator('dialog.camera-ask');
+  await options.getByText(/스탠드 실내기 FQ18GC2EBN/).waitFor();
+  await options.getByText(/벽걸이 실내기 SQ06GA1WAJ/).click();
+  await page.locator('#placeCollected').waitFor();
+  const scanSale=code=>fetch(base+'/api/catalog/scan?code='+code).then(r=>r.json());
+  const saleSource='https://www.lge.co.kr/product/air-conditioners/qaset817';
+  const proposal={code:'QASET817',officialSource:saleSource,preview:true};
+  const planned=await call('/ai/catalog-resolve',proposal).then(r=>r.json());
+  assert.deepEqual(planned.components.map(u=>u.status),['collectible','not_found']);
+  assert.equal((await scanSale(proposal.code)).status,'not_found');
+  assert.equal((await call('/ai/catalog-resolve',{...proposal,officialSource:'https://example.org/product/air-conditioners/qaset817'})).status,400);
+  const setRequest={owner:'qa-set',consent:true,category:'에어컨',name:'LG 세트',code:proposal.code};
+  assert.equal((await call('/intake',{...setRequest,manualReview:true})).status,200);
+  await admin.goto(addr+'/ai/admin?code='+proposal.code);
+  await admin.locator('#set-check summary').click();
+  await admin.locator('#set-url').fill(saleSource);
+  await admin.locator('#set-preview').click();
+  await admin.locator('#set-apply').waitFor();
+  assert.match(await admin.locator('#set-plan').innerText(),/SQ09EJ1WAN.*기존 제품 연결[\s\S]*QANEW817[\s\S]*QAOUT817.*제외/);
+  assert.equal((await scanSale(proposal.code)).status,'not_found');
+  await admin.locator('#set-apply').click();
+  await admin.getByText('QASET817 구성품을 연결했어요.').waitFor();
+  assert.deepEqual(await scanSale(proposal.code),planned);
+  assert.equal((await scanSale('QAOUT817')).reasons[0],'outdoor_unit');
+  assert.equal((await call('/ai/status',{code:'QAOUT817'}).then(r=>r.json())).status,'unknown');
+  const typo='SQO9EJ1WAN',officialSource='https://www.lge.co.kr/product/air-conditioners/sq09ej1was-akor';
+  assert.equal((await call('/intake',{...setRequest,code:typo,manualReview:true})).status,200);
+  const correction={code:typo,officialSource:officialSource+'?utm_source=test#detail',action:'preview-set',version:0};
+  const plan=await call('/ai/review',correction).then(r=>r.json());
+  assert.equal(plan.result.observed,typo);
+  assert.equal((await scanSale(typo)).status,'not_found');
+  assert.equal((await call('/ai/review',{...correction,action:'apply-set'})).status,409);
+  assert.equal((await call('/ai/review',{...correction,action:'apply-set',confirmed:JSON.stringify(plan.sale)})).status,200);
+  assert.equal((await scanSale(typo)).id,(await scanSale('SQ09EJ1WAN')).id);
+  const auto={...setRequest,code:'QASET818'};
+  assert.equal((await call('/ai/enqueue',auto)).status,200);
+  for(let i=0;i<40&&(await scanSale(auto.code)).status==='not_found';i++)await wait(100);
+  assert.equal((await scanSale(auto.code)).status,'component_selection');
+  const check=new DatabaseSync(dbFile,{readOnly:true});
+  assert.equal(check.prepare("SELECT COUNT(*) n FROM ai_intake WHERE code='QANEW817'").get().n,1);
+  assert.equal(check.prepare("SELECT COUNT(*) n FROM ai_intake WHERE code LIKE 'QASET%' AND status='components' AND product_id IS NULL").get().n,2);
+  check.close();
+  console.log('PASS camera and admin package resolution, protected preview, ID reuse, outdoor exclusion and queued child deduplication.');
+  console.log('PASS manual outlet and drum positions survive preview and reach the room catalog for all five families.');
   console.log('PASS AI top loader stores lid and control coordinates, opens the lid and lights the console in review.');
   console.log('PASS AI TV and monitor publish screen metadata, place, and render distinct in-screen animations.');
   console.log('PASS failed search → supplemental photo → admin preview and digest; manual request without photo; AI redraw preview before apply.');

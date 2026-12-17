@@ -28,7 +28,7 @@ withServer(async base=>{
       const [picker]=await Promise.all([page.waitForEvent('filechooser'),tap()]);
       await picker.setFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:photo});await frame.waitFor();
     };
-    const scan=()=>shoot(()=>page.locator('#scanDream').tap());
+    const scan=async()=>{await page.locator('#scanDream').tap();await shoot(()=>page.locator('.camera-entry .capture').tap())};
     const got=page.frameLocator('dialog.camera-frame iframe').locator('#got');
     const block=route=>route.abort();
 
@@ -67,7 +67,7 @@ withServer(async base=>{
     await scan();await got.getByText('사진 '+photo.length).waitFor();
     await page.getByRole('button',{name:'카메라 닫기'}).tap();
     await ask.getByRole('button',{name:'모델명으로 찾기'}).tap();
-    await page.locator('#correctionQuery:enabled').fill('27U411A');
+    await page.locator('#correctionQuery:enabled').fill('27U411A');await page.locator('#correctionSubmit').tap();
     await page.locator('#correctionMatches [data-model="27U411A"]').waitFor();await shot('4_search_by_model');
     await page.locator('#correctionMatches [data-model="27U411A"]').tap();
     await page.locator('#placeCollected').waitFor();await page.clock.runFor(1000);await shot('5_found');

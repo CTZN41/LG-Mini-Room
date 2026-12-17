@@ -68,6 +68,41 @@ class DetectorTests(unittest.TestCase):
             detector.assert_not_called()
             image_client.return_value.images.edit.assert_called_once()
 
+    def test_redraw_uses_the_photo_and_only_the_requested_projection(self):
+        with patch.dict(os.environ, {"MINIROOM_OPENAI_IMAGE_KEY": "test"}, clear=True), patch(
+            "openai.OpenAI"
+        ) as client:
+            edit = client.return_value.images.edit
+            edit.return_value = SimpleNamespace(data=[SimpleNamespace(b64_json="sprite")])
+            for projection, expected in (("photo", "exact camera angle"), ("front", "straight-on frontal"),
+                                         ("room", "fixed orthographic 2:1")):
+                request = dict(self.request, projection=projection,
+                               referencePhoto=base64.b64encode(b"chosen-photo").decode())
+                self.run_request(request)
+                args = edit.call_args.kwargs
+                self.assertEqual(args["image"][1], b"chosen-photo")
+                self.assertIn(expected, args["prompt"])
+                self.assertEqual("three-quarter" in args["prompt"], projection == "room")
+
+    def test_physical_parts_follow_photo_for_all_projection_paths(self):
+        categories = ("TV", "모니터", "냉장고", "세탁기", "건조기", "스타일러", "에어컨", "공기청정기",
+                      "가습기", "제습기", "청소기", "무선청소기", "로봇청소기", "센서", "조명 스위치", "조명", "AI 홈 허브", "기타")
+        for category in categories:
+            for projection in (None, "photo", "front", "room"):
+                with self.subTest(category=category, projection=projection):
+                    request = {"category": category}
+                    if projection:
+                        request.update(projection=projection, feedback="Keep a standard desktop stand")
+                    prompt = worker.sprite_prompt(request)
+                    self.assertIn("sole source of physical parts", prompt)
+                    self.assertIn("If uncertain, omit the part", prompt)
+                    if projection:
+                        self.assertGreater(prompt.index("sole source"), prompt.index("Reviewer correction"))
+                    if category in ("TV", "모니터"):
+                        self.assertIn("below its bottom bezel transparent", prompt)
+                        self.assertIn("Include a stand only if clearly visible", prompt)
+                        self.assertNotIn("Keep the same stand", prompt)
+
     def test_fridge_model_is_used_only_for_refrigerator_candidates(self):
         fridge = SimpleNamespace(load_fridge=Mock(), verify_fridge=Mock(return_value={"accepted": True, "score": .9}))
         self.adapter.verify.return_value = {"accepted": True}

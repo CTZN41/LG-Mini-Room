@@ -28,7 +28,7 @@ withServer(async base=>{
     assert.equal(join.status(),201);
     await page.goto(base+'/miniroom/home?space=dream');
     const shoot=page.locator('#shoot');await shoot.waitFor();
-    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),shoot.tap()]);
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),shoot.tap().then(()=>page.locator('.camera-entry .capture').tap())]);
     assert.equal(await chooser.element().getAttribute('capture'),'environment','홈에서 누른 순간 기본 카메라');
     assert.ok(page.url().includes('/miniroom/home'),'사진을 고르기 전에는 홈에 머문다');
     await chooser.setFiles({name:'label.png',mimeType:'image/png',buffer:photo});

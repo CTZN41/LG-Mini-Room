@@ -1,3 +1,4 @@
+import {saleIndex,resolveUnits} from './catalog-sets.mjs';
 import {sendSharedText} from './shared-text.mjs';
 import {fridgeDoorRegions} from './fridge-door-regions.mjs';
 import {reviewedWasherInteraction} from './washer-interaction.mjs';
@@ -9,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 const defaultDB = fileURLToPath(new URL('./data/lg_appliances.db', import.meta.url));
-let blockedModels, cameraFeed, hasCameraIndex;
+let sales,blockedModels, cameraFeed, hasCameraIndex;
 let hasSpriteStore,hasSpriteSchema;
 let hasPhotoBlob, catalogBucket, hasAIIntake;
 let db,bodyIndex,legacyIndex,modelIndex,labelIndex,version;
@@ -26,9 +27,9 @@ function catalogLabels(db, held){
       WHERE front.view='front'`).iterate()){
       const meta=JSON.parse(r.meta);
       const doors=fridgeDoorRegions(r.receipt,r.png);
-      if(doors)meta.fridgeDoors=doors;
+      if(doors&&!meta.manualInteraction)meta.fridgeDoors=doors;
       const washer=reviewedWasherInteraction(r.receipt,r.png);
-      if(washer)meta.washerInteraction=washer;
+      if(washer&&!meta.manualInteraction)meta.washerInteraction=washer;
       if(r.rearPng)meta.rearPng=Buffer.from(r.rearPng).toString('base64');
       arts.set(r.product_id,{png:Buffer.from(r.png).toString('base64'),meta});
     }
@@ -85,13 +86,46 @@ function cameraProducts(db){
       labels.get(model_code).push(label);
     }
   }
+  // A single verified indoor model can receive the package barcode as an alias.
+  const taken=new Set([...rows.map(p=>p.model_name),...[...labels.values()].flat()]);
+  for(const set of sales.sets.values()){
+    if(taken.has(set.code)||set.units.length!==1)continue;
+    const match=scanLookup(db,set.code);
+    if(match.status!=='collectible')continue;
+    if(!labels.has(match.modelCode))labels.set(match.modelCode,[]);
+    labels.get(match.modelCode).push(set.code);
+  }
   return rows.map(p=>({
     id:String(p.product_id), brand:p.category==='조명'&&p.product_name.startsWith('헤이홈 ')?'헤이홈':'LG', modelCode:p.model_name, category:p.category, productType:p.product_type,
     displayName:p.fridge_display_name||p.product_name, source:'LG 미니룸 제품 DB',
     labelCodes:labels.get(p.model_name.trim().toUpperCase())||[]
   }));
 }
+// A retired package is never itself collectible. Only verified constituent codes are resolved.
+export function canLinkSale(match){
+  return match.status==='not_found'||match.status==='review_required'&&
+    match.reasons.every(reason=>['sale_package','retired_sale'].includes(reason));
+}
 function scanLookup(db,code){
+  const set=sales.sets.get(code);
+  if(sales.outdoor.has(code))return {status:'review_required',reasons:['outdoor_unit']};
+  if(set){
+    const current=scanUnit(db,code);
+    if(canLinkSale(current))return resolveUnits(set,unit=>scanUnit(db,unit));
+    return current;
+  }
+  const unit=scanUnit(db,code);
+  if(hasAIIntake&&unit.status==='not_found'){
+    const review=db.prepare("SELECT evidence FROM ai_intake WHERE code=? AND status='components'").get(code);
+    const corrected=review&&JSON.parse(review.evidence||'{}').confirmedUnit;
+    if(corrected&&!sales.outdoor.has(corrected)){
+      const existing=scanUnit(db,corrected);
+      if(existing.status==='collectible')return {...existing,correctedFrom:code};
+    }
+  }
+  return unit;
+}
+function scanUnit(db,code){
   if(hasAIIntake && db.prepare("SELECT 1 FROM ai_intake WHERE code=? AND status='rejected'").get(code))return {status:'review_required',reasons:['rejected']};
   if(excludedScanCodes.has(code))return {status:'review_required',reasons:['excluded']};
   if(db.prepare('SELECT 1 FROM retired_sale_keys WHERE upper(trim(sale_code))=? LIMIT 1').get(code))
@@ -137,6 +171,7 @@ function openCatalog(){
     catalogBucket=bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null;
     hasCameraIndex=!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='camera_held'").get();
     hasAIIntake=!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='ai_intake'").get();
+    sales=saleIndex(db);
     blockedModels=new Set(db.prepare(blockedCodes()).all().map(row=>row.code));
   }
 }
@@ -194,7 +229,7 @@ export async function serveCatalog(url, response, request) {
       if(!sprite)return json(404,{error:'sprite_missing'});
       const doors=view==='front'&&fridgeDoorRegions(sprite.receipt,sprite.png);
       const washer=view==='front'&&reviewedWasherInteraction(sprite.receipt,sprite.png);
-      const meta=doors||washer?JSON.stringify({...JSON.parse(sprite.meta),...(doors&&{fridgeDoors:doors}),
+      const meta=(doors||washer)&&!JSON.parse(sprite.meta).manualInteraction?JSON.stringify({...JSON.parse(sprite.meta),...(doors&&{fridgeDoors:doors}),
         ...(washer&&{washerInteraction:washer})}):sprite.meta;
       const headers={'Content-Type':'image/png','Cache-Control':'private, no-cache','X-Sprite-Meta':meta};
       if(!sprite.receipt){

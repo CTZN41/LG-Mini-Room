@@ -60,8 +60,8 @@ async function check(browser,reply){
       Object.defineProperty(navigator,'userActivation',{get:()=>({isActive:Date.now()-tapped<1000,hasBeenActive:tapped>0})});
     });
     await page.goto(base+'/editor?space=dream&homeAction=scan');
-    await page.locator('dialog.camera-ask[open]').waitFor();
-    const [ask]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'📷 카메라 열기'}).tap()]);
+    await page.locator('dialog.camera-entry[open]').waitFor();
+    const [ask]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'카메라 사용'}).tap()]);
     assert.equal(await ask.element().getAttribute('capture'),'environment','한 번 더 누르면 기본 카메라');
     assert.ok(page.url().startsWith(base)&&!leftForPage,'카메라 페이지로 이동하지 않음');
     await page.close();

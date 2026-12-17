@@ -28,8 +28,8 @@ img{display:block;width:100%;height:clamp(116px,37vw,230px);object-fit:contain;p
 .art-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px}
 .art-tools button{font-size:.83rem}
 #queue-summary{margin-top:8px;color:var(--muted);font-size:.88rem}
-#rotation-dialog,#interaction-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);color:inherit;border:1px solid var(--line);border-radius:20px;padding:clamp(12px,4vw,22px)}
-#rotation-dialog::backdrop,#interaction-dialog::backdrop{background:#211b30aa}
+#rotation-dialog,#interaction-dialog,#regions{width:min(560px,calc(100% - 24px));max-height:calc(100% - 24px);color:inherit;border:1px solid var(--line);border-radius:20px;padding:clamp(12px,4vw,22px)}
+#rotation-dialog::backdrop,#interaction-dialog::backdrop,#regions::backdrop{background:#211b30aa}
 .rotation-header,.rotation-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .rotation-header{margin-bottom:10px}
 .rotation-header button{flex:none;min-width:42px;padding-inline:10px;font-size:1.2rem;line-height:1}
@@ -62,12 +62,38 @@ button:disabled{opacity:.48;cursor:default}
 #preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;align-items:start}
 .actions{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
 .actions button{flex:1 1 auto}
+#sources .candidates article{display:grid;gap:4px}
+.candidates button{padding:4px;font-size:.82rem}
+.candidates button[aria-pressed=true],#try-region,#save-region{background:#ff98bb;border-color:#d96995}
+#compose,.region-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#compose label{display:flex;align-items:center}
+#compose button{background:#f2ebfb}
+#regions canvas{display:block;width:100%;height:min(42dvh,400px);border-radius:12px;touch-action:none;cursor:crosshair;background:#f1edf5}
+.region-row{margin-block:10px}
+.region-row button,.region-row select{font-size:.88rem;padding:6px 10px}
+.region-row label{display:flex;align-items:center}
+#regions p,#draft-hint{font-size:.87rem;color:var(--muted);margin-block:8px}
+#regions #region-error{color:var(--accent)}
+#save-region{margin-top:10px;width:100%}
+#preview:empty+#draft-hint{display:none}
+#set-check{margin:12px 0;padding:12px;border:1px solid #decfea;border-radius:12px}
+#set-check summary{font-weight:700;cursor:pointer}
+#set-check label,#set-plan{display:block;margin:10px 0;white-space:pre-line;overflow-wrap:anywhere}
+#set-url{width:100%;padding:10px;margin-top:6px;border:1px solid #decfea;border-radius:9px}
+#set-apply{background:#ff92bc;color:#211b2b;border:1px solid;box-shadow:0 2px #211b2b}
 </style>
 <h1>AI 제품 검수</h1>
 <div class="toolbar"><select id="jobs" aria-label="검수 모델"></select><button id="reload">새로고침</button></div>
 <p id="queue-summary" aria-live="polite"></p>
 <p role="status" id="status"></p>
 <section hidden id="panel"><h2 id="title"></h2>
+<details hidden id="set-check">
+<summary>세트 구성품 확인</summary>
+<label>LG전자 공식 세트 상품 주소<input id="set-url" type="url" placeholder="https://www.lge.co.kr/product/…"></label>
+<button id="set-preview">단품 모델 조회</button>
+<div id="set-plan" aria-live="polite"></div>
+<button hidden id="set-apply">기존 제품 연결 · 없는 단품만 신청</button>
+</details>
 <div id="assets"></div>
 <button data-act="preview-candidate" hidden>이 사진으로 도트 생성</button>
 <div id="sources"></div>
@@ -77,7 +103,9 @@ button:disabled{opacity:.48;cursor:default}
 <label>수정할 제품 사진 <input id="photo" type="file" accept="image/*"></label>
 <label>수정할 도트 <input id="art" type="file" accept="image/png"></label>
 </div>
-<button data-act="preview-redraw">AI로 다시 그려보기</button><div id="preview"></div>
+<div id="compose"><label>도트 구도<select id="projection"><option value="photo">사진 구도 유지</option><option value="front">정면 고정</option><option value="room">미니룸 사선</option></select></label>
+<button data-act="preview-redraw">AI로 다시 그려보기</button><button id="discard" hidden>수정 취소</button></div>
+<div id="preview"></div><p id="draft-hint"></p>
 <div class="actions"><button data-act="approve">승인</button><button data-act="replace">수정본 적용</button><button data-act="reject">반려</button></div>
 </div></section>
 <dialog id="rotation-dialog" aria-labelledby="rotation-title">
@@ -91,6 +119,23 @@ button:disabled{opacity:.48;cursor:default}
 </div>
 <p id="rotation-status" role="status"></p>
 </dialog>
+<dialog id="regions" aria-labelledby="region-title">
+<div class="rotation-header"><h2 id="region-title">상호작용 설정</h2><form method="dialog"><button aria-label="영역 설정 닫기">×</button></form></div>
+<div class="region-row">
+<select id="region-type" aria-label="설정할 동작"></select>
+<select id="door" aria-label="문 선택"></select><select id="hinge" aria-label="경첩 방향"><option value="left">왼쪽 경첩</option><option value="right">오른쪽 경첩</option></select>
+<button id="more-door">문 추가</button><button id="less-door">문 삭제</button>
+</div>
+<p id="region-help"></p>
+<canvas id="region-canvas" aria-label="도트에서 위치 조정"></canvas>
+<div class="region-row">
+<select id="handle" aria-label="조정할 점"></select>
+<label>X <input id="region-x" type="number" min="0"></label>
+<label>Y <input id="region-y" type="number" min="0"></label>
+</div>
+<p role="alert" id="region-error"></p>
+<div class="region-row"><button id="reset-region">초기화</button><button id="try-region">적용 후 미리보기</button></div>
+</dialog>
 <dialog id="interaction-dialog" aria-labelledby="interaction-title">
 <div class="rotation-header"><h2 id="interaction-title">상호작용 미리보기</h2><form method="dialog"><button aria-label="상호작용 미리보기 닫기">×</button></form></div>
 <canvas id="interaction-canvas" width="200" height="158" aria-label="가전과 캐릭터 상호작용"></canvas>
@@ -100,6 +145,7 @@ button:disabled{opacity:.48;cursor:default}
 <button id="interaction-play">재생</button>
 </div>
 <p id="interaction-status" role="status"></p>
+<button id="save-region" hidden>영역만 저장</button>
 </dialog>
 <script type="module">
 const el=id=>document.getElementById(id);
@@ -110,7 +156,50 @@ const token=new URLSearchParams(location.hash.slice(1)).get('review');
 const reviewFetch=(url,options={})=>fetch(url,{...options,headers:{...options.headers,...(token?{Authorization:'Bearer '+token}:{})}});
 const candidateLabels={selected:'Luna가 처음 선택한 사진',found:'Luna 검색 후 확보한 첫 후보 사진',representative:'공식 페이지 대표 사진'};
 let assetUrls=[];
-let draftPhotoUrl;
+let draftPhotoUrl,selectedPhoto=null,choosing=false;
+const photoFile=()=>selectedPhoto?.file||el('photo').files[0];
+const actionButton=act=>document.querySelector('[data-act="'+act+'"]');
+async function request(job,action,fields={}){
+ const r=await reviewFetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},
+   body:JSON.stringify({action,code:job.code,version:job.version,...fields})});
+ const result=await r.json();
+ if(!r.ok)throw Error(result.error);
+ return result;
+}
+function markSelection(){
+ const changed=Boolean(photoFile()||el('art').files[0]||draft);
+ el('discard').hidden=!changed;
+ actionButton('approve').disabled=changed||choosing||current?.status!=='pending_review';
+ const hasArt=Boolean(el('art').files[0]||draft);
+ actionButton('replace').disabled=choosing||!changed||(!current?.product_id&&(!hasArt||!(draft||photoFile()||current?.manualPhoto)));
+ el('projection').disabled=choosing;
+ for(const button of document.querySelectorAll('[data-choice]'))button.disabled=choosing;
+ actionButton('preview-redraw').disabled=choosing||!(photoFile()||current?.product_id||current?.manualPhoto);
+ actionButton('preview-candidate').disabled=choosing;
+ for(const b of document.querySelectorAll('[data-choice]')){
+   b.setAttribute('aria-pressed',String(Number(b.dataset.choice)===selectedPhoto?.index));
+   b.textContent=b.getAttribute('aria-pressed')==='true'?'선택됨':'사진 선택';
+ }
+}
+async function choosePhoto(job,index){
+ const ticket=++serial;
+ choosing=true;markSelection();
+ el('status').textContent='후보 사진을 불러오는 중이에요.';
+ try{
+   const {photo}=await request(job,'candidate-photo',{index});
+   if(ticket!==serial)return;
+   selectedPhoto={index,file:new File([Uint8Array.from(atob(photo),c=>c.charCodeAt(0))],'candidate.jpg',{type:'image/jpeg'})};
+   el('photo').value='';el('art').value='';
+   el('status').textContent='선택한 사진으로 도트를 다시 그릴 수 있어요.';
+   await previewUpload();
+   el('compose').scrollIntoView({block:'nearest'});
+ }catch(error){if(ticket===serial)el('status').textContent=error.message}
+ finally{if(ticket===serial){choosing=false;markSelection()}}
+}
+el('discard').onclick=()=>{
+ selectedPhoto=null;el('photo').value='';el('art').value='';el('status').textContent='';
+ clearDraft();choosing=false;markSelection();
+};
 function showAssets(job){
  for(const url of assetUrls)URL.revokeObjectURL(url);
  assetUrls=[];
@@ -151,13 +240,15 @@ function clearDraft(){
 }
 function showDraft(job,photo,uploadedArt){
  const source=new Image(),sprite=new Image();
- source.alt=photo?'첨부한 제품 사진':'생성에 사용한 제품 사진';
+ source.alt=selectedPhoto?'선택한 후보 사진':photo?'첨부한 제품 사진':'생성에 사용한 제품 사진';
  const galleryPhoto=el('assets').querySelector(draft?.photoSource==='candidate'?'img[data-asset=candidate]':'img[data-asset=photo]');
- if(photo){
+ if(draft?.photo)source.src='data:image/jpeg;base64,'+draft.photo;
+ else if(photo){
    draftPhotoUrl=URL.createObjectURL(photo);
    source.src=draftPhotoUrl;
  }else if(galleryPhoto?.src)source.src=galleryPhoto.src;
- sprite.alt='적용할 새 도트';sprite.src='data:image/png;base64,'+(uploadedArt||draft.art);
+ sprite.alt='적용할 새 도트';
+ if(uploadedArt||draft?.art)sprite.src='data:image/png;base64,'+(uploadedArt||draft.art);
  if(!uploadedArt){
    sprite.fridgeDoors=draft?.fridgeDoors;
    sprite.washerInteraction=draft?.washerInteraction;
@@ -165,34 +256,73 @@ function showDraft(job,photo,uploadedArt){
  const photoFigure=document.createElement('figure'),artFigure=document.createElement('figure');
  const sourceTitle=document.createElement('figcaption'),artTitle=document.createElement('figcaption');
  sourceTitle.textContent=source.alt;artTitle.textContent=sprite.alt;
+ if(draft?.projection)artTitle.textContent+=' · '+({photo:'사진 구도',front:'정면',room:'사선'})[draft.projection];
  photoFigure.append(sourceTitle,source);
  artFigure.dataset.art='';
- artFigure.append(artTitle,sprite,artTools(sprite,job,true));
+ if(sprite.src)artFigure.append(artTitle,sprite,artTools(sprite,job,true));
+ else{artTitle.textContent='사진만 선택됨';artFigure.append(artTitle)}
+ el('draft-hint').textContent=sprite.src?'수정본 적용 시 이 도트와 설정한 상호작용으로 승인됩니다.':
+   job.product_id?'사진만 적용하면 기존 도트를 유지하고 승인합니다.':'도트를 생성하거나 첨부해 주세요.';
  el('preview').replaceChildren(photoFigure,artFigure);
 }
 async function previewUpload(){
  clearDraft();
  const file=el('art').files[0],job=current,ticket=serial;
- if(!file||!job)return;
+ choosing=false;markSelection();
+ if(!job)return;
+ if(!file){if(photoFile())showDraft(job,photoFile());return}
+ choosing=true;markSelection();
  try{
-   const art=await b64(file);
-   if(ticket===serial)showDraft(job,el('photo').files[0],art);
- }catch{
-   if(ticket===serial)el('status').textContent='첨부한 도트를 불러오지 못했어요.';
- }
+   const {art}=await request(job,'prepare-art',{art:await b64(file)});
+   if(ticket===serial)showDraft(job,photoFile(),art);
+ }catch(e){
+   if(ticket===serial){el('art').value='';el('status').textContent=e.message;if(photoFile())showDraft(job,photoFile())}
+ }finally{if(ticket===serial){choosing=false;markSelection()}}
 }
-el('photo').onchange=el('art').onchange=previewUpload;
+el('photo').onchange=()=>{selectedPhoto=null;previewUpload()};
+el('art').onchange=previewUpload;
+function offerSet(job,evidence){
+ const box=el('set-check'),url=el('set-url'),preview=el('set-preview'),apply=el('set-apply'),plan=el('set-plan');
+ box.hidden=!!job.product_id||job.status!=='needs_review'||!['에어컨','세탁기','건조기'].includes(job.category);
+ box.open=job.reason==='unverified_set';
+ url.value=evidence.officialSource||evidence.hold?.firstPage?.page||'';
+ let confirmed;
+ url.oninput=()=>{apply.hidden=true;plan.textContent='';confirmed=null};
+ url.oninput();preview.disabled=apply.disabled=false;
+ async function check(commit){
+   const officialSource=url.value.trim();
+   preview.disabled=apply.disabled=true;
+   plan.textContent='공식 구성품과 제품 DB를 확인하고 있어요.';
+   try{
+     const {sale,result}=await request(job,commit?'apply-set':'preview-set',{officialSource,confirmed});
+     if(commit){el('status').textContent=job.code+' 구성품을 연결했어요.';await load();return}
+     if(current!==job||url.value.trim()!==officialSource)return;
+     confirmed=JSON.stringify(sale);
+     const lines=(result.components||[result]).map(u=>u.role+' '+u.code+' · '+
+       (u.status==='collectible'?'기존 제품 연결 ('+u.modelCode+')':u.status==='not_found'?'신청 이력 확인 후 접수':'자동 접수 보류'));
+     if(result.observed)lines.unshift('모델명 확인 필요 · '+result.observed+' → '+result.code+' (영문 O / 숫자 0)');
+     apply.textContent=result.observed?'모델명 정정 후 기존 제품 연결':'기존 제품 연결 · 없는 단품만 신청';
+     plan.textContent=lines.concat(sale.outdoor.map(c=>'실외기 '+c+' · 제외')).join('\n');
+     apply.hidden=false;
+   }catch(error){if(current===job){plan.textContent=error.message;apply.hidden=true}}
+   finally{if(current===job)preview.disabled=apply.disabled=false}
+ }
+ preview.onclick=()=>check(false);apply.onclick=()=>check(true);
+}
 function paint(){
- clearDraft();
+ clearDraft();selectedPhoto=null;choosing=false;
  const next=state.jobs.find(j=>j.code===el('jobs').value);
  current=next;el('panel').hidden=!current;if(!current)return;
  const j=current,evidence=JSON.parse(j.evidence||'{}');
+ offerSet(j,evidence);
  el('title').textContent=j.name+' · '+j.code;
  el('comment').value='';el('photo').value='';el('art').value='';
  showAssets(j);
  const sources=el('sources');sources.replaceChildren();
  function sourceRow(c,selected){
-   const row=document.createElement('div');row.textContent=(selected?'선택 · ':'')+(c.sourceType==='official'?'공식':'외부')+' ';
+   const row=document.createElement('div');
+   if(c.sourceType==='upload'){row.textContent='관리자 첨부 사진';return row}
+   row.textContent=(selected?'선택 · ':'')+(c.sourceType==='official'?'공식':'외부')+' ';
    for(const [label,raw] of [['상품 페이지',c.page],['제품 사진',c.downloadedImage||c.image]]){
      if(!raw)continue;let url;try{url=new URL(raw)}catch{continue}if(url.protocol!=='https:')continue;
      const link=document.createElement('a');link.href=url.href;link.textContent=label+' ('+url.hostname+') ';link.target='_blank';link.rel='noopener noreferrer';row.append(link);
@@ -214,7 +344,7 @@ function paint(){
      const info=document.createElement('p');info.textContent='첨부할 본체 사진을 확보하지 못했어요.';sources.append(info);
    }
  }
- const images=new Set([photoKey(evidence.selected)]);
+ const images=new Set([photoKey(evidence.selected),photoKey(hold?.candidate)]);
  const extra=(evidence.candidates||[]).filter(c=>{
    const key=photoKey(c);if(!key||images.has(key))return false;images.add(key);return true;
  });
@@ -226,14 +356,17 @@ function paint(){
      const link=document.createElement('a'),img=new Image();
      link.href=photoUrl(c);link.target='_blank';link.rel='noopener noreferrer';
      img.src=link.href;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
-     link.append(img,'후보 '+(i+1));grid.append(link);
+     const card=document.createElement('article'),select=document.createElement('button');
+     select.dataset.choice=evidence.candidates.indexOf(c);
+     select.onclick=()=>choosePhoto(j,Number(select.dataset.choice));
+     link.append(img,'후보 '+(i+1));card.append(link,select);grid.append(card);
    }
    details.append(summary,grid);sources.append(details);
  }
  for(const b of document.querySelectorAll('[data-act]')){
    if(b.dataset.act==='preview-candidate')b.hidden=j.status!=='needs_review'||!j.candidatePhoto||Boolean(j.product_id);
-   b.disabled=b.dataset.act==='approve'&&j.status!=='pending_review';
  }
+ markSelection();
 }
 const linkedCode=new URLSearchParams(location.search).get('code');
 async function load(){
@@ -262,6 +395,28 @@ function artTools(image,job,isDraft=false){
    image.addEventListener('load',()=>{interaction.disabled=rotate.disabled=false},{once:true});
  }
  controls.append(rotate,interaction);
+ if(['TV','모니터','냉장고','세탁기','건조기','에어컨','공기청정기','가습기','제습기'].includes(job.category)){
+   const edit=document.createElement('button');
+   edit.textContent='상호작용 설정';
+   if(!image.naturalWidth){edit.disabled=true;image.addEventListener('load',()=>{edit.disabled=false},{once:true})}
+   edit.onclick=async()=>{
+     try{
+       const [{editRegions},{geometry}]=await Promise.all([import(previewScript('review-regions.mjs')),selectedSprites(image,job,isDraft)]);
+       if(!image.isConnected)return;
+       const defaults=isDraft?{washerInteraction:image.washerInteraction,fridgeDoors:image.fridgeDoors}:{...geometry.meta};
+       if(['TV','모니터'].includes(job.category))defaults.glass=displayGlass(image,defaults,await import(previewScript('sprite-screen.mjs')));
+       editRegions(image,job,defaults,async interaction=>{
+         const art=isDraft?(draft?.art||await b64(el('art').files[0])):undefined;
+         const {regions}=await request(job,'preview-interaction',{interaction,art});
+         if(!image.isConnected)throw Error('제품을 다시 선택해 주세요.');
+         image.regions={...regions,w:image.naturalWidth,h:image.naturalHeight};
+         el('regions').close();
+         openInteraction(image,job,isDraft);
+       });
+     }catch(error){el('status').textContent=error.message}
+   };
+   controls.append(edit);
+ }
  return controls;
 }
 
@@ -323,9 +478,28 @@ const reactionChoices={
  dryer:['건조 동작','washer'],washer:['세탁 동작','washer'],vacuum:['청소기 반응','vacuum'],
  robot_vacuum:['자동 청소','robot_vacuum'],light:['조명 켜기','lamp','light-on'],
 };
+function displayGlass(image,meta,runtime){
+ const w=image.naturalWidth,h=image.naturalHeight;
+ const stored=meta?.w===w&&meta?.h===h?meta.glass:null;
+ if(meta?.manualInteraction)return stored;
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+ return runtime.resolveScreenGlass({w,h,pixels:ctx.getImageData(0,0,w,h).data},stored);
+}
 async function openInteraction(image,job,isDraft){
  const session={playing:!matchMedia('(prefers-reduced-motion: reduce)').matches};
  interaction=session;
+ const save=el('save-region');
+ save.hidden=true;save.disabled=false;
+ save.onclick=async()=>{
+   save.disabled=true;
+   try{
+     const result=await request(job,'save-interaction',{interaction:image.regions});
+     job.version=result.version;image.regions=null;reviewSprites.delete(image);
+     if(interaction===session){save.hidden=true;el('interaction-status').textContent='영역을 저장했어요. 검수 상태는 그대로예요.'}
+   }catch(e){if(interaction===session)el('interaction-status').textContent=e.message}
+   finally{save.disabled=false}
+ };
  interactionDialog.showModal();
  interactionContext.clearRect(0,0,interactionCanvas.width,interactionCanvas.height);
  el('interaction-status').textContent='상호작용을 불러오는 중이에요.';
@@ -344,8 +518,11 @@ async function openInteraction(image,job,isDraft){
      (['청소기','무선청소기'].includes(job.category)?'vacuum':'inspect');
    const [label,kind,effect]=reactionChoices[categoryKind]||['살펴보기','inspect'];
    const options=[{label,kind,effect},...runtime.commonModesFor(categoryKind).map(mode=>({label:mode.label,effect:mode.actionId}))];
-   if(!isDraft)front.washerInteraction=geometry.meta?.washerInteraction;
-   const isTopWasher=categoryKind==='washer'&&(front.washerInteraction?.washerTopLoad||item.washerStyle==='top'||job.code==='WT5480CW');
+   const meta=image.regions||(isDraft?image:geometry.meta);
+   for(const key of ['washerInteraction','fridgeDoors','drumCenter','outlet','mistOutlet'])front[key]=meta?.[key];
+   if(meta?.drumCenter)item.washerStyle='front';
+   save.hidden=!image.regions||isDraft;
+   const isTopWasher=categoryKind==='washer'&&!meta?.drumCenter&&(front.washerInteraction?.washerTopLoad||item.washerStyle==='top'||job.code==='WT5480CW');
    const washerLid=front.washerInteraction?.washerLid;
    if(isTopWasher){
      item.washerStyle='top';
@@ -353,14 +530,8 @@ async function openInteraction(image,job,isDraft){
        [{label:'뚜껑 열고 닫기',kind:'washer-lid'},{label:'세탁 동작',kind:'washer-top-cycle'}]:
        [{label:'살펴보기',kind:'inspect'}]));
    }
-   const meta=isDraft?null:geometry.meta;
-   if(!isDraft)front.fridgeDoors=meta?.fridgeDoors;
    if(['tv','monitor'].includes(categoryKind)){
-     const w=front.naturalWidth,h=front.naturalHeight;
-     const stored=meta?.w===w&&meta?.h===h?meta.glass:null;
-     const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-     const ctx=canvas.getContext('2d');ctx.drawImage(front,0,0);
-     front.glass=runtime.resolveScreenGlass({w,h,pixels:ctx.getImageData(0,0,w,h).data},stored);
+     front.glass=displayGlass(image,meta,runtime);
    }
    el('interaction-action').replaceChildren(...options.map((option,i)=>new Option(option.label,i)));
    session.options=options;
@@ -370,6 +541,9 @@ async function openInteraction(image,job,isDraft){
    let status='드림룸의 배치 비율로 확대해 보여줘요.';
    if(categoryKind==='fridge'&&!front.fridgeDoors?.length)status='이 도트의 문 위치는 검수 대기 중이에요.';
    if(isTopWasher)status=washerLid?'앞면 사선에서 뚜껑과 조작부 동작을 확인할 수 있어요.':'이 도트의 뚜껑과 조작부 위치를 확인해야 동작을 재생할 수 있어요.';
+   if(['tv','monitor'].includes(categoryKind)&&!front.glass)status='화면 영역이 없어요. 상호작용 설정에서 화면을 지정해 주세요.';
+   if(image.regions&&!isDraft)status='영역만 저장하면 승인 전에도 방에 적용돼요.';
+   if(image.regions&&isDraft)status='수정본 적용 시 이 영역도 함께 저장돼요.';
    el('interaction-status').textContent=categoryKind==='robot_vacuum'?
      '본체가 점선을 따라 움직이고 출발 위치로 돌아와요.':status;
    restartInteraction();
@@ -476,30 +650,44 @@ for(const b of document.querySelectorAll('[data-act]'))b.onclick=async()=>{
  const candidate=action==='preview-candidate';
  const preview=candidate||action==='preview-redraw';
  try{if(preview){
-   b.disabled=true;clearDraft();const ticket=serial;
-   const photo=candidate?null:el('photo').files[0];
-   if(photo)payload.photo=await b64(photo);
-   el('status').textContent=candidate?'후보 사진으로 도트를 만들고 있어요.':'도트를 다시 그리고 있어요.';
-   const r=await reviewFetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},body:JSON.stringify(payload)});
-   const result=await r.json();if(ticket!==serial)return;if(!r.ok)throw Error(result.error);
-   draft={art:result.art,photoSource:candidate?'candidate':undefined,fridgeDoors:result.fridgeDoors,
-     washerInteraction:result.washerInteraction};el('art').value='';
-   if(candidate)el('photo').value='';
-   showDraft(j,photo);el('status').textContent='새 도트를 확인하고 수정본 적용을 눌러 주세요.';
-   if(candidate)el('preview').scrollIntoView({block:'nearest'});
+   const ticket=++serial;
+   choosing=true;markSelection();
+   const photo=candidate?null:photoFile();
+   try{
+     if(photo)payload.photo=await b64(photo);
+     if(ticket!==serial)return;
+     payload.projection=el('projection').value;
+     el('status').textContent='선택한 구도로 도트를 그리고 있어요.';
+     const result=await request(j,action,payload);
+     if(ticket!==serial)return;
+     clearDraft();choosing=false;
+     draft={...result,photoSource:candidate?'candidate':undefined};el('art').value='';
+     if(candidate){el('photo').value='';selectedPhoto=null}
+     showDraft(j,photo);markSelection();el('status').textContent='새 도트를 확인하고 수정본 적용을 눌러 주세요.';
+     el('preview').scrollIntoView({block:'nearest'});
+   }catch(e){if(ticket===serial)el('status').textContent=e.message}
+   finally{if(current===j&&ticket===serial){choosing=false;markSelection()}}
    return;
  }
  if(action==='replace'&&draft){
    Object.assign(payload,{art:draft.art,photoSource:draft.photoSource});
    if(!payload.comment.trim())payload.comment=draft?.photoSource==='candidate'?'관리자가 후보 사진과 생성 도트를 확인하고 적용했어요.':'관리자가 AI 재도트를 확인하고 적용했어요.';
  }
- if(action==='replace'){for(const k of ['photo','art']){const file=el(k).files[0];if(file)payload[k]=await b64(file)}}
+ if(action==='replace'){
+   if(photoFile())payload.photo=await b64(photoFile());
+   if(selectedPhoto)payload.candidateIndex=selectedPhoto.index;
+   if(el('art').files[0])payload.art=await b64(el('art').files[0]);
+   if(!payload.comment.trim())payload.comment='관리자가 수정본을 확인하고 적용했어요.';
+ }
+ if(['approve','replace'].includes(action)){
+   payload.interaction=(payload.art?el('preview'):el('assets')).querySelector('[data-art] img')?.regions;
+ }
  if(serial!==attempt)return;
  const r=await reviewFetch('/ai/review',{method:'POST',headers:{'Content-Type':'application/json','x-review-token':state.csrf},body:JSON.stringify(payload)});
  const result=await r.json();if(!r.ok)throw Error(result.error);
  el('status').textContent=result.status==='approved'?'승인했어요.':result.status==='rejected'?'반려했어요.':'저장했어요.';
  await load()
- }catch(e){el('status').textContent=e.message}finally{if(preview&&current===j)b.disabled=false}
+ }catch(e){el('status').textContent=e.message}
 };
 el('jobs').onchange=paint;
 el('reload').onclick=refresh;
