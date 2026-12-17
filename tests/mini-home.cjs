@@ -273,7 +273,7 @@ withServer(async base=>{
         await p.goBack();await shot.waitFor();
       }
       // 홈 카메라도 누른 순간 휴대폰 기본 카메라를 연다 (카메라 페이지로 이동하지 않음)
-      const [homeShot]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#shoot').tap()]);
+      const [homeShot]=await Promise.all([p.waitForEvent('filechooser'),p.locator('#shoot').tap().then(()=>p.locator('.camera-entry .capture').tap())]);
       assert.equal(await homeShot.element().getAttribute('capture'),'environment');
       assert.ok(new URL(p.url()).pathname.startsWith('/miniroom/home'));
       if(width===360){

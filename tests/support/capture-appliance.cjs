@@ -20,7 +20,7 @@ module.exports=async function capture(page,item,button='#scanDream',reply){
   try{
     const before=page.url();
     if(button==='#scanDream')await page.waitForFunction(()=>typeof document.getElementById('libraryButton')?.onclick==='function');
-    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator(button).tap()]);
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator(button).tap().then(()=>page.locator('.camera-entry .capture').tap())]);
     assert.equal(await picker.element().getAttribute('capture'),'environment');
     const frameLoaded=page.waitForResponse(endpoint);
     await picker.setFiles({name:'label.png',mimeType:'image/png',buffer:label});

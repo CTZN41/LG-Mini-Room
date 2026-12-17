@@ -88,14 +88,19 @@ async function run(){
       await tap('keepScanned');const original=(await request).postDataJSON().ticket;
       await page.locator('#scanStored:modal').waitFor();
       assert.equal(saved('lg-miniroom.state').stock[key],1);
-      await go();await capture(page,item);await page.getByText('이미 등록된 가전입니다.',{exact:true}).waitFor();
-      await page.waitForURL(base+'/miniroom/home?space=dream');
+      await go();await capture(page,item);await page.getByText('보유 중',{exact:true}).waitFor();
+      assert.ok(await page.locator('#keepScanned').isHidden());
+      assert.equal(saved('lg-miniroom.state').stock[key],1);
       const duplicate=randomUUID();assert.equal((await (await photo(duplicate)).json()).added,false);
       fs.writeFileSync(clock,String(midnight));
       for(const ticket of [original,duplicate])assert.equal((await (await photo(ticket)).json()).added,false);
-      await go();await capture(page,item);await page.getByText('추가 수집',{exact:true}).waitFor();
+      await go();await tap('scanDream');await page.locator('.camera-entry .search').tap();
+      await page.locator('#correctionQuery').fill(modelCode);await tap('correctionSubmit');
+      await page.locator('#correctionMatches button').tap();await page.getByText('추가 수집',{exact:true}).waitFor();
       await tap('keepScanned');await page.locator('#scanStored:modal').waitFor();
       assert.equal(saved('lg-miniroom.state').stock[key],2);
+      assert.equal(saved('lg-miniroom.state').collectionSources[key],'catalog');
+      assert.equal((await (await photo(randomUUID())).json()).added,false);
       assert.deepEqual({...balance()},{points:20,xp:20});
       const fridge='M876GBC472',responses=await Promise.all([photo(randomUUID(),fridge,'catalog:fridge:'+fridge),photo(randomUUID(),fridge,'catalog:fridge:'+fridge)]);
       const results=await Promise.all(responses.map(r=>r.json()));assert.equal(results.filter(r=>r.added).length,1);
@@ -120,6 +125,8 @@ async function run(){
       await page.touchscreen.tap(point.px,point.py);await tap('remove');await tap('overviewEdit');await tap('overview');await sync();
       assert.deepEqual(counts(),[1,0,0]);
       await put();await page.reload();await open();assert.deepEqual(counts(),[2,0,0]);assert.equal(saved('lg-miniroom.state').stock[key],2);
+      assert.equal(saved('lg-miniroom.state').collectionSources[key],'catalog');
+      assert.equal((await (await photo(randomUUID())).json()).added,false);
       console.log('PASS home/dream camera, KST midnight, duplicate tickets, concurrent scans, first-only rewards, A-room capacity, store and reload');
     }finally{db.close();await browser.close()}
   },{nodeArgs:['--require',loader]})}finally{fs.rmSync(dir,{recursive:true,force:true})}

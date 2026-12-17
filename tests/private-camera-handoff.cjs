@@ -22,7 +22,7 @@ withServer(async base=>{
       await join(page,base,'webkit-'+(persistent?'normal':'private'));
       await page.goto(base+'/miniroom/home?space=dream');
       const chooser=page.waitForEvent('filechooser');
-      await page.locator('#shoot').click();
+      await page.locator('#shoot').click();await page.locator('.camera-entry .capture').click();
       await (await chooser).setFiles(photo);
       await page.waitForURL(/\/editor\?space=dream/);
       await page.locator('dialog.camera-frame[open] iframe').waitFor();

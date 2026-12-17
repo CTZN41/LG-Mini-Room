@@ -28,7 +28,7 @@ withServer(async base => {
         }
         await route.continue();
       });
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#shoot').tap()]);
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#shoot').tap().then(()=>page.locator('.camera-entry .capture').tap())]);
       const editorRequest = page.waitForRequest(request => request.url().endsWith('/api/catalog/models?labels=1') && request.frame() === page.mainFrame());
       await chooser.setFiles({ name: label, mimeType: 'image/png', buffer: photo });
       await page.waitForURL(url => url.pathname === '/editor');

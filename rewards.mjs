@@ -183,8 +183,11 @@ export function receiveDreamPhoto(db,id,{key,code,ticket,preview,decision},now=D
     db.prepare('INSERT INTO dream_collections VALUES(?,?,?,?)').run(id,canonical,day,ticket);
     if(!count)state.collection.push(key);
     (state.stock??={})[canonical]=count+1;
-    (state.collectedAt??={})[key]=now;(state.collectionSources??={})[key]='photo';
-    (state.photoSelections??={})[key]={provider:'lg-camera',decision:decision==='corrected'?'corrected':'confirmed'};
+    (state.collectedAt??={})[key]=now;
+    (state.collectionSources??={})[key]=decision==='search'?'catalog':'photo';
+    if(decision==='search'){
+      if(state.photoSelections)delete state.photoSelections[key];
+    }else (state.photoSelections??={})[key]={provider:'lg-camera',decision:decision==='corrected'?'corrected':'confirmed'};
     state.revision++;
     creditCollection(db,id,[key]);
     return {added:true,count:count+1,value:writeDream(db,id,state)};

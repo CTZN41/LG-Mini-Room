@@ -202,3 +202,13 @@ html[data-inventory-entry] #routineBag>header .close,html[data-inventory-entry] 
 .friend-hint{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:6px 0 12px;padding:10px 12px;border-radius:12px;background:#f7f1f8;font-size:13px}
 .friend-hint dt{color:#68596f}
 .friend-hint dd{margin:0;overflow-wrap:anywhere}
+
+/* Shared by the home and Dream Room camera buttons. */
+dialog.camera-entry[open]{display:grid;gap:12px;box-sizing:border-box;width:min(320px,90vw);margin:auto;padding:12px 18px 20px;border:2px solid #302735;border-radius:18px;background:#fff;color:#252235;box-shadow:0 4px #302735;font:16px Jua,sans-serif}
+dialog.camera-entry::backdrop{background:#24223670}
+.camera-entry header{display:flex;align-items:center;justify-content:space-between;margin-right:-8px}
+.camera-entry h2{font:19px Jua,sans-serif;margin:0}
+.camera-entry .icon-cross{font-size:22px;width:44px;height:44px;border:0;background:transparent;color:inherit;box-shadow:none}
+.camera-entry>button,#correctionSubmit{min-height:46px;padding:8px 14px;border:1.5px solid #302735;border-radius:12px;box-shadow:0 3px #302735;background:#fff;color:#252235;font:16px Jua,sans-serif;word-break:keep-all}
+.camera-entry>button.capture,#correctionSubmit{background:#ff90b8}
+.camera-entry>button:active,#correctionSubmit:active{transform:translateY(2px);box-shadow:0 1px #302735}

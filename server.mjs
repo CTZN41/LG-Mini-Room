@@ -145,6 +145,7 @@ const pages = new Map([
   ["/slide-segment.js", ["slide-segment.js","text/javascript; charset=utf-8"]],
   ["/slide-segment.css", ["slide-segment.css","text/css; charset=utf-8"]],
   ["/mini-music.js", ["mini-music.js","text/javascript; charset=utf-8"]],
+  ["/camera-entry.js", ["camera-entry.js","text/javascript; charset=utf-8"]],
   ["/mini-home.js", ["mini-home.js","text/javascript; charset=utf-8"]],
   ["/home-icons.svg", ["home-icons.svg","image/svg+xml"]],
   ["/profile.css", ["profile.css","text/css; charset=utf-8"]],
