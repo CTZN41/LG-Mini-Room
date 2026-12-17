@@ -24,6 +24,13 @@ withServer(async base=>{
       await page.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices:[
         {id:'unit-one',name:'거실 TV',category:'TV',modelCode:'55LX1QKNA'},
         {id:'unit-two',name:'침실 TV',category:'TV',modelCode:'55LX1QKNA'}]}}));
+      // A saved routine may only bind a TV placed in My Room.
+      for(const id of ['unit-one','unit-two']){
+        await page.goto(base+'/editor?space=my&placeItem=catalog:tv:55LX1QKNA&deviceId='+id);
+        await page.locator('#bagPlaceConfirm').tap();
+        await page.getByRole('button',{name:'배치 완료',exact:true}).tap();
+        await page.evaluate(()=>roomStorage.whenSynced?.());
+      }
       await page.goto(base+'/editor?space=dream');
       await page.locator('#sideInventory').waitFor();
       await require('./support/place-movie-lighting.cjs')(page,base,{movieUnlocks:false});
@@ -45,7 +52,7 @@ withServer(async base=>{
       await settings.waitFor({state:'hidden'});await page.reload();await page.locator('#roomListAll').tap();
       const saved=page.locator('#lifeActions .shelf-row[data-routine-id]');
       await saved.getByRole('button',{name:'상세',exact:true}).tap();
-      await page.locator('#inventoryRoutineDetail:modal').getByRole('button',{name:'내 설정',exact:true}).tap();
+      await page.locator('#inventoryRoutineDetail:modal').getByRole('button',{name:'수정',exact:true}).tap();
       assert.equal(await tv.inputValue(),'unit-two');await page.context().close();
       console.log('PASS',viewport,'inventory discovery, owned TV instances, reload and personal settings');
     }

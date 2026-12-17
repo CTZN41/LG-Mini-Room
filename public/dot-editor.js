@@ -3375,7 +3375,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     target=sw;poweredScreen=null;
     const n=gangsOf(sw),lights=linkedLights(sw);
     if(lights.length!==n){if(readOnly)setPanel('product');else beginLink(sw);return}
-    const step=((switchStep.get(sw.id)??-1)+1)%(2*n);
+    // A routine can turn the whole group on outside the manual switch cycle.
+    const step=!switchStep.has(sw.id)&&lights.every(lampOn)?2*n-1:((switchStep.get(sw.id)??-1)+1)%(2*n);
     switchStep.set(sw.id,step);
     const on=switchPattern(n,step);
     try{changePower(lights.map((light,i)=>[light,on.includes(i)]))}catch(error){notice(error.message)}
@@ -3554,7 +3555,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     productTapTime=performance.now();
     const channel=miniatureChannel(o);
     if(channel){powerMiniature(o,channel);return}
-    if(miniatureLightOf(o)==='mood'&&document.body.classList.contains('room-overview')){
+    if(miniatureLightOf(o)==='mood'){
       toggleMood(o);return;
     }
     if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
@@ -3710,6 +3711,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
             const on=brightness!=null?brightness>0:(model.powerOperations[operation]?.value??true);
             changePower(affected.filter(o=>model.powerToggleKinds.has(productKind(o))).map(o=>[o,on]),
               model.commonModes[operation]?.actionId,brightness);
+            if(isSwitch(item))switchStep.delete(item.id);
             if(operation==='robot-pause')stopCleaning(item.id);
             draw();
           }
@@ -3870,10 +3872,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const mark=model.routineDisplayIcon(item)||(copy?'☆':record.scene==='bedtime'?'🌙':'▶');
         tile(name,event=>{
           const devices=model.registeredAppliances(),placed=model.placedRoutineAppliances();
-          const status=record&&shelfState(record,devices);
-          const settings=record?[[{play:'실행',place:'가전 배치',visit:'가전 보기',repair:'가전 연결'}[status.next],()=>useShelfRoutine(record,status)]]
-            :[['내 루틴 설정',()=>configureCopy(copy)]];
-          showRoutineDetails(name,record,devices,placed,copy,{source:event.currentTarget,settings}).catch(error=>notice(error.message));
+          showRoutineDetails(name,record,devices,placed,copy,{source:event.currentTarget}).catch(error=>notice(error.message));
         },null,mark,shortRoutineName(name));
       }
       for(const record of records)routineTile(routineName(record,records),record,null);
@@ -3935,7 +3934,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       equip.classList.add('shelf-equip','room-primary-action');
       equip.disabled=!equipped&&!ready;
       if(equip.disabled)equip.title='마이룸에 필요한 가전을 배치하고 연결해 주세요.';
-      const settings=personal?[['내 설정',()=>editDex(record)]]:record?[
+      const settings=personal?undefined:record?[
         ['조건 설정',()=>openConditions(record,name)],
         ...(record.custom?[['동작 수정',()=>openComposer(record)]]:[])
       ]:[];
@@ -4872,7 +4871,27 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     dialog.oncancel=event=>{if(confirm.disabled)event.preventDefault()};
     dialog.showModal();
   }
-  async function showRoutineDetails(title,record,registered,placed,copy,{source,settings=[]}={}){
+  function actOnSavedRoutine(record,kind){
+    if(!my){
+      // A link alone must never run a routine. Consume this tab's intent only once in My Room.
+      const intent=crypto.randomUUID();
+      sessionStorage.setItem(runIntentKey,JSON.stringify({intent,kind,templateId:record.templateId,anchorId:record.anchorId}));
+      location.assign(inventoryUrl('my',{routineIntent:intent}));
+      return;
+    }
+    if($('routineBag').open){
+      $('routineBag').close();
+      window.restoreInventoryRoom();
+      if(editMode)toggleEdit();
+    }
+    if(kind==='edit'){
+      if(record.dexId||record.personal)return editDex(record);
+      if(record.custom)return openComposer(record);
+      return openConditions(record,routineName(record));
+    }
+    useShelfRoutine(record,shelfState(record,model.registeredAppliances()));
+  }
+  async function showRoutineDetails(title,record,registered,placed,copy,{source,settings}={}){
     const {routineProduct,friendSettings}=await import('./routine-templates.mjs');
     const describeRule=record&&(await import('./routine-conditions.mjs')).describeRule;
     if(source?!source.isConnected:!$('routineBag').open)return;
@@ -4905,9 +4924,18 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       }
     }
     tools.replaceChildren();
+    if(!settings){
+      if(record){
+        const next=my?shelfState(record,registered).next:'play';
+        settings=[
+          [{play:'실행',place:'가전 배치',visit:'가전 보기',repair:'가전 연결'}[next],()=>actOnSavedRoutine(record,'run')],
+          ['수정',()=>actOnSavedRoutine(record,'edit')]
+        ];
+      }else settings=source?[['내 루틴 설정',()=>configureCopy(copy)]]:[];
+    }
     tools.hidden=!settings.length&&!accountSnapshot;
     for(const [label,open] of settings)action(label,()=>{routineDetail.close();open()},false,tools);
-    if(accountSnapshot)action('루틴 삭제',()=>confirmRoutineRemoval(title,record,copy),false,tools).classList.add('routine-delete');
+    if(accountSnapshot)action(record?'삭제':'루틴 삭제',()=>confirmRoutineRemoval(title,record,copy),false,tools).classList.add('routine-delete');
     if(!routineDetail.open)routineDetail.showModal();
   }
   function savedRoutineRows(records,registered,placed,unknown){
@@ -4977,7 +5005,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           if(request!==bagRequest)return;
           inventorySnapshot=snapshot;records=snapshot.records;
           registered=snapshot.registered||[];
-          const ids=new Set((snapshot.placed||[]).map(o=>o.deviceId));placed=registered.filter(d=>ids.has(d.id));
+          placed=snapshot.routineDevices;
           if(!matchFamily)({matchesProduct:matchFamily}=await import('./dream-dex.mjs'));
         }
       }catch{records=[];unknown=true}
@@ -6326,6 +6354,18 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(my&&(params.has('inventoryImport')))openShelfAdd();
     if(history.state?.dotMovie)history.replaceState(null,'');
     if(my&&params.has('friendImport'))void loadFriendCopy(params.get('friendImport'));
+    if(my&&!readOnly&&params.has('routineIntent')){
+      const url=new URL(location.href),token=params.get('routineIntent');
+      url.searchParams.delete('routineIntent');history.replaceState(history.state,'',url);
+      const raw=sessionStorage.getItem(runIntentKey);
+      sessionStorage.removeItem(runIntentKey);
+      let request;
+      try{request=JSON.parse(raw)}catch{}
+      const record=token&&request?.intent===token&&model.state.savedRoutines.find(r=>
+        r.templateId===request.templateId&&r.anchorId===request.anchorId);
+      if(record&&['run','edit'].includes(request.kind))actOnSavedRoutine(record,request.kind);
+      else notice('내 루틴에서 다시 선택해 주세요.');
+    }
     if(my&&params.has('inventoryRun')){
       const id=params.get('inventoryRun'),url=new URL(location.href);
       url.searchParams.delete('inventoryRun');history.replaceState(history.state,'',url);

@@ -57,7 +57,7 @@ withServer(async (base,file)=>{
     assert.ok(await form.isHidden());await p.evaluate(()=>roomStorage.whenSynced());
     await p.reload();await p.locator('#roomListAll').tap();
     await button(shelfRow,'장착 해제').waitFor();assert.deepEqual((await saved())[0],r);
-    await button(p,'상세').tap();await button(p,'내 설정').tap();
+    await button(p,'상세').tap();await button(p,'수정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
     await form.waitFor({state:'hidden'});
     await button(p,'우리 집 평일 냉방').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();await button(p,'나가기').tap();
@@ -81,6 +81,44 @@ withServer(async (base,file)=>{
     const mine=await v.evaluate(()=>JSON.parse(roomStorage.getItem('lg-miniroom.state')).savedRoutines[0]);
     assert.equal(mine.actions[0].value,25);assert.deepEqual(Object.values(mine.bindings),[ac,tv]);assert.deepEqual(mine.condition,{time:'08:00',days:'daily'});
     assert.deepEqual((await (await visitor.request.get(base+'/api/members/dream-discoveries')).json()).dex.earned,[]);
+    // The room tile and both inventory views must edit the same equipped record.
+    const detail=p.locator('#inventoryRoutineDetail:modal');
+    async function verifyTools(){
+      await detail.waitFor();
+      assert.deepEqual(await detail.locator('footer button').allTextContents(),['실행','수정','삭제']);
+      assert.ok(await detail.locator('footer').evaluate(el=>el.scrollWidth<=el.clientWidth&&
+        [...el.children].every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth)));
+    }
+    await p.setViewportSize({width:320,height:568});
+    await p.goto(base+'/editor?space=my&app=thinq');
+    await p.locator('#roomListItems button').first().tap();
+    await verifyTools();await button(detail,'수정').tap();
+    assert.equal(await form.getByLabel('루틴 이름').inputValue(),r.name);
+    await form.getByLabel('루틴 이름').fill('변경한 평일 냉방');
+    await form.getByLabel('냉방 목표 온도').fill('24');
+    await button(form,'수정 저장').tap();await form.waitFor({state:'hidden'});
+    await p.evaluate(()=>roomStorage.whenSynced());
+    await p.reload();await p.locator('#roomListAll').tap();
+    await button(shelfRow,'장착 해제').waitFor();
+    const updated=await saved();assert.equal(updated.length,1);
+    assert.equal(updated[0].templateId,r.templateId);assert.equal(updated[0].name,'변경한 평일 냉방');
+    assert.equal(updated[0].actions[0].value,24);
+    assert.deepEqual(updated[0].bindings,r.bindings);assert.deepEqual(updated[0].condition,r.condition);
+    for(const space of ['my','dream']){
+      await p.goto(base+'/inventory?space='+space+'&app=thinq');
+      await p.locator('#bagFilters [data-bag=routine]').tap();
+      const row=p.locator('#savedRoutineList [data-routine-id]').filter({hasText:'변경한 평일 냉방'});
+      await button(row,'상세').tap();await verifyTools();
+      await button(detail,'수정').tap();
+      await form.waitFor();assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'24');
+      await button(form,'설정 닫기').tap();await form.waitFor({state:'hidden'});
+      assert.equal(new URL(p.url()).searchParams.get('space'),'my');
+    }
+    await p.locator('#roomListItems button').first().tap();
+    await button(detail,'삭제').tap();await p.locator('#removeRoutine:modal [value=cancel]').tap();
+    await button(detail,'실행').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();
+    await button(p,'나가기').tap();
+    await p.setViewportSize({width:390,height:844});
     // Seed the isolated member with two routines, then enough routines to scroll.
     for(const count of [2,7]){
       const key='lg-miniroom.state',before=JSON.parse((await (await owner.request.get(base+'/editor?space=my')).text()).match(/<script type="application\/json" id="account-data">([^<]+)<\/script>/)[1]).entries[key];

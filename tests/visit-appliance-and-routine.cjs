@@ -274,10 +274,10 @@ withServer(async (base,file)=>{
       assert.doesNotMatch(await mine.locator('#lifeActions').innerText(),/사용자 루틴/);
 
       await row(0).getByRole('button',{name:'상세'}).tap();
-      await mine.locator('#inventoryRoutineDetail:modal').getByRole('button',{name:'루틴 삭제'}).tap();
+      await mine.locator('#inventoryRoutineDetail:modal').getByRole('button',{name:'삭제',exact:true}).tap();
       await mine.locator('#removeRoutine:modal [value=cancel]').tap();
       assert.equal(await mine.locator('#inventoryRoutineDetail:modal').count(),1);
-      await mine.locator('#inventoryRoutineDetail').getByRole('button',{name:'루틴 삭제'}).tap();
+      await mine.locator('#inventoryRoutineDetail').getByRole('button',{name:'삭제',exact:true}).tap();
       await mine.locator('#removeRoutine:modal [value=remove]').tap();
       await row(0).waitFor({state:'detached'});
       const updated=JSON.parse((await entries())[stateKey]);

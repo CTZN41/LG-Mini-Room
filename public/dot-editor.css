@@ -933,7 +933,7 @@ dialog.camera-frame .camera-frame-close{position:absolute;top:calc(8px + env(saf
 #inventoryRoutineDetail ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 #inventoryRoutineDetail li{display:grid;gap:4px;border:1px solid #e1d7e6;border-radius:12px;padding:10px 12px}
 #inventoryRoutineDetail footer:not([hidden]){display:flex;gap:8px;margin-top:10px}
-#inventoryRoutineDetail footer button{flex:1;min-height:44px;border:1px solid #cbbccf;border-radius:999px;background:#fff;color:#49384f;box-shadow:none}
+#inventoryRoutineDetail footer button{flex:1;min-width:0;padding:0 4px;min-height:44px;border:1px solid #cbbccf;border-radius:999px;background:#fff;color:#49384f;box-shadow:none}
 #inventoryRoutineDetail footer .routine-delete{color:#a52755}
 #removeRoutine h2{font-size:17px;margin:0}
 #removeRoutine p{overflow-wrap:anywhere;margin:12px 0}
