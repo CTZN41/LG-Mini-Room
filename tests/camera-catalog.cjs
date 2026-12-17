@@ -25,6 +25,12 @@ withServer(async base => {
   assert.ok((await lookup('FX4EC', 'review_required')).reasons.includes('mini_wash'));
   assert.ok((await lookup('KX23GNRENER', 'review_required')).reasons.includes('retired_sale'));
   assert.ok((await lookup('LZ-H154GB', 'review_required')).reasons.includes('excluded'));
+  const split=await lookup('FQ18GC2EB2','component_selection');
+  assert.deepEqual(split.components.map(u=>u.modelCode),['FQ18GC2EBN','SQ06GA1WAJ']);
+  assert.equal((await lookup('SQ09EJ1WAS','collectible')).id,(await lookup('SQ09EJ1WAN','collectible')).id);
+  assert.deepEqual((await lookup('SQ09EJAU','review_required')).reasons,['outdoor_unit']);
+  await lookup('SQ09EJ1WAS.BAD','not_found');
+  assert.deepEqual((await lookup('RG9WN-T7WX3','component_selection')).components.map(u=>u.category),['건조기','세탁기']);
   await lookup('ZZTEST9999', 'not_found');
   assert.equal((await fetch(base+'/api/catalog/scan?code=')).status, 400);
   const models = await (await fetch(base+'/api/catalog/models')).json();
@@ -34,6 +40,7 @@ withServer(async base => {
   const feedResponse=await fetch(base+'/api/catalog/camera-products',{headers:{Origin:origin}});
   assert.equal(feedResponse.headers.get('access-control-allow-origin'),origin);
   const feed=await feedResponse.json();
+  assert.ok(feed.find(p=>p.modelCode==='SQ09EJ1WAN').labelCodes.includes('SQ09EJ1WAS'));
   const inventory=await (await fetch(base+'/api/catalog/models?labels=1')).json();
   const supported=inventory.filter(row=>!row[6]);
   assert.deepEqual(new Set(feed.map(p=>p.modelCode)),new Set(supported.map(row=>row[1])));

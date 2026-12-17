@@ -650,7 +650,13 @@ const DotScene = (() => {
     // The reviewed cleaner's wheels meet the center of the floor tile.
     // Legacy atlas origins sit at the tile's back corner.
     if(generic)anchor={ax:Math.round(c.width/2),ay:c.height-1-(item.w+item.d)/2};
-    return prepareSprite(c,{...anchor,glass,fridgeDoors,washerInteraction,reviewed:true},false);
+    const points={};
+    for(const key of ['drumCenter','mistOutlet','outlet']){
+      if(art[key])points[key]=scaleEdge([art[key]])[0].map(Math.round);
+    }
+    const sprite=prepareSprite(c,{...anchor,...points,glass,fridgeDoors,washerInteraction,reviewed:true},false);
+    sprite.drumCenterOverride=Boolean(points.drumCenter);
+    return sprite;
   }
   function familySprite(o,t){
     const item=products[o.k],part=item.hasDock&&(o.robotPart==='station'||o.robotPart==='mobile')?'_'+o.robotPart:'';
@@ -1181,7 +1187,7 @@ const curledCat=catRaster(23,27,c=>{
     const phase=Math.floor(time/160)%6;
     if(air){
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
-      const x=wall?17:8,y=wall?19:15;
+      const [x,y]=s.outlet||[wall?17:8,wall?19:15];
       const colors=kind==='air-fan'?['#e7edf1','#9bb2bd']:kind==='air-dry'?['#d0e9e3','#8ebeb3']:['#b9ebfd','#79c7df'];
       for(let i=0;i<3;i++){
         const offset=(phase+i*2)%6;
@@ -1211,14 +1217,14 @@ const curledCat=catRaster(23,27,c=>{
         rect(ctx,x,y-1,1,1,sleep?'#ddf5ff':'#dcffed');
       }
     }else if(kind==='dehumid-auto'){
-      const center=Math.round(s.w/2);
+      const [center,y]=s.outlet||[Math.round(s.w/2),4];
       for(let i=0;i<3;i++){
         const rise=(phase+i*2)%6;
-        rect(ctx,center+(i-1)*5,4-rise*2,2,3,'#a4c7dd');
+        rect(ctx,center+(i-1)*5,y-rise*2,2,3,'#a4c7dd');
       }
     }else if(kind==='washer'){
       const item=products[o.k], [drumX,drumY]=s.drumCenter||[item.modelCode?12:10,item.drumY??96];
-      if(topOpeningWasher(item)||(!rear(o)&&s.lid&&item.body?.detail==='opaqueDoor')){
+      if(!s.drumCenterOverride&&(topOpeningWasher(item)||(!rear(o)&&s.lid&&item.body?.detail==='opaqueDoor'))){
         drawLidIndicator(ctx,o,s,phase<3);
       }else if(!rear(o)){
         const angle=phase*Math.PI/3;
@@ -1483,7 +1489,7 @@ const curledCat=catRaster(23,27,c=>{
     if(kind==='air'){
       if(rear(o))return;
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
-      const ventX=localX(wall?17:8),ventY=wall?20:16;
+      const [x,ventY]=s.outlet||[wall?17:8,wall?20:16],ventX=localX(x);
       const headX=fx.cat.x-originX,headY=fx.cat.y-originY-19;
       for(let i=0;i<3;i++){
         const t=(progress*2+i/3)%1;
@@ -1517,7 +1523,7 @@ const curledCat=catRaster(23,27,c=>{
       }
     }else if(kind==='robot_vacuum'){
       drawRobotLight(ctx,o,s,Math.floor(progress*4)%2===1);
-    }else if(topOpeningWasher(products[o.k])||(!rear(o)&&s.lid&&products[o.k].body?.detail==='opaqueDoor')){
+    }else if(!s.drumCenterOverride&&(topOpeningWasher(products[o.k])||(!rear(o)&&s.lid&&products[o.k].body?.detail==='opaqueDoor'))){
       ctx.save();
       if(o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
       drawLidIndicator(ctx,o,s,progress<.5);

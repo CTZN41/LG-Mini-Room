@@ -15,6 +15,90 @@ def official(page):
     return any(host == root or host.endswith("." + root) for root in LG_DOMAINS)
 
 
+class UnverifiedSet(Exception):
+    """A package page must never supply a single appliance photo."""
+
+
+def official_set(html, page, code):
+    url = urlsplit(page)
+    if url.scheme != "https" or url.netloc != "www.lge.co.kr" or not re.fullmatch(
+            r"/product/[a-z-]+/[a-z0-9-]+", url.path):
+        return None
+    soup = BeautifulSoup(html.decode("utf-8", errors="replace"), "html.parser")
+    title = [part.strip() for part in soup.title.get_text().split("|")] if soup.title else []
+    if len(title) < 3 or title[1] != code or re.search("워시타워|워시콤보", title[0]):
+        return None
+    air = title[2] == "에어컨"
+    if not air and title[2] not in ("세탁기", "건조기", "세탁 건조기", "의류건조기"):
+        return None
+    fields = {}
+    for dt in soup.select("dl dt"):
+        key = " ".join(dt.get_text(" ", strip=True).split())
+        if key == "구성품" or re.fullmatch(r"(?:(?:벽걸이|스탠드) )?실[내외]기 모델명", key):
+            values = [dd.get_text(" ", strip=True) for dd in dt.parent.find_all("dd", recursive=False)]
+            if fields.setdefault(key, values) != values:
+                raise UnverifiedSet()
+    if not fields and not re.search(r"세트|패키지|\s\+\s|[234]\s*in\s*1", title[0], re.I):
+        return None
+    products = []
+    for tag in soup.select('script[type="application/ld+json"]'):
+        try:
+            obj = json.loads(tag.get_text())
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("@type") == "Product":
+            products.append(obj)
+    if len(products) != 1 or products[0].get("model") != code:
+        raise UnverifiedSet()
+    sku = str(products[0].get("sku", "")).upper()
+    if sku.split(".")[0] != code or url.path.rsplit("/", 1)[1].upper() not in (code, sku.replace(".", "-")):
+        raise UnverifiedSet()
+
+    units, outdoor = [], []
+    roles = {"스탠드 실내기": "에어컨", "벽걸이 실내기": "에어컨", "실내기": "에어컨",
+             "세탁기": "세탁기", "건조기": "건조기"}
+    specs = {k.removesuffix(" 모델명"): v[0] for k, v in fields.items() if k != "구성품" and len(v) == 1}
+    for item in fields.get("구성품", []):
+        # A separately itemized cover is not an indoor unit. Require both
+        # exact indoor specifications before ignoring this accessory.
+        if (air and {"스탠드 실내기", "벽걸이 실내기"} <= specs.keys()
+                and re.fullmatch(r"[A-Z0-9-]+(?:\.[A-Z0-9]+)?\s*\(에어커버\)", item)):
+            continue
+        part = re.fullmatch(r"([A-Z0-9-]+)\s*\((.+)\)", item)
+        if not part:
+            raise UnverifiedSet()
+        model, desc = part.groups()
+        if air and desc == "실외기":
+            outdoor.append(model)
+            continue
+        if air:
+            role = next((k for k, v in specs.items() if v == model and "실내기" in k), desc)
+            # LG 2in1 lists the stand's *sales* code and separately specifies its indoor code.
+            if "에어컨 싱글" in desc and "스탠드 실내기" in specs:
+                role, model = "스탠드 실내기", specs["스탠드 실내기"]
+            elif "벽걸이" in desc and "2in1" in desc.lower():
+                role = "벽걸이 실내기"
+            if role not in roles or roles[role] != "에어컨" or specs.get(role, model) != model:
+                raise UnverifiedSet()
+        else:
+            matches = [k for k in ("세탁기", "건조기") if k in desc]
+            if len(matches) != 1 or re.search("워시타워|워시콤보|미니워시|거치대", desc):
+                raise UnverifiedSet()
+            role = matches[0]
+        units.append({"code": model, "category": roles[role], "role": role})
+    if air and not outdoor and "실외기" in specs:
+        outdoor.append(specs["실외기"])
+    codes = [unit["code"] for unit in units] + outdoor
+    if (not units or len(units) > 2 or len(set(codes + [code])) != len(codes) + 1
+            or not all(re.fullmatch(r"(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}", c) for c in codes)
+            or not set(specs.values()).issubset(codes)
+            or (air and (len(outdoor) != 1 or (re.search(r"2\s*in\s*1", title[0], re.I) and len(units) != 2)))
+            or (not air and {unit["role"] for unit in units} != {"세탁기", "건조기"})):
+        raise UnverifiedSet()
+    return {"code": code, "source": url._replace(query="", fragment="").geturl(),
+            "units": units, "outdoor": outdoor}
+
+
 # Match model-like identifiers, while allowing LG's asset IDs alongside an
 # explicit requested SKU in a filename (e.g. S9BWNDNTDW1_A9X-AUTO2).
 PART_ONLY = re.compile(

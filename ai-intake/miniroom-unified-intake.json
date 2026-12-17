@@ -146,7 +146,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const categories = {\n  '스탠바이미': 'TV', '김치냉장고': '냉장고', '워시타워': '세탁기', '워시콤보': '세탁기'\n};\nconst supported = new Set([\n  'TV', '모니터', '냉장고', '세탁기', '건조기', '공기청정기', '가습기', '제습기',\n  '청소기', '무선청소기', '로봇청소기', '에어컨'\n]);\nconst candidates = $('공식 최신 목록 읽기').all();\nreturn $input.all().flatMap(({json}, i) => {\n  const source = candidates[i].json;\n  if (typeof json.data !== 'string') return [];\n  const title = json.data.match(/<title>([^<]+)<\\/title>/i)?.[1];\n  if (!title) return [];\n  const [name, model, label] = title.replaceAll('&amp;', '&').split('|').map(v => v.trim());\n  if (!name || !/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(model || '')) return [];\n\n  const products = [];\n  for (const [, raw] of json.data.matchAll(/<script\\b[^>]*\\stype=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    try {\n      const entry = JSON.parse(raw);\n      if (entry?.['@type'] === 'Product') products.push(entry);\n    } catch { /* An unrelated malformed LD+JSON block cannot confirm a model. */ }\n  }\n  const [product] = products;\n  const sku = String(product?.sku || '').toUpperCase().split('.')[0];\n  const slug = source.path.split('/')[1].toUpperCase();\n  const samePath = model === slug || source.path.startsWith('tvs/') && slug.replace(/-(WALL|STAND)$/, '') === model;\n  const sameProduct = products.length === 1 && product?.model === model && sku === model && samePath;\n  const bundle = /세트|패키지|결합|묶음|동시\\s*구매|[234]\\s*in\\s*1|멀티형|실외기|부속품|액세서리|소모품|거치대|충전기|\\s\\+\\s/i.test(name);\n  let category = categories[label] || label;\n  if (category === '청소기') {\n    if (/로봇|로보킹|코드제로.*\\bR\\d/i.test(name)) category = '로봇청소기';\n    else if (/무선|코드제로.*\\bA\\d/i.test(name)) category = '무선청소기';\n  }\n  const review = bundle ? 'set_or_accessory' : !supported.has(category) ? 'unsupported_family' : !sameProduct ? 'model_mismatch' : 'standalone';\n  return [{json: {code:model, name, category, source:source.url, sku, review}, pairedItem:{item:i}}];\n});"
+        "jsCode": "const categories = {\n  '스탠바이미': 'TV', '김치냉장고': '냉장고', '워시타워': '세탁기', '워시콤보': '세탁기'\n};\nconst supported = new Set([\n  'TV', '모니터', '냉장고', '세탁기', '건조기', '공기청정기', '가습기', '제습기',\n  '청소기', '무선청소기', '로봇청소기', '에어컨'\n]);\nconst candidates = $('공식 최신 목록 읽기').all();\nreturn $input.all().flatMap(({json}, i) => {\n  const source = candidates[i].json;\n  if (typeof json.data !== 'string') return [];\n  const title = json.data.match(/<title>([^<]+)<\\/title>/i)?.[1];\n  if (!title) return [];\n  const [name, model, label] = title.replaceAll('&amp;', '&').split('|').map(v => v.trim());\n  if (!name || !/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(model || '')) return [];\n\n  const products = [];\n  for (const [, raw] of json.data.matchAll(/<script\\b[^>]*\\stype=[\"']application\\/ld\\+json[\"'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {\n    try {\n      const entry = JSON.parse(raw);\n      if (entry?.['@type'] === 'Product') products.push(entry);\n    } catch { /* An unrelated malformed LD+JSON block cannot confirm a model. */ }\n  }\n  const [product] = products;\n  const sku = String(product?.sku || '').toUpperCase().split('.')[0];\n  const slug = source.path.split('/')[1].toUpperCase();\n  const samePath = model === slug || (slug === model + '-AKOR' && product?.sku === model + '.AKOR') || source.path.startsWith('tvs/') && slug.replace(/-(WALL|STAND)$/, '') === model;\n  const sameProduct = products.length === 1 && product?.model === model && sku === model && samePath;\n  const bundle = /세트|패키지|결합|묶음|동시\\s*구매|[234]\\s*in\\s*1|멀티형|실외기|부속품|액세서리|소모품|거치대|충전기|\\s\\+\\s/i.test(name);\n  let category = categories[label] || label;\n  if (category === '청소기') {\n    if (/로봇|로보킹|코드제로.*\\bR\\d/i.test(name)) category = '로봇청소기';\n    else if (/무선|코드제로.*\\bA\\d/i.test(name)) category = '무선청소기';\n  }\n  const setHint = sameProduct && ['에어컨','세탁기','세탁 건조기','의류건조기','건조기'].includes(label)\n    && !/워시타워|워시콤보/.test(name) && /<dt\\b[^>]*>\\s*(?:구성품|[^<]*실내기 모델명)\\s*<\\/dt>/i.test(json.data);\n  const review = setHint ? 'set_candidate' : bundle ? 'set_or_accessory' : !supported.has(category) ? 'unsupported_family' : !sameProduct ? 'model_mismatch' : 'standalone';\n  return [{json: {code:model, name, category, source:source.url, sku, review}, pairedItem:{item:i}}];\n});"
       }
     },
     {
@@ -159,15 +159,19 @@
         475
       ],
       "parameters": {
-        "url": "={{ 'http://127.0.0.1:4173/api/catalog/scan?code=' + encodeURIComponent($json.code) }}",
+        "url": "http://127.0.0.1:5682/ai/catalog-resolve",
         "options": {
-          "timeout": 15000,
+          "timeout": 45000,
           "redirect": {
             "redirect": {
               "followRedirects": false
             }
           }
-        }
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {code:$json.code, officialSource:$json.review === 'set_candidate' ? $json.source : null, preview:$('수동 조회 · 신청 안 함').isExecuted} }}"
       }
     },
     {
@@ -177,7 +181,7 @@
       "typeVersion": 2,
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "return $input.all().map(({json}, item) => ({\n  json: {...$('제품 상세와 모델 일치 확인').itemMatching(item).json, catalogStatus: json.status,\n    matchedCode: json.modelCode ?? null, dbReasons: json.reasons ?? []},\n  pairedItem: {item}\n}));"
+        "jsCode": "return $input.all().flatMap(({json}, item) => {\n  const source = $('제품 상세와 모델 일치 확인').itemMatching(item).json;\n  const split = json.saleCode === source.code && ['standalone','set_candidate'].includes(source.review);\n  return (split ? json.components || [json] : [json]).map(unit => ({\n    json: {...(split ? {code:unit.code, category:unit.category, name:'LG '+unit.role+' '+unit.code,\n      review:'standalone', saleCode:source.code, saleSource:source.source} : source),\n      catalogStatus:unit.status, matchedCode:unit.modelCode ?? null, dbReasons:unit.reasons ?? []},\n    pairedItem:{item}\n  }));\n});"
       },
       "position": [
         1330,

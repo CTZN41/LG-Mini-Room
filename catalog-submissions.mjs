@@ -84,7 +84,9 @@ export async function serveSubmission(request,response,isMember){
       if(!isMember)fail(401,'로그인 후 AI 제품을 신청해 주세요.');
       const code=String(input.code||'').trim().toUpperCase();
       if(!/^[A-Z0-9-]{3,40}$/.test(code))fail(400,'제품 모델명을 확인해 주세요.');
-      if(input.mode==='ai'&&scanModel(code).status==='collectible')return send(200,{code,status:'approved'});
+      const match=scanModel(code);
+      if(match.saleCode)return send(200,{code,status:'components'});
+      if(input.mode==='ai'&&match.status==='collectible')return send(200,{code,status:'approved'});
       const body=input.mode==='ai'?{...checkSubmission(input),consent:true,owner:String(isMember.id)}:{code};
       const path=input.mode==='ai'?'enqueue':'status';
       const upstream=await forwardIntake('/ai/'+path,body,10000,input.mode==='ai'?'auto':null);

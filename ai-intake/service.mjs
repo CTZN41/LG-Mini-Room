@@ -5,15 +5,17 @@ import sharp from 'sharp';
 import {readCatalogPhoto} from '../catalog-photo.mjs';
 import {catalogBodies} from '../catalog-bodies.mjs';
 import {fridgeDoorRegions} from '../fridge-door-regions.mjs';
-import {openIntake, configured,runAI,spritePng} from './catalog.mjs';
+import {scanModel,canLinkSale} from '../catalog.mjs';
+import {openIntake, officialSourceFor, configured,runAI,spritePng} from './catalog.mjs';
 import {reviewedWasherInteraction} from '../washer-interaction.mjs';
 import {fail,decodePhoto} from '../catalog-submissions.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const photoFailures=new Set(['insufficient_candidates','no_single_product','detector_rejected','detector_unavailable','photo_worker_failed']);
 const reviewScripts=new Set(['dot-assets.js','purifier-profiles.js','catalog-art.js','product-catalog.js',
-  'dot-scene.js','appliance-controls.mjs','sprite-screen.mjs','review-sprite.mjs']);
+  'dot-scene.js','appliance-controls.mjs','sprite-screen.mjs','review-sprite.mjs','review-regions.mjs']);
 const holdReasons={
+  unverified_set:'세트 구성품을 확인하지 못했어요. 공식 상품 주소를 확인해 주세요.',
   insufficient_candidates:'자동검증에 사용할 단품 사진을 확보하지 못했어요.',
   no_single_product:'Luna가 단품 사진을 확정하지 못했어요.',
   detector_rejected:'YOLO가 단품 사진을 통과시키지 않았어요.',
@@ -83,9 +85,9 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
       LEFT JOIN catalog_sprite_images rearImage ON rearImage.asset=rear.asset WHERE p.product_id=?`).get(job.product_id);
     const meta=JSON.parse(row?.meta||'{}');
     const doors=fridgeDoorRegions(row?.receipt,row?.frontPng);
-    if(doors)meta.fridgeDoors=doors;
+    if(doors&&!meta.manualInteraction)meta.fridgeDoors=doors;
     const washer=reviewedWasherInteraction(row?.receipt,row?.frontPng);
-    if(washer)meta.washerInteraction=washer;
+    if(washer&&!meta.manualInteraction)meta.washerInteraction=washer;
     return {
       appearance:row?.appearance,
       meta,
@@ -162,7 +164,27 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
       Buffer.from(cards.join('')).toString('base64').match(/.{1,76}/g).join('\r\n'),...attachments.flatMap(a=>['--'+boundary,a]),'--'+boundary+'--'].join('\r\n');
     return {send:true,token,raw:Buffer.from(mime).toString('base64url')};
   }
+  async function readSale(code,source){
+    const officialSource=officialSourceFor({officialSource:source},'lg-catalog-refresh',code);
+    if(!officialSource)fail(400,'LG 공식 제품 주소를 입력해 주세요.');
+    const out=await (generate||runAI)({code,view:'review-set',officialSource});
+    if(!out.sale||out.sale.code!==code)fail(422,'공식 구성품에서 단품 모델을 확인하지 못했어요.');
+    return out.sale;
+  }
   return async function handle(path,req,url,input,send,scope){
+    if(path==='/ai/catalog-resolve'){
+      const code=String(input.code||'').toUpperCase();
+      if(!/^[A-Z0-9-]{3,40}$/.test(code))fail(400,'모델명을 확인해 주세요.');
+      const match=scanModel(code);
+      if(!input.officialSource||match.saleCode||!canLinkSale(match))return send(match);
+      try{
+        const sale=await readSale(code,input.officialSource);
+        return send(state().resolveSale(sale,{preview:input.preview!==false}));
+      }catch(error){
+        if(error.status===400)throw error;
+        return send({status:'review_required',reasons:['unverified_set']});
+      }
+    }
     if(path==='/intake'){
       if(!input.owner)fail(401,'로그인 후 신청해 주세요.');
       const photo=input.manualReview&&!input.photo?null:await decodePhoto(input.photo);
@@ -199,10 +221,44 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
     }
     if(path==='/ai/review'){
       if(req.headers['x-review-token']!==csrf)fail(403,'검수 창을 다시 열어 주세요.');
-      if(['preview-redraw','preview-candidate'].includes(input.action)){
+      if(['preview-set','apply-set'].includes(input.action)){
+        const row=state().get(input.code);
+        if(!row||row.version!==input.version||row.product_id||row.status!=='needs_review')
+          fail(409,'검수 목록을 새로고침해 주세요.');
+        // A camera request may contain the indoor label instead of the LG sales code.
+        let url;
+        try{url=new URL(input.officialSource)}catch{fail(400,'LG 공식 상품 주소를 입력해 주세요.')}
+        const listed=url.pathname.split('/').at(-1).toUpperCase();
+        const saleCode=listed===row.code?row.code:listed.replace(/-AKOR$/,'');
+        // Search citations often add tracking parameters. Only fetch the canonical LG path.
+        url.search='';url.hash='';
+        const sale=await readSale(saleCode,url.href);
+        const preview=input.action==='preview-set';
+        if(!preview&&JSON.stringify(sale)!==input.confirmed)fail(409,'구성품이 변경됐어요. 다시 확인해 주세요.');
+        const result=state().resolveSale(sale,{row,preview});
+        if(!preview)tick();
+        return send({sale,result});
+      }
+      if(['preview-redraw','preview-candidate','candidate-photo','prepare-art'].includes(input.action)){
         const row=state().get(input.code);
         const candidate=input.action==='preview-candidate';
         if(!row||row.version!==input.version||!['needs_review','pending_review','approved'].includes(row.status))fail(409,'검수 목록을 새로고침해 주세요.');
+        if(input.action==='prepare-art')return send({art:(await spritePng(input.art)).toString('base64')});
+        if(input.action==='candidate-photo'){
+          // Trust only the candidate list attached to this revision, never a URL from the browser.
+          const options=JSON.parse(row.evidence||'{}').candidates;
+          const choice=Number.isInteger(input.index)&&options?.[input.index];
+          const candidateUrl=choice?.downloadedImage||choice?.image;
+          if(!candidateUrl)fail(400,'목록에 있는 사진을 골라 주세요.');
+          try{
+            const result=await (generate||runAI)({code:row.code,view:'review-photo',candidateUrl});
+            if(state().get(row.code)?.version!==row.version)fail(409,'검수 목록을 새로고침해 주세요.');
+            return send({photo:result.photo});
+          }catch(error){
+            if(error.status)throw error;
+            fail(502,'후보 사진을 가져오지 못했어요. 원본 사진을 직접 첨부해 주세요.');
+          }
+        }
         if(candidate&&(row.status!=='needs_review'||row.product_id||input.photo))
           fail(400,'현재 보류 중인 후보 사진을 선택해 주세요.');
         if(redraws.has(row.code))fail(409,'이미 도트를 그리고 있어요.');
@@ -210,16 +266,19 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         try{
           const reference=input.photo?await decodePhoto(input.photo):(await asset(row.code,candidate?'candidate':'photo')).bytes;
           if(!enabled())fail(503,'AI 연결을 확인해 주세요.');
-          const result=await (generate||runAI)({...row,referencePhoto:reference.toString('base64'),
+          const projection=input.projection??'photo';
+          if(!['photo','front','room'].includes(projection))fail(400,'도트 구도를 확인해 주세요.');
+          const result=await (generate||runAI)({...row,projection,referencePhoto:reference.toString('base64'),
             feedback:String(input.comment||'').slice(0,1000)});
           const art=await spritePng(result.art);
           const fridgeDoors=await state().checkFridgeArt(row,art,reference);
           const washerInteraction=await state().checkWasherArt(row,art,reference);
           if(state().get(row.code)?.version!==row.version)fail(409,'다른 검수자가 먼저 변경했어요.');
-          return send({art:art.toString('base64'),version:row.version,fridgeDoors,washerInteraction});
+          return send({art:art.toString('base64'),photo:reference.toString('base64'),projection,version:row.version,fridgeDoors,washerInteraction});
         }finally{redraws.delete(row.code)}
       }
-      return send(publicState(await state().review(input)));
+      const result=await state().review(input);
+      return send(input.action==='preview-interaction'?result:publicState(result));
     }
     if(path==='/ai/digest')return send(await digest());
     if(path==='/ai/digest/ack'){

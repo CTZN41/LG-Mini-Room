@@ -8,7 +8,7 @@ const base = 'http://127.0.0.1:' + port;
 const reviewAccess=createReviewAccess(process.env.MINIROOM_ADMIN_URL,process.env.MINIROOM_REVIEW_LINK_KEY);
 const ai = aiService({csrf:randomUUID(),base,reviewAccess});
 const pages = new Set(['/ai/admin','/ai/asset','/ai/list']);
-const actions = new Set(['/intake','/ai/enqueue','/ai/status','/ai/review','/ai/digest','/ai/digest/ack']);
+const actions = new Set(['/intake','/ai/catalog-resolve','/ai/enqueue','/ai/status','/ai/review','/ai/digest','/ai/digest/ack']);
 const publicRoutes=new Set([...pages,'/ai/review']);
 
 http.createServer(async (req,res) => {
