@@ -231,7 +231,7 @@ async function api(base,file) {
   const cleanup=new DatabaseSync(file);
   try{cleanup.prepare('DELETE FROM saves WHERE owner=? AND key=?').run(demo.id,layoutKey)}
   finally{cleanup.close()}
-  console.log('PASS 미니어처 API: 시연 계정만 사용, 명령→보드→결과, 실패·응답 없음, 미니어처 쪽 변경 알림');
+  console.log('PASS 미니어처 API: 시연 계정만 사용, 명령→보드→결과, 실패·응답 없음, 기기 상태 동기화');
 }
 
 async function browserFlow(base,file) {
@@ -323,6 +323,19 @@ async function browserFlow(base,file) {
 
     // The second TV has the same model code but remains a local control.
     const channelStatus=async()=> (await page.request.get(base+'/api/miniature/status')).json();
+    // Check real command results and screen effects, without depending on a success toast.
+    const confirmed = async (device,power) => {
+      for(let i=0;i<100;i++){
+        const last=(await channelStatus()).commands.filter(c=>c.device===device).at(-1);
+        if(last?.status==='ok'&&last.power===power)return;
+        await wait(80);
+      }
+      assert.fail('기기 응답 없음: '+device+' '+power);
+    };
+    const quiet = async () => {
+      const text=await page.locator('#placementSaved, #notice').allTextContents();
+      assert.doesNotMatch(text.join(' '),/미니어[처쳐]|브리지|에서 조작했어요|켜는 중…|끄는 중…|취침 전환 중…|확인 ✓/);
+    };
     const beforeTv=(await channelStatus()).commands.length;
     await page.locator('#overview').tap();
     await page.locator('body.personal-browse:not(.room-overview)').waitFor();
@@ -341,13 +354,15 @@ async function browserFlow(base,file) {
     await page.locator('body.room-overview').waitFor();
     await tap(ids.tv);
     await effect(ids.tv,'tv-on');
-    await saying('거실 TV 켜짐 · 미니어처 확인 ✓');
+    await confirmed('tv','on');
+    await quiet();
     await page.waitForTimeout(600);
     await shot(page,'miniature_1_tv_on');
 
     // An AC button event from a power-only board still works.
     await keyed('event',{device:'air',power:'on'});
     await effect(ids.air,'air-cool');
+    await quiet();
     assert.equal((await page.evaluate(() => window.liveFx))[ids.tv], 'tv-on');
     await page.waitForTimeout(600);
     await shot(page,'miniature_2_air_on');
@@ -357,13 +372,14 @@ async function browserFlow(base,file) {
     const sim = await ctx.newPage();
     await sim.goto(base+'/miniature');
     await sim.locator('#simulate').uncheck();
+    assert.doesNotMatch(await sim.locator('body').innerText(), /미니어[처쳐]|아두이노|브리지/);
     await sim.locator('.unit[data-device=tv] .press').click();
     await effect(ids.tv,'tv-off');
     await effect(ids.otherTv,'tv-on');
-    await saying('거실 TV 꺼짐 · 미니어처에서 조작했어요');
+    await quiet();
     await sim.locator('.unit[data-device=purifier] .press').click();
     await effect(ids.purifier,'purifier');
-    await saying('거실 공기청정기 켜짐 · 미니어처에서 조작했어요');
+    await quiet();
     await page.waitForTimeout(600);
     await shot(page,'miniature_3_from_miniature');
     await sim.waitForFunction(() => document.querySelector('.unit[data-device=air]').dataset.power==='on');
@@ -409,13 +425,14 @@ async function browserFlow(base,file) {
     await page.waitForTimeout(300);
     await tap(ids.air);
     await noEffect(ids.air);
-    await saying('거실 에어컨 꺼짐 · 미니어처 확인 ✓');
+    await confirmed('air','off');
+    await quiet();
     await sim.waitForFunction(() => document.querySelector('.unit[data-device=air]').dataset.power==='off');
     // With nobody answering, the room still moves and the presenter is told.
     await sim.close();
     await tap(ids.purifier);
     await noEffect(ids.purifier);
-    await saying('미니어처가 응답하지 않았어요.',14000);
+    await saying('기기가 응답하지 않았어요.',14000);
     await page.evaluate(()=>roomStorage.whenSynced());
     await page.reload();
     await page.waitForFunction(({linked,other})=>{
@@ -461,9 +478,6 @@ async function browserFlow(base,file) {
     // My Room → miniature: the three-button switch lights wall light 1, so the ceiling lights come on.
     await tap(104);
     await lit([101]);
-    await saying('벽 조명 켜짐 · 미니어처 확인 ✓');
-    assert.match(bridgeLog, /LIGHT CEILING 100/);
-    assert.equal((await status()).patterns.ceiling, '100');
     const confirmedPattern = async pattern => {
       for(let i=0;i<100;i++){
         const state=await status();
@@ -473,6 +487,10 @@ async function browserFlow(base,file) {
       }
       assert.fail('천장 조명 응답 없음: '+pattern);
     };
+    await confirmedPattern('100');
+    await quiet();
+    assert.match(bridgeLog, /LIGHT CEILING 100/);
+    assert.equal((await status()).patterns.ceiling, '100');
     for(const pattern of ['110','111','011','001','000','100','110']){
       await tap(104);
       await lit([101,102,103].filter((_,i)=>pattern[i]==='1'));
@@ -511,7 +529,8 @@ async function browserFlow(base,file) {
     // One mood lamp lights both emitters without a two-gang switch.
     await tap(105);
     await lit([101,102,105]);
-    await saying('무드등 켜짐 · 미니어처 확인 ✓');
+    await confirmed('mood','on');
+    await quiet();
     await levelIs(100);
     assert.match(bridgeLog, /LIGHT MOOD 100/);
     state = await status();
@@ -522,17 +541,18 @@ async function browserFlow(base,file) {
     await lit([102,103,105]);
     await keyed('event',{device:'mood',power:'off'});
     await lit([102,103]);
-    await saying('무드등 꺼짐 · 미니어처에서 조작했어요');
+    await quiet();
     // The switch carries on from the board's step: 2·3 → 3.
     await tap(104);
     await lit([103]);
     await confirmedPattern('001');
-    await saying('벽 조명 켜짐 · 미니어처 확인 ✓');
+    await confirmed('ceiling','on');
+    await quiet();
     // The bedtime routine on the board: ceiling off, bed lights dimmed (still on).
     await keyed('event',{device:'ceiling',power:'off'});
     await keyed('event',{device:'mood',power:'on'});
     await lit([105]);
-    await saying('무드등 켜짐 · 미니어처에서 조작했어요');
+    await quiet();
     await shot(page,'miniature_6_bedtime');
     // Lights do not move the TV, air conditioner or purifier.
     state = await status();

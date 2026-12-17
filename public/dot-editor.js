@@ -3103,7 +3103,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         range.oninput=()=>{value.textContent=range.value+'%'};
         range.onchange=()=>{const level=range.valueAsNumber;changePower([[item,level>0]],undefined,level);setPanel('product')};
         label.append('밝기',range,value);$('lifeActions').append(label);
-      }else if(miniature.connected)$('lifeDetail').textContent+=' · 밝기 조절은 브리지 업데이트 필요';
+      }
     }
     const modes=model.commonModesFor(kind);
     if(!modes.length)return;
@@ -3162,11 +3162,6 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const sw=list().find(o=>isSwitch(o)&&linkedLights(o).length===lights.length&&linkedLights(o).every(l=>lights.includes(l)));
     return sw?linkedLights(sw):lights.sort((a,b)=>a.id-b.id);
   };
-  const miniatureName=device=>{
-    if(Object.hasOwn(miniatureLights,device))return miniatureLights[device];
-    const item=miniatureItem(device);
-    return model.registeredAppliances().find(d=>d.id===item?.deviceId)?.name||(device==='tv'?'TV':groups[device].label);
-  };
   // What the room shows for each miniature device: on or off, plus which ceiling lights are lit.
   function miniatureSnapshot(){
     if(!miniature)return null;
@@ -3220,8 +3215,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function ceilingPattern(device,lights=lightGroup(device)){
     return device==='ceiling'&&lights.length===3?lights.map(light=>lampOn(light)?'1':'0').join(''):undefined;
   }
-  function miniatureNotice(text,duration=2600){
-    showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),text,duration);
+  function deviceError(message){
+    showStatusNotice(document.body.classList.contains('room-overview')?$('placementSaved'):$('notice'),message,3600);
   }
   // The miniature's state is kept in the same saved power as the room's own power buttons.
   function quietly(change){
@@ -3267,8 +3262,6 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           if(!changed&&!failed)continue;
           if(lights.length)quietly(()=>changePower(lights.map(item=>[item,level>0]),undefined,level));
           syncLightSwitch(lights);moved=true;
-          if(before&&!failed&&(!mine||reported.has(mine.id))&&before.mood!==power)
-            miniatureNotice('무드등'+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
           continue;
         }
         const pattern=state.patterns?.[device];
@@ -3280,12 +3273,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         // Already matching (for example the answer to this room's own switch press): keep which lights the room shows.
         // On opening the page the lights are always drawn from the miniature.
         if(before&&shown===(power==='on')&&(device!=='ceiling'||!pattern||pattern===ceilingPattern(device)))continue;
-        if(setLightGroup(device,power,pattern)){
-          moved=true;
-          const ownAnswer=mine&&!reported.has(mine.id)&&mine.power===power;
-          if(before&&!ownAnswer&&shown!==(power==='on'))
-            miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
-        }
+        if(setLightGroup(device,power,pattern))moved=true;
         continue;
       }
       const air=device==='air',purifier=device==='purifier';
@@ -3295,8 +3283,6 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       if(before?.[device]===power&&!modeChanged&&!failed)continue;
       if(air&&airPosts)continue;
       if((air||purifier)&&(mine?.status==='pending'||mine?.status==='sent'))continue;
-      // The miniature's own change (not the answer to this page's command) is announced too.
-      if(before&&mine?.power!==power&&miniatureItem(device))miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
       const item=miniatureItem(device);
       const mode=air&&power==='on'?'air-'+(state.airMode||'cool'):
         purifier&&state.purifierMode==='sleep'?'air-quiet':undefined;
@@ -3304,15 +3290,12 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       if(air&&item&&savedPower(item)===(power==='on')&&(power==='off'||savedMode(item)===mode))continue;
       if(item){setMiniaturePower(item,power==='on',mode);moved=true}
     }
-    for(const [device,id] of sentCommands){
+    for(const id of sentCommands.values()){
       const command=state.commands.find(c=>c.id===id);
       if(!command||reported.has(id)||command.status==='pending'||command.status==='sent')continue;
       reported.add(id);
-      // A later board event (e.g. bedtime) takes precedence over an old step's confirmation.
-      if(command.status==='ok'&&command.pattern!=null&&command.pattern!==state.patterns?.ceiling)continue;
-      const name=miniatureName(device);
-      miniatureNotice(command.status==='ok'?name+(command.mode==='sleep'?' 취침':command.power==='on'?' 켜짐':' 꺼짐')+' · 미니어처 확인 ✓':
-        command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
+      if(command.status==='timeout')deviceError('기기가 응답하지 않았어요. 연결을 확인해 주세요.');
+      else if(command.status==='failed')deviceError('기기를 제어하지 못했어요. 다시 시도해 주세요.');
     }
     if(moved){
       if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)||miniatureChannel(target)))render();
@@ -3347,12 +3330,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     setPanel('product');
   }
   async function sendMiniature(device,power,deviceId,pattern,level,mode){
-    const name=miniatureName(device);
-    if(!miniature.connected){miniatureNotice(name+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처가 연결되어 있지 않아요.',3600);return}
+    if(!miniature.connected)return;
     if(mode==='sleep'&&!miniature.purifierControl){
-      miniatureNotice('취침 모드는 마이룸에만 적용됐어요. 미니어처 브리지를 업데이트해 주세요.',3600);return;
+      deviceError('취침 모드는 마이룸에만 적용됐어요.');return;
     }
-    miniatureNotice(name+(mode==='sleep'?' 취침 전환 중…':power==='on'?' 켜는 중…':' 끄는 중…'),10000);
     try{
       await roomStorage.whenSynced();
       const response=await fetch('/api/miniature/command',{method:'POST',headers:{'X-Miniroom':'1','Content-Type':'application/json'},
@@ -3360,7 +3341,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       if(!response.ok)throw Error();
       const data=await response.json();
       sentCommands.set(device,data.command.id);applyMiniature(data);
-    }catch{miniatureNotice('미니어처에 보내지 못했어요. 다시 눌러 주세요.',3600)}
+    }catch{deviceError('기기를 제어하지 못했어요. 다시 시도해 주세요.')}
     setTimeout(readMiniature,300);
   }
   // ---- smart switch ----
@@ -3687,7 +3668,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const operation=step.operation||step.actionId;
         if(operation==='light-dim'&&step.value>0&&step.value<100&&!miniature?.moodDimming&&
            miniatureLightOf(list().find(o=>o.deviceId===deviceId))==='mood'){
-          status.textContent='밝기 조절은 브리지 업데이트 필요';
+          status.textContent='밝기를 조절할 수 없어요.';
           return;
         }
         const response=await fetch('/api/members/demo-routine-step',{method:'POST',signal:AbortSignal.timeout(7000),

@@ -74,13 +74,13 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
       if(mode!==undefined&&!airControl)throw Object.assign(Error('연결된 기기에서 에어컨 모드를 지원하지 않아요.'),{status:409});
       if(airControl)mode=selected;
     }
-    if(mode==='sleep'&&!purifierControl)throw Object.assign(Error('취침 모드를 지원하는 브리지가 필요해요.'),{status:409});
+    if(mode==='sleep'&&!purifierControl)throw Object.assign(Error('현재 연결된 기기에서 취침 모드를 사용할 수 없어요.'),{status:409});
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기를 0~100으로 지정해 주세요.'),{status:400});
-    if(level!=null&&!moodDimming)throw Object.assign(Error('밝기 조절 지원 브리지가 필요해요.'),{status:409});
-    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
+    if(level!=null&&!moodDimming)throw Object.assign(Error('현재 연결된 기기에서 밝기를 조절할 수 없어요.'),{status:409});
+    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('기기 명령을 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
-      throw Object.assign(Error('미니어처 명령을 확인하세요.'),{status:400});
+      throw Object.assign(Error('기기 명령을 확인하세요.'),{status:400});
     const entry={id:++sequence,device,power,...(mode?{mode}:{}),status:'pending',created:now(),...(level!=null?{level}:{}),...(pattern!=null?{pattern}:{})};
     commands.push(entry);
     if(commands.length>HISTORY)commands.splice(0,commands.length-HISTORY);
@@ -128,9 +128,9 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기 값을 확인하세요.'),{status:400});
     lastSeen=now();
-    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('기기 상태를 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
-      throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+      throw Object.assign(Error('기기 상태를 확인하세요.'),{status:400});
     // A power-only echo does not identify which low-speed mode is active.
     if(device==='air'&&(mode!==undefined||power!==devices.air)&&airMode!==nextMode){
       airMode=nextMode;changed();
@@ -184,16 +184,16 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
       if(data.levels!==undefined)return send(400,{error:'무드등 밝기는 한 값만 지정해 주세요.'});
       if(lightChannels.has(data.device)){
         if(!hasPlaced(user.id,item=>miniatureLightOf(item)===data.device))
-          return send(409,{error:'미니어처와 연결한 조명을 마이룸에 배치해 주세요.'});
+          return send(409,{error:'연결된 조명을 마이룸에 배치해 주세요.'});
       }else{
         if(!Object.hasOwn(bindings,data.device)||bindings[data.device]!==data.deviceId)
-          return send(400,{error:'미니어처에 연결된 가전을 확인하세요.'});
+          return send(400,{error:'연결된 가전을 확인하세요.'});
         if(!hasPlaced(user.id,item=>item.deviceId===data.deviceId))
-          return send(409,{error:'미니어처와 연결한 가전을 마이룸에 배치해 주세요.'});
+          return send(409,{error:'연결된 가전을 마이룸에 배치해 주세요.'});
       }
       return send(200,{command:miniature.command(data.device,data.power,data.pattern,data.level,data.mode),...miniature.status()});
     }
-    if(!bridge)return send(miniature.allowed.size?401:404,{error:'미니어처 연결 키를 확인하세요.'});
+    if(!bridge)return send(miniature.allowed.size?401:404,{error:'연결 키를 확인하세요.'});
     if(path==='next'&&method==='GET'){
       const wait=Math.max(0,Math.min(20000,Number(url.searchParams.get('wait')??20000)||0));
       const aborted=new AbortController();
@@ -216,6 +216,6 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
     }
     return send(404,{error:'없는 주소예요.'});
   }catch(error){
-    return send(error.status||500,{error:error.status?error.message:'미니어처 요청을 처리하지 못했어요.'});
+    return send(error.status||500,{error:error.status?error.message:'기기 제어 요청을 처리하지 못했어요.'});
   }
 }

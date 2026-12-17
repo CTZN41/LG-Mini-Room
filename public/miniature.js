@@ -25,7 +25,7 @@
     devices = state.devices;
     const link = $('link');
     link.dataset.state = state.connected ? 'online' : 'offline';
-    link.textContent = state.connected ? '미니어처 연결됨' : '미니어처 연결 안 됨';
+    link.textContent = state.connected ? '연결됨' : '연결 안 됨';
     for (const unit of document.querySelectorAll('.unit')) {
       const power = devices[unit.dataset.device] === 'on' ? 'on' : 'off';
       unit.dataset.power = power;
@@ -33,7 +33,7 @@
       unit.classList.toggle('sleep',sleep);
       const air=unit.dataset.device==='air'&&power==='on'&&airNames[state.airMode];
       unit.querySelector('.power').textContent = air?air:sleep?'취침':power === 'on' ? '켜짐' : '꺼짐';
-      unit.querySelector('.press').textContent = power === 'on' ? '미니어처에서 끄기' : '미니어처에서 켜기';
+      unit.querySelector('.press').textContent = power === 'on' ? '끄기' : '켜기';
       // Draw each lamp from its last confirmed value.
       const pattern = unit.dataset.device === 'ceiling' ? state.patterns?.ceiling : null;
       unit.querySelectorAll('.lamps span').forEach((lamp, i) => {
