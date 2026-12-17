@@ -2121,6 +2121,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       changes=changes.filter(([item])=>miniatureLightOf(item)!=='mood')
         .concat(lightGroup('mood').map(item=>[item,on]));
     }
+    if(!mode&&changes.length===1&&changes[0][1]&&miniatureChannel(changes[0][0])==='air')
+      mode='air-cool';
     // A plain power-on always starts green, even after the previous sleep cycle.
     if(!mode&&changes.length===1&&changes[0][1]&&productKind(changes[0][0])==='purifier'&&savedMode(changes[0][0])==='air-quiet')
       mode='air-clean';
@@ -3133,6 +3135,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   // In My Room a tap powers a registered TV, air conditioner or purifier and the miniature on the
   // presenter's desk follows through the server. A change made on the miniature comes back the same way.
   const sentCommands=new Map(),reported=new Set();
+  const airModes={'air-cool':'cool','air-dry':'dry','air-fan':'fan'};
+  let airQueue=Promise.resolve(),airPosts=0;
   let ceilingQueue=Promise.resolve(),ceilingPosts=0;
   let moodQueue=Promise.resolve(),moodPosts=0;
   const moodLevel=item=>item&&lampOn(item)?moodBrightness.get(item.deviceId)??100:0;
@@ -3174,7 +3178,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         else if(lights.length)shown[device]=ceilingPattern(device,lights)??lights.some(lampOn);
       }else{
         const item=miniatureItem(device);
-        if(item)shown[device]=device==='purifier'&&deviceOn(item)&&savedMode(item)==='air-quiet'?'sleep':deviceOn(item);
+        if(item&&device==='air')shown.air=deviceOn(item)?airModes[savedMode(item)]||'cool':false;
+        else if(item)shown[device]=device==='purifier'&&deviceOn(item)&&savedMode(item)==='air-quiet'?'sleep':deviceOn(item);
       }
     }
     return shown;
@@ -3183,6 +3188,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     const after=miniatureSnapshot();
     for(const [device,value] of Object.entries(after||{})){
       if(before[device]===undefined||before[device]===value)continue;
+      if(device==='air'){
+        // Preserve mode order even when the user changes it during a routine's save.
+        airPosts++;
+        airQueue=airQueue.then(()=>sendMiniature('air',value?'on':'off',undefined,undefined,undefined,value||undefined))
+          .finally(()=>{airPosts--});
+        continue;
+      }
       if(device==='purifier'){
         sendMiniature(device,value?'on':'off',undefined,undefined,undefined,value==='sleep'?'sleep':undefined);
         continue;
@@ -3276,15 +3288,21 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         }
         continue;
       }
-      const purifier=device==='purifier';
+      const air=device==='air',purifier=device==='purifier';
       const mine=state.commands.find(c=>c.id===sentCommands.get(device));
-      const failed=purifier&&mine&&!reported.has(mine.id)&&['failed','timeout'].includes(mine.status);
-      if(before?.[device]===power&&(!purifier||state.purifierMode===previous?.purifierMode)&&!failed)continue;
-      if(purifier&&(mine?.status==='pending'||mine?.status==='sent'))continue;
+      const failed=(air||purifier)&&mine&&!reported.has(mine.id)&&['failed','timeout'].includes(mine.status);
+      const modeChanged=air?state.airMode!==previous?.airMode:purifier&&state.purifierMode!==previous?.purifierMode;
+      if(before?.[device]===power&&!modeChanged&&!failed)continue;
+      if(air&&airPosts)continue;
+      if((air||purifier)&&(mine?.status==='pending'||mine?.status==='sent'))continue;
       // The miniature's own change (not the answer to this page's command) is announced too.
       if(before&&mine?.power!==power&&miniatureItem(device))miniatureNotice(miniatureName(device)+(power==='on'?' 켜짐':' 꺼짐')+' · 미니어처에서 조작했어요');
       const item=miniatureItem(device);
-      if(item){setMiniaturePower(item,power==='on',purifier&&state.purifierMode==='sleep'?'air-quiet':undefined);moved=true}
+      const mode=air&&power==='on'?'air-'+(state.airMode||'cool'):
+        purifier&&state.purifierMode==='sleep'?'air-quiet':undefined;
+      // An acknowledgement of the current AC setting must not replace an open selector.
+      if(air&&item&&savedPower(item)===(power==='on')&&(power==='off'||savedMode(item)===mode))continue;
+      if(item){setMiniaturePower(item,power==='on',mode);moved=true}
     }
     for(const [device,id] of sentCommands){
       const command=state.commands.find(c=>c.id===id);
@@ -3297,7 +3315,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         command.status==='timeout'?'미니어처가 응답하지 않았어요. 연결을 확인해 주세요.':'미니어처가 명령을 처리하지 못했어요.',3600);
     }
     if(moved){
-      if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)||miniatureChannel(target)==='purifier'))render();
+      if(panel==='product'&&target&&(miniatureLightOf(target)||isSwitch(target)||miniatureChannel(target)))render();
       draw();if(persistentPowerOn()&&!still())animate();
     }
   }
@@ -3314,13 +3332,19 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     readMiniature();
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&miniature&&!miniatureTimer)readMiniature()});
   }
-  async function powerMiniature(item,device){
+  function powerMiniature(item,device){
     const power=deviceOn(item)?'off':'on';
-    stopReaction();setMiniaturePower(item,power==='on');
+    // After leaving a routine the previous selection may be empty or another device.
+    stopReaction();target=item;
+    // Direct AC taps use the same mode-aware dispatch as the selector and routines.
+    if(device==='air')changePower([[item,power==='on']]);
+    else{
+      setMiniaturePower(item,power==='on');
+      void sendMiniature(device,power,item.deviceId);
+    }
     if(power==='on')approachAppliance(item,device,directInteractions);
     else if(resting?.screen)resting=null;
-    setPanel('product');if(persistentPowerOn()&&!still())animate();
-    await sendMiniature(device,power,item.deviceId);
+    setPanel('product');
   }
   async function sendMiniature(device,power,deviceId,pattern,level,mode){
     const name=miniatureName(device);
