@@ -141,6 +141,21 @@ async function api(base,file) {
   assert.equal(state.devices.tv, 'on');
   assert.equal(state.commands.at(-1).status, 'ok');
 
+  const air=(mode,power='on')=>member(demo,'command',{device:'air',power,mode,deviceId:state.bindings.air});
+  assert.equal((await air('sleep')).status,400);
+  assert.equal((await air('dry','off')).status,400);
+  assert.equal((await air('dry')).status,409);
+  await bridge('next?wait=0&air=mode');
+  for(const mode of ['cool','dry','fan']){
+    const {command:sent}=await (await air(mode)).json();
+    assert.equal(sent.mode,mode);
+    assert.equal((await (await bridge('next?wait=0')).json()).commands.length,0);
+    const [next]=(await (await bridge('next?wait=0&air=mode')).json()).commands;
+    assert.deepEqual([next.id,next.mode],[sent.id,mode]);
+    await bridge('result',{id:sent.id,ok:true,reply:mode==='cool'?'OK FAN MID':'OK FAN LOW'});
+    assert.equal((await (await bridge('event',{device:'air',power:'on'})).json()).airMode,mode);
+  }
+  await bridge('event',{device:'air',power:'off'});
   // A failure leaves the power as it was; a change made on the miniature itself is reported back.
   const failed = (await (await command('air','on')).json()).command;
   await bridge('next?wait=0');
@@ -330,14 +345,13 @@ async function browserFlow(base,file) {
     await page.waitForTimeout(600);
     await shot(page,'miniature_1_tv_on');
 
-    // The air conditioner blows wind while it is on; the TV stays on.
-    await tap(ids.air);
-    await effect(ids.air,'air');
-    await saying('거실 에어컨 켜짐 · 미니어처 확인 ✓');
+    // An AC button event from a power-only board still works.
+    await keyed('event',{device:'air',power:'on'});
+    await effect(ids.air,'air-cool');
     assert.equal((await page.evaluate(() => window.liveFx))[ids.tv], 'tv-on');
     await page.waitForTimeout(600);
     await shot(page,'miniature_2_air_on');
-    assert.match(bridgeLog, /TV ON[\s\S]*FAN HIGH/);
+    assert.match(bridgeLog, /TV ON/);
 
     // Miniature → My Room: the miniature's own button moves the room without a tap.
     const sim = await ctx.newPage();
@@ -588,6 +602,57 @@ async function browserFlow(base,file) {
     await levelIs(30);
     assert.match(bridgeLog,/LIGHT MOOD 30/);
     assert.doesNotMatch(bridgeLog,/LIGHT MOOD2/);
+    // The bundled Python fake predates air=mode. Test the new wire format via the web simulator.
+    bridge.kill();
+    const airSim=await ctx.newPage();
+    await airSim.goto(base+'/miniature');
+    await airSim.locator('#simulate').check();
+    for(let i=0;!(await status()).airControl;i++){assert.ok(i<100,'air=mode');await wait(80)}
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await page.locator('#roomListAll').waitFor();
+    await page.evaluate(async deviceId=>{
+      const model=await import('/state.js');
+      const record=model.customRoutine('취침 제습 시험',[{operation:'air-dry',deviceId}]);
+      model.saveRoutines([{...record,personal:true}]);
+      await roomStorage.whenSynced();
+    },unitId('demo-ac'));
+    await page.reload();
+    await page.locator('#roomListAll').tap();
+    const beforeDry=(await status()).commands.at(-1)?.id||0;
+    await page.getByRole('button',{name:'취침 제습 시험',exact:true}).tap();
+    let lastAir=beforeDry;
+    async function expectFan(mode,speed){
+      for(let i=0;i<100;i++){
+        const snapshot=await status();
+        const cmd=snapshot.commands.find(c=>c.id>lastAir&&c.device==='air');
+        if(cmd?.status==='ok'){
+          assert.deepEqual([cmd.mode,cmd.reply,snapshot.airMode],[mode,'OK FAN '+speed,mode||'off']);
+          lastAir=cmd.id;return;
+        }
+        await wait(80);
+      }
+      assert.fail('에어컨 응답 없음 '+mode+' '+JSON.stringify((await status()).commands.slice(-2))+' '+errors);
+    }
+    await expectFan('dry','LOW');
+    await page.getByRole('button',{name:'나가기',exact:true}).tap();
+    await page.locator('#runResults').waitFor({state:'hidden'});
+    await tap(ids.air);
+    await expectFan(undefined,'OFF');
+    const acButtons=page.locator('#lifeActions');
+    const selectMode=acButtons.locator('.appliance-mode');
+    const toggleAir=async name=>acButtons.getByRole('button',{name,exact:true}).tap({timeout:12000});
+    await toggleAir('켜기');await expectFan('cool','MID');
+    assert.equal(await selectMode.inputValue(),'air-cool');
+    for(const [mode,speed] of [['dry','LOW'],['fan','LOW'],['cool','MID']]){
+      await selectMode.selectOption('air-'+mode);
+      await expectFan(mode,speed);
+    }
+    await toggleAir('끄기');await expectFan(undefined,'OFF');
+    await selectMode.selectOption('air-fan');await expectFan('fan','LOW');
+    await toggleAir('끄기');await expectFan(undefined,'OFF');
+    await tap(ids.air);await expectFan('cool','MID');
+    await tap(ids.air);await expectFan(undefined,'OFF');
+    console.log('PASS 루틴 제습 LOW → 나가기 OFF · 개별 MID LOW LOW MID OFF · 송풍 후 재시작 MID');
     console.log('PASS shared mood level: touch, slider, board, 0% and 30% routines');
     console.log('PASS 미니어처 조명: 벽 조명↔천장 3개, 무드등↔침대 간접 2개 함께, 스위치 단계·보드 버튼·취침 루틴·스마트 루틴 양방향');
 

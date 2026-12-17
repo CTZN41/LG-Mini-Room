@@ -16,7 +16,12 @@ const bindings=Object.fromEntries(Object.entries(fixtureIds).map(([channel,id])=
 // One logical mood lamp controls both bedside emitters at the same brightness.
 const validLevel=(level,power)=>Number.isInteger(level)&&level>=0&&level<=100&&(level>0)===(power==='on');
 const powers=new Set(['on','off']);
-function purifierModeOf(device,power,mode){
+function deviceMode(device,power,mode){
+  if(device==='air'){
+    if(mode!==undefined&&(power!=='on'||!['cool','dry','fan'].includes(mode)))
+      throw Object.assign(Error('에어컨 모드를 확인하세요.'),{status:400});
+    return power==='on'?mode??'cool':'off';
+  }
   if(mode!==undefined&&(device!=='purifier'||power!=='on'||!['normal','sleep'].includes(mode)))
     throw Object.assign(Error('공기청정기 모드를 확인하세요.'),{status:400});
   if(device==='purifier')return power==='on'?mode??'normal':'off';
@@ -34,6 +39,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   let sequence=0,version=0,lastSeen=0;
   const devices=Object.fromEntries(Object.keys(miniatureDevices).map(device=>[device,'off']));
   const patterns={ceiling:'000'};
+  let airMode='off',airControl=false;
   let purifierMode='off',purifierControl=false;
   function updatePurifier(mode){
     if(mode!==purifierMode){purifierMode=mode;changed()}
@@ -59,11 +65,15 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   const view=command=>({id:command.id,device:command.device,power:command.power,...(command.mode?{mode:command.mode}:{}),...(command.pattern!=null?{pattern:command.pattern}:{}),...(command.level!=null?{level:command.level}:{}),status:command.status,reply:command.reply||''});
   function status(){
     expire();
-    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],purifierMode,purifierControl,moodDimming,moodLevel,devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
+    return {enabled:true,connected:now()-lastSeen<ONLINE_WINDOW,version,bindings,lights:[...lightChannels],airMode,airControl,purifierMode,purifierControl,moodDimming,moodLevel,devices:{...devices},patterns:{...patterns},commands:commands.map(view)};
   }
   // Preserve leading zeros from the switch through /next and the acknowledged state.
   function command(device,power,pattern,level,mode){
-    purifierModeOf(device,power,mode);
+    const selected=deviceMode(device,power,mode);
+    if(device==='air'&&power==='on'){
+      if(mode!==undefined&&!airControl)throw Object.assign(Error('연결된 기기에서 에어컨 모드를 지원하지 않아요.'),{status:409});
+      if(airControl)mode=selected;
+    }
     if(mode==='sleep'&&!purifierControl)throw Object.assign(Error('취침 모드를 지원하는 브리지가 필요해요.'),{status:409});
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기를 0~100으로 지정해 주세요.'),{status:400});
@@ -77,7 +87,8 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     changed();wake();
     return view(entry);
   }
-  async function next(wait=LONG_POLL,signal,dimming=false,modeControl=false){
+  async function next(wait=LONG_POLL,signal,dimming=false,modeControl=false,airModes=false){
+    if(airControl!==airModes){airControl=airModes;changed()}
     if(purifierControl!==modeControl){purifierControl=modeControl;changed()}
     if(moodDimming!==dimming){moodDimming=dimming;changed()}
     lastSeen=now();
@@ -91,8 +102,9 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
       lastSeen=now();
       expire();
     }
-    // A power-only bridge would interpret a dim command as full brightness.
-    const ready=commands.filter(c=>c.status==='pending'&&(c.level==null||dimming)&&(c.mode!=='sleep'||modeControl));
+    // Do not send an explicit level or mode to a bridge that cannot interpret it.
+    const ready=commands.filter(c=>c.status==='pending'&&(c.level==null||dimming)&&(c.mode!=='sleep'||modeControl)&&
+      (c.device!=='air'||!c.mode||airModes));
     for(const c of ready){c.status='sent';c.sent=now()}
     if(ready.length)changed();
     return {commands:ready.map(view)};
@@ -103,7 +115,8 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     if(!entry)throw Object.assign(Error('명령을 찾을 수 없어요.'),{status:404});
     if(entry.status!=='sent'&&entry.status!=='pending')return view(entry);
     entry.status=ok?'ok':'failed';entry.reply=String(reply).slice(0,80);
-    if(ok&&entry.device==='purifier')updatePurifier(purifierModeOf(entry.device,entry.power,entry.mode));
+    if(ok&&entry.device==='air')airMode=deviceMode(entry.device,entry.power,entry.mode);
+    if(ok&&entry.device==='purifier')updatePurifier(deviceMode(entry.device,entry.power,entry.mode));
     if(ok&&entry.device==='mood')updateMood(entry.power,entry.level);
     if(ok){devices[entry.device]=entry.power;if(entry.device==='ceiling')patterns.ceiling=entry.pattern??(entry.power==='on'?'111':'000')}
     changed();
@@ -111,13 +124,17 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
   }
   // A change made on the miniature itself (for example a button on it) moves My Room too.
   function event(device,power,pattern,level,mode){
-    const nextMode=purifierModeOf(device,power,mode);
+    const nextMode=deviceMode(device,power,mode);
     if(level!==undefined&&(device!=='mood'||!validLevel(level,power)))
       throw Object.assign(Error('무드등 밝기 값을 확인하세요.'),{status:400});
     lastSeen=now();
     if(!Object.hasOwn(miniatureDevices,device)||!powers.has(power))throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
     if(pattern!=null&&(device!=='ceiling'||typeof pattern!=='string'||!ceilingPattern.test(pattern)||pattern.includes('1')!==(power==='on')))
       throw Object.assign(Error('미니어처 상태를 확인하세요.'),{status:400});
+    // A power-only echo does not identify which low-speed mode is active.
+    if(device==='air'&&(mode!==undefined||power!==devices.air)&&airMode!==nextMode){
+      airMode=nextMode;changed();
+    }
     if(device==='purifier')updatePurifier(nextMode);
     if(device==='mood')updateMood(power,level);
     if(device==='ceiling'){
@@ -181,7 +198,7 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
       const wait=Math.max(0,Math.min(20000,Number(url.searchParams.get('wait')??20000)||0));
       const aborted=new AbortController();
       response.once('close',()=>aborted.abort());
-      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level",url.searchParams.get("purifier")==="mode"));
+      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level",url.searchParams.get("purifier")==="mode",url.searchParams.get("air")==="mode"));
     }
     if(path==='result'&&method==='POST'){
       const data=await body(request);
