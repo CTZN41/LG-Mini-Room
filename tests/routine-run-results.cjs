@@ -47,7 +47,7 @@ withServer(async base=>{
       const manage=async()=>{await page.locator('#roomListAll').tap()};
       await manage();
       await page.locator('[data-routine-id="auto-air"]').getByRole('button',{name:'상세'}).tap();
-      await tap('내 설정');
+      await tap('수정');
       await page.locator('#dexPersonal:modal').waitFor();
       assert.equal(await results.count(),0);
       await tap('설정 닫기');await page.reload();

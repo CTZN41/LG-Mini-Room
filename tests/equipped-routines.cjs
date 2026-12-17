@@ -157,7 +157,7 @@ withServer(async (base,file)=>{
         const detail=page.locator('#inventoryRoutineDetail:modal');
         await detail.waitFor();assert.ok((await detail.innerText()).includes(clue));
         if(clue==='20:00'){
-          await role(detail,'내 설정').tap();
+          await role(detail,'수정').tap();
           await form.waitFor();
           await role(form,'설정 닫기').tap();
         }else await role(detail,'상세 닫기').tap();

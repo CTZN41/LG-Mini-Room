@@ -77,7 +77,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
     if(quick&&!direct&&prior&&!initial.ambiguous.length){afterSave(prior);return}
     if(quick&&!direct&&!copy&&!initial.ambiguous.length&&!(member&&initial.record.condition&&needsWeather(initial.record.condition))){await save(initial.record);return}
     fields.replaceChildren();status.textContent='';
-    dialog.querySelector('h2').textContent=plan?.name||'스마트 루틴 직접 만들기';
+    dialog.querySelector('h2').textContent=plan?.name||(prior?'루틴 수정':'스마트 루틴 직접 만들기');
     if(plan&&!copy)fields.append(node('p',plan.guidance));
 
     if(copy)fields.append(friendSettings(copy));
@@ -240,7 +240,7 @@ export function createPersonalEditor({model,afterSave,notice,member}){
       hint.hidden=!Object.hasOwn(locationNames,mode.value);
     };mode.onchange();
     const submit=form.querySelector('[type=submit]');
-    submit.textContent=equip?'저장하고 장착':'내 루틴에 저장';
+    submit.textContent=equip?'저장하고 장착':prior?'수정 저장':'내 루틴에 저장';
     const missing=plan?missingCardFamilies(plan,units):[];
     submit.disabled=direct?!units.some(unit=>model.customOptions(unit).length)||!!copy?.steps?.some(s=>s.required&&!units.some(d=>model.customOptions(d).some(a=>a.actionId===s.operation))):missing.length>0;
     if(missing.length)status.textContent=missing.join(' · ')+' 가전을 마이룸에 먼저 배치해 주세요.';

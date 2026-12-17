@@ -143,8 +143,10 @@ export function registeredAppliances(){
   return uniqueDevices(base.concat(cameraDevices(state)));
 }
 export function placedRoutineAppliances(){
-  const items=myRoomItems();
-  return registeredAppliances().flatMap(unit=>{
+  return routineUnits(registeredAppliances(),myRoomItems());
+}
+function routineUnits(registered,items){
+  return registered.flatMap(unit=>{
     const item=items.find(item=>item&&item.bundleId==null&&!item.exhibit&&item.deviceId===unit.id&&
       (item.k===unit.k||(item.k==='floor_lamp'&&unit.registeredLight)));
     if(!item)return [];
@@ -257,7 +259,8 @@ export async function inventoryHome(){
     if(Array.isArray(items))for(const item of items)if(item.deviceId&&item.bundleId==null)locations[item.deviceId]=room;
   }
   reconcileSavedCards(stored);
-  return {mode:home.mode,preferences:stored?.scenePreferences||{},place:stored?.weatherPlace,records:stored?.savedRoutines||[],placed,registered,locations};
+  const routineDevices=routineUnits(registered,layout?.layouts?.A||[]);
+  return {mode:home.mode,routineDevices,preferences:stored?.scenePreferences||{},place:stored?.weatherPlace,records:stored?.savedRoutines||[],placed,registered,locations};
 }
 function catalogKey(k){
   return k===model?'tvset':k;

@@ -577,11 +577,41 @@ async function browserFlow(base,file) {
     const registerLights=()=>{
       const db=new DatabaseSync(file);
       try{
+        const stored=db.prepare('SELECT devices FROM thinq_light_grants WHERE owner=?').get('00000001');
+        const devices=JSON.parse(stored?.devices||'[]').filter(d=>!lightUnits.some(([id])=>id===d.id));
         const lamps=lightUnits.map(([id,modelCode,category,name])=>({id,modelCode,category,name}));
         db.prepare("INSERT OR REPLACE INTO thinq_light_grants(owner,gangs,light_ids,devices) VALUES(?,?,?,?)")
-          .run('00000001',3,JSON.stringify(lamps.slice(0,2).map(l=>l.id)),JSON.stringify(lamps));
+          .run('00000001',3,JSON.stringify(lamps.slice(0,2).map(l=>l.id)),JSON.stringify([...devices,...lamps]));
       }finally{db.close()}
     };
+    // The demo account uses a switch, a dimmable lamp and three appliances in one routine.
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await page.locator('#roomListAll').waitFor();
+    registerLights();
+    await page.evaluate(async ids=>{
+      const model=await import('/state.js');
+      const ops=['tv-off','air-dry','air-quiet','light-dim','switch-off'];
+      const record=model.customRoutine('시연용 연동 확인',ops.map((operation,i)=>({operation,deviceId:ids[i]})));
+      record.actions[3].value=10;
+      model.saveRoutines([{...record,personal:true}]);
+      await roomStorage.whenSynced();
+    },[linkedTv,unitId('demo-ac'),unitId('demo-purifier'),unitId('demo-mood-2'),'thinq-switch-3']);
+    await page.goto(base+'/inventory?space=dream&app=thinq');
+    await page.locator('#bagFilters [data-bag=routine]').tap();
+    const inventoryRow=page.locator('#savedRoutineList [data-routine-id]').filter({hasText:'시연용 연동 확인'});
+    await inventoryRow.waitFor();
+    assert.equal(await inventoryRow.getByRole('button',{name:'마이룸',exact:true}).isEnabled(),true);
+    await inventoryRow.getByRole('button',{name:'상세'}).tap();
+    const detail=page.locator('#inventoryRoutineDetail:modal');
+    await detail.waitFor();
+    assert.deepEqual(await detail.locator('footer button').allTextContents(),['실행','수정','삭제']);
+    await detail.getByRole('button',{name:'수정',exact:true}).tap();
+    const edit=page.locator('#dexPersonal:modal');
+    await edit.waitFor();
+    assert.deepEqual(await edit.getByLabel('동작',{exact:true}).evaluateAll(inputs=>inputs.map(el=>el.value)),
+      ['tv-off','air-dry','air-quiet','light-dim','switch-off']);
+    await edit.getByRole('button',{name:'설정 닫기'}).tap();
+    console.log('PASS demo: five actions restored via Dream Room inventory without running the routine');
     const ceilingOnBefore = (bridgeLog.match(/LIGHT CEILING 100/g)||[]).length;
     await page.goto(base+'/editor?space=my&app=thinq');
     await page.locator('#roomListAll').tap();
@@ -653,6 +683,66 @@ async function browserFlow(base,file) {
     await tap(ids.air);await expectFan('cool','MID');
     await tap(ids.air);await expectFan(undefined,'OFF');
     console.log('PASS 루틴 제습 LOW → 나가기 OFF · 개별 MID LOW LOW MID OFF · 송풍 후 재시작 MID');
+    // Leaving a routine restores the old room selection, which may be empty or a different appliance.
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await page.locator('#roomListAll').tap();
+    registerLights();
+    await page.getByRole('button',{name:'시연용 연동 확인',exact:true}).tap();
+    await levelIs(10);
+    await page.waitForFunction(()=>document.querySelectorAll('#runResults li').length===5);
+    const running=await status();
+    assert.equal(running.purifierMode,'sleep');
+    assert.equal(running.devices.air,'on');
+    await page.getByRole('button',{name:'나가기',exact:true}).tap();
+    await page.locator('#runResults').waitFor({state:'hidden'});
+    for(const [id,device,mode] of [[ids.purifier,'purifier','air-quiet'],[ids.air,'air','air-dry'],[105,'mood',null]]){
+      const previous=(await status()).commands.at(-1).id;
+      await tap(id);
+      await page.locator('#lifeDetail').filter({hasText:'꺼짐'}).waitFor({timeout:3500})
+        .catch(async err=>{throw Error(device+' 정보창: '+await page.locator('#lifeDetail').textContent()+' '+errors+' '+err.message)});
+      if(mode)assert.equal(await page.locator('#lifeActions .appliance-mode').inputValue(),mode);
+      else assert.equal(await page.getByRole('slider',{name:'무드등 밝기'}).inputValue(),'0');
+      for(let i=0;i<100;i++){
+        const current=await status();
+        const sent=current.commands.filter(c=>c.id>previous&&c.device===device);
+        if(sent.some(c=>c.status==='ok')){
+          assert.deepEqual(sent.map(c=>c.power),['off']);
+          assert.equal(current.devices[device],'off');
+          break;
+        }
+        assert.ok(i<99,device+' OFF 미응답');await wait(80);
+      }
+    }
+    console.log('PASS 나가기 후 첫 터치: 공기청정기·에어컨·무드등 제어창과 보드 OFF 응답');
+    // A different routine turns on the TV and all switch channels.
+    await page.goto(base+'/editor?space=my&app=thinq');
+    await page.locator('#roomListAll').waitFor();
+    registerLights();
+    await page.evaluate(async deviceId=>{
+      const model=await import('/state.js');
+      const record=model.customRoutine('TV와 조명 켜기',[{operation:'tv-on',deviceId},{operation:'switch-on',deviceId:'thinq-switch-3'}]);
+      model.saveRoutines([{...record,personal:true}]);
+      await roomStorage.whenSynced();
+    },linkedTv);
+    await page.reload();
+    await page.locator('#roomListAll').tap();
+    registerLights();
+    await page.getByRole('button',{name:'TV와 조명 켜기',exact:true}).tap();
+    await confirmedPattern('111');
+    assert.equal((await status()).devices.tv,'on');
+    await page.getByRole('button',{name:'나가기',exact:true}).tap();
+    await page.locator('#runResults').waitFor({state:'hidden'});
+    await tap(ids.tv);
+    await page.locator('#lifeActions').getByRole('button',{name:'TV 켜기',exact:true}).waitFor({timeout:4000});
+    for(let i=0;(await status()).devices.tv!=='off';i++){
+      assert.ok(i<100,'TV OFF 미응답');await wait(80);
+    }
+    await tap(104);
+    await confirmedPattern('000');
+    await lit([]);
+    await tap(104);
+    await confirmedPattern('100');
+    console.log('PASS 다른 루틴: TV와 연결 조명 끄기, 이후 3구 순차 점등');
     console.log('PASS shared mood level: touch, slider, board, 0% and 30% routines');
     console.log('PASS 미니어처 조명: 벽 조명↔천장 3개, 무드등↔침대 간접 2개 함께, 스위치 단계·보드 버튼·취침 루틴·스마트 루틴 양방향');
 
