@@ -29,6 +29,12 @@ async function main(){
     assert.equal(art.get(id,'front').receipt,'ai:'+model);
     assert.ok(art.get(id,'rear'),model);
   }
+  const ac=art.get(101043,'front');
+  assert.equal(ac.receipt,'ai:SQ09EJ1WAN');
+  assert.equal(JSON.parse(ac.meta).manualInteraction,true);
+  assert.deepEqual(JSON.parse(ac.meta).outlet,[48,25]);
+  assert.ok(art.get(101043,'rear'));
+  assert.equal(art.get(300127,'front'),undefined);
   assert.ok(JSON.parse(art.get(300126,'front').meta).glass);
   db.close();
   await withServer(async origin=>{
@@ -42,6 +48,11 @@ async function main(){
       const sizes=await page.evaluate(async()=>{
         await Promise.all([ProductCatalog.loadModels(),ProductCatalog.loadBodies(),DotScene.load(['A'])]);
         if(!ProductCatalog.storedSprites())throw Error('store not advertised');
+        const ac=ProductCatalog.matchModel('에어컨','SQ09EJ1WAN');
+        ProductCatalog.restore(DotScene.products,ac);
+        const unit=DotScene.place('A','pink',{k:ac,x:0,y:0,e:0,f:0,turn:0}).s;
+        if(!unit.reviewed || !unit.outlet || unit.outlet[0]<0 || unit.outlet[0]>=unit.w ||
+           unit.outlet[1]<0 || unit.outlet[1]>=unit.h)throw Error('Missing wall AC reviewed outlet');
         const sizes={};
         for(const [category,model] of [['모니터','27GS60QC'],['모니터','32GS60QC'],['세탁기','WL2521WDUR'],['에어컨','FQ17ET1BCN'],['에어컨','FQ17ET1HCN'],['로봇청소기','R560BL1']]){
           const k=ProductCatalog.matchModel(category,model);ProductCatalog.restore(DotScene.products,k);

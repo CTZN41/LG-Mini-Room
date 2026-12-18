@@ -25,6 +25,11 @@ if(!process.env.MINIROOM_AI_TEST_DIR){
 const dir=process.env.MINIROOM_AI_TEST_DIR,code='QAVAC718',dbFile=join(dir,'catalog.db');
 const source=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||'data/lg_appliances.db',{readOnly:true});
 source.exec("VACUUM INTO '"+dbFile.replaceAll("'","''")+"'");source.close();
+// Simulate the first correction before the approved alias existed in the catalog.
+const fixtureDb=new DatabaseSync(dbFile);
+try{
+  fixtureDb.prepare("DELETE FROM camera_label WHERE label='SQO9EJ1WAN' AND model_code='SQ09EJ1WAN'").run();
+}finally{fixtureDb.close()}
 process.env.MINIROOM_CATALOG_DB=dbFile;
 delete process.env.MINIROOM_PHOTO_BUCKET;
 process.env.MINIROOM_REVIEW_EMAIL='qa@example.invalid';
