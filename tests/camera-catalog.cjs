@@ -25,7 +25,7 @@ withServer(async base => {
   assert.ok((await lookup('FX4EC', 'review_required')).reasons.includes('mini_wash'));
   assert.ok((await lookup('KX23GNRENER', 'review_required')).reasons.includes('retired_sale'));
   assert.ok((await lookup('LZ-H154GB', 'review_required')).reasons.includes('excluded'));
-  for(const [code,id] of [['VP8000S',300102],['LKW-LB032-W',300103],['LKW-LB032-R',300104],['GKW-MD082',300105],['SQ09EJ1WAS',101043]]){
+  for(const [code,id] of [['M876GBB472',1263],['M876GBB472.AKOR',1263],['VP8000S',300102],['LKW-LB032-W',300103],['LKW-LB032-R',300104],['GKW-MD082',300105],['SQ09EJ1WAS',101043]]){
     assert.equal(Number((await lookup(code,'collectible')).id),id,code);
   }
   const corrected=await lookup('SQO9EJ1WAN','collectible');

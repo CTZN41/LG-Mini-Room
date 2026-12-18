@@ -31,11 +31,13 @@ async function existingCatalog(manifest) {
       try {
         const row = db.prepare('SELECT count(*) AS n FROM products').get();
         if (!row.n) throw Error('기존 제품 DB에 제품이 없습니다.');
-        if (installed === '586a16ae9e737a439358220c5a9987849c95a2ac8df158fd8038f0d4f4270e86' ||
+        if (installed === '27de1927b2c8e5b2a512fb0a4908a6d93cd7418e2caab5c63ac3f84b485fdb3c' ||
+            installed === 'ee462d61012be013b3aae6d2dddf8d2ccd90d2658bb3c0a2b2b171cd35b75415' ||
+            installed === '586a16ae9e737a439358220c5a9987849c95a2ac8df158fd8038f0d4f4270e86' ||
             installed === 'f19e14de2986046e6a504e3c2852d1f2397566a6dc7f678b05beb34fde7c057e' ||
             installed === '7912d28e8fb8fc220d35a6e71252efd03a10c6d59be9249472b40159a15106a5' ||
             installed === 'afcafcca67a88470562b1236b94e0255c91a1b3cb595902e0e67d8a3c4d818a4') {
-          console.warn('이전 팀 개발 DB입니다. 제품 목록과 에어컨 별칭을 갱신하려면 설치방법.md의 “기존 팀 개발 DB 갱신”을 따라 주세요.');
+          console.warn('이전 팀 개발 DB입니다. 제품 목록을 갱신하려면 설치방법.md의 “기존 팀 개발 DB 갱신”을 따라 주세요.');
         }
         console.log('기존 제품 DB를 유지합니다. 제품', row.n, '행. 개발판으로 교체하려면 기존 파일을 먼저 다른 경로에 보관하세요.');
       } finally {

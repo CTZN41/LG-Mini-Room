@@ -25,6 +25,9 @@ async function main(){
   }
   // Reinstalling the generic pack must not lose reviewed fronts, rear views or interactions.
   const art=db.prepare('SELECT product_id,view,receipt,meta FROM catalog_sprite_views WHERE product_id=? AND view=?');
+  assert.deepEqual(db.prepare("SELECT product_id FROM products WHERE model_name='M876GBB472'").all().map(row=>row.product_id),[1263]);
+  assert.deepEqual(JSON.parse(art.get(1263,'front').meta).doorEdge,[5,57]);
+  assert.ok(art.get(1263,'rear'));
   for(const [id,model] of [[300106,'32GN650'],[300121,'WT5480CW'],[300124,'FQ17D7DWAN']]){
     assert.equal(art.get(id,'front').receipt,'ai:'+model);
     assert.ok(art.get(id,'rear'),model);
@@ -54,7 +57,7 @@ async function main(){
         if(!unit.reviewed || !unit.outlet || unit.outlet[0]<0 || unit.outlet[0]>=unit.w ||
            unit.outlet[1]<0 || unit.outlet[1]>=unit.h)throw Error('Missing wall AC reviewed outlet');
         const sizes={};
-        for(const [category,model] of [['모니터','27GS60QC'],['모니터','32GS60QC'],['세탁기','WL2521WDUR'],['에어컨','FQ17ET1BCN'],['에어컨','FQ17ET1HCN'],['로봇청소기','R560BL1']]){
+        for(const [category,model] of [['냉장고','M876GBB472'],['모니터','27GS60QC'],['모니터','32GS60QC'],['세탁기','WL2521WDUR'],['에어컨','FQ17ET1BCN'],['에어컨','FQ17ET1HCN'],['로봇청소기','R560BL1']]){
           const k=ProductCatalog.matchModel(category,model);ProductCatalog.restore(DotScene.products,k);
           for(const turn of [0,2]){
             const pose={k,x:0,y:0,e:0,f:0,turn};
@@ -72,6 +75,7 @@ async function main(){
             const c=document.createElement('canvas');c.width=original.width;c.height=original.height;
             c.getContext('2d').drawImage(original,0,0);original.close();
             if(c.toDataURL()!==shown.im.toDataURL()||meta.ax!==shown.ax||meta.ay!==shown.ay)throw Error('Changed PNG or anchor: '+model);
+            if(model==='M876GBB472' && !turn && (shown.doorEdge?.[0]!==5 || shown.doorEdge[1]!==57))throw Error('Changed fridge door position');
             sizes[model]=[shown.w,shown.h];
           }
         }
