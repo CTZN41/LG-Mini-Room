@@ -23,6 +23,13 @@ async function main(){
     const b=Buffer.from(r.png),m=JSON.parse(r.meta);
     assert.equal(b.readUInt32BE(16),m.w);assert.equal(b.readUInt32BE(20),m.h);
   }
+  // Reinstalling the generic pack must not lose reviewed fronts, rear views or interactions.
+  const art=db.prepare('SELECT product_id,view,receipt,meta FROM catalog_sprite_views WHERE product_id=? AND view=?');
+  for(const [id,model] of [[300106,'32GN650'],[300121,'WT5480CW'],[300124,'FQ17D7DWAN']]){
+    assert.equal(art.get(id,'front').receipt,'ai:'+model);
+    assert.ok(art.get(id,'rear'),model);
+  }
+  assert.ok(JSON.parse(art.get(300126,'front').meta).glass);
   db.close();
   await withServer(async origin=>{
     const browser=await chromium.launch({channel:'chrome'});

@@ -8,10 +8,15 @@ withServer(async base => {
   const excluded = Object.keys(review).filter(code => review[code].decision === 'exclude');
   const scan = async code => (await fetch(base + '/api/catalog/scan?' + new URLSearchParams({code}))).json();
 
+  const approved = ['27GN800','32GN650','49UH5C'];
   const products = await (await fetch(base + '/api/catalog/camera-products')).json();
   const monitors = products.filter(p => p.category === '모니터');
-  assert.deepEqual(monitors.map(p => p.modelCode).sort(), [...ok].sort(), '검수한 모니터만 카메라 목록에');
+  assert.deepEqual(monitors.map(p => p.modelCode).sort(), [...ok,...approved].sort(), '검수한 모니터만 카메라 목록에');
 
+  for (const code of approved) {
+    const hit = await scan(code);
+    assert.deepEqual([hit.status, hit.category, hit.model], ['collectible', '모니터', code]);
+  }
   const unit = await scan('27u411a');
   assert.deepEqual([unit.status, unit.category, unit.model], ['collectible', '모니터', '27U411A']);
   assert.match(unit.displayName, /^LG전자 .*27U411A$/);

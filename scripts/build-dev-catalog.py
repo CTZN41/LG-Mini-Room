@@ -14,6 +14,7 @@ TABLES = (
     "appearance_groups", "images", "products", "product_components",
     "retired_sale_keys", "ai_home_source", "install_options",
     "camera_import", "camera_label", "camera_held", "monitor_source",
+    "catalog_sale_sets", "catalog_sprite_images", "catalog_sprite_views",
 )
 DEST = Path(__file__).resolve().parents[1] / "data" / "dev-catalog"
 
@@ -42,6 +43,34 @@ def build(source, version):
             for table in TABLES:
                 schema, = db.execute("SELECT sql FROM src.sqlite_schema WHERE type='table' AND name=?", (table,)).fetchone()
                 db.execute(schema)
+                # Generic sprites are installed from the pack. Preserve reviewed PNGs and
+                # their interaction regions together, without importing requests or events.
+                if table == "catalog_sprite_images":
+                    continue
+                if table == "catalog_sprite_views":
+                    db.execute("""
+                        INSERT INTO main.catalog_sprite_views
+                        SELECT v.* FROM src.catalog_sprite_views v JOIN src.products p USING(product_id)
+                        JOIN src.catalog_sprite_views front ON front.product_id=p.product_id AND front.view='front'
+                        WHERE front.asset='review:' || front.receipt
+                          AND ((front.receipt='ai:' || p.model_name AND p.photo_review_status='approved')
+                            OR (front.receipt='ai-home-light-' || p.model_name AND p.category='조명'))
+                          AND (v.view='front' OR v.receipt IS NULL)
+                        ORDER BY v.product_id,v.view
+                    """)
+                    db.execute("""
+                        INSERT INTO main.catalog_sprite_images
+                        SELECT * FROM src.catalog_sprite_images
+                        WHERE asset IN (SELECT asset FROM main.catalog_sprite_views)
+                        ORDER BY asset
+                    """)
+                    if db.execute("""
+                        SELECT 1 FROM src.catalog_sprite_views v
+                        WHERE v.receipt IS NOT NULL AND NOT EXISTS (
+                            SELECT 1 FROM main.catalog_sprite_views t WHERE t.receipt=v.receipt)
+                    """).fetchone():
+                        raise ValueError("Unapproved or unknown artwork in source. Review before publishing.")
+                    continue
                 if table != "images":
                     db.execute(f"INSERT INTO main.{table} SELECT * FROM src.{table} ORDER BY rowid")
                     continue
