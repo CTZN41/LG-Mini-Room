@@ -109,6 +109,20 @@ try{
   assert.equal(next.reason,'possible_duplicate');
   await page.goto(base+'/ai/admin?code='+other);
   await page.waitForFunction(()=>[...document.querySelectorAll('#compare img')].filter(i=>i.naturalWidth).length===2,null,{timeout:5000});
+  // The incoming and catalog names can wrap to different line counts.
+  for(const width of [320,360,390,430,980]){
+    await page.setViewportSize({width,height:844});
+    const [left,right]=await page.locator('#compare img').evaluateAll(images=>images.map(img=>{
+      const {top,left,right,width,height}=img.getBoundingClientRect();
+      return {top,left,right,width,height};
+    }));
+    assert.equal(left.top,right.top,'photo alignment at '+width);
+    assert.equal(left.height,right.height);
+    assert.ok(Math.abs(left.width-right.width)<1 && left.width>0 && left.height>0);
+    assert.ok(left.left>=0 && left.right<right.left && right.right<=width);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.locator('#keep-separate').click();
   const created=await ready(other,'pending_review');
   assert.notEqual(created.product_id,1263);
