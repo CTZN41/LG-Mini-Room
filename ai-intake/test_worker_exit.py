@@ -28,7 +28,7 @@ def verify(image, category):
 from pathlib import Path
 from qa_detector import stop_at
 def offline_photo(request, client, review=None):
-    return [], worker.yolo_check(None, request['category']), {}, b'photo'
+    return [], worker.yolo_check(None, request['category']), {'name':'QA','page':'https://www.lge.co.kr/'}, b'photo'
 worker.find_photo = offline_photo
 class OpenAI:
     def __init__(self, **kwargs):
@@ -38,6 +38,17 @@ class OpenAI:
         stop_at('generation')
 """, encoding="utf-8")
             image_call = tmp / "image-call"
+            # The initial search can finish without starting an image generation.
+            lookup = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("worker.py"))],
+                input=json.dumps({"view":"check-duplicate", "category":"monitor", "code":"QATEST239"}),
+                capture_output=True, text=True, timeout=30,
+                env={**os.environ, "PYTHONPATH":folder, "MINIROOM_OPENAI_IMAGE_KEY":"offline-test",
+                     "MINIROOM_YOLO_ADAPTER":"qa_detector", "MINIROOM_LOCAL_TRACE":"",
+                     "QA_EXIT_AT":"generation", "QA_IMAGE_CALL":str(image_call)})
+            self.assertEqual(lookup.returncode, 0, lookup.stderr)
+            self.assertEqual(json.loads(lookup.stdout)["photo"], "cGhvdG8=")
+            self.assertFalse(image_call.exists())
             for stage, reason in (("load", "photo_worker_failed"), ("inference", "photo_worker_failed"),
                                   ("generation", "worker_failed")):
                 with self.subTest(stage=stage):

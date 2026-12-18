@@ -439,7 +439,7 @@ try{
   };
   const placed=[];
   for(const [code,category] of displays){
-    const name=category==='TV'?'LG 스탠바이미 2 Max':'LG '+category;
+    const name=category==='TV'?'LG 스탠바이미 QA TV 777':'LG '+category;
     assert.equal((await call('/ai/enqueue',{code,category,name,owner:displayOwner,consent:true})).status,200);
     let status;
     for(let i=0;i<50;i++){
@@ -789,7 +789,9 @@ try{
   assert.equal((await call('/ai/status',{code:'QAOUT817'}).then(r=>r.json())).status,'unknown');
   const typo='SQO9EJ1WAN',officialSource='https://www.lge.co.kr/product/air-conditioners/sq09ej1was-akor';
   assert.equal((await call('/intake',{...setRequest,code:typo,manualReview:true})).status,200);
-  const correction={code:typo,officialSource:officialSource+'?utm_source=test#detail',action:'preview-set',version:0};
+  const heldTypo=await call('/ai/status',{code:typo}).then(r=>r.json());
+  assert.equal(heldTypo.reviewStep,'duplicate');
+  const correction={code:typo,officialSource:officialSource+'?utm_source=test#detail',action:'preview-set',version:heldTypo.version};
   const plan=await call('/ai/review',correction).then(r=>r.json());
   assert.equal(plan.result.observed,typo);
   assert.equal((await scanSale(typo)).status,'not_found');

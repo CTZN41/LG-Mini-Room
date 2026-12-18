@@ -629,6 +629,12 @@ def main(review=None):
             return {"sale": result.args[0]}
         except UnverifiedSet:
             return {"hold": {"reason": "unverified_set"}}
+    if request.get("view") == "check-duplicate" and not reference:
+        return {"photo": base64.b64encode(photo).decode(), "name": chosen["name"],
+                "source": chosen["page"], "selected": chosen, "candidates": options,
+                "verification": verification, "searchProvider": "openai_web_search",
+                "searchModel": os.getenv("MINIROOM_SEARCH_MODEL", "gpt-6-luna"),
+                "photoModel": os.getenv("MINIROOM_PHOTO_MODEL", "gpt-6-luna")}
     worker_event("generation")
     trace("image_start", model=os.getenv("MINIROOM_IMAGE_MODEL","gpt-image-2.5-flare"),
           projection=request.get("projection", "room"), reference_hash=sha256(photo).hexdigest()[:16])

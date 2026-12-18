@@ -152,6 +152,7 @@ function scanUnit(db,code){
 function openCatalog(){
   if(!db){
     const catalog=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||defaultDB,{readOnly:true});
+    catalog.exec('PRAGMA busy_timeout=5000');
     try{
       // Older or read-only deployments can use the same view without modifying their DB.
       if(!catalog.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_product_types'").get()){

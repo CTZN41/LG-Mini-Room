@@ -15,6 +15,7 @@ const photoFailures=new Set(['insufficient_candidates','no_single_product','dete
 const reviewScripts=new Set(['dot-assets.js','purifier-profiles.js','catalog-art.js','product-catalog.js',
   'dot-scene.js','appliance-controls.mjs','sprite-screen.mjs','review-sprite.mjs','review-regions.mjs']);
 const holdReasons={
+  possible_duplicate:'기존 제품과 비슷해요. 같은 제품인지 확인한 뒤 도트를 만들어요.',
   unverified_set:'세트 구성품을 확인하지 못했어요. 공식 상품 주소를 확인해 주세요.',
   insufficient_candidates:'자동검증에 사용할 단품 사진을 확보하지 못했어요.',
   no_single_product:'Luna가 단품 사진을 확정하지 못했어요.',
@@ -35,6 +36,8 @@ function sourceLink(raw,label){
 function publicState(row){
   if(!row)return {status:'unknown'};
   const result={code:row.code,status:row.status,version:row.version};
+  if(row.status==='components'&&JSON.parse(row.evidence||'{}').duplicates)return {...result,status:'approved'};
+  if(row.reason==='possible_duplicate')return {...result,reviewStep:'duplicate'};
   if(row.status==='needs_review' && row.reason)result.reviewStep=photoFailures.has(row.reason)?'photo':'generation';
   if(result.reviewStep==='photo'){
     if(row.reason==='insufficient_candidates')result.photoIssue='no_candidates';
@@ -116,7 +119,7 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         WHERE j.status IN ('pending_review','needs_review') AND e.decision=j.status AND e.emailed IS NULL
           AND (j.requester='lg-catalog-refresh' OR (
             j.status='needs_review' AND j.requester<>'' AND j.requester NOT GLOB '*[^0-9]*'
-            AND j.reason IN (${[...photoFailures].map(()=>'?').join(',')})))
+            AND j.reason IN ('possible_duplicate',${[...photoFailures].map(()=>'?').join(',')})))
           AND e.id=(SELECT MAX(recent.id) FROM ai_review_events recent WHERE recent.code=j.code AND recent.decision=j.status)
         ORDER BY e.id LIMIT 100`).all(...photoFailures);
       if(!rows.length){db.exec('COMMIT');return {send:false}}
@@ -216,11 +219,25 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
     }
     if(path==='/ai/asset'&&req.method==='GET'){
       const {searchParams:q}=url,code=q.get('code'),type=q.get('type');
+      if(type==='existing'){
+        const job=state().get(code),db=state().db,id=Number(q.get('target'));
+        if(job?.reason!=='possible_duplicate'||!JSON.parse(job.evidence).duplicates.some(m=>m.id===id))
+          fail(404,'비교할 제품을 확인해 주세요.');
+        const image=db.prepare('SELECT i.image_id,i.sha256,i.mime_type FROM products p JOIN images i USING(image_id) WHERE product_id=?').get(id);
+        if(!image)fail(404,'제품 사진이 없습니다.');
+        const blob=db.prepare('PRAGMA table_info(images)').all().some(c=>c.name==='data');
+        const bound=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_photo_store'").get();
+        const photo=await readCatalogPhoto(db,image,blob,bound?db.prepare('SELECT bucket FROM catalog_photo_store').get()?.bucket:null);
+        return send(Buffer.from(photo.bytes),image.mime_type);
+      }
       if(type==='interaction')return send(interactionGeometry(code));
       const a=await asset(code,type);return send(a.bytes,a.mime);
     }
     if(path==='/ai/review'){
       if(req.headers['x-review-token']!==csrf)fail(403,'검수 창을 다시 열어 주세요.');
+      if(state().get(input.code)?.reason==='possible_duplicate'&&
+        !['link-existing','keep-separate','reject','preview-set','apply-set'].includes(input.action))
+        fail(409,'먼저 중복 여부를 확인해 주세요.');
       if(['preview-set','apply-set'].includes(input.action)){
         const row=state().get(input.code);
         if(!row||row.version!==input.version||row.product_id||row.status!=='needs_review')
@@ -265,6 +282,7 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         redraws.add(row.code);
         try{
           const reference=input.photo?await decodePhoto(input.photo):(await asset(row.code,candidate?'candidate':'photo')).bytes;
+          if(input.photo&&state().compareUpload(row,reference))return send({duplicate:true});
           if(!enabled())fail(503,'AI 연결을 확인해 주세요.');
           const projection=input.projection??'photo';
           if(!['photo','front','room'].includes(projection))fail(400,'도트 구도를 확인해 주세요.');
@@ -278,6 +296,7 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         }finally{redraws.delete(row.code)}
       }
       const result=await state().review(input);
+      if(input.action==='keep-separate' && result.status==='queued')tick();
       return send(input.action==='preview-interaction'?result:publicState(result));
     }
     if(path==='/ai/digest')return send(await digest());
