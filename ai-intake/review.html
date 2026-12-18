@@ -85,8 +85,18 @@ button:disabled{opacity:.48;cursor:default}
 #compare>p{color:var(--muted);font-size:.94rem}
 #compare select{width:100%;min-width:0}
 #compare .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#compare figcaption{display:grid;gap:4px;line-height:1.45}
-#compare figure img{display:block;width:100%;height:clamp(110px,24vw,208px);object-fit:contain}
+#compare figure{display:grid;grid-template-rows:auto clamp(136px,38vw,220px) 1fr;grid-template-columns:minmax(0,1fr)}
+#compare .side{padding:8px 10px;font-size:.82rem;font-weight:700;border-bottom:1px solid var(--line)}
+#compare .shot{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;background:#fff;color:var(--muted);text-align:center;font-size:.85rem;word-break:keep-all}
+#compare .shot img{width:100%;height:100%;min-height:0;object-fit:contain;padding:6px}
+#compare figcaption{display:flex;flex-direction:column;gap:4px;border:0;border-top:1px solid var(--line);line-height:1.45;font-weight:400;color:var(--muted);word-break:keep-all}
+#compare figcaption strong{color:#231d2b;font-size:.96rem;letter-spacing:.01em}
+@media(max-width:480px){
+ #panel.comparing{padding:12px}
+ #compare .pair{gap:6px}
+ #compare figcaption,#compare .side{padding:8px;font-size:.8rem}
+ #compare figcaption strong{font-size:.86rem}
+}
 #compare .match{color:var(--accent);font-weight:700}
 #compare button{flex:1 1 160px;white-space:normal;word-break:keep-all}
 #link-existing{background:#ffd9e9;color:#41223a;border-color:#c57799}
@@ -337,13 +347,21 @@ function compareProducts(job,evidence){
  select.hidden=choices.length===1;
  const describe=(where,label,code,name,type,target='')=>{
    const box=el(where),title=document.createElement('figcaption'),model=document.createElement('strong');
+   const side=document.createElement('div'),shot=document.createElement('div');
+   side.className='side';side.textContent=label;
+   shot.className='shot';
    model.textContent=code;
-   title.append(label,model,name);
-   box.replaceChildren(title);
-   if(!type){box.append('확보한 사진이 없어요.');return}
+   title.append(model,name);
+   if(target){
+     const id=document.createElement('small');
+     id.textContent='ID '+target;
+     title.append(id);
+   }
+   box.replaceChildren(side,shot,title);
+   if(!type){shot.textContent='확보한 사진이 없어요.';return}
    const img=new Image();
-   img.alt=label+' 사진';box.append(img);
-   img.onerror=()=>img.replaceWith('사진을 불러오지 못했어요.');
+   img.alt=label+' 사진';shot.append(img);
+   img.onerror=()=>shot.textContent='사진을 불러오지 못했어요.';
    reviewFetch('/ai/asset?'+new URLSearchParams({code:job.code,type,target,v:job.version}))
      .then(r=>{if(!r.ok)throw Error();return r.blob()}).then(blob=>{
        if(!img.isConnected||current!==job)return;
@@ -355,7 +373,7 @@ function compareProducts(job,evidence){
  const selected=()=>choices.find(m=>m.id===Number(select.value));
  select.onchange=()=>{
    const m=selected();
-   describe('registered','기존 제품 · ID '+m.id,m.code,m.name,'existing',m.id);
+   describe('registered','기존 제품',m.code,m.name,'existing',m.id);
    el('similarity').textContent=m.reasons.join(' · ');
  };
  select.onchange();
