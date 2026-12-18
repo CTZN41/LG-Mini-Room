@@ -5244,7 +5244,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
               requestStatus.textContent=issue+' 본체 사진을 첨부하거나 사진 없이 검수를 요청해 주세요.';
             }else{
               requestPhase('done');
-              requestStatus.textContent=result.reviewStep==='generation'?'도트 생성을 마치지 못했어요. 관리자가 확인할 예정이에요.':'검수 요청을 접수했어요. 관리자가 확인할 예정이에요.';
+              requestStatus.textContent=result.reviewStep==='duplicate'?'기존 제품과 모델명이 비슷해 관리자가 확인 중이에요.':result.reviewStep==='generation'?'도트 생성을 마치지 못했어요. 관리자가 확인할 예정이에요.':'검수 요청을 접수했어요. 관리자가 확인할 예정이에요.';
             }
             return;
           }

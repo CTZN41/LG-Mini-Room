@@ -81,6 +81,16 @@ button:disabled{opacity:.48;cursor:default}
 #set-check label,#set-plan{display:block;margin:10px 0;white-space:pre-line;overflow-wrap:anywhere}
 #set-url{width:100%;padding:10px;margin-top:6px;border:1px solid #decfea;border-radius:9px}
 #set-apply{background:#ff92bc;color:#211b2b;border:1px solid;box-shadow:0 2px #211b2b}
+#compare{margin:16px 0;display:grid;gap:12px;overflow-wrap:anywhere}
+#compare>p{color:var(--muted);font-size:.94rem}
+#compare select{width:100%;min-width:0}
+#compare .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#compare figcaption{display:grid;gap:4px;line-height:1.45}
+#compare figure img{display:block;width:100%;height:clamp(110px,24vw,208px);object-fit:contain}
+#compare .match{color:var(--accent);font-weight:700}
+#compare button{flex:1 1 160px;white-space:normal;word-break:keep-all}
+#link-existing{background:#ffd9e9;color:#41223a;border-color:#c57799}
+#panel.comparing :is(.fields,#compose,#assets,#sources,#preview,[data-act]:not([data-act="reject"])){display:none}
 </style>
 <h1>AI 제품 검수</h1>
 <div class="toolbar"><select id="jobs" aria-label="검수 모델"></select><button id="reload">새로고침</button></div>
@@ -94,6 +104,14 @@ button:disabled{opacity:.48;cursor:default}
 <div id="set-plan" aria-live="polite"></div>
 <button hidden id="set-apply">기존 제품 연결 · 없는 단품만 신청</button>
 </details>
+<section hidden id="compare" aria-label="중복 제품 확인">
+<strong>같은 제품인지 확인해 주세요</strong>
+<p>기존 제품에 연결하면 신청 코드는 별칭으로 저장돼요. 수집 기록과 도트, 상호작용은 그대로 유지돼요.</p>
+<select aria-label="기존 제품 후보" id="compare-target"></select>
+<div class="pair"><figure id="incoming"></figure><figure id="registered"></figure></div>
+<p class="match" id="similarity"></p>
+<div class="actions"><button id="link-existing">기존 제품에 연결</button><button id="keep-separate">모두 다른 제품으로 확인</button></div>
+</section>
 <div id="assets"></div>
 <button data-act="preview-candidate" hidden>이 사진으로 도트 생성</button>
 <div id="sources"></div>
@@ -149,7 +167,7 @@ button:disabled{opacity:.48;cursor:default}
 </dialog>
 <script type="module">
 const el=id=>document.getElementById(id);
-const reviewLabel=job=>job.status==='pending_review'?'검수 대기':
+const reviewLabel=job=>job.reason==='possible_duplicate'?'중복 확인':job.status==='pending_review'?'검수 대기':
   !job.reason?'수동 검수 대기':job.photoHold?'자동 검증 보류':'도트 생성 보류';
 let state,current,draft,serial=0;
 const token=new URLSearchParams(location.hash.slice(1)).get('review');
@@ -205,7 +223,7 @@ function showAssets(job){
  assetUrls=[];
  const gallery=el('assets');
  gallery.replaceChildren();
- const types=job.product_id?['photo','art']:[...(job.candidatePhoto?['candidate']:[]),...(job.manualPhoto?['photo']:[])];
+ const types=job.reason==='possible_duplicate'?[]:job.product_id?['photo','art']:[...(job.candidatePhoto?['candidate']:[]),...(job.manualPhoto?['photo']:[])];
  for(const type of types){
    const caption=document.createElement('figcaption'),figure=document.createElement('figure'),img=new Image();
    img.dataset.asset=type;
@@ -309,6 +327,55 @@ function offerSet(job,evidence){
  }
  preview.onclick=()=>check(false);apply.onclick=()=>check(true);
 }
+function compareProducts(job,evidence){
+ const show=job.reason==='possible_duplicate';
+ el('panel').classList.toggle('comparing',show);
+ el('compare').hidden=!show;
+ if(!show)return;
+ const choices=evidence.duplicates,select=el('compare-target');
+ select.replaceChildren(...choices.map(m=>new Option(m.code+' · '+m.name,m.id)));
+ select.hidden=choices.length===1;
+ const describe=(where,label,code,name,type,target='')=>{
+   const box=el(where),title=document.createElement('figcaption'),model=document.createElement('strong');
+   model.textContent=code;
+   title.append(label,model,name);
+   box.replaceChildren(title);
+   if(!type){box.append('확보한 사진이 없어요.');return}
+   const img=new Image();
+   img.alt=label+' 사진';box.append(img);
+   img.onerror=()=>img.replaceWith('사진을 불러오지 못했어요.');
+   reviewFetch('/ai/asset?'+new URLSearchParams({code:job.code,type,target,v:job.version}))
+     .then(r=>{if(!r.ok)throw Error();return r.blob()}).then(blob=>{
+       if(!img.isConnected||current!==job)return;
+       img.src=URL.createObjectURL(blob);assetUrls.push(img.src);
+     }).catch(()=>img.onerror());
+ };
+ describe('incoming','신청 제품',job.code,evidence.verifiedPhoto?.name||evidence.hold?.candidate?.name||job.name,
+   evidence.uploaded?'candidate':job.manualPhoto?'photo':job.candidatePhoto?'candidate':'');
+ const selected=()=>choices.find(m=>m.id===Number(select.value));
+ select.onchange=()=>{
+   const m=selected();
+   describe('registered','기존 제품 · ID '+m.id,m.code,m.name,'existing',m.id);
+   el('similarity').textContent=m.reasons.join(' · ');
+ };
+ select.onchange();
+ const buttons=[el('link-existing'),el('keep-separate')];
+ for(const b of buttons){
+   b.disabled=false;
+   b.onclick=async()=>{
+     const target=selected(),link=b.id==='link-existing';
+     if(!confirm(link?job.code+'을(를) '+target.code+'의 별칭으로 연결할까요?':
+       '기존 후보 '+choices.length+'개와 다른 제품으로 검수를 계속할까요?'))return;
+     buttons.forEach(x=>x.disabled=true);
+     try{
+       const result=await request(job,b.id,{targetId:target.id});
+       el('status').textContent=link?target.code+'에 연결했어요.':result.status==='queued'?'별도 제품으로 처리를 재개했어요.':'별도 제품으로 검수를 계속해 주세요.';
+       await load();
+     }catch(error){el('status').textContent=error.message}
+     finally{if(current===job)buttons.forEach(x=>x.disabled=false)}
+   };
+ }
+}
 function paint(){
  clearDraft();selectedPhoto=null;choosing=false;
  const next=state.jobs.find(j=>j.code===el('jobs').value);
@@ -318,6 +385,7 @@ function paint(){
  el('title').textContent=j.name+' · '+j.code;
  el('comment').value='';el('photo').value='';el('art').value='';
  showAssets(j);
+ compareProducts(j,evidence);
  const sources=el('sources');sources.replaceChildren();
  function sourceRow(c,selected){
    const row=document.createElement('div');
@@ -660,6 +728,10 @@ for(const b of document.querySelectorAll('[data-act]'))b.onclick=async()=>{
      el('status').textContent='선택한 구도로 도트를 그리고 있어요.';
      const result=await request(j,action,payload);
      if(ticket!==serial)return;
+     if(result.duplicate){
+       el('status').textContent='기존 제품과 사진이 같아요. 연결 여부를 먼저 확인해 주세요.';
+       await load();return;
+     }
      clearDraft();choosing=false;
      draft={...result,photoSource:candidate?'candidate':undefined};el('art').value='';
      if(candidate){el('photo').value='';selectedPhoto=null}
