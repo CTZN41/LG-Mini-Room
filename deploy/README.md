@@ -64,3 +64,20 @@ curl -fsS 'http://127.0.0.1:4173/api/catalog?category=TV'
 - 만들기: ffmpeg을 설치하고(`winget install Gyan.FFmpeg`) 내려받은 음원 폴더(`playlist.ko.json`이 있는 폴더)를 지정해 `node scripts/build-bgm.mjs "<폴더>"`를 실행한다. 이미 만든 파일은 건너뛰고 `--force`를 주면 다시 만든다. 결과는 `data/bgm/<id>.mp3`와 `data/bgm-tracks.json`이다.
 - 서버 반영: `data/bgm/` 폴더를 서버의 릴리스 밖(예: `/opt/lg-miniroom/data/bgm/`)에 복사하고 서비스에 `MINIROOM_BGM_DIR=/opt/lg-miniroom/data/bgm`을 지정한다. 릴리스 폴더를 바꿔도 음원을 다시 복사하지 않는다. Caddy는 따로 설정할 필요가 없고, Node가 `Range` 요청에 응답해 휴대폰에서 이어 듣기와 건너뛰기가 된다.
 - 확인: `curl -I https://<서버>/api/bgm/tracks`가 200이고, 목록의 `file` 하나를 `/bgm/<file>`로 요청해 `206` 또는 `200`과 `Content-Type: audio/mpeg`가 오는지 본다.
+
+## 이전 배포본 보관
+
+웹과 AI 서비스가 정상 실행 중일 때만 `/opt/lg-miniroom-releases`를 정리한다. 생성 시각 기준으로 최신 5개와 24시간 이내 배포본을 남긴다. 실행 중인 프로세스, AI의 current 링크, 서비스 설정이 참조하는 경로도 보존한다. 별도 보관이 필요한 배포본은 그 안에 `.keep` 파일을 둔다. Git 작업본, 환경 파일이나 별도 DB가 있는 폴더, 형식을 알 수 없는 폴더는 건너뛴다. 저장소에 포함된 가구 목록 `data/furniture.sqlite`는 배포 파일이다.
+
+서버에서 다음 명령으로 대상을 먼저 확인한다. 스크립트는 `--apply`를 지정한 경우에만 삭제한다.
+
+```sh
+sudo install -m 755 deploy/prune-releases.py /usr/local/sbin/lg-miniroom-prune
+sudo /usr/local/sbin/lg-miniroom-prune
+sudo install -m 644 deploy/lg-miniroom-prune.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now lg-miniroom-prune.timer
+systemctl list-timers lg-miniroom-prune.timer
+```
+
+매일 한국 시각 오전 4시 30분에 실행한다. 롤백이나 배포 작업 중에는 타이머를 중지하고 실행 중인 정리 작업이 끝났는지 확인한다. 정리를 중지하려면 `sudo systemctl disable --now lg-miniroom-prune.timer`를 실행한다. 정리 내역은 `journalctl -u lg-miniroom-prune.service`에서 확인한다. 격리된 Linux 임시 폴더에서 `python3 tests/test_prune_releases.py`로 보관 규칙과 실행 경로 전환을 검증한다.
