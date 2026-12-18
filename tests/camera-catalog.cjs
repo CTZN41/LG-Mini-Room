@@ -28,6 +28,8 @@ withServer(async base => {
   for(const [code,id] of [['VP8000S',300102],['LKW-LB032-W',300103],['LKW-LB032-R',300104],['GKW-MD082',300105],['SQ09EJ1WAS',101043]]){
     assert.equal(Number((await lookup(code,'collectible')).id),id,code);
   }
+  const corrected=await lookup('SQO9EJ1WAN','collectible');
+  assert.deepEqual([Number(corrected.id),corrected.model],[101043,'SQ09EJ1WAN']);
   const split=await lookup('FQ18GC2EB2','component_selection');
   assert.deepEqual(split.components.map(u=>u.modelCode),['FQ18GC2EBN','SQ06GA1WAJ']);
   assert.equal((await lookup('SQ09EJ1WAS','collectible')).id,(await lookup('SQ09EJ1WAN','collectible')).id);
@@ -44,6 +46,8 @@ withServer(async base => {
   assert.equal(feedResponse.headers.get('access-control-allow-origin'),origin);
   const feed=await feedResponse.json();
   assert.ok(feed.find(p=>p.modelCode==='SQ09EJ1WAN').labelCodes.includes('SQ09EJ1WAS'));
+  assert.ok(!feed.some(p=>p.modelCode==='SQO9EJ1WAN'));
+  assert.ok(feed.find(p=>p.modelCode==='SQ09EJ1WAN').labelCodes.includes('SQO9EJ1WAN'));
   const inventory=await (await fetch(base+'/api/catalog/models?labels=1')).json();
   const supported=inventory.filter(row=>!row[6]);
   assert.deepEqual(new Set(feed.map(p=>p.modelCode)),new Set(supported.map(row=>row[1])));
