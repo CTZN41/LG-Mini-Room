@@ -60,7 +60,7 @@ withServer(async (base,file)=>{
     await button(p,'상세').tap();await button(p,'수정').tap();
     assert.equal(await form.getByLabel('냉방 목표 온도').inputValue(),'23');await button(form,'설정 닫기').tap();
     await form.waitFor({state:'hidden'});
-    await button(p,'우리 집 평일 냉방').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();await button(p,'나가기').tap();
+    await button(p,'우리 집 평일 냉방').tap();await p.getByText('루틴 설정 내용',{exact:true}).waitFor();await button(p,'나가기').tap();
     await p.evaluate(async()=>{
       const model=await import('/state.js');
       model.equipRoutine('my',model.state.savedRoutines[0],true);
@@ -116,7 +116,7 @@ withServer(async (base,file)=>{
     }
     await p.locator('#roomListItems button').first().tap();
     await button(detail,'삭제').tap();await p.locator('#removeRoutine:modal [value=cancel]').tap();
-    await button(detail,'실행').tap();await p.getByText('기기별 실행 결과',{exact:true}).waitFor();
+    await button(detail,'실행').tap();await p.getByText('루틴 설정 내용',{exact:true}).waitFor();
     await button(p,'나가기').tap();
     await p.setViewportSize({width:390,height:844});
     // Seed the isolated member with two routines, then enough routines to scroll.

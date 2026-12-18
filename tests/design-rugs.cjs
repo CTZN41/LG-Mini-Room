@@ -50,6 +50,30 @@ withServer(async (base,file)=>{
     for(const [k,pct] of fit)assert.ok(pct<=3,k+' 그림이 바닥 칸 밖으로 '+pct+'%');
     if(shots){await page.locator('#overview').tap();await page.waitForTimeout(500);await page.screenshot({path:shots+'/rugs_room.png'})}
 
+    // Check every interior pixel, including the four-way seam and the old staggered layout.
+    const seams=await page.evaluate(()=>{
+      const M=DotScene,cv=document.createElement('canvas'),bg=M.bg('A','pink');
+      cv.width=bg.width;cv.height=bg.height;
+      const ctx=cv.getContext('2d',{willReadFrequently:true});
+      const pixels=items=>{
+        M.paint(ctx,'A','pink',M.sorted('A',items),null,null);
+        return new Uint32Array(ctx.getImageData(0,0,cv.width,cv.height).data.buffer);
+      };
+      const floor=pixels([]),gaps=[];
+      for(const k of ['art_04a','art_04d','art_04f','art_04h','art_04i'])for(let turn=0;turn<4;turn++){
+        const o={k,turn,f:turn%2,e:0}, {w,d}=M.dims(o);
+        const items=[0,1,2,3].map(i=>({...o,id:i+1,x:10+(i%2)*(w+1)+(i>>1)*2,y:10+(i>>1)*d}));
+        const frame=pixels(items);
+        let missing=0;
+        for(let u=5;u<2*w-3;u+=.5)for(let v=3;v<2*d-3;v+=.5){
+          const [x,y]=M.project('A',10+u,10+v,0),index=y*cv.width+x;
+          if(frame[index]===floor[index])missing++;
+        }
+        if(missing)gaps.push([k,turn,missing]);
+      }
+      return gaps;
+    });
+    assert.deepEqual(seams,[],'이어 붙인 직사각형 러그 사이로 바닥이 보이지 않음');
     // The shop lists them in the 배치 가구 tab.
     await page.goto(base+'/editor?space=dream&app=thinq&homeAction=shop');
     await page.locator('#decorShop[open]').waitFor();

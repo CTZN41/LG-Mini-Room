@@ -1,5 +1,11 @@
 'use strict';
 const params = new URLSearchParams(location.search);
+if(params.get('notice')==='replaced'){
+  const dialog=document.getElementById('sessionEnded');
+  history.replaceState(null,'','/login');
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.showModal();
+}
 const next = params.get('next');
 const room = '/miniroom/home?space=dream';
 const destination = next && /^\/(?:shop|inventory|editor|miniroom\/home|members)\?[^#\r\n]*$/.test(next) ? next : params.get('from') === 'miniroom' ? room : '/';

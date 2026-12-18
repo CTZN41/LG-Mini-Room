@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {notebookHud,phoneStatus} from './notebook-hud.mjs';
 import {cameraUnitId,uniqueDevices} from "./public/registered-units.mjs";
-import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, memberHomePoint, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
+import {myDeviceRegistration,bootstrap, saveThinQLights, notebookBalance, memberFor, sessionStamp, memberHomePoint, serveMembers, archiveWeather, startDemoScheduler} from './members.mjs';
 import {serveBgm} from './bgm.mjs';
 import {createMiniature,serveMiniature} from './miniature.mjs';
 import {weatherService,homeWeatherGrid} from './weather.mjs';
@@ -177,6 +177,7 @@ const pages = new Map([
   ["/members.css", ["members.css", "text/css; charset=utf-8"]],
   ["/members.js", ["members.js", "text/javascript; charset=utf-8"]],
   ["/device-status.js",["device-status.js","text/javascript; charset=utf-8"]],
+  ["/session-guard.js", ["session-guard.js", "text/javascript; charset=utf-8"]],
   ["/account-storage.js", ["account-storage.js", "text/javascript; charset=utf-8"]],
   ["/thinq/shell.css", ["thinq/shell.css", "text/css; charset=utf-8"]],
   ["/registered-units.mjs", ["registered-units.mjs","text/javascript; charset=utf-8"]],
@@ -208,7 +209,7 @@ const server = createServer(async (request, response) => {
   if(!visitorOnly&&request.url==='/api/product-submissions')return serveSubmission(request,response,memberFor(request));
   if(!visitorOnly&&request.url?.startsWith('/api/miniature/')){
     const url=new URL(request.url,'http://localhost');
-    return serveMiniature(request,response,url,memberFor(request),miniature,(owner,test)=>
+    return serveMiniature(request,response,url,()=>memberFor(request),miniature,(owner,test)=>
       (myDeviceRegistration(owner,'thinq').layouts.A||[]).some(item=>
         item&&!item.exhibit&&item.bundleId==null&&test(item)));
   }
@@ -276,11 +277,11 @@ const server = createServer(async (request, response) => {
   try {
     const params=new URL(request.url,'http://localhost').searchParams;
     const inRoom=path==='/shop'||(file==='dot-room.html'&&params.get('app')==='thinq');
-    const isMember=(file==='index.html'||file==='onboarding.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||inRoom)&&memberFor(request);
+    const isMember=(file==='index.html'||file==='onboarding.html'||file==='members.html'||file==='login.html'||file==='mini-home.html'||file==='miniature.html'||inRoom)&&memberFor(request);
     const redirect=target=>response.writeHead(302,{Location:target,'Cache-Control':'no-store'}).end();
     if(file==='index.html'&&!isMember&&!params.size)return redirect('/?tab=devices');
     if(file==='members.html'&&!isMember)return redirect((params.has('visit')||params.get('edit')==='profile')?'/login?'+new URLSearchParams({next:request.url}):'/login');
-    if(file==='miniature.html'&&!memberFor(request))return redirect('/login');
+    if(file==='miniature.html'&&!isMember)return redirect('/login');
     if(path==='/shop'&&!params.size)return redirect('/shop?app=thinq');
     if((inRoom||file==='mini-home.html')&&!isMember)return redirect('/miniroom/start?'+new URLSearchParams({next:request.url}));
     if(file==='dot-room.html'&&params.get('space')==='menu'&&!params.has('observe')&&(isMember||memberFor(request)))return redirect('/miniroom/home?space=dream');
@@ -351,6 +352,10 @@ const server = createServer(async (request, response) => {
     }
     // The editor page is not a member page above, but its buttons follow the theme color the member picked.
     if(file==='dot-room.html'&&!isMember&&snapshot?.user?.tone)body=Buffer.from(body.toString().replace('<html ','<html data-tone="'+String(snapshot.user.tone).replace(/[^a-z]/g,'')+'" '));
+    if(isMember||snapshot?.user){
+      const guard='<script src="/session-guard.js" data-page="'+sessionStamp(request)+'"></script>';
+      body=Buffer.from(body.toString().replace('<head>',()=>'<head>'+guard));
+    }
     if(snapshot){
       const data=JSON.stringify(snapshot).replaceAll('<','\\u003c');
       body=Buffer.from(body.toString().replace('<head>',()=>'<head><script type="application/json" id="account-data">'+data+'</script>'));

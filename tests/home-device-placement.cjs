@@ -10,7 +10,7 @@ withServer(async base=>{
       const ctx=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true});
       const page=await ctx.newPage(),home=base+'/miniroom/home?space=my';
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
-      const devices=['거실 TV','침실 TV'].map((name,i)=>({id:'tv/'+i,name,category:'TV',modelCode:'55LX1QKNA'}));
+      let devices=['거실 TV','침실 TV'].map((name,i)=>({id:'tv/'+i,name,category:'TV',modelCode:'55LX1QKNA'}));
       await ctx.route('**/api/my-appliances',r=>r.fulfill({json:{mode:'thinq',devices}}));
       await join(page,base,'home-tvs-'+width);
       const button=name=>page.getByRole('button',{name,exact:true});
@@ -45,9 +45,17 @@ withServer(async base=>{
       await button('여기에 놓기').tap();await draft.waitFor({state:'hidden'});
       assert.deepEqual(await placements(),[['A','tv/0']]);
 
+      // Put the placed unit third in the registry. The home preview should still lead with it.
+      const original=devices;
+      devices=[{...original[0],id:'tv/2',name:'서재 TV'},original[1],original[0]];
+      await page.goto(home);
+      await page.locator('#rows .unit.placed').waitFor();
+      assert.deepEqual(await page.locator('#rows .unit strong').allTextContents(),['거실 TV','서재 TV']);
+      assert.equal(await page.locator('#all').innerText(),'전체 3 ›');
+      devices=original;
       await openFromHome('침실 TV');assert.equal(await detail.locator('#registeredPlacement').innerText(),'미배치');
       assert.ok(await detail.locator('#registeredRoomChoice').isHidden());
-      assert.deepEqual(await detail.locator('#registeredRoom option').allTextContents(),['A 롱 스튜디오']);
+      assert.deepEqual(await detail.locator('#registeredRoom option').allTextContents(),['롱 스튜디오']);
       await button('방에 놓기').tap();
       await draft.waitFor();assert.equal(await page.locator('#bagPlacementName').innerText(),'침실 TV');
       await button('취소').tap();await draft.waitFor({state:'hidden'});
@@ -62,7 +70,7 @@ withServer(async base=>{
         assert.equal(await detail.locator('#registeredPlacement').innerText(),'배치');
         await button('방에서 보기').tap();
         await page.locator('body.room-overview.personal-edit').waitFor();
-        assert.equal(await page.locator('#overviewLocation').innerText(),'A 롱 스튜디오 · 전체 보기');
+        assert.equal(await page.locator('#overviewLocation').innerText(),'전체 보기');
         assert.equal((await page.locator('#name').innerText()).split(' · ')[0],device.name);
         assert.deepEqual(await placements(),expected);
         const view=page.locator('#view');

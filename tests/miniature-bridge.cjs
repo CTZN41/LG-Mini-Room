@@ -123,7 +123,7 @@ async function api(base,file) {
   const db=new DatabaseSync(file);
   try{
     db.prepare('INSERT INTO saves(owner,key,value) VALUES(?,?,?)').run(demo.id,layoutKey,JSON.stringify({layouts:{A:[
-      {deviceId:linkedTv,k:'catalog:tv:55LX1QKNA'}, {deviceId:state.bindings.air,k:'catalog:ac:FQ16ET4HSN'},
+      {deviceId:linkedTv,k:'catalog:tv:55LX1QKNA'}, {deviceId:state.bindings.air,k:'catalog:ac:SQ06BCJWBJ'},
       {id:7,k:'wall_light'}, {id:8,k:'catalog:light:GKW-MD082',deviceId:unitId('demo-mood-1')}, {id:9,k:'catalog:light:GKW-MD082',exhibit:true}
     ]}}));
   }finally{db.close()}
@@ -258,6 +258,7 @@ async function browserFlow(base,file) {
       if(!response.ok())return route.fulfill({response});
       const data = await response.json();
       const original = data.devices?.find(device=>device.id===linkedTv);
+      if(original)data.devices=data.devices.filter(d=>!lightUnits.some(([id])=>id===d.id));
       if(original)data.devices.push({...original,id:otherTv,name:'침실 TV'},
         // The demo home's Hejhome mood lamps and the two switches, as the demo account has them.
         ...lightUnits.map(([id,modelCode,category,name])=>({...original,id,modelCode,category,name,kind:undefined,capability:undefined})));
@@ -710,17 +711,20 @@ async function browserFlow(base,file) {
     await page.getByRole('button',{name:'시연용 연동 확인',exact:true}).tap();
     await levelIs(10);
     await page.waitForFunction(()=>document.querySelectorAll('#runResults li').length===5);
+    assert.equal(await page.locator('#runResultTitle').innerText(),'루틴 설정 내용');
+    assert.deepEqual(await page.locator('#runResults li span').allTextContents(),
+      ['TV · 꺼짐','에어컨 · 제습','공기청정기 · 취침','무드등 · 밝기 10%','천장 조명 · 전체 꺼짐']);
     const running=await status();
     assert.equal(running.purifierMode,'sleep');
     assert.equal(running.devices.air,'on');
     await page.getByRole('button',{name:'나가기',exact:true}).tap();
     await page.locator('#runResults').waitFor({state:'hidden'});
-    for(const [id,device,mode] of [[ids.purifier,'purifier','air-quiet'],[ids.air,'air','air-dry'],[105,'mood',null]]){
+    for(const [id,device,mode] of [[ids.purifier,'purifier','air-quiet'],[ids.air,'air',''],[105,'mood',null]]){
       const previous=(await status()).commands.at(-1).id;
       await tap(id);
       await page.locator('#lifeDetail').filter({hasText:'꺼짐'}).waitFor({timeout:3500})
         .catch(async err=>{throw Error(device+' 정보창: '+await page.locator('#lifeDetail').textContent()+' '+errors+' '+err.message)});
-      if(mode)assert.equal(await page.locator('#lifeActions .appliance-mode').inputValue(),mode);
+      if(mode!==null)assert.equal(await page.locator('#lifeActions .appliance-mode').inputValue(),mode);
       else assert.equal(await page.getByRole('slider',{name:'무드등 밝기'}).inputValue(),'0');
       for(let i=0;i<100;i++){
         const current=await status();

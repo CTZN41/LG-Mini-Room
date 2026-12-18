@@ -1,6 +1,10 @@
 * {box-sizing:border-box}
 :root {color-scheme:light;font-family:"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:#24212c;background:#24232b}
 body,p,h1 {margin:0}
+dialog#sessionEnded {margin:auto;width:min(340px,calc(100% - 40px));padding:22px;color:#282330}
+#sessionEnded::backdrop {background:rgba(34,25,50,.55)}
+#sessionEnded h2 {font-size:20px;margin:0;word-break:keep-all}
+#sessionEnded .primary {margin-top:20px;width:100%;font:inherit;font-weight:700;color:inherit}
 body {min-height:100dvh;display:grid;place-items:center}
 main {width:min(100%,440px);background:#f3f4f8}
 .intro section,.account {min-height:100dvh}
