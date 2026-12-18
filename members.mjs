@@ -69,6 +69,15 @@ function database(){
   setupSceneHistory(conn);setupCommunity(conn);setupRewards(conn);setupSchedules(conn);
   conn.exec('BEGIN IMMEDIATE');
   try{
+    if(!conn.prepare('PRAGMA table_info(sessions)').all().some(col=>col.name==='replaced')){
+      // Fixed lifetime: latest expiry wins, with insertion order breaking ties.
+      conn.exec(`ALTER TABLE sessions ADD COLUMN replaced INTEGER NOT NULL DEFAULT 0;
+        UPDATE sessions SET replaced=1 WHERE rowid IN (
+          SELECT rowid FROM (SELECT rowid, row_number() OVER (PARTITION BY owner ORDER BY expires DESC,rowid DESC) AS rank FROM sessions)
+          WHERE rank>1
+        );`);
+    }
+    conn.exec('CREATE UNIQUE INDEX IF NOT EXISTS one_current_session ON sessions(owner) WHERE replaced=0');
     if(!conn.prepare('PRAGMA table_info(thinq_light_grants)').all().some(col=>col.name==='devices'))
       conn.exec("ALTER TABLE thinq_light_grants ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'");
     if(!conn.prepare('PRAGMA table_info(member_home_locations)').all().some(col=>col.name==='label'))
@@ -155,10 +164,16 @@ function setCredentials(conn,id,fields){
   if(conn.prepare('SELECT 1 FROM member_credentials WHERE username=?').get(fields[1]))fail(409,'이미 사용 중인 아이디예요.');
   conn.prepare('INSERT INTO member_credentials(owner,real_name,username,salt,password_hash) VALUES(?,?,?,?,?)').run(id,...fields);
 }
+// A page tag isolates pending writes across logins. It cannot authenticate a request.
+export function sessionStamp(request){
+  const value=token(request);
+  return value?digest('miniroom-page:'+value).slice(0,24):'';
+}
 export function memberFor(request){
   const value=token(request);
-  if(!value)return null;
-  return database().prepare('SELECT m.* FROM sessions s JOIN members m ON m.id=s.owner WHERE token_hash=? AND expires>?').get(digest(value),Date.now());
+  const page=request.headers['x-miniroom-page'];
+  if(!value||(page&&page!==sessionStamp(request)))return null;
+  return database().prepare('SELECT m.* FROM sessions s JOIN members m ON m.id=s.owner WHERE token_hash=? AND replaced=0 AND expires>?').get(digest(value),Date.now());
 }
 function markIntroSeen(conn,id){
   conn.prepare('UPDATE members SET intro_seen=1 WHERE id=? AND intro_seen=0').run(id);
@@ -266,7 +281,11 @@ function sessionCookie(request,value,maxAge){
 }
 function session(request,response,id){
   const secret=randomBytes(32).toString('hex'),ttl=30*86400;
-  database().prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(secret),id,Date.now()+ttl*1000);
+  // Join and login both issue the replacement inside a transaction.
+  const conn=database(),now=Date.now();
+  conn.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
+  conn.prepare('UPDATE sessions SET replaced=1 WHERE owner=? AND replaced=0').run(id);
+  conn.prepare('INSERT INTO sessions(token_hash,owner,expires) VALUES(?,?,?)').run(digest(secret),id,now+ttl*1000);
   response.setHeader('Set-Cookie',sessionCookie(request,secret,ttl));
 }
 async function payload(request){
@@ -341,8 +360,15 @@ export async function serveMembers(request,response,url,weatherContext){
   const send=(status,body)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(body));
   try{
     const path=url.pathname.slice('/api/members/'.length),method=request.method;
-    const conn=database(),user=memberFor(request);
+    const conn=database();
+    if(method==='GET'&&path==='session'){
+      const value=token(request);
+      const row=value&&conn.prepare('SELECT replaced FROM sessions WHERE token_hash=? AND expires>?').get(digest(value),Date.now());
+      if(!row||row.replaced)return send(401,{code:row?'session_replaced':'session_expired'});
+      return send(200,{stamp:sessionStamp(request)});
+    }
     if(method==='GET'){
+      const user=memberFor(request);
       if(path==='me')return send(200,{user:user?ownProfile(user):null,needsCredentials:!!user&&!conn.prepare('SELECT 1 FROM member_credentials WHERE owner=?').get(user.id)});
       if(!user)fail(401,'먼저 로그인하세요.');
       if(path==='home-location'){
@@ -409,6 +435,8 @@ export async function serveMembers(request,response,url,weatherContext){
     if(method!=='POST')fail(405,'지원하지 않는 방식입니다.');
     if(request.headers['x-miniroom']!=='1'||(request.headers.origin&&new URL(request.headers.origin).host!==request.headers.host))fail(403,'요청 출처를 확인하세요.');
     const data=await payload(request);
+    // A login can finish while the previous device is still sending its request body.
+    const user=memberFor(request);
     if(path==='join'){
       if(user)fail(409,'다른 계정을 만들려면 먼저 로그아웃하세요.');
       const name=nickname(data.nickname),fields=await credentials(data);
@@ -432,9 +460,11 @@ export async function serveMembers(request,response,url,weatherContext){
         conn.prepare('UPDATE member_credentials SET attempts=?,window_end=? WHERE owner=?').run(row.window_end>now?row.attempts+1:1,row.window_end>now?row.window_end:now+300000,row.owner);
         const hash=await derive(data.password,row.salt,64);
         if(!timingSafeEqual(Buffer.from(row.password_hash,'hex'),hash))invalid();
-        conn.prepare('UPDATE member_credentials SET attempts=0,window_end=0 WHERE owner=?').run(row.owner);
-        if(data.completedIntro===true)markIntroSeen(conn,row.owner);
-        session(request,response,row.owner);
+        atomic(conn,()=>{
+          conn.prepare('UPDATE member_credentials SET attempts=0,window_end=0 WHERE owner=?').run(row.owner);
+          if(data.completedIntro===true)markIntroSeen(conn,row.owner);
+          session(request,response,row.owner);
+        });
         return send(200,{user:profile(conn.prepare('SELECT * FROM members WHERE id=?').get(row.owner))});
     }
     if(!user)fail(401,'다시 로그인하세요.');

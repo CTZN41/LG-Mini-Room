@@ -125,7 +125,7 @@ withServer(async base => {
         // The guest completion on this browser must not skip a different member's first visit.
         const api=(path,data)=>context.request.post(base+'/api/members/'+path,{headers:{'X-Miniroom':'1'},data});
         const me=await (await context.request.get(base+'/api/members/me')).json();
-        assert.ok((await api('logout',{owner:me.user.id})).ok());
+        assert.equal(me.user,null,'새 브라우저에서 로그인하면 이전 브라우저의 세션이 종료됨');
         assert.ok((await api('join',{name:'테스트',nickname:'두번째',username:'second-intro',password:'012345'})).ok());
         await page.goto(base+'/miniroom/start');
         await link('문 열고 들어가기').tap();await button('건너뛰기').tap();

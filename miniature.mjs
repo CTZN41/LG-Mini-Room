@@ -87,7 +87,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
     changed();wake();
     return view(entry);
   }
-  async function next(wait=LONG_POLL,signal,dimming=false,modeControl=false,airModes=false){
+  async function next(wait=LONG_POLL,signal,dimming=false,modeControl=false,airModes=false,active=()=>true){
     if(airControl!==airModes){airControl=airModes;changed()}
     if(purifierControl!==modeControl){purifierControl=modeControl;changed()}
     if(moodDimming!==dimming){moodDimming=dimming;changed()}
@@ -99,6 +99,7 @@ export function createMiniature({owners=list(process.env.MINIROOM_MINIATURE_UIDS
         const timer=setTimeout(done,wait);
         waiters.push(done);signal?.addEventListener('abort',done);
       });
+      if(signal?.aborted||!active())return {commands:[]};
       lastSeen=now();
       expire();
     }
@@ -165,14 +166,16 @@ async function body(request){
 }
 
 // hasPlaced(owner,test) tells whether a non-exhibit item passing test is placed in the owner's ThinQ My Room.
-export async function serveMiniature(request,response,url,user,miniature,hasPlaced){
+export async function serveMiniature(request,response,url,currentUser,miniature,hasPlaced){
   const send=(status,data)=>response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(data));
   try{
     const path=url.pathname.slice('/api/miniature/'.length),method=request.method;
-    const member=!!user&&miniature.allowed.has(user.id);
+    const user=currentUser(),member=!!user&&miniature.allowed.has(user.id);
     const sameOrigin=request.headers['x-miniroom']==='1'&&(!request.headers.origin||new URL(request.headers.origin).host===request.headers.host);
     // The laptop program uses the bridge key. The simulator page acts as the miniature with the member's own session.
-    const bridge=miniature.bridgeKey(request)||(member&&sameOrigin);
+    const keyed=miniature.bridgeKey(request),bridge=keyed||(member&&sameOrigin);
+    const stillSignedIn=()=>member&&currentUser()?.id===user.id;
+    const bridgeActive=()=>keyed||stillSignedIn();
     if(path==='status'&&method==='GET'){
       if(!member)return send(404,{enabled:false});
       return send(200,miniature.status());
@@ -181,6 +184,7 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
       if(!member)return send(404,{enabled:false});
       if(!sameOrigin)return send(403,{error:'요청 출처를 확인하세요.'});
       const data=await body(request);
+      if(!stillSignedIn())return send(401,{error:'다시 로그인하세요.'});
       if(data.levels!==undefined)return send(400,{error:'무드등 밝기는 한 값만 지정해 주세요.'});
       if(lightChannels.has(data.device)){
         if(!hasPlaced(user.id,item=>miniatureLightOf(item)===data.device))
@@ -198,14 +202,16 @@ export async function serveMiniature(request,response,url,user,miniature,hasPlac
       const wait=Math.max(0,Math.min(20000,Number(url.searchParams.get('wait')??20000)||0));
       const aborted=new AbortController();
       response.once('close',()=>aborted.abort());
-      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level",url.searchParams.get("purifier")==="mode",url.searchParams.get("air")==="mode"));
+      return send(200,await miniature.next(wait,aborted.signal,url.searchParams.get("mood")==="level",url.searchParams.get("purifier")==="mode",url.searchParams.get("air")==="mode",bridgeActive));
     }
     if(path==='result'&&method==='POST'){
       const data=await body(request);
+      if(!bridgeActive())return send(401,{error:'다시 로그인하세요.'});
       return send(200,miniature.result(Number(data.id),data.ok===true,data.reply));
     }
     if(path==='event'&&method==='POST'){
       const data=await body(request);
+      if(!bridgeActive())return send(401,{error:'다시 로그인하세요.'});
       // The previous bridge duplicated a single LIGHT MOOD event into two equal values.
       if(data.levels!==undefined){
         if(!Array.isArray(data.levels)||data.levels.length!==2||data.levels[0]!==data.levels[1]||data.level!==undefined)

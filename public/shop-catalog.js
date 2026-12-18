@@ -53,6 +53,26 @@ for(const [sku,name] of [['wall_light','벽 조명'],['floor_lamp','스탠드 �
   RoomShop.inventoryFurniture.push(sku);
   RoomShop.listings.buy.push(sku);
 }
+// Compact two-tier tables share the room's normal tabletop and colour controls.
+for(const [sku,name,d,material,rgb] of [
+  ['bedside_bamboo','대나무 침대 협탁',8,'대나무',[216,166,101]],
+  ['bedside_steel','블랙 철제 침대 협탁',7,'블랙',[56,56,68]]
+]){
+  RoomShop.goods[sku]={name,category:'테이블',price:150,w:9,d,bedside:true,variants:furnitureVariants({base:{name:material,rgb}})};
+  RoomShop.inventoryFurniture.push(sku);
+  RoomShop.listings.buy.push(sku);
+}
+// Wall clocks are decorative furniture, independent of lighting and routine controls.
+for(const [sku,name,w,rgb] of [
+  ['clock_oak','오크 원형 벽시계',12,[193,132,76]],
+  ['clock_station','역 광장 벽시계',12,[62,90,117]],
+  ['clock_sun','햇살 벽시계',15,[242,166,52]],
+  ['clock_chalet','숲속 뻐꾸기 시계',12,[172,84,60]]
+]){
+  RoomShop.goods[sku]={name,category:'시계',price:150,w,d:1,wall:1,elev:26,variants:furnitureVariants({base:{name:'기본',rgb}})};
+  RoomShop.inventoryFurniture.push(sku);
+  RoomShop.listings.buy.push(sku);
+}
 RoomShop.switchGrant=devices=>{
   const seen=new Map();
   for(const device of devices||[]){

@@ -6,12 +6,13 @@ const DotScene = (() => {
   for(const [k,g] of Object.entries(decor)){
     if(RoomShop.isLight(k))continue; // Keep the original wall anchors and lamp sprites.
     if(g.base)products[k]={...products[g.base],k,n:g.name};
-    else if(g.w)products[k]={k,n:g.name,c:'가구',w:g.w,d:g.d,wall:0,elev:0,layer:g.category==='러그'?0:1};
+    else if(g.w)products[k]={k,n:g.name,c:'가구',w:g.w,d:g.d,wall:g.wall||0,elev:g.elev||0,layer:g.category==='러그'?0:1};
   }
   const bulbModels=new Set(['LKW-LB032-W','LKW-LB032-R']);
   const isBulb=o=>bulbModels.has(products[o?.k]?.modelCode);
   const isWall=o=>Boolean(products[o?.k]?.wall||o?.mount==='wall'&&isBulb(o));
   const isWallLight=o=>isWall(o)&&(o.k==='wall_light'||isBulb(o));
+  const wallDraggable=o=>isWallLight(o)||decor[o?.k]?.category==='시계';
   let furnitureAtlas;
   const furnitureSprites=new Map(),surfaceTextures=new Map(),roomFinishes=new Map();
   function cropFurniture(rect,mirror=false){
@@ -36,12 +37,128 @@ const DotScene = (() => {
     brush.putImageData(image,0,0);
     return brush.canvas;
   }
+  // Paint a fixed 10:10 dial in wall coordinates, then project it onto the 2:1 grid.
+  function clockSprite(o,info,rgb){
+    const w=info.w*2-1,c=w>>1,house=o.k==='clock_chalet',sun=o.k==='clock_sun',station=o.k==='clock_station';
+    const h=house?37:w,cy=house?18:c,r=house?7:sun?6:9;
+    const face=canvas(w,h),pen=face.getContext('2d');
+    const tint=t=>'rgb('+rgb.map(v=>Math.round(v+(t<0?v:255-v)*t)).join(',')+')';
+    const custom=rgb!==info.variants.base.rgb;
+    const ink=custom?tint(-.66):'#372b3b',rim=tint(0),shade=tint(-.34),shine=tint(.46),gold='#ffd361';
+    const ivory=custom?tint(.75):station?'#f5faf9':'#fff6dc';
+    function rect(x,y,width,height,color){
+      pen.fillStyle=color;pen.fillRect(x,y,width,height);
+    }
+    function disk(x,y,radius,color){
+      for(let dy=-radius;dy<=radius;dy++){
+        const dx=Math.floor(Math.sqrt((radius+.35)**2-dy*dy));
+        rect(x-dx,y+dy,2*dx+1,1,color);
+      }
+    }
+    const point=(i,len)=>[c+Math.round(Math.sin(i*Math.PI/6)*len),cy-Math.round(Math.cos(i*Math.PI/6)*len)];
+    if(house){
+      rect(c-1,26,3,8,ink);rect(c,26,1,7,gold);
+      disk(c,33,3,ink);disk(c,33,2,'#d78932');disk(c,32,1,gold);
+      rect(2,10,19,18,ink);rect(3,10,17,16,rim);rect(3,25,17,1,shade);
+      for(let i=0;i<=11;i++){
+        const x=c-i;
+        rect(x,i,i*2+1,3,ink);
+        if(i>0)rect(x+1,i,i*2-1,1,shine);
+        if(i>2)rect(x+2,i,i*2-3,1,rim);
+      }
+      disk(c,8,3,ink);rect(c-1,7,3,3,'#87d5dd');rect(c,7,1,1,ink);rect(c+2,8,2,1,gold);
+      rect(1,27,21,2,ink);rect(2,27,19,1,shine);
+    }else if(sun){
+      for(let i=0;i<12;i++){
+        for(let len=7;len<=13;len++)disk(...point(i,len),len===13?1:2,ink);
+        for(let len=7;len<=12;len++)disk(...point(i,len),1,i%2?rim:shine);
+        disk(...point(i,13),0,gold);
+      }
+      disk(c,cy,8,ink);disk(c,cy,7,rim);
+    }else if(station){
+      rect(2,0,w-4,h,ink);rect(0,2,w,h-4,ink);
+      rect(2,1,w-4,h-2,shine);rect(1,2,w-2,h-4,shade);rect(2,2,w-4,h-5,rim);
+      for(const x of [2,w-3])for(const y of [2,h-3])rect(x,y,1,1,shine);
+    }else{
+      disk(c,cy,c,ink);disk(c,cy,c-1,shade);disk(c,cy-1,c-2,shine);
+    }
+    disk(c,cy,r,house?ink:shade);disk(c,cy,r-1,ivory);
+    for(let i=0;i<12;i++){
+      disk(...point(i,r-2),0,ink);
+      if(i%3===0&&r>=7)disk(...point(i,r-3),0,ink);
+    }
+    for(let len=0;len<=r-3;len++){
+      if(len<r-4)disk(...point(10,len),0,ink);
+      disk(...point(2,len),0,ink);
+    }
+    if(station)for(let len=1;len<=6;len++)disk(...point(6,len),0,'#e7433c');
+    disk(c,cy,1,ink);rect(c,cy,1,1,station?'#e7433c':gold);
+    // Keep the dial upright on both walls. Offset the face one pixel from the back edge.
+    const art=canvas(w+1,h+c+2),ctx=art.getContext('2d');
+    for(let x=0;x<w;x++){
+      const col=o.f?w-1-x:x;
+      ctx.drawImage(face,col,0,1,h,x+1,x>>1,1,h);
+    }
+    ctx.globalCompositeOperation='source-in';ctx.fillStyle=shade;ctx.fillRect(0,0,art.width,art.height);
+    ctx.globalCompositeOperation='source-over';
+    for(let x=0;x<w;x++)ctx.drawImage(face,o.f?w-1-x:x,0,1,h,x,(x>>1)+1,1,h);
+    return prepareSprite(art,{ax:1,ay:h+1,heightPx:h+1},false);
+  }
+  // Project the two shelf planes onto the same pixel grid as the floor.
+  // The top surface also anchors small items placed on the table.
+  function bedsideSprite(o,info,rgb){
+    const wood=o.k==='bedside_bamboo',w=info.w,d=info.d,height=wood?25:20;
+    const ax=2*d,ay=height,span=2*(w+d);
+    const im=canvas(span,height+w+d+1),g=im.getContext('2d');
+    const tint=t=>'rgb('+rgb.map(v=>Math.round(v+(t<0?v:255-v)*t)).join(',')+')';
+    const ink=tint(-.62),shadow=tint(-.38),side=tint(-.21),base=tint(0);
+    const edge=tint(.26),glint=tint(.51),glass=rgb===info.variants.base.rgb?'#a7c4be':tint(.37);
+    function leg(x,y){
+      const width=wood?4:3;
+      rect(g,x,y,width,height,ink);
+      rect(g,x+1,y,width-2,height-1,side);
+      rect(g,x+1,y,1,height-2,base);
+      rect(g,x+1,y+2,1,3,edge);
+    }
+    function shelf(drop){
+      for(let x=0;x<span;x++){
+        const from=Math.floor(Math.abs(x+.5-ax)/2);
+        const to=w+d-1-Math.floor(Math.abs(x+.5-2*w)/2);
+        const left=x<2*w;
+        rect(g,x,drop+from,1,to-from+4,ink);
+        rect(g,x,drop+to+1,1,2,left?side:shadow);
+        for(let y=from+1;y<=to;y++){
+          const u=y+.5+(x+.5-ax)/2,v=y+.5-(x+.5-ax)/2;
+          const border=Math.min(u,v,2*w-u,2*d-v);
+          let color=y===to?edge:base;
+          if(wood&&border>=2){
+            if(drop)color=Math.floor(u)%4===0?shadow:Math.floor(u)%4===1?edge:base;
+            else color=border<3?side:(x+y===18||x+y===19||x+y===22)?'#edf9ef':glass;
+          }else if(!wood&&y===from+1)color=side;
+          else if(wood&&y===from+1)color=glint;
+          rect(g,x,drop+y,1,1,color);
+        }
+      }
+    }
+    leg(ax-2,1);
+    shelf(wood?16:12);
+    leg(0,d);leg(span-(wood?4:3),w);
+    leg(2*w-2,w+d-1);
+    shelf(0);
+    return prepareSprite(im,{ax,ay,heightPx:height},false);
+  }
   function artSprite(o,info,tone){
     const color=Object.hasOwn(info.variants,o.variant)?o.variant:'base';
     const direction=[0,3,2,1][heading(o)],lamp=RoomShop.isLight(o.k);
     if(lamp&&color==='base')return familySprite(o,tone);
     const key=[o.k,color,direction,lamp?tone:''].join(':');
     if(!furnitureSprites.has(key)){
+      if(info.category==='시계'||info.bedside){
+        const draw=info.bedside?bedsideSprite:clockSprite;
+        const sprite=draw(o,info,info.variants[color].rgb);
+        furnitureSprites.set(key,sprite);
+        return sprite;
+      }
       let art,anchor;
       if(lamp){
         const original=familySprite(o,tone);
@@ -860,7 +977,11 @@ const DotScene = (() => {
     // Centre the current model on the same floor point in pre-catalog saves.
     const x=o.x+(footprint.w-(o.f?item.d:item.w))/2;
     const y=o.y+(footprint.d-(o.f?item.w:item.d))/2;
-    const [px,py]=project(room,x,y,elevation(room,o));
+    // The mood light sprite is anchored at its feet. Put those on the centre
+    // of the raised footprint, preserving existing floor placements.
+    const raisedLight=item.modelCode==='GKW-MD082'&&o.e>0;
+    const [px,py]=raisedLight?project(room,x+footprint.w/2,y+footprint.d/2,elevation(room,o))
+      :project(room,x,y,elevation(room,o));
     return {s,x:px-(o.f?s.w-s.ax:s.ax),y:py-s.ay};
   }
   function clamp(room,o) {
@@ -868,11 +989,11 @@ const DotScene = (() => {
     o.x=Math.max(0,Math.min(W-w,Math.round(o.x)));
     o.y=Math.max(0,Math.min(D-d,Math.round(o.y)));
     if(isWall(o)){if(o.f)o.x=0;else o.y=0}
-    if(isWallLight(o)){
+    if(wallDraggable(o)){
       const ceiling=roomData(room).wall??wallHeight(room);
       const base=products[o.k].elev,deck=o.lv===2?lofts.get(room)?.z||0:0;
-      const bulbHeight=topElevation(room,o)-elevation(room,o);
-      o.e=Math.max(-base,Math.min(o.e??0,Math.floor(ceiling-deck-base-bulbHeight)));
+      const pieceHeight=topElevation(room,o)-elevation(room,o);
+      o.e=Math.max((isWallLight(o)?0:2)-base,Math.min(o.e??0,Math.floor(ceiling-deck-base-pieceHeight)));
     }
     // An enlarged room can be an L: the footprint stays on floor that exists under all of it.
     // An enlarged room can have notches: move to the nearest spot whose whole footprint is on floor.
@@ -1459,7 +1580,7 @@ const curledCat=catRaster(23,27,c=>{
   function drawTapEffect(ctx,o,s,fx,originX,originY){
     const {progress,kind}=fx.reaction;
     if(kind==='washer'&&products[o.k].catalogFamily==='건조기'&&rear(o))return;
-    if(['lamp','humidifier','tv','switch','inspect'].includes(kind))return; // These effects also apply during the approach.
+    if(['lamp','humidifier','tv','switch','inspect','clock'].includes(kind))return; // These effects also apply during the approach.
     if(kind==='monitor'){
       if(o.id===fx.tv&&fx.playing)return;
       if(!rear(o)){
@@ -1629,7 +1750,8 @@ const curledCat=catRaster(23,27,c=>{
     if(key.startsWith('person-')||['man','woman','neutral'].includes(key)){
       const scale=Math.min(22/image.width,24/image.height);
       const human=pose(Math.max(1,Math.round(image.width*scale)),Math.max(1,Math.round(image.height*scale)));
-      actor={key,human,back:humanBack(human,key),sleepHead:sleepingHead(human,key)};
+      const back=humanBack(human,key);
+      actor={key,human,back,sit:seatedPerson(human,false),sitBack:seatedPerson(back,true),sleepHead:sleepingHead(human,key)};
       return;
     }
     const front=pose(22,22),side=pose(22,22,{side:true}),walk=pose(22,21,{side:true,step:true});
@@ -1698,6 +1820,43 @@ const curledCat=catRaster(23,27,c=>{
     g.putImageData(pixels,0,0);
     return tile;
   }
+  // Hip contact is (11,23). Bent knees project toward the viewer in front
+  // views and recede onto the cushion in rear views. Mirror the whole pose at draw time.
+  function seatedPerson(source,rear){
+    const tile=canvas(23,rear?23:29),g=tile.getContext('2d');
+    const ink='#503944',shade='#79738f',cloth='#aaa5c4',sock='#fff6ee',sole='#906358';
+    const palette={x:ink,s:shade,c:cloth,w:sock,b:sole};
+    const legs=rear?[
+      '..........xxx..',
+      '........xxwwx..',
+      '......xxccssx..',
+      '....xxccssxx...',
+      '..xxxxssxx.xxx.',
+      '.xsssccccxxwwx.',
+      '.xsssssscsxbbx.',
+      '..xxxxxxxxxxx..'
+    ]:[
+      '..xxxxxxx......',
+      '.xsscccccxxx...',
+      '.xsssccsccccx..',
+      '..xccccsxcccx..',
+      '..xsscccxwwwx..',
+      '...xxsssxwwwxx.',
+      '.....xwwxxbbbx.',
+      '.....xwwwxxxx..',
+      '.....xbbbx.....',
+      '......xxx......'
+    ];
+    if(!rear)g.drawImage(source,0,0,23,21,0,0,23,21);
+    legs.forEach((line,y)=>{
+      for(let x=0;x<line.length;x++){
+        const color=palette[line[x]];
+        if(color)rect(g,x+6,y+(rear?15:19),1,1,color);
+      }
+    });
+    if(rear)g.drawImage(source,0,0,23,21,0,0,23,21);
+    return tile;
+  }
   // Keep the native standing pixels, including bangs, glasses and long side locks.
   function sleepingHead(front,key){
     const tile=canvas(23,19),g=tile.getContext('2d'),chin=key==='neutral'?14:15;
@@ -1728,7 +1887,7 @@ const curledCat=catRaster(23,27,c=>{
     const sprite=fx.facingAway?actor.back:actor.human;
     ctx.drawImage(sprite,-11,-24+bend-(step?1:0),23,27-bend);
     if(step)rect(ctx,2,-2,3,2,'#644d53');
-    if(r){
+    if(r&&kind!=='clock'){
       const hand=(x,y)=>{
         rect(ctx,3,-11,4,3,'#c89ca1');
         rect(ctx,6,Math.min(-10,y),2,Math.abs(-10-y)+2,'#f3c7b8');
@@ -1781,6 +1940,12 @@ const curledCat=catRaster(23,27,c=>{
       arm:[[8,39],[16,39],[21,42],[19,49],[16,56],[10,54],[8,49]]},
     art_08a:{front:[22,33],rear:[18,35],back:[[22,22],[41,12],[42,36],[23,46],[21,39]]},
     art_08b:{front:[24,34],rear:[19,36],back:[[22,19],[46,11],[47,39],[23,47],[21,38]]}
+  };
+  // Original furniture uses its projected surface for contact. Backless seats
+  // have no foreground layer, so never repaint their entire cushion over the sitter.
+  const legacyBackrests={
+    chair:{back:[[16,20],[31,12],[31,32],[17,40]]},
+    sofa:{back:[[23,30],[55,13],[56,43],[23,57]],arm:[[4,26],[10,25],[24,32],[24,56],[4,46]]}
   };
   // The middle of the seat or the mattress, on its surface (the loft deck included).
   function restPoint(room,o){
@@ -1863,8 +2028,7 @@ const curledCat=catRaster(23,27,c=>{
     ctx.restore();
     if(board)ctx.drawImage(board,loc.x,loc.y);
   }
-  // A character sitting or asleep on the furniture: the sit or curled pose for animals; a person sits with the legs
-  // behind the seat edge, or lies on their side. Asleep, the body rises and falls and small z's drift up.
+  // Direct seating and watching a screen share the same pose and foreground layers.
   function drawResting(ctx,fx,item,loc){
     const {point:p,kind,heading}=fx.rest,breath=kind==='sleep'&&fx.time?Math.floor(fx.time/900)%2:0;
     if(actor.human&&kind==='sleep'){
@@ -1878,25 +2042,27 @@ const curledCat=catRaster(23,27,c=>{
     ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));
     if(facingLeft)ctx.scale(-1,1);
     if(actor.human){
-      ctx.drawImage(backrest?actor.back:actor.human,0,0,23,19,-11,-19,23,19);
+      ctx.drawImage(backrest?actor.sitBack:actor.sit,-11,-23);
     }else if(kind==='sleep')ctx.drawImage(actor.roomPoses?.sleep||actor.sleep,-11,-24-breath,23,27+breath);
     else if(backrest)ctx.drawImage(actor.roomPoses?.back||actor.back,0,0,23,24,-11,-24,23,24);
     else ctx.drawImage(actor.roomPoses?.sit||actor.sit,-11,-24);
     ctx.restore();
-    if(backrest&&item){
-      const art=cushionArt[item.k];
+    const art=backrest&&item&&(cushionArt[item.k]||legacyBackrests[item.k]);
+    if(art){
       ctx.save();
-      if(art){
-        ctx.beginPath();
-        for(const outline of art.arm?[art.back,art.arm]:[art.back]){
-          for(const [i,[u,v]] of outline.entries()){
-            const x=loc.x+(heading===2?loc.s.w-u:u),y=loc.y+v;
-            if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-          }
-          ctx.closePath();
+      // Restrict repainting to the sitter to avoid darkening translucent seat edges.
+      ctx.beginPath();
+      ctx.rect(Math.round(p.x)-(facingLeft?12:11),Math.round(p.y)-24,23,24);
+      ctx.clip();
+      ctx.beginPath();
+      for(const outline of art.arm?[art.back,art.arm]:[art.back]){
+        for(const [i,[u,v]] of outline.entries()){
+          const x=loc.x+(heading===2?loc.s.w-u:u),y=loc.y+v;
+          if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
         }
-        ctx.clip();
+        ctx.closePath();
       }
+      ctx.clip();
       ctx.drawImage(item.f?loc.s.flipped:loc.s.im,loc.x,loc.y);
       ctx.restore();
     }
@@ -1938,7 +2104,7 @@ const curledCat=catRaster(23,27,c=>{
     }
     const ease=settle*settle*(3-2*settle);
     const roomPoses=directTap&&actor.roomPoses;
-    if(kind==='tv'||kind==='switch'||kind==='inspect'){
+    if(kind==='tv'||kind==='switch'||kind==='inspect'||kind==='clock'){
       const watching=direction.facingAway?(roomPoses?.back||actor.back):direction.facingSide?actor.side:actor.front;
       ctx.drawImage(watching,-11,-24);
       return;
@@ -2655,6 +2821,72 @@ const curledCat=catRaster(23,27,c=>{
     }
     ctx.restore();
   }
+  // The atlas leaves a transparent fringe inside a rug's placement rectangle. Extend only
+  // adjoining edges, in floor coordinates. Never resize the saved layout or the shop thumbnail.
+  const rugJoins=new WeakMap();
+  const straightRugs=new Set(['art_04a','art_04d','art_04f','art_04h','art_04i']);
+  function joinedRug(room,o,s,rugs){
+    const {w,d}=dims(o);
+    const straight=straightRugs.has(o.k);
+    let left=false,back=false,right=0,front=0,trimX=0,trimY=0;
+    for(const p of rugs){
+      if(p===o||(p.lv===2)!==(o.lv===2)||elevation(room,p)!==elevation(room,o))continue;
+      const size=dims(p);
+      // Straighten a slightly staggered outside hem without moving either stored item.
+      if(straight&&o.k===p.k&&size.w===w&&size.d===d){
+        const dx=p.x-o.x,dy=p.y-o.y;
+        if(Math.abs(dx)<=2&&Math.abs(dy)===d)trimX=dx;
+        if(Math.abs(dy)<=2&&Math.abs(dx)===w)trimY=dy;
+      }
+      // A one-cell seam in an old layout is covered by the lower-coordinate tile.
+      if(o.y<p.y+size.d&&p.y<o.y+d){
+        if(o.x===p.x+size.w||o.x===p.x+size.w+1)left=true;
+        if(p.x===o.x+w||p.x===o.x+w+1)right=p.x-o.x-w+1;
+      }
+      if(o.x<p.x+size.w&&p.x<o.x+w){
+        if(o.y===p.y+size.d||o.y===p.y+size.d+1)back=true;
+        if(p.y===o.y+d||p.y===o.y+d+1)front=p.y-o.y-d+1;
+      }
+    }
+    if(!left&&!right&&!back&&!front)return null;
+    if(trimX>0?left:right)trimX=0;
+    if(trimY>0?back:front)trimY=0;
+    const key=[left,back,right,front,trimX,trimY].join(':');
+    if(!rugJoins.has(s))rugJoins.set(s,new Map());
+    const cache=rugJoins.get(s);
+    if(cache.has(key))return cache.get(key);
+    const W=w+Number(right===2),D=d+Number(front===2);
+    const tile=canvas(2*(W+D),W+D),pen=tile.getContext('2d');
+    const frame=pen.createImageData(tile.width,tile.height);
+    const ax=o.f?s.w-s.ax:s.ax;
+    function sample(t,size,start,end,trim){
+      if(trim>0&&t<trim+3)return t-trim;
+      if(trim<0&&t>size+trim-3)return t-trim;
+      if(!straight){
+        // Expand curved outlines smoothly toward contact without squaring off their corners.
+        if(start&&t<5)return 1+t*.8;
+        if(end&&t>size-5)return size-5+(t-size+5)*4/(end===2?6:5);
+        return t;
+      }
+      // Mirror the interior textile past the shaded border.
+      if(start&&t<2.5)return 5-t;
+      if(end&&t>size-2.5)return 2*size-5-t;
+      return t;
+    }
+    for(let py=0;py<tile.height;py++)for(let px=0;px<tile.width;px++){
+      const dx=px+.5-2*D,dy=py+.5,u=dy/2+dx/4,v=dy/2-dx/4;
+      if(u<Math.max(0,trimX)||v<Math.max(0,trimY)||u>=W+Math.min(0,trimX)||v>=D+Math.min(0,trimY))continue;
+      const a=sample(u,w,left,right,trimX),b=sample(v,d,back,front,trimY);
+      const x=Math.floor(ax+2*(a-b)),y=Math.floor(s.ay+a+b);
+      if(x<0||y<0||x>=s.w||y>=s.h)continue;
+      const src=4*(y*s.w+(o.f?s.w-1-x:x));
+      frame.data.set(s.pixels.subarray(src,src+4),4*(py*tile.width+px));
+    }
+    pen.putImageData(frame,0,0);
+    const result={tile,dx:ax-2*D,dy:s.ay};
+    cache.set(key,result);
+    return result;
+  }
   function paint(ctx,room,tone,ordered,selected,fx,blocked=false,wood=false,outdoors=false) {
     ctx.imageSmoothingEnabled=false;
     WOOD=loftPalette(loftFinishes.get(room));
@@ -2677,6 +2909,7 @@ const curledCat=catRaster(23,27,c=>{
       ctx.beginPath();[p(s.x0,s.y0),p(s.x1,s.y0),p(s.x1,s.y1),p(s.x0,s.y1)].forEach(([x,y],i)=>i?ctx.lineTo(x+.5,y+.5):ctx.moveTo(x+.5,y+.5));
       ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
     }
+    const rugs=ordered.filter(o=>shopKind(o.k)==='러그');
     for(const o of withLoft(room,ordered)){
       if(loft?.view==='loft'&&!o.loft&&o.lv!==2){ctx.save();ctx.globalAlpha=.35;const {s:sp,x,y}=place(room,tone,o);ctx.drawImage(o.f?sp.flipped:sp.im,x,y);ctx.restore();continue}
       if(o.loft){
@@ -2699,7 +2932,9 @@ const curledCat=catRaster(23,27,c=>{
       }
       const glow=fx?.focusedProduct===o.id&&fx.tapGlow>0;
       if(glow){ctx.save();ctx.filter='brightness('+(1+0.25*fx.tapGlow)+')'}
-      ctx.drawImage(o.f?s.flipped:s.im,x,y);
+      const join=rugs.length>1&&shopKind(o.k)==='러그'&&joinedRug(room,o,s,rugs);
+      if(join)ctx.drawImage(join.tile,x+join.dx,y+join.dy);
+      else ctx.drawImage(o.f?s.flipped:s.im,x,y);
       if(glow)ctx.restore();
       if(fx){
         ctx.save();ctx.translate(x,y);drawEffects(ctx,o,s,fx,x,y);ctx.restore();
@@ -2855,5 +3090,5 @@ const curledCat=catRaster(23,27,c=>{
     const w=Math.round(s.w*scale),h=Math.round(s.h*scale);
     x.imageSmoothingEnabled=false;x.drawImage(flipped?s.flipped:s.im,Math.round((c.width-w)/2),Math.round((c.height-h)/2),w,h);
   }
-  return {interactionPreview,catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotSpeed,robotLegPosition,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,isWallLight,wallLightPosition,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
+  return {interactionPreview,catalogSprite:familySprite,setStairMarks,restKind,restPoint,stairAt,loftSwatch,loftSets,loftFinish,setLoftFinish,stairChoiceAt,useCharacter,isHuman:()=>!!actor.human,canClimbCatTower:()=>actor===catPoses,surfaceTexture,setFinishes:(room,finishes)=>roomFinishes.set(room,finishes||{}),setShrink,shrinkChoiceAt,loftGrowthAt,fitsLoft,hitsLoftDeck,setLoftView,loftView,loftLimit,loftGrowth,withLoft,setLoft,loftOf,loftHeight,stairSpots,stairIssue,stairBox,loftStarts,loftObstacle,setExpansion,expansionOf,blocksOf,blockSize,expansionChoiceAt,expansionChoices,onFloor,fitsFloor,heading,frontStep,robotSpeed,robotLegPosition,robotTravel,robotCrossesStep,turnTo,facingScreen,products,names,defaults,load,bg,roomData,dims,body,isBulb,isWall,isWallLight,wallDraggable,wallLightPosition,adjustableHeight,placementBlocker,zone,elevation,topElevation,restsOnFurniture,surfaceUnder,tabletopDrop,settleOnFurniture,restingOn,project,place,bedPoint,bedArt,beddingIds:Object.keys(beddingArt).filter(k=>k.startsWith('bedding_')),clamp,sorted,hits,nearbyTarget,paint,thumbnail};
 })();

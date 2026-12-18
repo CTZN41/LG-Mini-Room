@@ -186,7 +186,7 @@ npm.cmd start
 
 실제 ThinQ 가전은 로그인한 회원의 8자리 UID로 연결한다. 한 계정은 `MINIROOM_THINQ_OWNER_UID`와 `THINQ_PAT`를 함께 지정한다. 여러 계정은 `MINIROOM_THINQ_TOKENS_FILE`에 서버 계정만 읽을 수 있는 JSON 파일 경로를 지정한다. 파일의 키는 8자리 UID, 값은 해당 회원의 ThinQ 조회 토큰이다.
 
-시연 계정은 별도 환경변수 `MINIROOM_THINQ_DEMO_UIDS`에 이미 가입한 회원의 UID를 쉼표로 구분해 넣고 서버를 재시작한다. 지정한 회원에게 [시연 가전 8대](./data/thinq-demo-home.json)가 디바이스 탭과 마이룸에 표시된다. 실제 토큰도 설정된 회원은 실제 목록이 우선한다. 시연은 Python 3만 있으면 된다. 확인은 `node tests/thinq-demo-home.cjs`로 한다.
+시연 계정은 별도 환경변수 `MINIROOM_THINQ_DEMO_UIDS`에 이미 가입한 회원의 UID를 쉼표로 구분해 넣고 서버를 재시작한다. 지정한 회원에게 [시연 가전 12대](./data/thinq-demo-home.json)가 디바이스 탭과 마이룸에 표시된다. 실제 토큰도 설정된 회원은 실제 목록이 우선한다. 시연은 Python 3만 있으면 된다. 확인은 `node tests/thinq-demo-home.cjs`로 한다.
 
 ### 아두이노 미니어처 시연 (선택)
 

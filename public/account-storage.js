@@ -3,7 +3,8 @@ const roomStorage=globalThis.miniroomStorage=(()=>{
   const node=document.getElementById('account-data');
   if(!node||document.documentElement.classList.contains('camera-return'))return localStorage;
   const {user,entries}=JSON.parse(node.textContent);
-  const draftKey='miniroom.account.draft.'+user.id;
+  const stamp=document.querySelector('script[src="/session-guard.js"]')?.dataset.page;
+  const draftKey='miniroom.account.draft.'+user.id+'.'+stamp;
   const draft=JSON.parse(sessionStorage.getItem(draftKey)||'{}');
   // The home card uses the current editor's renderer; keep preview migrations in memory.
   // A friend's room opened through ?visit= is only looked at, so it also works on a copy.

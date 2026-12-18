@@ -97,6 +97,8 @@ withServer(async (base,file)=>{
       await page.evaluate(()=>roomStorage.whenSynced());await page.reload();await tapItem(1);
       assert.equal(await sceneMode.inputValue(),'air-dry');
       await button('끄기').tap();
+      assert.equal(await sceneMode.inputValue(),'');
+      assert.equal(await sceneMode.locator('option:checked').textContent(),'운전 모드 선택');
       for(const [id,label] of [[2,'전원 유지'],[3,'원격 시작은 본체에서 준비해 주세요.'],[4,'원격 시작은 본체에서 준비해 주세요.']]){
         await button('닫기').tap();await tapItem(id);
         assert.equal(await detail.innerText(),label,`${id}: ${await page.locator('#lifeTitle').innerText()}`);

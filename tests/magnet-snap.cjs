@@ -5,7 +5,7 @@ const join=require('./support/join.cjs');
 const fridge='catalog:fridge:M876GBC472',second='catalog:fridge:B315DS11';
 
 // Magnet snap: real touch drags in the dream room editor, then a reload restores the result.
-withServer(async base=>{
+withServer(async (base,file)=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -15,7 +15,13 @@ withServer(async base=>{
     const me=await (await page.request.get(base+'/api/members/me')).json(),owner=me.user.id;
     const save=(key,value)=>page.request.post(base+'/api/members/save',{headers:{'X-Miniroom':'1'},data:{owner,key,before:null,value:JSON.stringify(value)}});
     assert.ok((await save('lg-miniroom.state',{schemaVersion:1,revision:1,collection:[fridge,second],dreamLayout:{},myLayout:{},savedRoutines:[]})).ok());
+    const db=new (require('node:sqlite').DatabaseSync)(file);
+    try{
+      for(const sku of ['art_04d','art_03a'])db.prepare('INSERT INTO decor_owned(owner,sku,quantity) VALUES(?,?,2)').run(owner,sku);
+    }finally{db.close()}
     const start=[
+      {id:7,k:'art_04d',x:60,y:40,f:0,e:0},{id:8,k:'art_04d',x:96,y:41,f:0,e:0},
+      {id:9,k:'art_03a',x:65,y:7,f:0,e:0},{id:10,k:'art_03a',x:99,y:9,f:0,e:0},
       {id:1,k:'desk',x:10,y:0,f:0,e:0},{id:2,k:'desk',x:45,y:0,f:0,e:0},
       {id:3,k:'sofa',x:10,y:40,f:0,e:0},{id:4,k:'nightstand',x:40,y:42,f:0,e:0},
       {id:5,k:fridge,x:2,y:18,f:0,e:0},{id:6,k:'dresser',x:45,y:18,f:0,e:0}
@@ -58,6 +64,11 @@ withServer(async base=>{
     }
     const undo=()=>page.locator('#undo').tap();
 
+    // A rug and a shop desk align both the adjoining edge and the almost matching ends.
+    await drag(8,[[-7,0]]);
+    assert.deepEqual(await at(8),[88,40],'러그의 양쪽 끝을 맞춤');
+    await drag(10,[[-9,0]]);
+    assert.deepEqual(await at(10),[89,7],'컴퓨터 책상의 양쪽 끝을 맞춤');
     // 1. Two desks: stopping 2 cells short, or pushing 3 cells into the first desk, both close the gap.
     await drag(2,[[-13,0]],()=>page.locator('#placementHint.snap').filter({hasText:/^책상\+노트북에 붙여요$/}).waitFor());
     assert.deepEqual(await at(2),[30,0],'책상 두 개가 빈틈없이 이어짐');

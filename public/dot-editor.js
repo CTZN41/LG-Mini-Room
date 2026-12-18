@@ -350,7 +350,7 @@
     const adjustable=M.isWall(selected)||M.adjustableHeight(item);
     $('up').hidden=$('down').hidden=!adjustable;
     if(adjustable){
-      $('down').disabled=(selected.e??0)<=-item.elev;
+      $('down').disabled=(selected.e??0)<=(RoomShop.goods[selected.k]?.category==='시계'?2:0)-item.elev;
       $('up').title=$('down').title='현재 높이 '+M.elevation(room,selected);
     }
     updateDrawerCards();
@@ -1120,14 +1120,14 @@
   bindTapButton($('expandCancel'),cancelExpansion);
   bindTapButton($('expandBuy'),()=>void (shrinkPlan?confirmShrink():buyExpansion()));
   function placementIssue(o,items){
-    if(M.isWallLight(o)&&(!M.fitsFloor(room,o)||o.lv===2&&!M.fitsLoft(room,o)))return '이 자리에는 벽 조명을 놓을 수 없어요.';
+    if(M.wallDraggable(o)&&(!M.fitsFloor(room,o)||o.lv===2&&!M.fitsLoft(room,o)))return M.isWallLight(o)?'이 자리에는 벽 조명을 놓을 수 없어요.':'이 자리에는 시계를 걸 수 없어요.';
     if((M.products[o.k].behaviorKey||o.k)==='robot_vacuum'&&M.robotCrossesStep(room,o))return '청소기나 앞쪽 이동 경로가 단차에 걸려요.';
     if(M.loftObstacle(room,o))return '계단 자리에는 놓을 수 없어요';
     if(M.hitsLoftDeck(room,o))return '복층 아래에는 키 큰 가구를 놓을 수 없어요';
     const blocker=M.placementBlocker(o,items,room);
     return blocker?M.products[blocker.k].n+' · 겹쳐서 놓을 수 없어요':'';
   }
-  function findSpace(o,report=true){
+  function findSpace(o,report=true,tryOtherWall=true){
     M.clamp(room,o);
     const items=visibleItems();
     // A low open drawer can fit on the floor while its entire lid is hidden by a tower.
@@ -1162,6 +1162,10 @@
       if(placementIssue(probe,items))continue;
       if(checkView)viewSpots.push({x,y,score});
       if(score<distance){best={x,y};distance=score}
+    }
+    if(!best&&tryOtherWall&&RoomShop.goods[o.k]?.category==='시계'){
+      const other={...o,f:o.f?0:1,turn:o.f?0:3,x:o.y,y:o.x};
+      if(findSpace(other,false,false)){Object.assign(o,other);return true}
     }
     if(!best){if(report)notice('자리가 부족해요. 다른 제품을 옮겨 공간을 만들어 주세요.');return false}
     if(checkView){
@@ -1246,10 +1250,21 @@
   //             may push into the other item and still land on the side it came from
   const SNAP={reach:3,release:6,overlap:.5,maxOverlap:6};
   // Items that would block this one if they overlapped: same floor layer and height range.
-  // Wall-mounted pieces, floor mats and items riding on the mover keep their own rules.
+  // Match the ends too when joining pieces in a row. Other furniture can still slide along an edge.
+  function joinGroup(o){
+    if(RoomShop.goods[o.k]?.category==='러그')return 'rug';
+    if(['art_03a','art_03b','art_03c','desk'].includes(o.k))return 'desk';
+    if(['art_05a','art_05b','bed'].includes(o.k))return 'bed';
+    if(o.k==='art_01b'||o.k==='art_07b')return o.k;
+  }
   function snapTargets(item){
     const product=M.products[item.k];
-    if(!product.layer||M.isWall(item))return [];
+    if(!product.layer){
+      if(joinGroup(item)!=='rug')return [];
+      return ordered.filter(p=>p!==item&&(item.id==null||item.id!==p.id)&&joinGroup(p)==='rug'
+        &&(p.lv===2)===(item.lv===2)&&M.elevation(room,item)===M.elevation(room,p));
+    }
+    if(M.isWall(item))return [];
     const riders=new Set(bagDraft?[]:M.restingOn(room,item,ordered));
     return ordered.filter(p=>{
       if(p===item||(item.id!=null&&p.id===item.id)||riders.has(p))return false;
@@ -1291,6 +1306,15 @@
     const onTop=M.tabletopDrop(room,item,ordered,dx,dy);
     const destination=free.positions.get(item);
     if(onTop){
+      // The lamp's grab point is often near the edge of the small tabletop.
+      // Centre it on first drop, then let the user fine-tune it on the shelf.
+      if(RoomShop.goods[onTop.support.k]?.bedside&&M.products[item.k].modelCode==='GKW-MD082'&&
+          !M.restingOn(room,onTop.support,ordered).includes(item)){
+        const table=M.dims(onTop.support),lamp=M.dims(item);
+        const x=onTop.support.x+Math.round((table.w-lamp.w)/2),y=onTop.support.y+Math.round((table.d-lamp.d)/2);
+        const centered=planMove(item,x-item.x,y-item.y);
+        if(!centered.issue){g.snap=null;return centered}
+      }
       const move=M.surfaceUnder(room,destination,ordered)?.item===onTop.support&&!free.issue
         ? free : planMove(item,onTop.x-item.x,onTop.y-item.y);
       if(M.surfaceUnder(room,move.positions.get(item),ordered)?.item===onTop.support){
@@ -1305,6 +1329,20 @@
     const from=g.lastValid?.positions.get(item)||item;
     for(const s of snapSides(at,from,targets,g.snap)){
       const x=s.axis==='x'?s.to:at.x,y=s.axis==='y'?s.to:at.y;
+      const group=joinGroup(item);
+      if(group&&group===joinGroup(s.target)){
+        const along=s.axis==='x'?'y':'x',span=along==='y'?'d':'w';
+        const start=s.target[along],end=start+M.dims(s.target)[span]-M.dims(item)[span];
+        const aligned=Math.abs(at[along]-start)<=Math.abs(at[along]-end)?start:end;
+        // Allow deliberate offsets along a joined edge. A smaller release margin keeps
+        // the alignment steady under a fingertip while still letting a row slide.
+        const held=g.snap?.target===s.target&&g.snap.side===s.side&&g.snap.aligned===aligned;
+        if(Math.abs(at[along]-aligned)<=(held?3:2)){
+          const pos={x,y,[along]:aligned},move=planMove(item,pos.x-item.x,pos.y-item.y);
+          const result=move.positions.get(item);
+          if(!move.issue&&result.x===pos.x&&result.y===pos.y){g.snap={...s,aligned};return move}
+        }
+      }
       const move=planMove(item,x-item.x,y-item.y),end=move.positions.get(item);
       if(move.issue||end.x!==x||end.y!==y)continue;
       g.snap=s;return move;
@@ -1506,9 +1544,9 @@
   };
   function previewMove(g,dx,dy){
     const mx=dx/g.k,my=dy/g.k;
-    const movingLight=M.isWallLight(g.o);
+    const movingOnWall=M.wallDraggable(g.o);
     let wx=(mx/2+my)/2,wy=(my-mx/2)/2,wall=null;
-    if(movingLight){
+    if(movingOnWall){
       wall=M.wallLightPosition(room,g.o,mx,my);
     }else if(M.isWall(g.o)){
       // A wall piece follows the finger along its wall. Where the finger passes the corner it lands on the other
@@ -1523,7 +1561,7 @@
         wall={f:side,turn:side?3:0};
       }
     }
-    g.move=movingLight?planMove(g.o,0,0,wall):snapMove(g,wx,wy,wall);
+    g.move=movingOnWall?planMove(g.o,0,0,wall):snapMove(g,wx,wy,wall);
     const near=g.snap&&M.products[g.snap.target.k];
     const message=g.move.issue||(near?(near.catalogFamily||near.n)+'에 붙여요':'');
     if(!g.move.issue)g.lastValid=g.move;
@@ -1973,12 +2011,14 @@
         .sort((a,b)=>(model.state.collectedAt?.[b]||0)-(model.state.collectedAt?.[a]||0))
         .map(k=>({k}));
       const placed=new Set(Object.values(layouts).flat().filter(o=>!o.exhibit && o.bundleId==null).map(o=>o.k));
-      const rows=units.slice(0,2).map(unit=>{
+      // Keep registration order within each group. Only the home preview is reordered.
+      const preview=space==='my'?units.map(unit=>({unit,placed:!!placedRoom(unit.id)}))
+        .sort((a,b)=>Number(b.placed)-Number(a.placed)).slice(0,2):
+        units.slice(0,2).map(unit=>({unit,placed:placed.has(unit.k)}));
+      const rows=preview.map(({unit,placed:isPlaced})=>{
         const item=ProductCatalog.restore(M.products,unit.k), pic=document.createElement('canvas');
         pic.width=48;pic.height=42;M.thumbnail(pic,unit.k,tone);
         const name=ProductCatalog.unitTitle(unit,item);
-        const destination=space==='my'?placedRoom(unit.id):null;
-        const isPlaced=space==='my'?!!destination:placed.has(unit.k);
         const detail=space==='my'?'':isPlaced?'드림룸에 놓임':'인벤토리에 보관';
         return {key:unit.k,deviceId:unit.id,name,detail,collectedAt:model.state.collectedAt?.[unit.k],image:pic.toDataURL(),placed:isPlaced};
       });
@@ -2100,6 +2140,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const log=(event,origin=source)=>model.logObservation(event,space,origin);
   const isAppliance=k=>model.isCollectibleProduct(k)||M.products[k]?.cameraArt;
   // Lights: the stand lamp and the wall light. A smart switch (2 or 3 buttons) is linked to that many of them.
+  const isClock=o=>RoomShop.goods[o?.k]?.category==='시계';
   const isLamp=o=>!!o&&(o.k==='floor_lamp'||o.k==='wall_light'||M.products[o.k]?.catalogFamily==='조명');
   const isSwitch=o=>M.products[o?.k]?.catalogFamily==='조명 스위치';
   const productKind=o=>model.applianceKind({k:o.k,category:M.products[o.k]?.catalogFamily||(M.products[o.k]?.washerStyle?'세탁기':undefined)});
@@ -2597,7 +2638,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         if(panel==='product'&&target&&productKind(target)==='robot_vacuum'&&
           $('lifeDetail').textContent!==robotStatus(target))render();
       }
-      if(walking||perchDescent||((playback||reaction||poweredScreen||persistentPowerOn()||wanders.size||resting)&&!still()))animate();
+      if(walking||perchDescent||((playback||(reaction&&reaction.kind!=='clock')||poweredScreen||persistentPowerOn()||wanders.size||resting)&&!still()))animate();
     });
   }
   function spriteNearCharacter(point,{s,x,y},flip,pad){
@@ -2692,7 +2733,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       .map(o=>({x:o.x,y:o.y,...M.dims(o),loc:kind&&M.place(room(),tone(),o),flipped:o.f}));
     const clearWatchingSpot=side?cleanerClearance(items.filter(o=>o.lv!==2&&!M.isWall(o))):null;
     const margin=catMargin;
-    const seatApproaches=[];
+    const chooseReachable=kind==='rest'||kind==='clock';
+    const approaches=[];
     let best=Infinity,point=null;
     for(const [x,y] of standingTiles()){
       if(x>=item.x-1&&x<=item.x+w+1&&y>=item.y-1&&y<=item.y+d+1)continue;
@@ -2710,10 +2752,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const across=(x-frontX)*ny-(y-frontY)*nx,along=(x-frontX)*nx+(y-frontY)*ny;
         score=(Math.abs(across)-6)**2+along**2;
       }else score=(x-frontX)**2+(y-frontY)**2;
-      if(kind!=='rest'&&score>=best)continue;
+      if(!chooseReachable&&score>=best)continue;
       if(obstacles.some(o=>x>o.x-margin&&x<o.x+o.w+margin&&y>o.y-margin&&y<o.y+o.d+margin))continue;
       if(!watchFromSide&&(x-cx)*nx+(y-cy)*ny<0)score+=100;
-      if(kind!=='rest'&&score>=best)continue;
+      if(!chooseReachable&&score>=best)continue;
       if(clearWatchingSpot&&(!clearWatchingSpot(floor)||!clearApproach(from,floor,clearWatchingSpot)))continue;
       if(clearForCat&&(!clearForCat(floor)||!clearApproach(from,floor,clearForCat)))continue;
       // Check the cat's silhouette as well as its floor tile in a crowded room.
@@ -2725,14 +2767,15 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
           return px>=0&&px<s.w&&py>=0&&py<s.h&&s.pixels[(py*s.w+(o.flipped?s.w-1-px:px))*4+3]>10;
         }));
       }))score+=1600;
-      if(kind==='rest'){
+      if(chooseReachable){
         const edgeDistance=Math.hypot(Math.max(item.x-x,0,x-item.x-w),Math.max(item.y-y,0,y-item.y-d));
-        if(edgeDistance<=margin+3)seatApproaches.push({floor,score});
+        const reach=kind==='clock'?gap+5:margin+3;
+        if(edgeDistance<=reach)approaches.push({floor,score});
       }else if(score<best){best=score;point=floor}
     }
-    if(kind==='rest'){
-      seatApproaches.sort((a,b)=>a.score-b.score);
-      return seatApproaches.find(p=>!planRoute(from,p.floor)?.stop)?.floor||null;
+    if(chooseReachable){
+      approaches.sort((a,b)=>a.score-b.score);
+      return approaches.find(p=>!planRoute(from,p.floor)?.stop)?.floor||null;
     }
     return point||(screenSpot?null:spawn());
   }
@@ -3114,7 +3157,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       select.add(new Option('운전 모드 선택',''));
       select.options[0].disabled=true;
       for(const mode of modes)select.add(new Option(mode.label,mode.actionId));
-      const saved=savedMode(item);
+      const saved=kind==='air'&&!on?'':savedMode(item);
       select.value=modes.some(mode=>mode.actionId===saved)?saved:'';
       select.onchange=()=>{
         try{
@@ -3527,6 +3570,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function tap(o){
     if(playback||menu)return;
     if(panel==='switchLink'&&linking){if(o)chooseLight(o);return}
+    if(isClock(o)){
+      if(dream)poweredScreen=null;
+      stopReaction();
+      approachAppliance(o,'clock',true);
+      setPanel('idle',true);
+      return;
+    }
     if(o&&!menu&&M.restKind(o)){
       if(dream)poweredScreen=null;
       productTapTime=performance.now();stopReaction();takeRest(o);setPanel('idle');return;
@@ -3538,6 +3588,16 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(channel){powerMiniature(o,channel);return}
     if(miniatureLightOf(o)==='mood'){
       toggleMood(o);return;
+    }
+    // Overview hides the product controls. Let the owner tap the bedside lamp directly.
+    if(!readOnly&&M.products[o?.k]?.modelCode==='GKW-MD082'&&document.body.classList.contains('room-overview')){
+      const on=!lampOn(o);
+      stopReaction();
+      if(dream)poweredScreen=null;
+      changePower([[o,on]]);
+      if(on)approachAppliance(o,'lamp',true);
+      setPanel('idle',true);
+      return;
     }
     if(panel==='product'&&reaction&&reaction.itemId===o?.id&&!isSwitch(o))return;
     stopReaction();
@@ -3647,6 +3707,23 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function resultFamily(unit,step){
     return M.products[unit?.k]?.catalogFamily||unit?.category||step?.family||kindName(unit?.kind||step?.kind);
   }
+  function routineSetting(unit,step){
+    const op=step.operation||step.actionId;
+    let family=resultFamily(unit,step),label=step.label||op;
+    const power=model.powerOperations[op];
+    if(op==='switch-on'||op==='switch-off'){
+      const sw=list().find(o=>o.deviceId===unit?.id&&isSwitch(o));
+      const lights=sw?linkedLights(sw):[];
+      family=lights.length&&lights.every(o=>miniatureLightOf(o)==='ceiling')?'천장 조명':'스위치 연결 조명';
+      label=power.value?'전체 켜짐':'전체 꺼짐';
+    }else if(op==='air-quiet')label='취침';
+    else if(op==='light-dim'&&Number.isFinite(step.value))label='밝기 '+step.value+'%';
+    else if(op==='air-cool'&&Number.isFinite(step.value))label='냉방 '+step.value+'℃';
+    else if(op===model.airOffTimer.actionId&&Number.isInteger(step.value))label=step.value+'시간 후 꺼짐';
+    else if(power&&power.kind!=='hub'&&label===power.label&&/-(on|off)$/.test(op))label=power.value?'켜짐':'꺼짐';
+    if(M.products[unit?.k]?.modelCode==='GKW-MD082')family='무드등';
+    return {family,label};
+  }
   function showRunResults(record){
     const run=playback,box=$('runResults'),rows=box.querySelector('ul');
     resultPlayback=run;rows.replaceChildren();box.hidden=false;
@@ -3658,7 +3735,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         const category=document.createElement('b');
         category.className='result-family';category.textContent=family;name.append(category);
       }
-      name.append((family?' - ':'')+title);li.append(name,status);
+      name.append((family?' · ':'')+title);li.append(name,status);
       rows.append(li);return status;
     }
     async function dispatch(step,deviceId,status){
@@ -3704,10 +3781,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     let pending=Promise.resolve();
     for(const step of run.actions){
       const id=run.bindings[step.actionId],unit=units.find(d=>d.id===id);
-      const label=step.operation===model.airOffTimer.actionId&&Number.isInteger(step.value)?
-        step.label+' · '+step.value+'시간 후':step.label||step.actionId;
       if(!id)continue;
-      const status=row(label,resultFamily(unit,step));
+      const {family,label}=routineSetting(unit,step);
+      const status=row(label,family);
       if(!accountSnapshot||model.homeSource==='unavailable')continue;
       pending=pending.then(()=>dispatch(step,id,status));
     }
@@ -4573,7 +4649,8 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(type)return type;
     if(item.catalogFamily)return item.catalogFamily;
     if(item.washerStyle)return '세탁기';
-    return furnitureFamilies[item.k]||item.c;
+    const category=RoomShop.goods[item.k]?.category;
+    return ['시계','테이블'].includes(category)?category:furnitureFamilies[item.k]||item.c;
   }
   let bagFilter='appliance',bagGroup='',applianceScope=my?'my':'dream',routineMode='mine';
   let furnitureScope='가구';
@@ -6442,7 +6519,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(model.storageMessage)notice(model.storageMessage);
     window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   }
-  const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
+  const interactive=o=>!menu&&(isAppliance(o.k)||isSwitch(o)||isClock(o)||((directInteractions||linking)&&isLamp(o))||!!M.restKind(o));
   return {previewEquipped,previewFriendMyRoom,checkDiscoveries,isLamp,isSwitch,queueSwitchLink:queueLink,switchBlocked,enter,saveEditing,openPlacementInventory,registeredReplacement,visible,allowed,owned,get grantedFurniture(){return furnitureEntries().map(d=>d.k)},unitSummary,isAppliance,bindUnit,interactive,identifyDevices,positionScanMarker,editing:()=>editMode,frame,tap,
     ownedBedding:listOwnedBedding,idle:()=>panel==='idle'&&!menu&&!playback,canAdd,canRestore,reset};
 }
