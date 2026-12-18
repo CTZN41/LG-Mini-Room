@@ -1,0 +1,13 @@
+[Unit]
+Description=Prune inactive LG Miniroom releases
+After=miniroom.service miniroom-ai-intake.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lg-miniroom-prune --apply
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=full
