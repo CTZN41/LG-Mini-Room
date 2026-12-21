@@ -1,4 +1,4 @@
-// Replay the reviewed P2/P3 changes on the pack from #337.
+// Replay the reviewed P2/P3 and follow-up changes on the pack from #337.
 // node scripts/review-catalog-finishes.cjs input.pack.gz output.pack.gz
 const fs=require('node:fs');
 const {gzipSync,gunzipSync}=require('node:zlib');
@@ -39,6 +39,20 @@ function fridge(p,m,task,code,rear){
     rect(x,y,2,16,ink);rect(x,y+1,1,14,0x9d979b);rect(x,y+2,1,9,light);
   }
   switch(task){
+    case '화이트 이지핸들': {
+      // White metal front and cooler side shadows. Keep rear vents and outlines.
+      const palette=new Map([[0xeeebe3,0xf5f6f4],[0xd6cedc,0xd9dfe3],[0xfffcf5,0xffffff]]);
+      each((x,y)=>{
+        const tone=palette.get(color(x,y));
+        if(tone!==undefined)dot(x,y,tone);
+      });
+      if(!rear){
+        grip(true);
+        tallDoor(false);
+        m.doorEdge=[28,60];
+      }
+      break;
+    }
     case '손잡이와 회전축':
     case '손잡이 위치': {
       const right=task==='손잡이 위치'||['X322GB8SK','Y322GB3SK','Y322GP3SK','Y322GY3SK'].includes(code);
@@ -335,7 +349,7 @@ function small(p,m,task,rear){
 async function update(pack){
   const lookup=new Map(pack.entries.map(([family,code,views])=>[family+'|'+code,views]));
   const seen=new Set();
-  const both=['워시타워 패널','워시타워 후면','하단 구성품 미니','하단 구성품 수납','본체 마감','흰색 TV 프레임','하단 콘솔','특수형 프레임','센서 외형','색상 계열','상단 패널 색상'];
+  const both=['화이트 이지핸들','워시타워 패널','워시타워 후면','하단 구성품 미니','하단 구성품 수납','본체 마감','흰색 TV 프레임','하단 콘솔','특수형 프레임','센서 외형','색상 계열','상단 패널 색상'];
   for(const phase of Object.values(targets))for(const [task,groups] of Object.entries(phase)){
     for(const [family,codes] of Object.entries(groups))for(const code of codes){
       const key=family+'|'+code,views=lookup.get(key);
@@ -367,7 +381,7 @@ async function update(pack){
       }
     }
   }
-  if(seen.size!==332)throw Error('Unexpected target count');
+  if(seen.size!==334)throw Error('Unexpected target count');
   const frames=[],images={},indices=new Map();
   for(const [,,views] of pack.entries)for(const [view,id] of Object.entries(views)){
     const frame=pack.frames[id],key=JSON.stringify(frame);
