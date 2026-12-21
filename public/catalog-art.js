@@ -778,7 +778,7 @@ const CatalogArt=(()=>{
     violet:['#e3dcee','#c7b6d5','#a394b2',ink],yellow:['#f8f0cf','#e3d6a5','#bfb397',ink]
   };
   function standlessTV(item){
-    return item.body?.shape==='tvFlat'&&['unseen','wide','portrait'].includes(item.body.detail);
+    return item.body?.shape==='tvFlat'&&['unseen','wall','wide','portrait'].includes(item.body.detail);
   }
   function renderDisplay(item,rear){
     const {shape,upper,detail}=item.body,frame=coats[upper],w=item.w,d=item.d;
@@ -1078,7 +1078,12 @@ const CatalogArt=(()=>{
         const glass=washerFront==='paleLid'?up[0]:washerFront==='clearLid'?steel:graphite;
         const start=consoleLid?3:2;
         face([[1,start,h],[w-1,start,h],[w-1,d-1,h],[1,d-1,h]],glass,edge);
-        bar([2,start+1,h],[w-3,start+1,h],washerFront==='clearLid'?steelLight:up[2]);return {...master,lid:point(w-2,2,h)};
+        bar([2,start+1,h],[w-3,start+1,h],washerFront==='clearLid'?steelLight:up[2]);
+        const lid=point(w-2,2,h);
+        return {...master,lid,washerInteraction:{washerTopLoad:true,washerLid:{
+          hingeLeft:point(1,start,h),hingeRight:point(w-1,start,h),
+          frontLeft:point(1,d-1,h),frontRight:point(w-1,d-1,h),display:lid
+        }}};
       }
       const center=shape==='tower'?25:z+Math.round((h-z)*.46);
       function glassDoor(height){
@@ -1139,8 +1144,48 @@ const CatalogArt=(()=>{
     const sizes={'벽걸이형':[13,4,14],'창호형':[7,5,46],'이동식':[8,7,34],
       '천장형 원형':[9,9,7],'천장형 4Way':[9,9,7],'상업용 스탠드':[9,7,80]};
     const [w,d,h]=sizes[type]||[6,5,80];
-    return sprite(w,d,h,rear,({box,bar,point,roundBody,ellipse})=>{
+    return sprite(w,d,h,rear,({box,bar,point,roundBody,ellipse,drum,face})=>{
       const edge=paint[3], trim=appearance.includes('로즈')?'#b78181':edge;
+      const profile=appearance.split(' · ').find(part=>part.startsWith('토출구 '));
+      if(profile&&['스탠드형','상업용 스탠드'].includes(type)){
+        const panel=(l,r,b,t,fill)=>face([[l,d,t],[r,d,t],[r,d,b],[l,d,b]],fill,fill);
+        box(0,0,0,w,d,h,paint);
+        bar([0,d,2],[w,d,2],edge);
+        if(rear){
+          for(let z=7;z<h-9;z+=3)bar([1,d,z],[w-1,d,z],paint[2]);
+          bar([1,d,h-6],[w-1,d,h-6],edge);
+          return {};
+        }
+        let outlet=point(w/2,d,h-8);
+        if(profile.includes('그릴')){
+          const long=profile.includes('세로');
+          panel(long?w/2:0,w,long?4:h-14,h-1,graphite);
+          if(long){
+            for(let x=w/2+1;x<w;x++)bar([x,d,5],[x,d,h-2],steel);
+          }else{
+            for(let z=h-12;z<h;z+=3)bar([0,d,z],[w,d,z],steel);
+            for(let z=6;z<h-28;z+=profile.includes('촘촘')?3:5)bar([0,d,z],[w,d,z],edge);
+          }
+          bar([w/2-1,d,h-19],[w/2+1,d,h-19],graphite);
+        }else if(profile.includes('양쪽')){
+          for(const side of [.5,w-1])panel(side,side+.5,39,h-5,graphite);
+          if(profile.includes('곡선')){
+            for(const z of [39,h-5])bar([1,d,z],[w-1,d,z],edge);
+            drum(w/2,d,h-18,1,2,steel);
+          }
+          if(profile.includes('분할'))for(let z=41;z<h-5;z+=4)bar([1,d,z],[w-1,d,z],paint[2]);
+          outlet=point(1,d,h-9);
+        }else if(profile.includes('원형')){
+          drum(w/2,d,h-7,2.4,5,edge);
+          drum(w/2,d,h-7,2,4,profile.includes('블랙')?graphite:paint[2]);
+          bar([2,d,h-6],[3,d,h-6],steelLight);
+        }else{
+          bar([1,d,h-7],[2,d,h-7],steel);
+          outlet=point(.5,d,h-5);
+        }
+        if(profile.endsWith('투톤'))bar([0,d,29],[w,d,29],paint[2]);
+        return {outlet};
+      }
       if(type==='천장형 원형'){
         roundBody(w/2,d/2,0,14,14,h,paint);
         const [x,y]=point(w/2,d/2,h);

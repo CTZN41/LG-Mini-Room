@@ -18,7 +18,7 @@ const photoDetails={windowWater:'유리창과 정수 홈',edgeHandle:'세로 모
   sideTower:'측면에 본체가 드러난 충전 타워',stand:'낮은 거치대와 노출된 흡입관',bare:'흡입 헤드와 노출된 흡입관'};
 const tvStands={
   openStand:'가운데가 열린 사각 받침', arcStand:'활처럼 휜 가로 받침', lowStand:'패널 아래 낮고 넓은 받침',
-  unseen:'사진에서 받침 미확인', feet:'양쪽 하단의 독립된 다리', pedestal:'패널 중앙의 받침대',
+  wall:'벽걸이형 패널', unseen:'사진에서 받침 미확인', feet:'양쪽 하단의 독립된 다리', pedestal:'패널 중앙의 받침대',
   console:'패널 전체 폭의 하단부', frame:'열린 하부 프레임', kiosk:'세로 본체와 바닥 받침',
   wide:'가로로 긴 패널 · 받침 미확인', portrait:'세로 패널 · 받침 미확인',
   mobile:'이동형 기둥과 바닥 받침', deskWhite:'짧은 흰색 탁상 받침', easel:'패브릭 하단과 긴 다리',
@@ -49,6 +49,11 @@ function laundryTone(text,role){
   return colors(clause?.split('색상').pop())[0];
 }
 export function catalogBodies(db){
+  // Only the team DB stores thumbnails. Resolve their immutable source hashes
+  // before selecting photo profiles, without reading image blobs on startup.
+  const origins=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='catalog_photo_origins'").get()
+    ? new Map(db.prepare('SELECT thumbnail_sha,original_sha FROM catalog_photo_origins').all().map(r=>[r.thumbnail_sha,r.original_sha]))
+    : new Map();
   const rows=db.prepare(`WITH chosen AS (
     SELECT min(product_id) AS product_id FROM products WHERE category IN ('냉장고','세탁기','건조기','TV','무선청소기')
     GROUP BY category,model_name)
@@ -66,6 +71,7 @@ export function catalogBodies(db){
     '무선청소기 A9S':'stickA9S','무선청소기 A9':'stickA9'};
   return rows.map(row=>{
     let shape,upper,lower,detail='',main='';
+    row.photoHash=origins.get(row.photoHash)||row.photoHash;
     const reviewed=reviewedBodies.get(row.category+'|'+row.photoHash);
     if(reviewed){
       const {shape,upper,lower,detail,status}=reviewed;

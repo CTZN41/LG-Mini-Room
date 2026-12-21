@@ -10,7 +10,7 @@ withServer(async base => {
     const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     const errors = [];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(base+'/editor?space=dream&room=A');
+    await page.goto(base+'/editor?space=dream');
     await page.waitForFunction(()=>ProductCatalog.matchModel('모니터','27GS60QC') && DotScene.bg('A','pink'));
     const codes = Object.keys(review).filter(k=>review[k].decision==='ok');
     const info = await page.evaluate(codes => {
