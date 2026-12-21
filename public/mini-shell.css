@@ -212,3 +212,20 @@ dialog.camera-entry::backdrop{background:#24223670}
 .camera-entry>button,#correctionSubmit{min-height:46px;padding:8px 14px;border:1.5px solid #302735;border-radius:12px;box-shadow:0 3px #302735;background:#fff;color:#252235;font:16px Jua,sans-serif;word-break:keep-all}
 .camera-entry>button.capture,#correctionSubmit{background:#ff90b8}
 .camera-entry>button:active,#correctionSubmit:active{transform:translateY(2px);box-shadow:0 1px #302735}
+
+/* Keep the phone's single column and touch coordinates, but let the room use
+   the entire tablet viewport, including the expanded and editing views. */
+@media (min-width:600px) and (min-height:480px) and (any-pointer:coarse) {
+  html:has(#scene), body.personal-browse:not(.room-overview) {
+    --phone-w:100vw;
+    --phone-h:100dvh;
+  }
+  html:has(#scene) > body { zoom:1 }
+  body.hompy { width:100vw; max-height:none }
+  .home-screen .room { flex:1 0 min(47dvh,74vw) }
+  .home-screen .picture { grid-template:minmax(0,1fr) / minmax(0,1fr) }
+  .personal-browse:not(.room-overview) .room-stage { max-height:none }
+  body.hompy #music, body.personal-browse #music, .hompy #visitAppliances,
+  body.social :is(#friendBook,#recipeDetail) { bottom:0; width:100% }
+  body.social #removeHomeDialog::backdrop { width:100vw; height:100dvh }
+}
