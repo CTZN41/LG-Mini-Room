@@ -232,6 +232,19 @@ const DotScene = (() => {
     }
     brush.putImageData(image,0,0);
   }
+  // Find both edges of the upper motor on the final (possibly scaled) pose.
+  function motorMarks(w,h,pixels){
+    const first=pixels.findIndex((v,i)=>i%4===3&&v>100);
+    if(first<0)return null;
+    const top=Math.floor(first/(4*w));
+    const filled=(x,y)=>pixels[(y*w+x)*4+3]>100;
+    const y=top+Math.round((h-top)*.11);
+    let left=w,right=-1;
+    for(let j=y-2;j<=Math.min(y+2,h-1);j++)for(let x=0;x<w;x++){
+      if(filled(x,j)){left=Math.min(x,left);right=Math.max(x,right)}
+    }
+    return right>=left?[left,right,y]:null;
+  }
   function prepareSprite(im,sp,finish){
     const w=im.width,h=im.height;
     const copy=canvas(w,h).getContext('2d');
@@ -257,7 +270,8 @@ const DotScene = (() => {
       if(distance<4) outline.data.set(distance<3?[255,234,148,255]:[62,32,53,255],((y+3)*ring.width+x+3)*4);
     }
     rc.putImageData(outline,0,0);
-    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,fridgeDoors:sp.fridgeDoors,lid:sp.lid,washerInteraction:sp.washerInteraction,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
+    return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,fridgeDoors:sp.fridgeDoors,lid:sp.lid,washerInteraction:sp.washerInteraction,
+      motorMarks:sp.motorMarks?motorMarks(w,h,pixels):null,upperVent:sp.upperVent,wideSwing:sp.wideSwing,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
   // for sprites and rooms that actually appear in this session.
@@ -771,7 +785,7 @@ const DotScene = (() => {
     for(const key of ['drumCenter','mistOutlet','outlet']){
       if(art[key])points[key]=scaleEdge([art[key]])[0].map(Math.round);
     }
-    const sprite=prepareSprite(c,{...anchor,...points,glass,fridgeDoors,washerInteraction,reviewed:true},false);
+    const sprite=prepareSprite(c,{...anchor,...points,glass,fridgeDoors,washerInteraction,motorMarks:reference.motorMarks,reviewed:true},false);
     sprite.drumCenterOverride=Boolean(points.drumCenter);
     return sprite;
   }
@@ -1312,6 +1326,11 @@ const curledCat=catRaster(23,27,c=>{
       const colors=kind==='air-fan'?['#e7edf1','#9bb2bd']:kind==='air-dry'?['#d0e9e3','#8ebeb3']:['#b9ebfd','#79c7df'];
       for(let i=0;i<3;i++){
         const offset=(phase+i*2)%6;
+        if(s.upperVent){
+          const dx=x-5+i*4-offset,dy=y-2-offset*2;
+          rect(ctx,dx,dy,2,5,colors[0]);rect(ctx,dx-1,dy-2,2,2,colors[1]);
+          continue;
+        }
         rect(ctx,x-i*3-offset,y+i*4+offset,7,2,colors[0]);
         rect(ctx,x-i*3-offset-3,y+i*4+offset+2,4,1,colors[1]);
       }
@@ -1463,7 +1482,8 @@ const curledCat=catRaster(23,27,c=>{
       paintFridgePlane(ctx,textures[i].cavity,[lx,lt,lb],[rx,rt,rb]);
     }
     ctx.restore();
-    const angle=open*Math.PI*.70,cos=Math.cos(angle),sin=Math.sin(angle);
+    // At 126 degrees a right-hinged door projects almost edge-on. Show its lining at full extension.
+    const angle=open*Math.PI*(s.wideSwing ? .84 : .70),cos=Math.cos(angle),sin=Math.sin(angle);
     for(const [i,[lx,lt,lb,rx,rt,rb,hingeSide]] of s.fridgeDoors.entries()){
       const right=hingeSide==='right',hinge=right?[rx,rt,rb]:[lx,lt,lb],free=right?[lx,lt,lb]:[rx,rt,rb];
       const width=rx-lx;
@@ -1638,9 +1658,13 @@ const curledCat=catRaster(23,27,c=>{
       // Short vibration strokes at the motor, timed just before the cat recoils.
       if(progress>.1&&progress<.39){
         const shake=Math.floor(progress*30)%2;
-        for(const x of [-3-shake,s.w+1+shake]){
-          rect(ctx,x,13,1,4,'#655a70');rect(ctx,x+1,12,1,2,'#fff1d8');
+        const [left,right,y]=s.motorMarks||[0,s.w-1,14];
+        ctx.save();
+        if(s.motorMarks&&o.f){ctx.translate(s.w,0);ctx.scale(-1,1)}
+        for(const x of [left-3-shake,right+2+shake]){
+          rect(ctx,x,y-1,1,4,'#655a70');rect(ctx,x+1,y-2,1,2,'#fff1d8');
         }
+        ctx.restore();
       }
     }else if(kind==='robot_vacuum'){
       drawRobotLight(ctx,o,s,Math.floor(progress*4)%2===1);

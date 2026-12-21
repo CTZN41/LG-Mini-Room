@@ -213,6 +213,7 @@ const ProductCatalog=(()=>{
           img.glass=meta?.glass;
           for(const key of ['drumCenter','mistOutlet','outlet'])img[key]=meta?.[key];
           img.fridgeDoors=meta?.fridgeDoors;
+          img.motorMarks=meta?.motorMarks;
           img.washerInteraction=meta?.washerInteraction;
           if(meta?.rearPng){
             img.rear=new Image();
