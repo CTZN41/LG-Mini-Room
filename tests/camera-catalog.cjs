@@ -32,6 +32,20 @@ withServer(async base => {
   assert.deepEqual([Number(corrected.id),corrected.model],[101043,'SQ09EJ1WAN']);
   const split=await lookup('FQ18GC2EB2','component_selection');
   assert.deepEqual(split.components.map(u=>u.modelCode),['FQ18GC2EBN','SQ06GA1WAJ']);
+  const indoorSet=await lookup('FQ17DDNBC2','component_selection');
+  assert.deepEqual(indoorSet.components.map(u=>u.code),['FQ17DDNBCN','SQ06BDAWAJ']);
+  for(const unit of indoorSet.components){
+    assert.equal(unit.status,'collectible');
+    assert.equal(unit.id,(await lookup(unit.code,'collectible')).id);
+  }
+  assert.deepEqual((await lookup('FQ23DNAU','review_required')).reasons,['outdoor_unit']);
+  assert.equal((await lookup('SQ06BCACBJ.AKORB','collectible')).model,'SQ06BCACBJ.AKORB');
+  for(const alias of ['65UL3J-B','75UL3J-B','86UL3J-B','75UH5F-H','86UH5F-H']){
+    assert.equal((await lookup(alias,'collectible')).id,(await lookup(alias.split('-')[0],'collectible')).id,alias);
+  }
+  for(const sku of ['OLED55CXCS.AKRG','OLED55CXCW.AKRG']){
+    assert.equal((await lookup(sku,'collectible')).model,'OLED55CXCNA');
+  }
   assert.equal((await lookup('SQ09EJ1WAS','collectible')).id,(await lookup('SQ09EJ1WAN','collectible')).id);
   assert.deepEqual((await lookup('SQ09EJAU','review_required')).reasons,['outdoor_unit']);
   await lookup('SQ09EJ1WAS.BAD','not_found');
