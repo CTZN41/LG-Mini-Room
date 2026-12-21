@@ -349,9 +349,9 @@ try{
   assert.equal(await fallback.locator('[name=productName],[name=category],input[type=file]:visible').count(),0);
   await fallback.locator('[name=consent]').check();
   await fallback.getByText('미등록 제품 신청',{exact:true}).tap();
-  await second.getByText(/도트로 만들 단품 사진을 확인하지 못했어요/).waitFor();
+  await second.getByText(/QAFAIL123 제품 검수 요청이 접수됐어요/).waitFor();
   assert.equal(await fallback.getByText('제품 신청',{exact:true}).isVisible(),false);
-  assert.equal(await fallback.getByRole('button',{name:'사진 없이 검수 요청'}).isVisible(),true);
+  assert.equal(await fallback.getByRole('button',{name:'확인',exact:true}).isVisible(),true);
   for(const [width,height] of [[320,568],[360,780],[390,844],[1100,900]]){
     await second.setViewportSize({width,height});
     const box=await second.locator('#productRequest').boundingBox();
@@ -361,7 +361,7 @@ try{
     assert.ok(box.x>=frame.x&&box.x+box.width<=frame.x+frame.width+1);
     const scroll=await fallback.evaluate(el=>{
       el.scrollTop=el.scrollHeight;
-      const action=el.elements.manual.getBoundingClientRect();
+      const action=el.querySelector('#requestConfirm').getBoundingClientRect();
       return {visible:action.bottom<=el.getBoundingClientRect().bottom+1,header:el.closest('dialog').querySelector('header').getBoundingClientRect().top};
     });
     assert.ok(scroll.visible&&scroll.header>=box.y);
@@ -373,8 +373,8 @@ try{
   await second.setViewportSize({width:390,height:844});
   await fallback.locator('[name=photo]').setInputFiles({name:'tv.jpg',mimeType:'image/jpeg',buffer:jpeg});
   await fallback.locator('[name=photoConsent]').check();
-  await fallback.getByText('사진 첨부해 검수 요청',{exact:true}).tap();
-  await second.getByText(/QAFAIL123 접수 완료/).waitFor();
+  await fallback.getByText('사진 추가하기',{exact:true}).tap();
+  await second.getByText(/QAFAIL123 검수에 본체 사진을 추가했어요/).waitFor();
   const adminPhoto=await fetch(addr+'/ai/asset?code='+failCode+'&type=photo');
   assert.equal(adminPhoto.status,200);
   assert.equal((await sharp(Buffer.from(await adminPhoto.arrayBuffer())).metadata()).width,120);
@@ -408,11 +408,12 @@ try{
   await second.goto(base+'/editor?space=dream');
   await capture(second,{...item,modelCode:'QAMANUAL333'});
   await fallback.getByText('모델명 확인',{exact:true}).tap();
-  assert.equal(await fallback.locator('[name=manual]').isVisible(),false);
+  assert.equal(await fallback.locator('#requestConfirm').isVisible(),false);
   await fallback.locator('[name=consent]').check();
   await fallback.getByText('미등록 제품 신청',{exact:true}).tap();
-  await fallback.getByText('사진 없이 검수 요청',{exact:true}).tap();
-  await second.getByText(/제품 사진 찾기를 요청했어요/).waitFor();
+  await second.getByText(/QAMANUAL333 제품 검수 요청이 접수됐어요/).waitFor();
+  await fallback.getByRole('button',{name:'확인',exact:true}).tap();
+  await second.locator('#productRequest').waitFor({state:'hidden'});
   assert.equal((await call('/ai/status',{code:'QAMANUAL333'}).then(r=>r.json())).status,'needs_review');
   await admin.goto(addr+'/ai/admin?code=QAMANUAL333');
   await admin.getByRole('heading',{name:/QAMANUAL333/}).waitFor();
@@ -436,6 +437,33 @@ try{
   assert.equal(unclassified.send,true);
   assert.equal((await call('/ai/digest/ack',{token:unclassified.token,messageId:'test-category'})).status,200);
   assert.equal((await call('/ai/digest').then(r=>r.json())).send,false);
+  // Replay a photo hold and a failed status read without resubmitting the model.
+  const notice=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await signup(notice,base,'reviewnotice');await notice.goto(base+'/editor?space=dream');
+  const modes=[],replies=[{status:'queued'},{status:'needs_review',reviewStep:'photo',photoIssue:'no_candidates'},
+    {status:'processing'},{status:'unknown'},{status:'needs_review',reviewStep:'generation'},
+    {status:'needs_review',reviewStep:'duplicate'}];
+  await notice.route('**/api/product-submissions',route=>{
+    modes.push(route.request().postDataJSON().mode);
+    return route.fulfill({json:{code:'W17WTA',...replies.shift()}});
+  });
+  const requestNotice=()=>capture(notice,item,'#scanDream',{status:'unregistered',item:{modelCode:'W17WTA'},consent:true});
+  const closeNotice=()=>notice.locator('#requestConfirm').tap();
+  await requestNotice();
+  await notice.getByText(/W17WTA 제품 검수 요청이 접수됐어요/).waitFor({timeout:6000});
+  assert.ok(await notice.locator('#requestForm [name=photo]').isVisible());
+  assert.equal(await notice.getByText('사진 없이 검수 요청').count(),0);
+  await wait(2200);
+  assert.deepEqual(modes,['ai','ai-status']);
+  await closeNotice();
+  await requestNotice();
+  await notice.getByRole('button',{name:'신청 상태 확인',exact:true}).tap();
+  await notice.getByText(/W17WTA 제품 검수 요청이 접수됐어요/).waitFor();
+  assert.equal(await notice.locator('#requestForm [name=photo]').isVisible(),false);
+  await closeNotice();await requestNotice();
+  await notice.getByText(/기존 제품과 같은 모델인지/).waitFor();
+  assert.deepEqual(modes,['ai','ai-status','ai','ai-status','ai-status','ai']);
+  await notice.close();
   const displayPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await signup(displayPage,base,'aiintakedisplay');
   await displayPage.goto(base+'/members#quests');
