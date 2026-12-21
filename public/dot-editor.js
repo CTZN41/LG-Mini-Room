@@ -2139,7 +2139,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const still=()=>reducedMotion.matches;
   const log=(event,origin=source)=>model.logObservation(event,space,origin);
   const isAppliance=k=>model.isCollectibleProduct(k)||M.products[k]?.cameraArt;
-  // Lights: the stand lamp and the wall light. A smart switch (2 or 3 buttons) is linked to that many of them.
+  // Lights: the stand lamp and the wall light. A smart switch (1 to 3 buttons) is linked to that many of them.
   const isClock=o=>RoomShop.goods[o?.k]?.category==='시계';
   const isLamp=o=>!!o&&(o.k==='floor_lamp'||o.k==='wall_light'||M.products[o.k]?.catalogFamily==='조명');
   const isSwitch=o=>M.products[o?.k]?.catalogFamily==='조명 스위치';
@@ -2182,7 +2182,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
     if(!run)return '대기';
     return run.until>performance.now()?'청소 중':'복귀 중';
   }
-  const gangsOf=o=>M.products[o.k].spriteKey==='db_switch_three'?3:2;
+  const gangsOf=o=>RoomShop.switchGangs(o.k)||2;
   const range=(from,to)=>Array.from({length:Math.max(0,to-from+1)},(_,i)=>from+i);
   // Each press: lights come on one more at a time, then go off from the first, then everything is off.
   // 2 buttons: 1, 1+2, 2, none. 3 buttons: 1, 1+2, 1+2+3, 2+3, 3, none.
@@ -2279,7 +2279,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   function switchBlocked(k){
     const product=M.products[k];
     if(product?.catalogFamily!=='조명 스위치')return '';
-    const need=product.spriteKey==='db_switch_three'?3:2,have=lightsInRoom().length;
+    const need=RoomShop.switchGangs(k)||2,have=lightsInRoom().length;
     return have<need?need+'구 스위치는 조명이 '+need+'개 있어야 놓을 수 있어요 · 지금 '+have+'개예요. 조명을 더 놓아 주세요.':'';
   }
   const groups=model.applianceGroups;

@@ -146,7 +146,7 @@ const CatalogArt=(()=>{
       });
     }
   }
-  for(const [key,buttons] of [['switch_two',2],['switch_three',3]]){
+  for(const [key,buttons] of [['switch_one',1],['switch_two',2],['switch_three',3]]){
     add(key,5,1,15,({box,bar})=>{
       box(0,0,0,5,1,15,white);
       for(let i=1;i<buttons;i++)bar([0,1,15*i/buttons],[5,1,15*i/buttons],'#a9a4a4');
