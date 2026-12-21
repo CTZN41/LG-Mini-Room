@@ -5,10 +5,12 @@ const withServer=require('./member-server.cjs');
 
 withServer(async origin=>{
   const db=new DatabaseSync(process.env.MINIROOM_CATALOG_DB||'data/lg_appliances.db',{readOnly:true});
+  const variants=process.argv.includes('--variants-166');
   const rows=db.prepare(`SELECT product_id id,model_name model,category
-    FROM products WHERE product_id <=300128 ORDER BY product_id`).all();
+    FROM products WHERE product_id BETWEEN ? AND ? ORDER BY product_id`)
+    .all(...(variants?[300542,300707]:[1,300128]));
   db.close();
-  assert.equal(rows.length,3273);
+  assert.equal(rows.length,variants?166:3273);
   const browser=await chromium.launch({channel:'chrome'});
   try{
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -101,6 +103,6 @@ withServer(async origin=>{
       assert.deepEqual(data.filter(r=>r.issues.length),[]);
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS original catalog · four views, interaction frames and reset',rows.length);
+    console.log('PASS catalog · four views, interaction frames and reset',rows.length);
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

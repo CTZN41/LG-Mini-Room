@@ -66,6 +66,20 @@ withServer(async base => {
   assert.equal(feedResponse.headers.get('access-control-allow-origin'),origin);
   const feed=await feedResponse.json();
   assert.ok(feed.find(p=>p.modelCode==='SQ09EJ1WAN').labelCodes.includes('SQ09EJ1WAS'));
+  for(const [sale,indoor] of Object.entries({
+    PW060PT2SR:'PNW060PT2SR',PW072PT2SR:'PNW072PT2SR',PW083PT2SR:'PNW083PT2SR',
+    PW1100U2HR:'PNW1100U2HR',PW1300U2HR:'PNW1300U2HR',PW145PF9SR:'PNW145PF9SR',
+    PW2300F9SF:'PNW2300F9SF',PW2900F9SF:'PNW2900F9SF',TW0722Y2BR:'TNW0722Y2BR',
+    TW0722Y2SR:'TNW0722Y2SR',TW0900Y2BR:'TNW0900Y2BR',TW0900Y2SR:'TNW0900Y2SR'
+  })){
+    assert.equal((await lookup(sale,'collectible')).id,(await lookup(indoor,'collectible')).id);
+    assert.ok(feed.find(p=>p.modelCode===indoor).labelCodes.includes(sale));
+  }
+  for(const code of ['W16GG','AS153HBAS','27SR50FG','M871AAA031','SQ06BDJWAJ','32LM630BGNA']){
+    assert.equal((await lookup(code,'collectible')).modelCode,code);
+  }
+  assert.equal((await lookup('SQ6BDJWAJ','collectible')).modelCode,'SQ06BDJWAJ');
+  await lookup('PUW060PT2SR','review_required');
   assert.ok(!feed.some(p=>p.modelCode==='SQO9EJ1WAN'));
   assert.ok(feed.find(p=>p.modelCode==='SQ09EJ1WAN').labelCodes.includes('SQO9EJ1WAN'));
   const inventory=await (await fetch(base+'/api/catalog/models?labels=1')).json();
