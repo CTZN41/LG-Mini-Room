@@ -118,7 +118,7 @@ const api=aiService({base:'http://localhost',csrf:'test',reviewAccess:access,ena
   if([fridge,robotCode,washer].includes(r.code)||r.code.startsWith('QAPOINT'))return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
   if(displays.has(r.code))return {candidates:[{image:secondShot,sourceType:'official'}],photo:jpeg.toString('base64'),art:displayArt.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:'verified'}};
   if(r.code!=='QAYOLO445'&&r.code!==code)throw Error('no_single_product');
-  return {photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:r.code===code?'verified':'deferred',score:.91},candidates:[]};
+  return {category:'청소기',photo:jpeg.toString('base64'),art:original.toString('base64'),source:'https://www.lge.co.kr/',name:r.name,verification:{status:r.code===code?'verified':'deferred',score:.91},candidates:[]};
 }});
 const bridge=http.createServer(async(req,res)=>{try{
   let s='';for await(const chunk of req)s+=chunk;const u=new URL(req.url,'http://localhost');
@@ -164,10 +164,10 @@ try{
   page.on('request',request=>{
     if(request.url().endsWith('/api/product-submissions')&&request.postDataJSON()?.mode==='ai')cameraPosts.push(request.postDataJSON());
   });
-  await capture(page,item,'#scanDream',{status:'unregistered',item:{modelCode:code,category:item.category},consent:true});
+  await capture(page,item,'#scanDream',{status:'unregistered',item:{modelCode:code},consent:true});
   const form=page.locator('#requestForm');
   await page.locator('#productRequest[data-phase=processing]').waitFor();
-  assert.deepEqual(cameraPosts,[{mode:'ai',code,name:'LG '+code,category:item.category,consent:true}]);
+  assert.deepEqual(cameraPosts,[{mode:'ai',code,consent:true}]);
   assert.equal(await form.locator('[name=code]').isVisible(),false);
   assert.equal(await form.locator('button:visible').count(),0);
   await page.locator('#placeCollected').tap();await page.getByRole('button',{name:'여기에 놓기',exact:true}).tap();
@@ -346,9 +346,9 @@ try{
   await capture(second,{...item,modelCode:failCode,displayName:'검수용 TV',category:'TV'});
   const fallback=second.locator('#requestForm');
   await fallback.getByText('모델명 확인',{exact:true}).tap();
-  await fallback.locator('[name=productName]').fill('검수용 TV');await fallback.locator('[name=category]').selectOption('TV');
+  assert.equal(await fallback.locator('[name=productName],[name=category],input[type=file]:visible').count(),0);
   await fallback.locator('[name=consent]').check();
-  await fallback.getByText('제품 신청',{exact:true}).tap();
+  await fallback.getByText('미등록 제품 신청',{exact:true}).tap();
   await second.getByText(/도트로 만들 단품 사진을 확인하지 못했어요/).waitFor();
   assert.equal(await fallback.getByText('제품 신청',{exact:true}).isVisible(),false);
   assert.equal(await fallback.getByRole('button',{name:'사진 없이 검수 요청'}).isVisible(),true);
@@ -372,6 +372,7 @@ try{
   }
   await second.setViewportSize({width:390,height:844});
   await fallback.locator('[name=photo]').setInputFiles({name:'tv.jpg',mimeType:'image/jpeg',buffer:jpeg});
+  await fallback.locator('[name=photoConsent]').check();
   await fallback.getByText('사진 첨부해 검수 요청',{exact:true}).tap();
   await second.getByText(/QAFAIL123 접수 완료/).waitFor();
   const adminPhoto=await fetch(addr+'/ai/asset?code='+failCode+'&type=photo');
@@ -407,15 +408,19 @@ try{
   await second.goto(base+'/editor?space=dream');
   await capture(second,{...item,modelCode:'QAMANUAL333'});
   await fallback.getByText('모델명 확인',{exact:true}).tap();
-  await fallback.locator('[name=productName]').fill(item.displayName);await fallback.locator('[name=category]').selectOption(item.category);
+  assert.equal(await fallback.locator('[name=manual]').isVisible(),false);
   await fallback.locator('[name=consent]').check();
+  await fallback.getByText('미등록 제품 신청',{exact:true}).tap();
   await fallback.getByText('사진 없이 검수 요청',{exact:true}).tap();
   await second.getByText(/제품 사진 찾기를 요청했어요/).waitFor();
   assert.equal((await call('/ai/status',{code:'QAMANUAL333'}).then(r=>r.json())).status,'needs_review');
   await admin.goto(addr+'/ai/admin?code=QAMANUAL333');
   await admin.getByRole('heading',{name:/QAMANUAL333/}).waitFor();
   assert.equal(await admin.getByRole('button',{name:'이 사진으로 도트 생성'}).isVisible(),false);
-  assert.equal(calls,2);
+  await admin.locator('#review-category').selectOption('청소기');
+  await admin.locator('#assign-category').click();
+  await admin.locator('#classify').waitFor({state:'hidden'});
+  assert.equal(calls,3);
   const technical={code:'QAFAIL444',name:'LG 청소기',category:'청소기',consent:true,mode:'ai'};
   const technicalStart=await second.request.post(base+'/api/product-submissions',{data:technical});
   assert.ok(technicalStart.ok());
@@ -427,6 +432,9 @@ try{
   }
   assert.equal(result.reviewStep,'generation');
   assert.equal((await call('/ai/digest/ack',{token:supplement.token,messageId:'test-hold'})).status,200);
+  const unclassified=await call('/ai/digest').then(r=>r.json());
+  assert.equal(unclassified.send,true);
+  assert.equal((await call('/ai/digest/ack',{token:unclassified.token,messageId:'test-category'})).status,200);
   assert.equal((await call('/ai/digest').then(r=>r.json())).send,false);
   const displayPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await signup(displayPage,base,'aiintakedisplay');

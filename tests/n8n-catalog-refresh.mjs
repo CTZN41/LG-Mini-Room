@@ -137,6 +137,10 @@ try{
   assert.equal(calls.length,0);
   assert.deepEqual(await (await submit({mode:'ai',owner:'00000099',photo:'ignored'})).json(),{code,status:'queued'});
   assert.equal(calls.at(-1).body.photo,undefined);
+  assert.equal((await submit({mode:'ai',category:undefined,name:undefined,consent:false})).status,400);
+  assert.equal((await submit({mode:'ai',category:undefined,name:undefined})).status,200);
+  assert.equal(calls.at(-1).body.category,'자동 분류');
+  assert.equal(calls.at(-1).body.name,'LG '+code);
   assert.deepEqual(await (await submit({mode:'ai-status'})).json(),{code,status:'pending_review'});
   const manualResult=await submit({mode:'manual',photo:'fixture-image'});
   assert.equal(manualResult.status,409);

@@ -107,6 +107,8 @@ button:disabled{opacity:.48;cursor:default}
 <p id="queue-summary" aria-live="polite"></p>
 <p role="status" id="status"></p>
 <section hidden id="panel"><h2 id="title"></h2>
+<div id="classify" hidden><label>제품군 확인<select id="review-category"></select></label>
+<button type="button" id="assign-category">제품군 적용</button></div>
 <details hidden id="set-check">
 <summary>세트 구성품 확인</summary>
 <label>LG전자 공식 세트 상품 주소<input id="set-url" type="url" placeholder="https://www.lge.co.kr/product/…"></label>
@@ -399,6 +401,16 @@ function paint(){
  const next=state.jobs.find(j=>j.code===el('jobs').value);
  current=next;el('panel').hidden=!current;if(!current)return;
  const j=current,evidence=JSON.parse(j.evidence||'{}');
+ el('classify').hidden=j.category!=='자동 분류'||j.status!=='needs_review';
+ if(!el('classify').hidden){
+   const select=el('review-category');
+   select.replaceChildren(new Option('제품군 선택',''),...state.categories.map(c=>new Option(c,c)));
+   el('assign-category').onclick=async()=>{
+     if(!select.value)return;
+     try{await request(j,'assign-category',{category:select.value});await load()}
+     catch(error){el('status').textContent=error.message}
+   };
+ }
  offerSet(j,evidence);
  el('title').textContent=j.name+' · '+j.code;
  el('comment').value='';el('photo').value='';el('art').value='';

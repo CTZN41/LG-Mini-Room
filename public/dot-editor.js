@@ -5165,26 +5165,24 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   const requestButton=requestForm.querySelector('button.primary[type=submit]'),requestStatus=$('requestStatus');
   const fields=requestForm.elements;
   const intakeCategories=['TV','냉장고','세탁기','건조기','공기청정기','가습기','제습기','로봇청소기','무선청소기','청소기','에어컨','센서','조명 스위치','조명','AI 홈 허브','모니터'];
-  for(const family of intakeCategories)fields.category.add(new Option(family,family));
   let requestSession=0,requestRecord=null;
   function requestPhase(phase){
     requestDialog.dataset.phase=phase;
     const statusOnly=phase==='processing'||phase==='done';
     $('requestTitle').textContent=statusOnly?'제품 신청 현황':'제품 라벨 확인';
     fields.code.closest('label').hidden=statusOnly;
-    fields.code.readOnly=phase==='processing';
-    const showDetails=['details','photo'].includes(phase);
-    requestFields.hidden=!showDetails;
-    requestFields.disabled=!showDetails;
-    const attached=Boolean(fields.photo.files.length);
-    requestButton.hidden=['processing','done'].includes(phase)||(phase==='photo'&&!attached);
-    fields.manual.hidden=!showDetails||attached;
-    requestButton.textContent=phase==='lookup'?'모델명 확인':attached?'사진 첨부해 검수 요청':'제품 신청';
+    const photo=phase==='photo',attached=photo&&Boolean(fields.photo.files.length);
+    fields.code.readOnly=photo||statusOnly;
+    fields.consent.disabled=fields.consent.closest('label').hidden=phase!=='details';
+    requestFields.hidden=requestFields.disabled=!photo;
+    fields.photoConsent.disabled=fields.photoConsent.closest('label').hidden=!attached;
+    requestButton.hidden=statusOnly||(photo&&!attached);
+    fields.manual.hidden=!photo||attached;
+    requestButton.textContent=phase==='lookup'?'모델명 확인':attached?'사진 첨부해 검수 요청':'미등록 제품 신청';
   }
   function requestProduct(code='',record=null,direct=false){
     if(space!=='dream')return;
     fields.manual.hidden=true;requestSession++;requestRecord=record;requestForm.reset();fields.code.value=code;
-    if(record){fields.productName.value=record.displayName||'';fields.category.value=ProductCatalog.cameraModel(record).family||''}
     requestPhase(direct?'details':'lookup');fields.manual.disabled=false;requestButton.disabled=false;requestStatus.textContent='';
     if(!requestDialog.open)requestDialog.showModal();
     if(direct){
@@ -5197,10 +5195,10 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   $('requestClose').onclick=()=>requestDialog.close();
   requestDialog.onclose=()=>{requestSession++};
   fields.code.oninput=()=>{
-    requestSession++;requestRecord=null;fields.photo.value='';fields.productName.value='';fields.category.value='';fields.consent.checked=false;
+    requestSession++;requestRecord=null;fields.photo.value='';fields.consent.checked=fields.photoConsent.checked=false;
     requestPhase('lookup');requestButton.disabled=fields.manual.disabled=false;requestStatus.textContent='';
   };
-  fields.photo.onchange=()=>requestPhase(requestDialog.dataset.phase);
+  fields.photo.onchange=()=>{fields.photoConsent.checked=false;requestPhase(requestDialog.dataset.phase)};
   requestForm.onsubmit=async e=>{
     e.preventDefault();const session=requestSession,code=fields.code.value.trim().toUpperCase();
     const phase=requestDialog.dataset.phase;
@@ -5213,13 +5211,13 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
         if(['collectible','component_selection'].includes(result.status)){requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return}
         if(result.status!=='not_found')throw Error('단품 모델을 확인할 수 없어요. 본체 라벨을 확인해 주세요.');
         requestPhase('details');
-        requestStatus.textContent='아직 등록되지 않은 모델이에요. 제품 정보를 확인해 주세요.';return;
+        requestStatus.textContent='아직 등록되지 않은 모델이에요. AI가 제품을 찾아 도트를 만들어요.';return;
       }
       const file=fields.photo.files[0];
       if(!file){
         const api=async mode=>{
           const r=await fetch('/api/product-submissions',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({mode,code,name:fields.productName.value,category:fields.category.value,consent:fields.consent.checked}),signal:AbortSignal.timeout(15000)});
+            body:JSON.stringify({mode,code,consent:fields.consent.checked}),signal:AbortSignal.timeout(15000)});
           const result=await r.json();if(!r.ok)throw Error(result.error||'접수 상태를 확인해 주세요.');return result;
         };
         if(e.submitter===fields.manual){
@@ -5263,7 +5261,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       c.width=Math.max(1,Math.round(bitmap.width*factor));c.height=Math.max(1,Math.round(bitmap.height*factor));
       const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bitmap,0,0,c.width,c.height);bitmap.close();
       if(session!==requestSession)return;
-      const res=await fetch('/api/product-submissions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:fields.productName.value,category:fields.category.value,photo:c.toDataURL('image/jpeg',0.85).split(',')[1],consent:fields.consent.checked})});
+      const res=await fetch('/api/product-submissions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,photo:c.toDataURL('image/jpeg',0.85).split(',')[1],consent:fields.photoConsent.checked})});
       const result=await res.json();if(session!==requestSession)return;
       if(!res.ok)throw Error(result.error||'접수에 실패했어요.');
       requestPhase('done');
@@ -5327,7 +5325,7 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       if(['not_found','unregistered'].includes(data.status)){
         const item=data.item||{},code=String(item.modelCode||data.modelCode||'').trim().toUpperCase();
         const category=String(item.category||'');
-        const direct=data.consent===true&&intakeCategories.includes(category)&&/^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(code);
+        const direct=data.consent===true&&(!category||intakeCategories.includes(category))&&/^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(code);
         requestProduct(code,{modelCode:code,category,displayName:direct?'LG '+code:String(item.displayName||'')},direct);
         return;
       }

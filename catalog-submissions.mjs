@@ -30,14 +30,16 @@ async function forwardIntake(path,body,timeout,n8nMode){
   return send('http://127.0.0.1:'+Number(process.env.MINIROOM_REVIEW_PORT||5682)+path,body);
 }
 
-export function checkSubmission(input){
+export const autoCategory='자동 분류';
+export function checkSubmission(input,{allowAuto=false}={}){
   const code=String(input.code||'').trim().toUpperCase();
   const name=String(input.name||'').trim();
   if(!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9][A-Z0-9-]{2,39}$/.test(code))fail(400,'본체 라벨의 단품 모델명을 확인해 주세요.');
-  if(!categories.includes(input.category)||!name||name.length>120||input.consent!==true)fail(400,'제품명, 제품군, 사진 제공 동의를 확인해 주세요.');
+  const auto=allowAuto&&(input.category===autoCategory||input.category===undefined);
+  if((!auto&&(!categories.includes(input.category)||!name||name.length>120))||input.consent!==true)fail(400,'제품명, 제품군, 사진 제공 동의를 확인해 주세요.');
   const match=scanModel(code);
   if(match.status!=='not_found')fail(409,match.status==='collectible'?'이미 등록된 모델이에요. 다시 스캔해 주세요.':'단품으로 등록할 수 없는 모델이에요.');
-  return {code,name,category:input.category};
+  return auto?{code,name:'LG '+code,category:autoCategory}:{code,name,category:input.category};
 }
 export async function decodePhoto(encoded){
   if(typeof encoded!=='string'||encoded.length>5_600_000)fail(413,'4MB 이하 사진을 사용해 주세요.');
@@ -87,7 +89,7 @@ export async function serveSubmission(request,response,isMember){
       const match=scanModel(code);
       if(match.saleCode)return send(200,{code,status:'components'});
       if(input.mode==='ai'&&match.status==='collectible')return send(200,{code,status:'approved'});
-      const body=input.mode==='ai'?{...checkSubmission(input),consent:true,owner:String(isMember.id)}:{code};
+      const body=input.mode==='ai'?{...checkSubmission(input,{allowAuto:true}),consent:true,owner:String(isMember.id)}:{code};
       const path=input.mode==='ai'?'enqueue':'status';
       const upstream=await forwardIntake('/ai/'+path,body,10000,input.mode==='ai'?'auto':null);
       const result=await upstream.json();
@@ -95,7 +97,7 @@ export async function serveSubmission(request,response,isMember){
       return send(200,{code,status:result.status,reviewStep:result.reviewStep,photoIssue:result.photoIssue});
     }
     if(input.mode==='manual'&&!isMember)fail(401,'로그인 후 검수를 요청해 주세요.');
-    const fields=checkSubmission(input);
+    const fields=checkSubmission(input,{allowAuto:true});
     const upstream=await forwardIntake('/intake',{...fields,consent:true,photo:input.photo,
       manualReview:input.mode==='manual',owner:String(isMember.id)},30000,input.mode==='manual'?'manual':null);
     const result=await upstream.json();
