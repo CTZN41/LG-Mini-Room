@@ -778,7 +778,7 @@ const CatalogArt=(()=>{
     violet:['#e3dcee','#c7b6d5','#a394b2',ink],yellow:['#f8f0cf','#e3d6a5','#bfb397',ink]
   };
   function standlessTV(item){
-    return item.body?.shape==='tvFlat'&&['unseen','wall','wide','portrait'].includes(item.body.detail);
+    return item.body?.shape==='tvFlat'&&['unseen','wall','wide','portrait','stretch'].includes(item.body.detail);
   }
   function renderDisplay(item,rear){
     const {shape,upper,detail}=item.body,frame=coats[upper],w=item.w,d=item.d;
@@ -790,7 +790,7 @@ const CatalogArt=(()=>{
     const bare=standlessTV(item);
     const bottom=mobile?24:easel?17:detail==='frame'?12:detail==='kiosk'?14:
       detail==='console'?8:detail==='lowStand'?2:bare?0:carry?4:5;
-    const height=Math.round(span*(upright?1.94:detail==='wide'?.57:shape==='tvFlex'?1.02:1.14));
+    const height=detail==='stretch'?4+Math.round((2*width-4)*9/58):Math.round(span*(upright?1.94:detail==='wide'?.57:shape==='tvFlex'?1.02:1.14));
     const top=bottom+height;
     return sprite(w,d,top+1,rear,({box,bar,face,point,roundBody})=>{
       if(mobile){
@@ -967,10 +967,10 @@ const CatalogArt=(()=>{
     const {shape,detail,upper,lower}=item.body,up=coats[upper],down=coats[lower];
     const h={miniCube:29,miniTall:44,wineShort:36,wineMid:55,wineTall:78,
       single:72,column:80,bottom:77,freezerTop:69}[shape]||75;
-    const wine=shape.startsWith('wine'),drawers=shape==='drawerFour'||shape==='glassDrawers';
+    const wine=shape.startsWith('wine'),drawers=['drawerThree','drawerFour','glassDrawers'].includes(shape);
     const narrow=wine||['single','column','bottom','miniCube','miniTall','glassDrawers'].includes(shape);
     const x=narrow?1.5:0,end=item.w-x,width=end-x,y=item.d;
-    const split={four:33,french:23,side:33,freezerTop:47,bottom:28,two:39,drawerFour:31,glassDrawers:30}[shape];
+    const split={four:33,french:23,side:33,freezerTop:47,bottom:28,two:39,drawerThree:31,drawerFour:31,glassDrawers:30}[shape];
     const paired=['four','side','drawerFour','french'].includes(shape);
     const mid=x+width/2;
     return sprite(item.w,y,h,rear,({box,bar,face,point})=>{

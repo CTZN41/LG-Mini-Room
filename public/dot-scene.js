@@ -1425,10 +1425,10 @@ const curledCat=catRaster(23,27,c=>{
     if(item.d===d&&s.w===2*(item.w+item.d)+7){
       let x0=0,split=28;
       if(s.doorEdge){x0=(s.doorEdge[0]-3)/2-.8;split=h+3+x0+.8+d-s.doorEdge[1]}
-      // A one-door body opens from the toe kick (catalog-art.js renderFridge row(4,h-1)).
-      if(item.body&&!['four','french','side','freezerTop','bottom','two','drawerFour','glassDrawers'].includes(item.body.shape))split=4;
+      // Full-height doors open from the toe kick (catalog-art.js renderFridge row(4,h-1)).
+      if(item.body&&!['four','french','freezerTop','bottom','two','drawerFour','drawerThree','glassDrawers'].includes(item.body.shape))split=4;
       const width=2*(item.w-2*x0),paired=['four','side','drawerFour','french'].includes(item.body?.shape);
-      return {left:Math.round(3+2*x0),top:Math.round(3+d+x0),door:Math.round(paired?width/2:width),high:1,low:Math.round(h-split-1)};
+      return {hinge:item.body?.shape==='drawerThree'?'right':'left',left:Math.round(3+2*x0),top:Math.round(3+d+x0),door:Math.round(paired?width/2:width),high:1,low:Math.round(h-split-1)};
     }
     return {left:1,top:14,door:11,high:2,low:55};
   }
@@ -1508,6 +1508,8 @@ const curledCat=catRaster(23,27,c=>{
         hinge[1]+(free[1]-hinge[1])*cos+width*.42*sin,
         hinge[2]+(free[2]-hinge[2])*cos+width*.42*sin
       ];
+      // Include the final outline column even when a wide-open door ends between pixels.
+      if(s.wideSwing)edge[0]=Math.round(edge[0]);
       const outside=(edge[0]>hinge[0])!==right;
       paintFridgePlane(ctx,outside?textures[i].face:textures[i].lining,hinge,edge,right);
     }

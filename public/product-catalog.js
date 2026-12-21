@@ -10,7 +10,7 @@ const ProductCatalog=(()=>{
     tvEasel:'패브릭 하단·다리형 포제',tvCompact:'탁상형 룸앤TV',stickAir:'슬림형 A9 Air',stickA5:'코드제로 A5',
     stickA7:'코드제로 A7',stickA9:'코드제로 A9',stickA9S:'코드제로 A9S',four:'4도어',french:'양문과 하단 서랍',single:'1도어',column:'세로형 컨버터블',
     miniCube:'낮은 사각 1도어',miniTall:'소형 세로 1도어',wineShort:'소형 와인셀러',wineMid:'중형 와인셀러',wineTall:'세로형 와인셀러',
-    glassDrawers:'전면 유리와 하단 서랍',drawerFour:'상단 양문과 하단 2단 서랍',bottom:'상냉장·하냉동형',side:'양문형',freezerTop:'상냉동형',two:'2도어 대표형',plain:'냉장고 대표형',
+    glassDrawers:'전면 유리와 하단 서랍',drawerFour:'상단 양문과 하단 2단 서랍',drawerThree:'상단 한 문과 하단 2단 서랍',bottom:'상냉장·하냉동형',side:'양문형',freezerTop:'상냉동형',two:'2도어 대표형',plain:'냉장고 대표형',
     dryer:'전면 도어 건조기',tower:'일체형 워시타워',twin:'하단 미니워시 결합형',combo:'워시콤보',
     comboMini:'워시콤보·하단 미니워시 결합형',top:'상단 도어 통돌이',small:'소형 드럼',drum:'전면 도어 드럼'};
   const toneNames={peach:'피치',berry:'자홍',coral:'코럴',wine:'레드우드',almond:'아몬드',taupe:'토프',neutral:'대표색',white:'화이트',silver:'실버',grey:'그레이',black:'차콜',brown:'브라운',

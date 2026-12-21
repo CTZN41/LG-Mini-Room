@@ -39,7 +39,7 @@ const colorWords=new RegExp(tones.map(([,pattern])=>pattern.source).join('|'),'g
 function colors(value){
   return (value?.match(colorWords)||[]).map(word=>tones.find(([,pattern])=>pattern.test(word))[0]);
 }
-const fridgeShapes={'냉장고 4도어':'four','냉장고 3도어':'french','냉장고 1도어':'single',
+const fridgeShapes={'김치냉장고 3도어':'drawerThree','냉장고 4도어':'four','냉장고 3도어':'french','냉장고 1도어':'single',
   '컨버터블 냉장고':'column','모던엣지 냉장고':'bottom'};
 const washShapes={'워시타워 전체':'tower','트윈워시 전체':'twin','워시콤보':'combo','미니워시':'mini',
   '상단도어 세탁기':'top','소형 세탁기':'small','전면도어 세탁·건조 가전':'drum'};
@@ -83,6 +83,8 @@ export function catalogBodies(db){
       if(set)main=row.main;
       if(row.category==='TV'){
         shape=unit.appearance?.includes('캐리백형')?'tvCase':tvShapes[unit.subject]||'tvFlat';
+        if(unit.subject==='울트라 스트레치 사이니지')
+          return [row.category,row.model,'tvFlat','black','black','stretch',main,'울트라 스트레치 58:9','사진 대조 완료',tvInches(row.model)];
         const reviewed=tvByPhoto.get(row.photoHash);
         detail=reviewed||'unseen';
         const lowPose=shape==='tvEasel'&&detail==='lowStand';
@@ -99,7 +101,7 @@ export function catalogBodies(db){
     }else if(row.category==='냉장고'){
       const name=row.fridge_display_name||'';
       shape=fridgeShapes[row.subject]||'plain';
-      if(row.subject==='냉장고 2도어')shape=name.includes('양문')?'side':name.includes('일반')?'freezerTop':'two';
+      if(row.subject==='냉장고 2도어')shape=(name.includes('양문')||row.appearance?.startsWith('양문형'))?'side':name.includes('일반')?'freezerTop':'two';
       if(name.includes('노크온'))detail='window';
       else if(name.includes('얼음정수'))detail='water';
       // The supplied representative photograph establishes this otherwise unlabelled front.
