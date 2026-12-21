@@ -12,9 +12,9 @@
 
 ### 운영 드림룸 카메라 (2026-12-11)
 
-운영 미니룸의 `MINIROOM_CAMERA_ORIGIN`은 `https://54.116.181.56:8443`이다. 카메라 프런트엔드를 재현하려면 LG Camera Lab `964fd7efdfac70e5dec7615f0d4c7eba661b7824`에서 시작한다. 이 디렉터리의 `camera-direct-intake.patch`를 `git apply`로 적용한 뒤 미니룸의 `public/fonts/jua.woff`와 `public/fonts/jua-OFL.txt`를 카메라의 같은 경로로 복사한다. `VITE_EMBED_ORIGINS`와 `VITE_MINIROOM_API`를 모두 `https://54.116.181.56`으로 설정하고 `npm ci`, `npm run build:static`을 실행한다. 라벨 재판독 서비스와 기존 OCR 파일은 별도로 유지한다.
+운영 미니룸의 `MINIROOM_CAMERA_ORIGIN`은 `https://54.116.181.56:8443`이다. 카메라 프런트엔드를 재현하려면 LG Camera Lab `964fd7efdfac70e5dec7615f0d4c7eba661b7824`에서 시작한다. 이 디렉터리의 `camera-direct-intake.patch`를 `git apply`로 적용한 뒤 미니룸의 `public/fonts/jua.woff`와 `public/fonts/jua-OFL.txt`를 카메라의 같은 경로로 복사한다. `VITE_EMBED_ORIGINS`와 `VITE_MINIROOM_API`를 모두 `https://54.116.181.56`으로 설정한다. 영역 지정 후 AI 재판독을 위해 `VITE_LABEL_VISION=1`을 설정하고 `npm ci`, `npm run build:static`을 실행한다. 라벨 재판독 서비스와 기존 OCR 파일은 별도로 유지한다.
 
-드림룸은 사진과 함께 지원 제품군 목록을 보낸다. 카메라에서 모델명을 확인하고 AI 검색과 도트 제작·공개에 동의하면 로그인한 세션으로 신청한다. 서버는 공식 후보 사진과 제품명으로 제품군을 분류한다. 카메라와 앱, 검수 서버, n8n을 함께 갱신한다. 제품군 목록을 보내지 않는 이전 버전과 연결하면 기존 모델명 확인 화면을 쓴다.
+드림룸은 사진과 함께 지원 제품군 목록을 보낸다. 카메라에서 모델명을 확인하고 AI 검색과 도트 제작·공개에 동의하면 로그인한 세션으로 신청한다. 미니룸 목록에 없는 모델은 LG 고객지원에 등록돼 있어도 미등록 신청으로 보낸다. 서버는 공식 후보 사진과 제품명으로 제품군을 분류한다. 카메라와 앱, 검수 서버, n8n을 함께 갱신한다. 제품군 목록을 보내지 않는 이전 버전과 연결하면 기존 모델명 확인 화면을 쓴다.
 
 ### 카메라 연동 배포 기록 (2026-11-30)
 
