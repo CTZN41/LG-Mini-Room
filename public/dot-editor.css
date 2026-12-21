@@ -1263,10 +1263,10 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #requestForm .request-consent{grid-template-columns:auto 1fr;align-items:start}
 #requestForm .request-consent input{margin:3px 2px 0 0;accent-color:#913d69}
 #requestStatus{margin:0;padding:10px 12px;border-radius:10px;background:#f4edf7;font-size:13px;line-height:1.5}
-#productRequest[data-phase=photo] #requestStatus{background:#fff1e6}
+#requestStatus{white-space:pre-line}
 #productRequest[data-phase=photo] .request-help,#requestStatus:empty{display:none}
-#requestForm button[type=submit]{min-height:42px;border:1.5px solid #493a49;border-radius:10px;background:#fff;box-shadow:0 2px #493a49;color:#302735}
-#requestForm button.primary,#productRequest[data-phase=photo] button[name=manual]{background:#ff96bf}
+#requestForm button{min-height:42px;border:1.5px solid #493a49;border-radius:10px;background:#fff;box-shadow:0 2px #493a49;color:#302735}
+#requestForm button.primary,#requestForm #requestConfirm{background:#ff96bf}
 #requestForm [hidden]{display:none}
 
 /* Primary actions follow the room sharing button. Choices use the inventory pill. */

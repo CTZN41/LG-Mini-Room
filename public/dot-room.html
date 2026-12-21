@@ -210,12 +210,13 @@
   <form id="requestForm">
     <label>본체 라벨의 모델명<input name="code" required maxlength="40" autocomplete="off" autocapitalize="characters"></label>
     <label class="request-consent" hidden><input type="checkbox" name="consent" required disabled><span>AI 제품 검색과 도트 제작 및 미니룸 공개에 동의해요.</span></label>
-    <fieldset hidden disabled><legend>검수용 사진 첨부 (선택)</legend>
+    <p role="status" id="requestStatus"></p>
+    <fieldset hidden disabled><legend>본체 사진 추가 (선택)</legend>
       <label>제품 전체 사진<input name="photo" type="file" capture="environment" accept="image/jpeg,image/png,image/webp"></label>
       <label class="request-consent" hidden><input type="checkbox" name="photoConsent" disabled required><span>사진을 관리자 검수와 OpenAI 도트 제작에 제공하는 데 동의해요.</span></label>
     </fieldset>
-    <p role="status" id="requestStatus"></p><button type="submit" class="primary">모델명 확인</button>
-    <button type="submit" name="manual" hidden>사진 없이 검수 요청</button>
+    <button type="submit" class="primary">모델명 확인</button>
+    <button type="button" id="requestConfirm" hidden>확인</button>
   </form>
 </dialog>
 <dialog id="scanReview" aria-labelledby="scanReviewTitle" aria-describedby="scanReviewHint">

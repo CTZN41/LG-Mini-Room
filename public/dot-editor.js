@@ -5168,22 +5168,29 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   let requestSession=0,requestRecord=null;
   function requestPhase(phase){
     requestDialog.dataset.phase=phase;
-    const statusOnly=phase==='processing'||phase==='done';
-    $('requestTitle').textContent=statusOnly?'제품 신청 현황':'제품 라벨 확인';
-    fields.code.closest('label').hidden=statusOnly;
     const photo=phase==='photo',attached=photo&&Boolean(fields.photo.files.length);
-    fields.code.readOnly=photo||statusOnly;
+    const showCode=phase==='lookup'||phase==='details';
+    $('requestTitle').textContent=showCode?'제품 라벨 확인':'제품 신청 현황';
+    fields.code.closest('label').hidden=!showCode;
+    fields.code.readOnly=!showCode;
     fields.consent.disabled=fields.consent.closest('label').hidden=phase!=='details';
     requestFields.hidden=requestFields.disabled=!photo;
     fields.photoConsent.disabled=fields.photoConsent.closest('label').hidden=!attached;
-    requestButton.hidden=statusOnly||(photo&&!attached);
-    fields.manual.hidden=!photo||attached;
-    requestButton.textContent=phase==='lookup'?'모델명 확인':attached?'사진 첨부해 검수 요청':'미등록 제품 신청';
+    requestButton.hidden=!showCode&&!attached&&phase!=='status';
+    $('requestConfirm').hidden=phase!=='done'&&!(photo&&!attached);
+    requestButton.textContent=phase==='lookup'?'모델명 확인':phase==='status'?'신청 상태 확인':attached?'사진 추가하기':'미등록 제품 신청';
+  }
+  function showReviewReceipt(code,result){
+    const photo=result.reviewStep==='photo';
+    requestPhase(photo?'photo':'done');
+    const reason=photo?'관리자가 제품 사진을 확인할 예정이에요.':
+      result.reviewStep==='duplicate'?'기존 제품과 같은 모델인지 확인할 예정이에요.':'관리자가 제품을 확인할 예정이에요.';
+    requestStatus.textContent=code+' 제품 검수 요청이 접수됐어요.\n'+reason+' 승인 후 같은 모델을 다시 촬영하면 수집할 수 있어요.';
   }
   function requestProduct(code='',record=null,direct=false){
     if(space!=='dream')return;
-    fields.manual.hidden=true;requestSession++;requestRecord=record;requestForm.reset();fields.code.value=code;
-    requestPhase(direct?'details':'lookup');fields.manual.disabled=false;requestButton.disabled=false;requestStatus.textContent='';
+    requestSession++;requestRecord=record;requestForm.reset();fields.code.value=code;
+    requestPhase(direct?'details':'lookup');requestButton.disabled=false;requestStatus.textContent='';
     if(!requestDialog.open)requestDialog.showModal();
     if(direct){
       fields.consent.checked=true;
@@ -5192,18 +5199,18 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
   }
   $('requestProduct').hidden=space!=='dream';
   $('requestProduct').onclick=()=>requestProduct();
-  $('requestClose').onclick=()=>requestDialog.close();
-  requestDialog.onclose=()=>{requestSession++};
+  $('requestConfirm').onclick=$('requestClose').onclick=()=>requestDialog.close();
+  requestDialog.onclose=()=>{if(!requestDialog.open)requestSession++};
   fields.code.oninput=()=>{
     requestSession++;requestRecord=null;fields.photo.value='';fields.consent.checked=fields.photoConsent.checked=false;
-    requestPhase('lookup');requestButton.disabled=fields.manual.disabled=false;requestStatus.textContent='';
+    requestPhase('lookup');requestButton.disabled=false;requestStatus.textContent='';
   };
   fields.photo.onchange=()=>{fields.photoConsent.checked=false;requestPhase(requestDialog.dataset.phase)};
   requestForm.onsubmit=async e=>{
     e.preventDefault();const session=requestSession,code=fields.code.value.trim().toUpperCase();
     const phase=requestDialog.dataset.phase;
-    if(requestButton.disabled||['done','processing'].includes(phase)||(phase==='photo'&&!fields.photo.files.length&&e.submitter!==fields.manual))return;
-    requestButton.disabled=fields.manual.disabled=true;
+    if(requestButton.disabled||['done','processing'].includes(phase)||(phase==='photo'&&!fields.photo.files.length))return;
+    requestButton.disabled=true;
     try{
       if(phase==='lookup'){
         const result=await lookupCameraCode(code);
@@ -5220,39 +5227,33 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
             body:JSON.stringify({mode,code,consent:fields.consent.checked}),signal:AbortSignal.timeout(15000)});
           const result=await r.json();if(!r.ok)throw Error(result.error||'접수 상태를 확인해 주세요.');return result;
         };
-        if(e.submitter===fields.manual){
-          const result=await api('manual');if(session!==requestSession)return;
-          if(['queued','processing'].includes(result.status)){requestStatus.textContent='이 모델의 제품 사진을 찾고 있어요. 잠시 후 신청 상태를 확인해 주세요.';return}
-          if(result.status!=='needs_review')throw Error('모델 조회 결과가 바뀌었어요. 같은 라벨을 다시 확인해 주세요.');
-          requestPhase('done');
-          requestStatus.textContent='제품 사진 찾기를 요청했어요. 검수 후 같은 모델을 다시 촬영해 주세요.';return;
-        }
         requestPhase('processing');
-        requestStatus.textContent='제품 사진을 찾고 있어요.';
-        let result=await api('ai');
-        for(let attempt=0;attempt<90&&session===requestSession;attempt++){
+        requestStatus.textContent=phase==='status'?'신청 상태를 확인하고 있어요.':'제품 사진을 찾고 있어요.';
+        const deadline=Date.now()+60000;
+        let result=await api(phase==='status'?'ai-status':'ai');
+        while(session===requestSession&&requestDialog.open){
           if(['pending_review','approved','components'].includes(result.status)){
             requestDialog.close();await receiveCamera(requestRecord||{modelCode:code});return;
           }
           if(result.status==='needs_review'){
-            if(result.reviewStep==='photo'){
-              requestPhase('photo');
-              const issue=result.photoIssue==='no_candidates'?'모델과 일치하는 제품 사진을 확보하지 못했어요.':
-                result.photoIssue==='verification_unavailable'?'자동 사진 검증을 마치지 못했어요.':'도트로 만들 단품 사진을 확인하지 못했어요.';
-              requestStatus.textContent=issue+' 본체 사진을 첨부하거나 사진 없이 검수를 요청해 주세요.';
-            }else{
-              requestPhase('done');
-              requestStatus.textContent=result.reviewStep==='duplicate'?'기존 제품과 모델명이 비슷해 관리자가 확인 중이에요.':result.reviewStep==='generation'?'도트 생성을 마치지 못했어요. 관리자가 확인할 예정이에요.':'검수 요청을 접수했어요. 관리자가 확인할 예정이에요.';
-            }
-            return;
+            showReviewReceipt(code,result);return;
           }
           if(result.status==='rejected'){requestPhase('done');requestStatus.textContent='검수에서 제외된 제품이에요.';return}
+          if(!['queued','processing'].includes(result.status)){
+            requestPhase('status');requestStatus.textContent='신청 상태를 확인할 수 없어요. 다시 확인해 주세요.';return;
+          }
+          if(Date.now()>=deadline){
+            requestPhase('status');requestStatus.textContent=code+' 신청이 접수됐어요. 나중에 같은 모델을 다시 촬영해 결과를 확인할 수 있어요.';return;
+          }
           requestStatus.textContent='제품 사진을 확인하고 도트를 준비하고 있어요.';
-          await new Promise(resolve=>setTimeout(resolve,5000));
-          if(session!==requestSession)return;
-          result=await api('ai-status');
+          await new Promise(resolve=>setTimeout(resolve,2000));
+          if(session!==requestSession||!requestDialog.open)return;
+          try{result=await api('ai-status')}
+          catch(error){
+            if(session===requestSession){requestPhase('status');requestStatus.textContent='신청 상태를 불러오지 못했어요. 다시 확인해 주세요.'}
+            return;
+          }
         }
-        if(session===requestSession){requestPhase('done');requestStatus.textContent='처리 중이에요. 나중에 같은 모델을 스캔하면 결과를 확인할 수 있어요.'}
         return;
       }
       if(file.size>20_000_000)throw Error('20MB 이하의 제품 사진을 선택해 주세요.');
@@ -5265,9 +5266,9 @@ function createLivingRoom({roomBounds,model,applyFinish,currentFinish,getLayouts
       const result=await res.json();if(session!==requestSession)return;
       if(!res.ok)throw Error(result.error||'접수에 실패했어요.');
       requestPhase('done');
-      requestStatus.textContent=result.status==='rejected'?'검수에서 제외된 모델이에요. 본체 라벨을 다시 확인해 주세요.':code+' 접수 완료. 검수 승인 후 같은 모델을 다시 스캔하면 수집할 수 있어요.';
+      requestStatus.textContent=result.status==='rejected'?'검수에서 제외된 모델이에요. 본체 라벨을 다시 확인해 주세요.':code+' 검수에 본체 사진을 추가했어요. 승인 후 같은 모델을 다시 촬영하면 수집할 수 있어요.';
     }catch(error){if(session===requestSession){requestPhase(phase);requestStatus.textContent=error.message}}
-    finally{if(session===requestSession)requestButton.disabled=fields.manual.disabled=false}
+    finally{if(session===requestSession)requestButton.disabled=false}
   };
   function scanInFrame(file){
     const origin=cameraOrigin();
