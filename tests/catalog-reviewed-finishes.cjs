@@ -5,7 +5,7 @@ const withServer=require('./member-server.cjs');
 const targets=require('../scripts/catalog-finish-targets.json');
 const models=Object.values(targets).flatMap(groups=>Object.entries(groups).flatMap(([task,byFamily])=>
   Object.entries(byFamily).flatMap(([family,list])=>list.map(model=>({model,task,family})))));
-assert.equal(models.length,332);
+assert.equal(models.length,334);
 withServer(async origin=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
@@ -75,6 +75,19 @@ withServer(async origin=>{
             check(s.fridgeDoors[0][6]===(rightGrip?'left':'right'),'hinge');
             check(idle[at(15,82)]!==on[at(15,82)],'full opening');
           }
+          if(model==='Y321MW3S'){
+            check(s.fridgeDoors[0][6]==='left'&&s.doorEdge[0]===28,'left hinge');
+            check(idle[at(8,34)]===idle[at(16,34)]&&idle[at(28,60)]!==idle[at(16,60)],'right grip');
+            check((idle[at(16,60)]&255)>240&&on[at(28,60)]!==idle[at(28,60)],'white door opens');
+          }
+          if(model==='FX25ENRF'){
+            check(s.drumCenter.join() === '15,40','raised drum');
+            check(idle[at(14,57)]!==idle[at(14,59)]&&idle[at(14,62)]!==idle[at(14,60)],'drawer and pull');
+            for(let x=4;x<=24;x++)for(let y=52;y<=61;y++){
+              const j=at(x,y+((x-4)>>1));
+              check(idle[j]===on[j],'stationary pedestal');
+            }
+          }
           if(task==='칸 높이'){
             const cut=s.doorEdge[1];
             check(cut<65&&on[at(12,cut+10)]===idle[at(12,cut+10)],'divider');
@@ -100,8 +113,8 @@ withServer(async origin=>{
       return {done,issues:[...new Set(issues)]};
     },{models});
     assert.deepEqual(checked.issues,[]);
-    assert.equal(new Set(checked.done).size,332);
+    assert.equal(new Set(checked.done).size,334);
     assert.deepEqual(errors,[]);
-    console.log('PASS P2/P3 · 332 models, 4 directions, mirrored effects and reset');
+    console.log('PASS P2/P3 + follow-up · 334 models, 4 directions, mirrored effects and reset');
   }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});
