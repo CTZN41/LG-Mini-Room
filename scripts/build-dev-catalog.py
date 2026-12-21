@@ -74,11 +74,15 @@ def build(source, version):
                 if table != "images":
                     db.execute(f"INSERT INTO main.{table} SELECT * FROM src.{table} ORDER BY rowid")
                     continue
+                # The room uses original photo hashes to choose the cabinet and door geometry.
+                db.execute("CREATE TABLE catalog_photo_origins(thumbnail_sha TEXT PRIMARY KEY, original_sha TEXT NOT NULL)")
                 for image_id, sha, data in db.execute("""
                     SELECT image_id, sha256, data FROM src.images
                     WHERE image_id IN (SELECT image_id FROM src.products) ORDER BY image_id
                 """):
                     photo = thumbnail(data, sha)
+                    db.execute("INSERT INTO catalog_photo_origins VALUES (?, ?)",
+                               (hashlib.sha256(photo).hexdigest(), sha))
                     db.execute("INSERT INTO main.images VALUES (?, ?, 'image/webp', ?)",
                                (image_id, hashlib.sha256(photo).hexdigest(), photo))
             for table, name, sql in db.execute("SELECT tbl_name,name,sql FROM src.sqlite_schema WHERE type IN ('index','view') AND sql IS NOT NULL ORDER BY name"):

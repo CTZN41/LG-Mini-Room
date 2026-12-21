@@ -9,6 +9,12 @@ withServer(async base => {
     assert.equal(result.status, expectedStatus, code);
     return result;
   }
+  // Existing short codes keep the same inventory IDs. Each panel variant has its own full sales code.
+  for(const [code,id] of Object.entries({M874:1772,M874FBS451S:1772,M874GBC451S:1774,
+    M873:1861,M873GBB551:1861,H874:1907,H874GBB312:1907,T873:1902,T873MWG012:1902,
+    W823:2013,W823GBB472:2013,T873MKE012:1969})){
+    assert.equal((await lookup(code,'collectible')).id,id,code);
+  }
   assert.equal((await lookup(' rd21gsg ', 'collectible')).model, 'RD21GSG');
   assert.equal((await lookup('55LX1QKNA', 'collectible')).model, '55LX1QKNA');
   assert.equal((await lookup('RD21GSGR', 'collectible')).model, 'RD21GSGR');
