@@ -47,6 +47,8 @@ for(const [sku,info] of Object.entries(furnitureData)){
 }
 // Starter copies belong to their own room. Purchased lights can be used in either room.
 RoomShop.switches={'catalog:switch:TMCS2W4W':2,'catalog:switch:TMCS3W4W':3};
+// Count linked lights separately from free starter switches. The single switch must be collected.
+RoomShop.switchGangs=key=>key==='catalog:switch:TMCS1W4W'?1:RoomShop.switches[key];
 RoomShop.isLight=k=>k==='wall_light'||k==='floor_lamp';
 for(const [sku,name] of [['wall_light','벽 조명'],['floor_lamp','스탠드 조명']]){
   RoomShop.goods[sku]={name,category:'조명',price:150,w:1,variants:furnitureVariants({base:{name:'기본'}})};
@@ -78,7 +80,7 @@ RoomShop.switchGrant=devices=>{
   for(const device of devices||[]){
     if(!device.id||device.camera)continue;
     const model=String(device.modelCode||'').trim().toUpperCase().split('.')[0];
-    const gangs=RoomShop.switches['catalog:switch:'+model]||RoomShop.switches[device.k];
+    const gangs=RoomShop.switchGangs('catalog:switch:'+model)||RoomShop.switchGangs(device.k);
     if(gangs)seen.set(device.id,gangs);
   }
   return [...seen.values()].reduce((sum,n)=>sum+n,0);

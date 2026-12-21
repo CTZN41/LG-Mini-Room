@@ -17,7 +17,7 @@ export function applianceKind(device){
 export const powerToggleKinds=new Set(['tv','monitor','air','purifier','humidifier','dehumidifier','light']);
 export const laundryKinds=new Set(['washer','dryer','styler']);
 
-const switches={'TMCS2W4W':2,'TMCS3W4W':3};
+const switches={'TMCS1W4W':1,'TMCS2W4W':2,'TMCS3W4W':3};
 export function connectedLights(sw,items){
   const count=switches[String(sw?.k).split(':')[2]];
   if(!count||!Array.isArray(sw.links)||new Set(sw.links).size!==count||sw.links.length!==count)return [];

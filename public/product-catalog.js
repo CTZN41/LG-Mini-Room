@@ -297,7 +297,7 @@ const ProductCatalog=(()=>{
       item.spriteKey=model==='TMSMAA4W'?'db_sensor_motion':model==='TMSTAA4W'?'db_sensor_climate':'db_sensor_air';
     }
     if(f.slug==='switch'){
-      Object.assign(item,{wall:1,elev:24,spriteKey:model==='TMCS3W4W'?'db_switch_three':'db_switch_two'});
+      Object.assign(item,{wall:1,elev:24,spriteKey:model==='TMCS1W4W'?'db_switch_one':model==='TMCS3W4W'?'db_switch_three':'db_switch_two'});
     }
     if(f.slug==='purifier'){
       const profile=PurifierReview.models.get(model);
