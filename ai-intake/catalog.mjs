@@ -226,7 +226,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     });
   }
   function checkDuplicate(row,info={},details={}){
-    const matches=duplicateCandidates(db,row,info);
+    const matches=duplicateCandidates(db,row);
     if(!matches.length)return null;
     const evidence={...JSON.parse(row.evidence||'{}'),...details,duplicates:matches};
     if(details.uploaded)delete evidence.verifiedPhoto;
@@ -251,6 +251,8 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       if(input.action==='link-existing'){
         const target=matches.find(m=>m.id===input.targetId);
         if(!target)fail(400,'비교 목록에서 제품을 선택해 주세요.');
+        if(!duplicateCandidates(db,latest).some(m=>m.id===target.id&&m.code===target.code))
+          fail(409,'모델 코드가 달라 기존 제품에 연결할 수 없어요. 별도 제품으로 검수해 주세요.');
         const now=scanModel(target.code);
         const current=q('SELECT i.sha256 hash FROM products p LEFT JOIN images i USING(image_id) WHERE product_id=?').get(target.id);
         if(now.status!=='collectible'||now.id!==target.id||now.category!==row.category||
@@ -365,7 +367,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       if(latest.version!==row.version||latest.status!==row.status||latest.lease!==row.lease)fail(409,'다른 검수자가 먼저 변경했어요.');
       if(row.reason==='possible_duplicate')fail(409,'먼저 중복 여부를 확인해 주세요.');
       if(!row.product_id){
-        const held=checkDuplicate(row,{name:displayName,photo:assets.photo},{manual:decision==='approved'});
+        const held=checkDuplicate(row,{photo:assets.photo},{manual:decision==='approved'});
         if(held)return held;
       }
       let id=row.product_id;
@@ -437,7 +439,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
       candidatePhoto=photo;
       candidates=out.candidates||previous.candidates;
       hold={candidate:{...selected,name,page:source,kind:'selected'}};
-      const held=tx(()=>checkDuplicate(row,{name,photo,original:Buffer.from(out.photo,'base64')},
+      const held=tx(()=>checkDuplicate(row,{photo},
         {verifiedPhoto,candidates,hold}));
       if(held)return held;
       const art=out.art||(await generate({...row,referencePhoto:out.photo,projection:'room'})).art;
@@ -446,7 +448,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     }catch(e){
       tx(()=>{if(get(row.code).lease!==row.lease)return;
         const photo=candidatePhoto||q('SELECT photo FROM ai_review_candidate WHERE code=?').get(row.code)?.photo;
-        if(checkDuplicate(row,{name:hold?.candidate?.name,photo},{hold,officialSource,candidates}))return;
+        if(checkDuplicate(row,{photo},{hold,officialSource,candidates}))return;
         q("UPDATE ai_intake SET status='needs_review',version=version+1,lease=NULL,reason=?,evidence=? WHERE code=?")
           .run(/^[\w]{1,60}$/.test(e.message)?e.message:'generation_failed',JSON.stringify({...JSON.parse(row.evidence||'{}'),hold,officialSource,candidates}),row.code);
         q('DELETE FROM ai_review_candidate WHERE code=?').run(row.code);
@@ -471,7 +473,7 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
         const photo=q('SELECT photo FROM ai_manual_photo WHERE code=?').get(row.code)?.photo||
           q('SELECT photo FROM ai_review_candidate WHERE code=?').get(row.code)?.photo;
         event(row.code,assigned.version,'needs_review','제품군 확인 · '+assigned.category);
-        return checkDuplicate(assigned,{photo,name:data.hold?.candidate?.name},{manual:true})||assigned;
+        return checkDuplicate(assigned,{photo},{manual:true})||assigned;
       });
     }
     const approvingRegions=input.action==='approve'&&input.interaction&&row.status==='pending_review';

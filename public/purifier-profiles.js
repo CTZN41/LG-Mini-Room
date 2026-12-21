@@ -1,9 +1,11 @@
 // Canonical models grouped by visible body and finish in the reviewed DB photographs.
 const purifierProfiles=[
-  ["hitCylinder", "white", ["AS153HWFS", "AS153HWWC", "AS171DWFC", "AS183HWFS", "AS183HWWA"]],
+  ["tower", "white", ["FS061PWHA", "FS061PWSA", "FS063PWDA"]],
+  ["tower", "taupe", ["FS061PBHA", "FS061PBSA"]],
+  ["hitCylinder", "white", ["AS153HWFS", "AS153HWWC", "AS171DWFC", "AS183HWFS", "AS183HWWA", "AS153HBAS", "AS153HBFS", "AS153HCAS", "AS153HCFS", "AS183HBAS", "AS183HBFS", "AS183HCAS", "AS183HCFS"]],
   ["flatLight", "white", ["AS156HWWC", "AS156HWWL", "AS186HWWA", "AS186HWWL", "AS105GWJC"]],
   ["round", "white", ["AS180DWFC", "AS181DWFC", "AS181DWPC", "AS183DWFC", "AS185DWWD", "AS190DWFA", "AS191DWFA", "AS193DWFA", "AS195DWWA", "AS155GWDL"]],
-  ["round", "silver", ["AS190DNPR", "AS191DNPA"]],
+  ["round", "silver", ["AS190DNPR", "AS191DNPA", "AS191NNFC", "AS201NNFA"]],
   ["round", "taupe", ["AS192DSFA", "AS201NBFA", "AS202NB1A", "AS202NB2A", "AS202NS1A", "AS202NS2A", "AS203NB3A", "AS203NB4A", "AS203NS3A", "AS203NS4A", "AS204NS3A", "AS205NSJA"]],
   ["round", "taupe", ["AS206NSHA"], "dark"],
   ["round", "green", ["AS206NGHA"]],
@@ -29,7 +31,7 @@ const purifierProfiles=[
   ["catPerch", "white", ["AS065CWHA"]],
   ["tower", "green", ["FS061PGGC", "FS061PGHA", "FS061PGSA", "FS063PGDA", "FS064PGJA"]],
   ["tower", "wine", ["FS061PRHA", "FS061PRSA"]],
-  ["tower", "sand", ["FS061PSHA", "FS063PBDA", "FS063PSCC", "FS063PSDA", "FS063PSGC", "FS063PSHA", "FS064PSJA", "FS065PSJC", "FS065PSKA"]],
+  ["tower", "sand", ["FS061PSHA", "FS063PBDA", "FS063PSCC", "FS063PSDA", "FS063PSGC", "FS063PSHA", "FS064PSJA", "FS065PSJC", "FS065PSKA", "FS061PSSA", "FS061PSGC", "FS061PSRC", "FS064PSLC"]],
   ["tower", "twoTone", ["FS062PZGA"]],
   ["table", "red", ["AS062PRHAR"]],
   ["table", "redWhite", ["AS062PRHWR", "AS062PRHWT"]],

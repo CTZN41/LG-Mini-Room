@@ -231,6 +231,11 @@ const CatalogArt=(()=>{
     ember:['#352a3b','#ae5963','#e8a25e'], landscape:['#8fabb0','#707f85','#434e58'],
     medical:['#252731','#8c969d','#59646f'], smart:['#383750','#72628a','#a3a0b9']
   };
+  const smartMonitorFinishes={
+    beige:ivory,
+    mint:['#e3f1ea','#b0cbbf','#849f95','#536c62'],
+    blush:['#f8e7df','#e5bfb2','#bb958c','#825e59']
+  };
   function monitorGroup(stand,finish,format,neck,motif,codes,curved=false){
     for(const model of codes.split(' ')){
       const inches=Number(model.slice(0,2));
@@ -239,12 +244,12 @@ const CatalogArt=(()=>{
       const panel=Math.round(2.35*w/monitorRatios[format]);
       const key=['monitor',inches,stand,finish,format,neck,motif,curved?'bow':'flat'].join('_');
       const appearance=inches+'인치급 · '+({square:'5:4형',wide:'와이드',cinema:'울트라와이드',panorama:'슈퍼 울트라와이드'}[format])+
-        (curved?' 곡면':'')+' · '+monitorStands[stand]+' · '+({dark:'차콜',light:'화이트',metal:'실버 받침'}[finish]);
+        (curved?' 곡면':'')+' · '+monitorStands[stand]+' · '+({dark:'차콜',light:'화이트',metal:'실버 받침',beige:'베이지',mint:'그린',blush:'핑크'}[finish]);
       monitors.set(model,{spriteKey:'db_'+key,w,d,appearance,displayInches:inches});
       if(monitorBodies.has(key))continue;
       monitorBodies.add(key);
       const top=neck+panel, mid=w/2;
-      const trim=finish==='light'?white:black, support=finish==='metal'?silver:trim;
+      const trim=smartMonitorFinishes[finish]||(finish==='light'?white:black), support=finish==='metal'?silver:trim;
       add(key,w,d,top,({rear,face,box,bar,ellipse,point})=>{
         const shaft=stand==='arm'?w*.84:mid;
         const curvedGear=stand==='block'&&motif==='landscape'&&curved;
@@ -331,6 +336,10 @@ const CatalogArt=(()=>{
   monitorGroup('pad','dark','wide',5,'medical','27HJ713C');
   monitorGroup('arc','light','wide',8,'teal','27MN430HW');
   monitorGroup('pad','light','wide',6,'smart','27U511SBW');
+  monitorGroup('pad','beige','wide',5,'smart','27SR50FE 32SR50FE');
+  monitorGroup('pad','mint','wide',5,'smart','27SR50FG 32SR50FG');
+  monitorGroup('pad','blush','wide',5,'smart','27SR50FP 32SR50FP');
+  monitorGroup('pad','dark','wide',5,'smart','32SR50FB');
   monitorGroup('arc','metal','wide',9,'landscape','27UP650K 27UP850K 32UN550 32UP830K');
   monitorGroup('pad','light','wide',5,'teal','27US500');
   monitorGroup('pad','light','wide',10,'teal','27US550');

@@ -1,9 +1,6 @@
-import {createHash} from 'node:crypto';
 import {scanModel} from '../catalog.mjs';
 
 const fold = code => code.toUpperCase().replace(/[OIBS]/g, c=>({O:'0',I:'1',B:'8',S:'5'})[c]);
-const compact = name => name.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9가-힣]/g,'');
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function related(a,b){
   if(a===b)return '동일 모델명';
@@ -16,11 +13,9 @@ function related(a,b){
 }
 
 // Candidates never become aliases without an explicit decision in the review queue.
-export function duplicateCandidates(db,row,{name,photo,original}={}){
+export function duplicateCandidates(db,row){
   const evidence=JSON.parse(row.evidence||'{}');
   const excluded=new Set(evidence.distinctIds||[]);
-  const hashes=new Set([photo,original].filter(Boolean).map(digest));
-  const names=[name,row.name].filter(Boolean).map(compact);
   const matches=new Map();
   const rows=db.prepare('SELECT p.product_id id,p.model_name code,p.product_name name,p.fridge_display_name display,i.sha256 hash FROM products p LEFT JOIN images i USING(image_id) WHERE p.category=? ORDER BY p.product_id').all(row.category);
   const byCode=new Map();
@@ -32,14 +27,12 @@ export function duplicateCandidates(db,row,{name,photo,original}={}){
     const {id,code,hash}=product;
     if(excluded.has(id)||matches.has(code))continue;
     const reason=related(row.code,code)||byCode.get(code);
-    const samePhoto=hashes.has(hash);
-    const sameName=[product.name,product.display].filter(Boolean).map(compact)
-      .some(key=>(key.length>=10 || key.length>=6 && /\d/.test(key)) && names.includes(key));
-    if(!reason&&!samePhoto&&!sameName)continue;
+    // Series names and gallery photos are shared across models. The hash only
+    // protects the review action against changes to an already matched item.
+    if(!reason)continue;
     const target=scanModel(code);
     if(target.status!=='collectible'||target.id!==id||target.category!==row.category)continue;
-    const reasons=[reason,sameName&&'제품명 일치',samePhoto&&'사진 일치'].filter(Boolean);
-    matches.set(code,{id,code,name:product.display||product.name,reasons,hash});
+    matches.set(code,{id,code,name:product.display||product.name,reasons:[reason],hash});
   }
-  return [...matches.values()].sort((a,b)=>b.reasons.length-a.reasons.length);
+  return [...matches.values()];
 }
