@@ -48,7 +48,9 @@ const api=aiService({base:'http://localhost',csrf:'test',enabled:()=>true,analyz
     }
     assert.equal(row.view,'check-duplicate');
     if(row.code==='M876G8B472')throw Error('insufficient_candidates');
-    if(row.code==='QAIMAGE123')return {photo:Buffer.from(all('SELECT data FROM images WHERE image_id=942')[0].data).toString('base64'),verification:{status:'verified'}};
+    if(row.code==='QAIMAGE123')return {photo:Buffer.from(all('SELECT data FROM images WHERE image_id=942')[0].data).toString('base64'),
+      name:all('SELECT product_name FROM products WHERE product_id=1263')[0].product_name,
+      source:'https://www.lge.co.kr/',verification:{status:'verified'}};
     return {photo:photo.toString('base64'),name:row.name,source:'https://www.lge.co.kr/',verification:{status:'verified'}};
   }});
 const server=http.createServer(async(req,res)=>{
@@ -78,7 +80,16 @@ try{
     assert.ok(duplicateCandidates(db,{code,category,name:'LG'}).some(m=>m.code===expected));
   }
   const sameName={...input('QAIDENTITY817'),name:'LG 스탠바이미 2 Max',category:'TV'};
-  assert.ok(duplicateCandidates(db,sameName).some(m=>m.reasons.includes('제품명 일치')));
+  assert.deepEqual(duplicateCandidates(db,sameName),[]);
+  const monitor={code:'27GP850',category:'모니터',name:'LG 울트라기어 게이밍모니터'};
+  assert.ok(db.prepare('SELECT count(*) n FROM products WHERE category=? AND product_name=?').get(monitor.category,monitor.name).n>=2);
+  assert.deepEqual(duplicateCandidates(db,monitor).filter(m=>['32GN650','27GN800'].includes(m.code)),[]);
+  const legacy=submit({...monitor,code:'QAMON817',consent:true},'00000002',photo,true);
+  const stale=db.prepare("SELECT product_id id,model_name code,sha256 hash FROM products JOIN images USING(image_id) WHERE product_id=300106").get();
+  db.prepare("UPDATE ai_intake SET reason='possible_duplicate',evidence=? WHERE code=?")
+    .run(JSON.stringify({duplicates:[{...stale,reasons:['제품명 일치']}]}),legacy.code);
+  assert.equal((await review({code:legacy.code,version:legacy.version,action:'link-existing',targetId:stale.id})).status,409);
+  assert.equal(scanModel(legacy.code).status,'not_found');
   const code='M876G8B472';
   const requests=await Promise.all(Array.from({length:8},(_,i)=>post('/ai/enqueue',input(code,i%2?weekly:'00000001'))));
   assert.ok(requests.every(r=>r.ok));
@@ -130,17 +141,18 @@ try{
   assert.equal((await review({...cmd,code:other,version:next.version})).status,409);
   const byImage='QAIMAGE123';
   await post('/ai/enqueue',input(byImage));
-  const matched=await ready(byImage,'needs_review');
-  assert.ok(JSON.parse(matched.evidence).duplicates.some(m=>m.id===1263&&m.reasons.includes('사진 일치')));
-  assert.equal(count(),size+1);assert.equal(generations,1);
+  const matched=await ready(byImage,'pending_review');
+  assert.notEqual(matched.product_id,1263);
+  assert.equal(scanModel(byImage).id,matched.product_id);
+  assert.equal(count(),size+2);assert.equal(generations,2);
   const manual=submit(input('M876GBB472-KR'),'00000002',photo,true);
   assert.equal(manual.reason,'possible_duplicate');
   assert.equal((await post('/ai/digest',{}).then(r=>r.json())).send,true);
   assert.equal((await review({code:manual.code,version:manual.version,action:'keep-separate'})).status,200);
   assert.equal(get(manual.code).status,'needs_review');assert.equal(get(manual.code).reason,null);
-  assert.equal(count(),size+1);assert.deepEqual(original(),sprites);
+  assert.equal(count(),size+2);assert.deepEqual(original(),sprites);
   assert.deepEqual(all('PRAGMA foreign_key_check'),[]);
-  console.log('PASS camera + weekly concurrent duplicate, typo, suffix, name, photo, manual, digest, 390px link/separate, stale and invalid targets, preserved sprites');
+  console.log('PASS code-only duplicate checks, shared names and photos, typo, suffix, concurrent and manual intake, digest, link/separate and preserved sprites');
 }finally{
   await browser.close();server.close();db.close();
 }
