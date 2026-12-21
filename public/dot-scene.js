@@ -271,6 +271,7 @@ const DotScene = (() => {
     }
     rc.putImageData(outline,0,0);
     return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,fridgeDoors:sp.fridgeDoors,lid:sp.lid,washerInteraction:sp.washerInteraction,
+      statusLight:sp.statusLight,cycleLight:sp.cycleLight,ventStream:sp.ventStream,
       motorMarks:sp.motorMarks?motorMarks(w,h,pixels):null,upperVent:sp.upperVent,wideSwing:sp.wideSwing,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
@@ -1346,21 +1347,34 @@ const curledCat=catRaster(23,27,c=>{
         rect(ctx,x,cy-rise*2,2,3,color);
         rect(ctx,x+1,cy-1-rise*2,2,1,color);
       }
-      const led=purifierLed(s);
+      const led=s.statusLight||purifierLed(s);
       if(led){
         const [x,y]=led;
-        ctx.save();ctx.globalAlpha*=.28;
-        rect(ctx,x-4,y-2,9,5,sleep?'#2583ff':'#00ea83');
-        ctx.restore();
-        rect(ctx,x-2,y-1,5,3,sleep?'#142f66':'#104732');
-        rect(ctx,x-1,y-1,3,3,sleep?'#2583ff':'#00ea83');
+        const bright=sleep?'#2583ff':'#00ea83',rim=sleep?'#142f66':'#104732';
+        if(s.statusLight){
+          // Keep the control on the housing, independent of the airflow origin.
+          rect(ctx,x-2,y-1,5,3,rim);
+          rect(ctx,x-1,y-2,3,5,rim);
+          rect(ctx,x-1,y,3,1,bright);
+          rect(ctx,x,y-1,1,3,bright);
+        }else{
+          ctx.save();ctx.globalAlpha*=.28;
+          rect(ctx,x-4,y-2,9,5,bright);
+          ctx.restore();
+          rect(ctx,x-2,y-1,5,3,rim);
+          rect(ctx,x-1,y-1,3,3,bright);
+        }
         rect(ctx,x,y-1,1,1,sleep?'#ddf5ff':'#dcffed');
       }
     }else if(kind==='dehumid-auto'){
       const [center,y]=s.outlet||[Math.round(s.w/2),4];
       for(let i=0;i<3;i++){
         const rise=(phase+i*2)%6;
-        rect(ctx,center+(i-1)*5,y-rise*2,2,3,'#a4c7dd');
+        if(s.ventStream){
+          const x=center+(i-1)*3;
+          rect(ctx,x,y-3-rise,1,4+rise,'#76a9c5');
+          rect(ctx,x-1,y-3-rise,1,2,'#c4e9f5');
+        }else rect(ctx,center+(i-1)*5,y-rise*2,2,3,'#a4c7dd');
       }
     }else if(kind==='washer'){
       const item=products[o.k], [drumX,drumY]=s.drumCenter||[item.modelCode?12:10,item.drumY??96];
@@ -1373,8 +1387,10 @@ const curledCat=catRaster(23,27,c=>{
           rect(ctx,Math.round(drumX+4*Math.cos(a)),Math.round(drumY+6*Math.sin(a)+2*Math.cos(a)),2,2,'#a7d6e6');
         }
       }
-      const shakeY=item.modelCode?s.h-21:86;
-      rect(ctx,-3-(phase%2),shakeY,1,6,'#a5c2cd');rect(ctx,s.w+1+(phase%2),shakeY+2,1,6,'#a5c2cd');
+      if(!s.cycleLight){
+        const shakeY=item.modelCode?s.h-21:86;
+        rect(ctx,-3-(phase%2),shakeY,1,6,'#a5c2cd');rect(ctx,s.w+1+(phase%2),shakeY+2,1,6,'#a5c2cd');
+      }
     }
     ctx.restore();
   }
@@ -3023,9 +3039,11 @@ const curledCat=catRaster(23,27,c=>{
       rect(ctx,x-3,y-1,6,1,'#405d62');
       rect(ctx,x-2,y,2,1,'#c3eadb');
       rect(ctx,x+1,y,2,1,Math.floor(time/440)%2?'#96c6bc':'#c3eadb');
-      const shake=Math.floor(time/90)%2;
-      rect(ctx,-2-shake,s.h-19,1,5,'#a5c2cd');
-      rect(ctx,s.w+1+shake,s.h-17,1,5,'#a5c2cd');
+      if(!s.cycleLight){
+        const shake=Math.floor(time/90)%2;
+        rect(ctx,-2-shake,s.h-19,1,5,'#a5c2cd');
+        rect(ctx,s.w+1+shake,s.h-17,1,5,'#a5c2cd');
+      }
     }else{
       const phase=time%3500;
       const open=Math.max(0,Math.min(1,(phase-220)/580,(2920-phase)/640));
