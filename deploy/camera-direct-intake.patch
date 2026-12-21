@@ -1,5 +1,5 @@
 diff --git a/src/App.tsx b/src/App.tsx
-index fd571de..27b70e7 100644
+index fd571de..d8a8d22 100644
 --- a/src/App.tsx
 +++ b/src/App.tsx
 @@ -5,29 +5,27 @@ import { ResultScreen } from './ui/ResultScreen';
@@ -110,7 +110,7 @@ index fd571de..27b70e7 100644
          } else if (again.stoppedEarly) timedOut = true;
        }
        // [촬영] 으로 모델명 라벨을 가까이 찍은 경우: 같은 사진을 모델명 사진 방식으로 한 번 더 읽는다
-@@ -367,7 +351,6 @@ export default function App() {
+@@ -367,12 +351,11 @@ export default function App() {
          if (run !== analysisRun.current) return;
          if (again.status === 'confirmed' || again.status === 'unknown_model') {
            result = again;
@@ -118,6 +118,13 @@ index fd571de..27b70e7 100644
          } else if (again.stoppedEarly) timedOut = true;
        }
        if (run !== analysisRun.current) return;
+-      // 등록 목록에 없는 코드: LG전자 고객지원 모델 페이지로 한 번 확인 (보내는 것은 코드 하나뿐, 통째 일치만)
+-      if (result.status === 'unknown_model') {
++      // 미니룸에 없는 제품은 LG 고객지원에 이름이 있어도 신청 화면을 유지한다.
++      if (result.status === 'unknown_model' && !embed) {
+         mark('LG전자 공식 고객지원에서 모델을 확인하고 있습니다');
+         const found = await checkOfficialModel(result.modelCode);
+         if (run !== analysisRun.current) return;
 @@ -381,23 +364,20 @@ export default function App() {
        // 영역(지정 · 자동)으로 읽었으면 결과 좌표는 확대한 영역 이미지 기준이다
        const resultUrl = used ? (result.analyzedImage as HTMLCanvasElement).toDataURL('image/jpeg', 0.92) : url;
