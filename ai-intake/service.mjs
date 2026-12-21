@@ -8,10 +8,10 @@ import {fridgeDoorRegions} from '../fridge-door-regions.mjs';
 import {scanModel,canLinkSale} from '../catalog.mjs';
 import {openIntake, officialSourceFor, configured,runAI,spritePng} from './catalog.mjs';
 import {reviewedWasherInteraction} from '../washer-interaction.mjs';
-import {fail,decodePhoto} from '../catalog-submissions.mjs';
+import {fail,decodePhoto,categories,autoCategory} from '../catalog-submissions.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const photoFailures=new Set(['insufficient_candidates','no_single_product','detector_rejected','detector_unavailable','photo_worker_failed']);
+const photoFailures=new Set(['category_uncertain','insufficient_candidates','no_single_product','detector_rejected','detector_unavailable','photo_worker_failed']);
 const reviewScripts=new Set(['dot-assets.js','purifier-profiles.js','catalog-art.js','product-catalog.js',
   'dot-scene.js','appliance-controls.mjs','sprite-screen.mjs','review-sprite.mjs','review-regions.mjs']);
 const holdReasons={
@@ -19,7 +19,8 @@ const holdReasons={
   unverified_set:'세트 구성품을 확인하지 못했어요. 공식 상품 주소를 확인해 주세요.',
   insufficient_candidates:'자동검증에 사용할 단품 사진을 확보하지 못했어요.',
   no_single_product:'Luna가 단품 사진을 확정하지 못했어요.',
-  detector_rejected:'YOLO가 단품 사진을 통과시키지 않았어요.',
+  category_uncertain:'제품군을 확인해 주세요.',
+  detector_rejected:'단품 사진인지 확인이 필요해요.',
   detector_unavailable:'YOLO 검증을 완료하지 못했어요.',
   photo_worker_failed:'제품 사진 확인 중 오류가 발생했어요.',
   generation_failed:'도트 생성을 완료하지 못했어요.',
@@ -215,7 +216,7 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         WHERE status IN ('pending_review','needs_review')`;
       const db=state().db;
       const jobs=scope&&scope!=='*'?db.prepare(query+' AND code=?').all(scope):db.prepare(query+' ORDER BY created DESC, code').all();
-      return send({csrf,jobs:jobs.map(job=>({...job,photoHold:photoFailures.has(job.reason),reasonText:holdReasons[job.reason]||null}))});
+      return send({csrf,categories,jobs:jobs.map(job=>({...job,photoHold:photoFailures.has(job.reason),reasonText:holdReasons[job.reason]||null}))});
     }
     if(path==='/ai/asset'&&req.method==='GET'){
       const {searchParams:q}=url,code=q.get('code'),type=q.get('type');
@@ -260,6 +261,7 @@ export function aiService({csrf,base,enabled=configured,generate,analyze=runAI,r
         const row=state().get(input.code);
         const candidate=input.action==='preview-candidate';
         if(!row||row.version!==input.version||!['needs_review','pending_review','approved'].includes(row.status))fail(409,'검수 목록을 새로고침해 주세요.');
+        if(row.category===autoCategory&&input.action!=='candidate-photo')fail(409,'제품군을 먼저 확인해 주세요.');
         if(input.action==='prepare-art')return send({art:(await spritePng(input.art)).toString('base64')});
         if(input.action==='candidate-photo'){
           // Trust only the candidate list attached to this revision, never a URL from the browser.

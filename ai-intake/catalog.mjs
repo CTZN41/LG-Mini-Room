@@ -13,7 +13,7 @@ import {ensureSpriteStore} from '../catalog-sprites.mjs';
 import {fridgeDoorRegions,validFridgeDoorRegions} from '../fridge-door-regions.mjs';
 import {reviewedWasherInteraction,validWasherInteraction} from '../washer-interaction.mjs';
 import {PutObjectCommand, HeadObjectCommand, S3Client} from '@aws-sdk/client-s3';
-import {checkSubmission, fail, decodePhoto} from '../catalog-submissions.mjs';
+import {checkSubmission, categories, autoCategory, fail, decodePhoto} from '../catalog-submissions.mjs';
 
 const worker = fileURLToPath(new URL('./worker.py',import.meta.url));
 const aiFolder=process.env.LOCALAPPDATA&&join(process.env.LOCALAPPDATA,'miniroom-ai-intake');
@@ -51,6 +51,7 @@ export function runAI(row) {
       });
     proc.stdin.on('error',()=>{});
     proc.stdin.end(JSON.stringify({code:row.code,category:row.category,name:row.name,officialSource:row.officialSource,
+      categories:row.category===autoCategory?categories:undefined,
       candidateUrl:row.candidateUrl,projection:row.projection,referencePhoto:row.referencePhoto,feedback:row.feedback,view:row.view,sprite:row.sprite}));
   });
 }
@@ -138,7 +139,11 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
   const q=s=>db.prepare(s),get=code=>q('SELECT * FROM ai_intake WHERE code=?').get(code);
   function tx(fn){db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}}
   function submit(input,owner,manualPhoto=null,manualReview=false){
-    const fields=checkSubmission(input);
+    const fields=checkSubmission(input,{allowAuto:input.category===autoCategory&&owner!=='lg-catalog-refresh'});
+    if(fields.category===autoCategory&&(manualReview||manualPhoto)){
+      const previous=get(fields.code);
+      if(previous?.status!=='needs_review'||!['category_uncertain','insufficient_candidates','no_single_product','detector_rejected','detector_unavailable','photo_worker_failed'].includes(previous.reason))fail(409,'먼저 모델명으로 제품을 신청해 주세요.');
+    }
     const officialSource=officialSourceFor(input,owner,fields.code);
     return tx(()=>insert(fields,owner,officialSource,manualPhoto,manualReview));
   }
@@ -410,6 +415,14 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
         resolveSale(out.sale,{preview:false,row});
         return get(row.code);
       }
+      if(row.category===autoCategory){
+        const category=out.category||out.hold?.category;
+        if(categories.includes(category)){
+          const changed=q("UPDATE ai_intake SET category=? WHERE code=? AND lease=?").run(category,row.code,row.lease);
+          if(!changed.changes)return get(row.code);
+          row.category=category;
+        }else if(!out.hold)throw Error('category_uncertain');
+      }
       if(out.hold){
         candidates=out.hold.candidates;
         const {photo,...candidate}=out.hold.candidate||{};
@@ -447,6 +460,20 @@ export function openIntake(dbPath=process.env.MINIROOM_CATALOG_DB || fileURLToPa
     if(!row||row.version!==input.version||!['pending_review','needs_review','approved'].includes(row.status))fail(409,'검수 목록을 새로고침해 주세요.');
     if(['link-existing','keep-separate'].includes(input.action))return decideDuplicate(row,input);
     if(row.reason==='possible_duplicate'&&input.action!=='reject')fail(409,'먼저 중복 여부를 확인해 주세요.');
+    if(row.category===autoCategory&&input.action!=='reject'){
+      if(input.action!=='assign-category'||!categories.includes(input.category)||row.status!=='needs_review'||row.product_id)
+        fail(400,'제품군을 확인해 주세요.');
+      return tx(()=>{
+        const updated=q("UPDATE ai_intake SET category=?,version=version+1 WHERE code=? AND version=? AND category=?")
+          .run(input.category,row.code,row.version,autoCategory);
+        if(!updated.changes)fail(409,'검수 목록을 새로고침해 주세요.');
+        const assigned=get(row.code),data=JSON.parse(assigned.evidence||'{}');
+        const photo=q('SELECT photo FROM ai_manual_photo WHERE code=?').get(row.code)?.photo||
+          q('SELECT photo FROM ai_review_candidate WHERE code=?').get(row.code)?.photo;
+        event(row.code,assigned.version,'needs_review','제품군 확인 · '+assigned.category);
+        return checkDuplicate(assigned,{photo,name:data.hold?.candidate?.name},{manual:true})||assigned;
+      });
+    }
     const approvingRegions=input.action==='approve'&&input.interaction&&row.status==='pending_review';
     if(approvingRegions||['preview-interaction','save-interaction'].includes(input.action)){
       const save=approvingRegions||input.action==='save-interaction';

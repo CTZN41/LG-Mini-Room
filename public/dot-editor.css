@@ -1252,7 +1252,8 @@ body.visit-room #roomEntryError{position:absolute;inset:calc(70px + var(--overvi
 #productRequest h2{margin:0;font-size:17px}
 #productRequest #requestClose{width:44px;height:44px;border:0;background:transparent;box-shadow:none;color:inherit;font-size:20px}
 #requestForm{display:grid;gap:12px;padding:14px 16px 18px;overflow-y:auto;overscroll-behavior:contain;min-height:0;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
-#requestForm label{display:grid;gap:5px}
+#requestForm label:not([hidden]){display:grid;gap:5px}
+#requestForm [hidden]{display:none!important}
 #requestForm fieldset:not([hidden]){display:grid;gap:10px;margin:0;min-width:0;padding:10px 12px 12px;border:1px solid #e3dbe7;border-radius:12px;background:#faf7fb}
 #requestForm legend{padding:0 5px;font-size:13px;color:#644b6a}
 #requestForm input:not([type=checkbox]),#requestForm select{box-sizing:border-box;width:100%;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #cbbfd2;border-radius:9px;background:#fff;color:#302735;font:inherit}
