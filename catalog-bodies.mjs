@@ -69,7 +69,7 @@ export function catalogBodies(db){
   const tvShapes={'이동형 화면':'tvMobile','포제 TV':'tvEasel','Flex TV':'tvFlex','룸앤TV':'tvCompact'};
   const stickShapes={'무선청소기 A5':'stickA5','무선청소기 A7':'stickA7','무선청소기 A9 Air':'stickAir',
     '무선청소기 A9S':'stickA9S','무선청소기 A9':'stickA9'};
-  return rows.map(row=>{
+  const bodies=rows.map(row=>{
     let shape,upper,lower,detail='',main='';
     row.photoHash=origins.get(row.photoHash)||row.photoHash;
     const reviewed=reviewedBodies.get(row.category+'|'+row.photoHash);
@@ -139,4 +139,16 @@ export function catalogBodies(db){
     }
     return [row.category,row.model,shape,upper||'neutral',lower||upper||'neutral',detail,main];
   });
+  // Match the reviewed model, not every product sharing its photo or base unit.
+  const finishes=new Map([
+    ['냉장고|M874GKB152S',['pink','beige']],['냉장고|B245DS22',['grey','grey']],
+    ['세탁기|F15KQAP',['black','black']],['세탁기|W16DR',['brown','wine']],
+    ['세탁기|W16ED',['wine','beige']],['세탁기|W20ED',['wine','beige']],['세탁기|W20RD',['wine','brown']],
+    ...['24TQ520SW','24TQ510SW','27TQ625SW'].map(code=>['TV|'+code,['white','white']])
+  ]);
+  for(const body of bodies){
+    const tones=finishes.get(body[0]+'|'+body[1]);
+    if(tones)[body[3],body[4]]=tones;
+  }
+  return bodies;
 }

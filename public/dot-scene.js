@@ -271,7 +271,7 @@ const DotScene = (() => {
     }
     rc.putImageData(outline,0,0);
     return {im:art,flipped,ring,pixels,w,h,heightPx:sp.heightPx??heightPx,ax:sp.ax,ay:sp.ay,mistOutlet:sp.mistOutlet,outlet:sp.outlet,perch:sp.perch,drumCenter:sp.drumCenter,doorEdge:sp.doorEdge,fridgeDoors:sp.fridgeDoors,lid:sp.lid,washerInteraction:sp.washerInteraction,
-      statusLight:sp.statusLight,cycleLight:sp.cycleLight,ventStream:sp.ventStream,
+      ceilingVent:sp.ceilingVent,statusLight:sp.statusLight,cycleLight:sp.cycleLight,ventStream:sp.ventStream,
       motorMarks:sp.motorMarks?motorMarks(w,h,pixels):null,upperVent:sp.upperVent,wideSwing:sp.wideSwing,screen:sp.screen,glass:sp.glass,reviewed:sp.reviewed,base:sp.base};
   }
   // Decode the atlas once per document. Build touch outlines and wood masks only
@@ -1325,7 +1325,17 @@ const curledCat=catRaster(23,27,c=>{
       const wall=(products[o.k].behaviorKey||o.k)==='wall_ac';
       const [x,y]=s.outlet||[wall?17:8,wall?19:15];
       const colors=kind==='air-fan'?['#e7edf1','#9bb2bd']:kind==='air-dry'?['#d0e9e3','#8ebeb3']:['#b9ebfd','#79c7df'];
-      for(let i=0;i<3;i++){
+      if(s.ceilingVent){
+        // Emit from the projected edges of the cassette, never the central intake.
+        const round=s.ceilingVent==='round',n=round?8:4;
+        for(let i=0;i<n;i++){
+          const angle=(i+(round?0:.5))*2*Math.PI/n;
+          const radius=(round?12:10)+(phase+i%2*3)%6;
+          const dx=Math.cos(angle),dy=Math.sin(angle);
+          rect(ctx,x+Math.round(dx*radius)-1,y+Math.round(dy*radius/2),3,2,colors[0]);
+          rect(ctx,x+Math.round(dx*(radius+2)),y+Math.round(dy*(radius+2)/2)+2,2,1,colors[1]);
+        }
+      }else for(let i=0;i<3;i++){
         const offset=(phase+i*2)%6;
         if(s.upperVent){
           const dx=x-5+i*4-offset,dy=y-2-offset*2;
