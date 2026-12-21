@@ -85,8 +85,9 @@ export function catalogBodies(db){
         shape=unit.appearance?.includes('캐리백형')?'tvCase':tvShapes[unit.subject]||'tvFlat';
         const reviewed=tvByPhoto.get(row.photoHash);
         detail=reviewed||'unseen';
-        if(detail==='deskWhite')shape='tvFlat';
-        upper=['tvCase','tvCompact','tvEasel','tvMobile'].includes(shape)||detail==='deskWhite'?'white':'black';
+        const lowPose=shape==='tvEasel'&&detail==='lowStand';
+        if(detail==='deskWhite'||lowPose)shape='tvFlat';
+        upper=lowPose||['tvCase','tvCompact','tvEasel','tvMobile'].includes(shape)||detail==='deskWhite'?'white':'black';
         return [row.category,row.model,shape,upper,upper,detail,main,tvStands[detail],
           reviewed?(detail==='unseen'?'받침 미확인':'사진 대조 완료'):'미판정',tvInches(row.model)];
       }else{
